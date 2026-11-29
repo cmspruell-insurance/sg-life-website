@@ -1,0 +1,1457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Garden Stones — a calm match-3 that grows your own garden</title>
+<meta name="description" content="Swap rune-stones, match 3 or more, and watch every match bloom a flower in a garden that stays planted between visits. Bank Petals that never reset, chase the rare golden bloom, and play as long as you like.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌸</text></svg>">
+<meta property="og:title" content="Garden Stones — a calm match-3 that grows your own garden">
+<meta property="og:description" content="Match the rune-stones, bloom flowers in a garden that persists between visits, and bank Petals that never reset.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://www.sglifeinsurance.com/gardenstones/">
+<meta name="twitter:card" content="summary">
+<style>
+  :root{
+    --bg:#0e241a;
+    --ink:#eef7ee;
+    --muted:#a7c4ae;
+    --accent:#f4b942;
+    --on-accent:#1a1405;
+    --panel:#173527;
+    --board:#0a1a12;
+    --cell:#1d4430;
+    --ok:#37d67a;
+    --bad:#ef476f;
+    --flash:#ffe66d;
+    --gold:#ffd700;
+  }
+  body.dusk{
+    --bg:#1d1430;
+    --ink:#fdf3e3;
+    --muted:#c4a7bd;
+    --accent:#ffb86b;
+    --panel:#2b1d42;
+    --board:#170e28;
+    --cell:#3a2658;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg);color:var(--ink);line-height:1.5;min-height:100vh;
+    padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);
+    overscroll-behavior:none;touch-action:manipulation;
+    transition:background .8s;
+  }
+  .wrap{max-width:520px;margin:0 auto;padding:0 16px 8px;}
+  header{padding:calc(20px + env(safe-area-inset-top)) 0 2px;text-align:center;}
+  .logo{font-size:30px;font-weight:800;letter-spacing:-0.5px;}
+  .logo span{color:var(--accent);}
+  .pitch{text-align:center;font-size:16px;color:var(--muted);max-width:460px;margin:6px auto 4px;}
+  .hud{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:14px 0 6px;}
+  .hud .stat{background:var(--panel);border-radius:12px;padding:7px 12px;font-size:14px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.18);}
+  .hud .stat small{display:block;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;}
+  .level-row{max-width:440px;margin:4px auto 10px;text-align:center;font-size:13px;color:var(--muted);}
+  .level-bar{height:8px;background:var(--panel);border-radius:99px;overflow:hidden;margin-top:4px;}
+  .level-fill{height:100%;background:var(--accent);border-radius:99px;transition:width .4s;}
+  #gardenStrip{
+    max-width:440px;margin:6px auto;padding:10px 12px;background:var(--panel);border-radius:16px;
+    box-shadow:0 2px 10px rgba(0,0,0,.15);position:relative;overflow:hidden;
+  }
+  #gardenStrip .g-title{font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;display:flex;justify-content:space-between;}
+  #gardenStrip .g-title b{color:var(--accent);text-transform:none;letter-spacing:0;}
+  #gardenFlowers{font-size:22px;line-height:1.5;min-height:34px;word-break:break-all;margin-top:2px;}
+  #gardenFlowers .golden{filter:drop-shadow(0 0 6px var(--gold));}
+  .butterfly{position:absolute;font-size:20px;pointer-events:none;animation:flyBy 7s linear forwards;z-index:3;}
+  @keyframes flyBy{
+    0%{left:-30px;top:60%;transform:rotate(-8deg);}
+    25%{top:20%;transform:rotate(8deg);}
+    50%{top:55%;transform:rotate(-6deg);}
+    75%{top:25%;transform:rotate(6deg);}
+    100%{left:105%;top:45%;transform:rotate(0deg);}
+  }
+  #board{
+    display:grid;grid-template-columns:repeat(8,1fr);gap:3px;position:relative;
+    width:min(92vw,440px);margin:6px auto;padding:8px;
+    background:var(--board);border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.28);
+    touch-action:none;user-select:none;-webkit-user-select:none;
+  }
+  .cell{aspect-ratio:1;border-radius:26%;background:var(--cell);position:relative;display:flex;align-items:center;justify-content:center;cursor:pointer;}
+  .cell .stone{font-size:min(5.4vw,24px);line-height:1;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.45);pointer-events:none;}
+  .cell.filled{box-shadow:inset 0 -3px 0 rgba(0,0,0,.28),inset 0 2px 0 rgba(255,255,255,.28);}
+  .cell.sel{outline:3px solid var(--accent);outline-offset:-3px;}
+  .cell.matched{animation:bloomPop .3s ease-out;}
+  @keyframes bloomPop{
+    0%{transform:scale(1);filter:brightness(1);}
+    40%{transform:scale(1.35);filter:brightness(2.2);}
+    100%{transform:scale(.2);filter:brightness(2.6);opacity:0;}
+  }
+  .cell.goldenMatch{outline:3px solid var(--gold);outline-offset:-3px;box-shadow:0 0 18px 4px var(--gold);}
+  .petal-particle{position:absolute;width:9px;height:9px;border-radius:60% 40% 60% 40%;pointer-events:none;z-index:5;animation:petalFly .6s ease-out forwards;}
+  @keyframes petalFly{to{transform:translate(var(--dx),var(--dy)) rotate(160deg) scale(.4);opacity:0;}}
+  #msg{text-align:center;min-height:24px;font-size:15px;font-weight:700;color:var(--accent);margin:2px 0;}
+  .controls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0 4px;position:sticky;bottom:0;z-index:40;background:var(--bg);padding:10px 0 calc(10px + env(safe-area-inset-bottom));}
+  .btn{
+    background:var(--panel);color:var(--ink);border:none;border-radius:999px;padding:11px 18px;
+    font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.18);font-family:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent;min-height:48px;
+  }
+  .btn:active{transform:scale(.97);}
+  .btn.primary{background:var(--accent);color:var(--on-accent);}
+  .btn:disabled{opacity:.45;cursor:not-allowed;transform:none;}
+  .btn.unavailable{opacity:.55;}
+  .panel{background:var(--panel);border-radius:16px;padding:18px;margin:12px 0;box-shadow:0 2px 10px rgba(0,0,0,.15);font-size:15px;}
+  .panel h3{font-size:18px;margin-bottom:8px;}
+  .panel p{margin-bottom:8px;color:var(--muted);}
+  .panel p b{color:var(--ink);}
+  .shop-item{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--cell);}
+  .shop-item:last-child{border-bottom:none;}
+  .shop-item .info{flex:1;}
+  .shop-item .info .nm{font-weight:800;font-size:16px;}
+  .shop-item .info .ds{font-size:13px;color:var(--muted);}
+  .shop-item .buy{white-space:nowrap;}
+  #overlay{
+    position:fixed;inset:0;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;
+    z-index:50;padding:calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));
+  }
+  #overlay[hidden]{display:none;}
+  .overlay-card{background:var(--panel);border-radius:20px;padding:26px 22px;max-width:400px;width:100%;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.4);max-height:88vh;overflow-y:auto;}
+  .overlay-card h2{font-size:24px;margin-bottom:8px;}
+  .overlay-card p{color:var(--muted);margin-bottom:8px;font-size:15px;}
+  .overlay-card .big-score{font-size:40px;font-weight:800;color:var(--accent);margin:6px 0;}
+  .overlay-card .btn{display:block;width:100%;margin-top:10px;}
+  section.workshop{padding:26px 0 0;}
+  section.workshop h2{font-size:22px;font-weight:800;text-align:center;margin-bottom:6px;}
+  .workshop-sub{text-align:center;font-size:15px;color:var(--muted);max-width:480px;margin:0 auto 16px;}
+  .workshop-grid{display:flex;flex-direction:column;gap:10px;}
+  .workshop-card{display:block;background:var(--panel);border-radius:16px;padding:14px 18px;text-decoration:none;color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.15);}
+  .workshop-card .w-name{display:block;font-size:17px;font-weight:800;margin-bottom:2px;}
+  .workshop-card .w-desc{display:block;font-size:14px;color:var(--muted);}
+  .workshop-main{text-align:center;font-size:14px;color:var(--muted);margin-top:16px;}
+  .workshop-main a{color:var(--accent);font-weight:700;}
+  #sharePanel a.btn{display:inline-block;text-decoration:none;text-align:center;}
+  #sharePreview{color:var(--ink);font-weight:600;}
+  .profile-row{display:flex;justify-content:center;margin:10px 0 0;}
+  .profile-chip{display:inline-flex;align-items:center;gap:8px;}
+  #profileAvatar{display:inline-flex;align-items:center;font-size:20px;line-height:1;}
+  #profileAvatar img{width:26px;height:26px;border-radius:50%;object-fit:cover;}
+  .profile-line{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;color:var(--ink);flex-wrap:wrap;}
+  .profile-line img{width:30px;height:30px;border-radius:50%;object-fit:cover;}
+  .profile-line .p-av{font-size:24px;}
+  #profilePanel input[type="text"]{width:100%;padding:10px 12px;border-radius:10px;border:2px solid var(--cell);background:var(--bg);color:var(--ink);font-size:16px;font-family:inherit;margin:6px 0 10px;}
+  .avatar-opts{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px;}
+  .avatar-opt{font-size:24px;width:48px;height:48px;min-height:48px;border-radius:12px;border:3px solid transparent;background:var(--cell);cursor:pointer;font-family:inherit;color:var(--ink);}
+  .avatar-opt.sel{border-color:var(--accent);}
+  #runBanner{max-width:440px;margin:10px auto 0;text-align:center;background:var(--panel);border:2px solid var(--accent);border-radius:12px;padding:9px 14px;font-size:15px;font-weight:700;color:var(--ink);}
+  #runBanner[hidden]{display:none;}
+  .sound-opt{display:flex;align-items:center;gap:8px;font-weight:600;color:var(--ink);margin:6px 0;cursor:pointer;min-height:44px;}
+  .sound-opt input{width:20px;height:20px;flex:none;}
+  #fireflies{position:fixed;inset:0;pointer-events:none;z-index:1;overflow:hidden;}
+  .firefly{position:absolute;width:5px;height:5px;border-radius:50%;background:#ffe98a;box-shadow:0 0 8px 3px rgba(255,233,138,.55);animation:drift 9s ease-in-out infinite alternate;opacity:.85;}
+  @keyframes drift{from{transform:translate(0,0);}to{transform:translate(46px,-64px);}}
+  @media (max-width:380px){ .hud .stat{padding:6px 9px;font-size:13px;} .logo{font-size:26px;} .controls .btn{padding:11px 13px;} }
+  @media (min-width:560px){.workshop-grid{display:grid;grid-template-columns:1fr 1fr;}}
+  footer{text-align:center;padding:30px 16px 40px;font-size:14px;color:var(--muted);}
+</style>
+</head>
+<body>
+<div id="fireflies" hidden></div>
+<div class="wrap">
+
+  <header>
+    <div class="logo">🌸 Garden<span>Stones</span></div>
+  </header>
+  <p class="pitch">A calm match-3 for quiet moments. Swap the rune-stones, bloom flowers in a garden that stays planted between visits, and bank Petals that never reset.</p>
+
+  <div class="profile-row">
+    <button type="button" class="btn profile-chip" id="profileChip"><span id="profileAvatar">👤</span><span id="profileName">Set up profile</span></button>
+  </div>
+  <div id="runBanner" hidden></div>
+
+  <div class="hud">
+    <div class="stat"><small>Score</small><span id="score">0</span></div>
+    <div class="stat"><small>Moves</small><span id="moves">30</span></div>
+    <div class="stat"><small>Best</small><span id="best">0</span></div>
+    <div class="stat"><small>Petal bank</small><span id="bank">0</span></div>
+  </div>
+  <div class="level-row">
+    <span id="levelLabel">Circle Level 1</span>
+    <div class="level-bar"><div class="level-fill" id="levelFill" style="width:0%"></div></div>
+  </div>
+
+  <div id="gardenStrip" aria-label="Your garden">
+    <div class="g-title"><span>🌿 Your garden</span><b id="gardenMeta">0 flowers planted</b></div>
+    <div id="gardenFlowers"></div>
+  </div>
+
+  <div id="board" aria-label="Game board"></div>
+  <div id="msg" aria-live="polite"></div>
+
+  <div class="controls">
+    <button type="button" class="btn" id="undoBtn">↩ Undo (0)</button>
+    <button type="button" class="btn" id="rerollBtn">🔀 Reroll</button>
+    <button type="button" class="btn" id="bombBtn">💣 Bloom Bomb (0)</button>
+    <button type="button" class="btn" id="newBtn">↻ New Round</button>
+    <button type="button" class="btn primary" id="shopBtn">⬆ Garden Shop</button>
+    <button type="button" class="btn" id="dailyBtn">🗓️ Daily</button>
+    <button type="button" class="btn" id="shareBtn">📤 Share</button>
+    <button type="button" class="btn" id="boostBtn">⚡ Boosts</button>
+    <button type="button" class="btn" id="soundBtn">🔊 Sound</button>
+    <button type="button" class="btn" id="helpBtn">? How to Play</button>
+  </div>
+
+  <div class="panel" id="helpPanel" hidden>
+    <h3>How to play</h3>
+    <p>🎵 <b>Your music:</b> Want your own music? Start it in Apple Music or Spotify, then play — our sounds won't stop it. Turn Sound Effects off for music only.</p>
+    <p><b>Tap a stone, then tap a neighbour</b> (or swipe) to swap them. Line up <b>3 or more</b> of a kind and they bloom away. Stones fall, new ones drop in, and chains multiply your score — the longer the cascade, the more each stone pays.</p>
+    <p><b>Your garden is real:</b> every match plants a flower in the garden strip above the board. Flowers you win <b>stay planted between visits</b> — come back tomorrow and your garden is still there, growing. Milestones at 10, 25, 50 and 100 flowers pay bonus Petals and grow your garden's name.</p>
+    <p><b>Rare Bloom:</b> about 1 cascade in 50 turns golden — a golden flower joins your garden and pays a big Petal bonus with its own special chime. Big cascades (chain 4+) ring a soft wind-chime arpeggio.</p>
+    <p><b>Petals</b> are earned from every match and banked <b>forever — they never reset</b>. A round is 30 moves (35 with the Extra Moves Charm); when a round ends, only the board resets. Play again as often as you like — there are no lives and no energy, ever.</p>
+    <p><b>The Garden Shop</b> sells real help with Petals: the Extra Moves Charm, Bloom Bombs that clear a whole colour, Reroll tokens that reshuffle the board, and Undo tokens that take back your last swap.</p>
+    <p><b>Challenge a friend:</b> share your score and they play the <i>exact same board</i> you started from. The 🗓️ <b>Daily</b> board is one seeded garden per day, the same for everyone — finish it on back-to-back days to build your streak.</p>
+    <p><b>After 6pm</b> your garden slips into dusk — the light warms and the fireflies come out.</p>
+  </div>
+
+  <div class="panel" id="shopPanel" hidden>
+    <h3>⬆ Garden Shop — spend your Petals</h3>
+    <p>Everything here has a real effect, and what you buy stays yours. Your bank: <b><span id="shopBank">0</span> Petals</b></p>
+    <div id="shopItems"></div>
+    <button type="button" class="btn" id="shopClose" style="margin-top:12px;">Close shop</button>
+  </div>
+
+  <div class="panel" id="sharePanel" hidden>
+    <h3>📤 Share Garden Stones</h3>
+    <p id="sharePreview"></p>
+    <button type="button" class="btn primary" id="shareScoreBtn" style="margin:4px 4px 4px 0;">📣 Share my score</button>
+    <button type="button" class="btn" id="shareGameBtn" style="margin:4px 0;">🎮 Share the game</button>
+    <p style="margin-top:10px;">Or send it to:</p>
+    <a class="btn" id="shareFb" href="https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fwww.sglifeinsurance.com%2Fgardenstones%2F" target="_blank" rel="noopener" style="margin:4px 4px 4px 0;">Facebook</a>
+    <a class="btn" id="shareX" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.sglifeinsurance.com%2Fgardenstones%2F" target="_blank" rel="noopener" style="margin:4px 4px 4px 0;">X</a>
+    <a class="btn" id="shareWa" href="https://wa.me/?text=https%3A%2F%2Fwww.sglifeinsurance.com%2Fgardenstones%2F" target="_blank" rel="noopener" style="margin:4px 0;">WhatsApp</a>
+    <button type="button" class="btn" id="shareCopyBtn" style="margin:4px 0 4px 4px;">🔗 Copy link</button>
+    <br>
+    <button type="button" class="btn" id="shareClose" style="margin-top:12px;">Close</button>
+  </div>
+
+  <div class="panel" id="profilePanel" hidden>
+    <h3>👤 Your profile</h3>
+    <p>Your name and picture live only on this device — they are never uploaded anywhere. They show on your score cards and in the messages you share.</p>
+    <label for="profileNameInput"><b>Display name</b></label>
+    <input type="text" id="profileNameInput" maxlength="24" placeholder="e.g. Alex">
+    <p><b>Pick a picture</b></p>
+    <div class="avatar-opts" id="avatarOpts"></div>
+    <button type="button" class="btn" id="photoBtn">📷 Use my photo</button>
+    <button type="button" class="btn" id="photoRemoveBtn">Remove photo</button>
+    <input type="file" id="photoInput" accept="image/*" hidden>
+    <p id="profilePreview" class="profile-line" style="margin-top:12px;"></p>
+    <h3 style="margin-top:14px;">Your stats</h3>
+    <p id="profileStats"></p>
+    <button type="button" class="btn primary" id="profileSave">Save profile</button>
+    <button type="button" class="btn" id="profileClose" style="margin-left:6px;">Close</button>
+  </div>
+
+  <div class="panel" id="boostPanel" hidden>
+    <h3>⚡ Boosts — Petal packs</h3>
+    <p>Short on Petals? Boost packs top up your bank with the same Petals you earn by playing — they spend in the Garden Shop exactly the same way. <b>Buying is only a shortcut, never a requirement</b> — everything here can be earned by playing. Bought Petals go into your bank; they don't inflate your lifetime earned total.</p>
+    <div id="boostItems"></div>
+    <button type="button" class="btn" id="boostClose" style="margin-top:12px;">Close</button>
+  </div>
+  <div class="panel" id="boostSoonPanel" hidden>
+    <h3>⚡ Almost there</h3>
+    <p id="boostSoonText"></p>
+    <button type="button" class="btn primary" id="boostSoonClose">Got it</button>
+  </div>
+
+  <div class="panel" id="soundPanel" hidden>
+    <h3>🔊 Sound</h3>
+    <p>Want your own music? Start it in Apple Music or Spotify, then play — our sounds won't stop it. Turn Sound Effects off for music only.</p>
+    <label class="sound-opt"><input type="checkbox" id="sfxToggle"> Sound Effects</label>
+    <p style="margin-top:10px;"><b>Built-in music</b> — gentle loops the game makes itself, no downloads. It starts <b>Off</b> by default, so your own music is never overridden.</p>
+    <label class="sound-opt"><input type="radio" name="musicOpt" value="0"> Off</label>
+    <label class="sound-opt"><input type="radio" name="musicOpt" value="1"> Track 1 — Morning Dew</label>
+    <label class="sound-opt"><input type="radio" name="musicOpt" value="2"> Track 2 — Petal Drift</label>
+    <label class="sound-opt"><input type="radio" name="musicOpt" value="3"> Track 3 — Dusk Garden</label>
+    <button type="button" class="btn" id="soundClose" style="margin-top:12px;">Close</button>
+  </div>
+
+  <section class="workshop">
+    <h2>More little inventions from the same workshop</h2>
+    <p class="workshop-sub">Small tools and games from one workshop — each does a single job, and does it automatically.</p>
+    <div class="workshop-grid">
+    <a class="workshop-card" href="https://www.sglifeinsurance.com/tumblestones/">
+      <span class="w-name">💎 Tumble Stones</span>
+      <span class="w-desc">The calm block puzzle — place jewel stones, burst lines, bank Glow that never resets.</span>
+    </a>
+    <a class="workshop-card" href="https://www.sglifeinsurance.com/skypatrol/">
+      <span class="w-name">✈️ Sky Patrol</span>
+      <span class="w-desc">One finger flies the jet, the guns fire on their own — bank Stars that never reset.</span>
+    </a>
+    <a class="workshop-card" href="https://www.sglifeinsurance.com/wonderstones/">
+      <span class="w-name">✨ Wonder Stones</span>
+      <span class="w-desc">The stone-circle game in Wonder Hollow — Doc's porch, golden light, made for Why Pack families.</span>
+    </a>
+    <a class="workshop-card" href="https://www.sglifeinsurance.com/wordstones/">
+      <span class="w-name">🔤 Word Stones</span>
+      <span class="w-desc">One word a day, carved in stone — guess it in six tries, earn Runes that never reset.</span>
+    </a>
+    <a class="workshop-card" href="https://www.sglifeinsurance.com/pawday/">
+      <span class="w-name">🐾 PawDay</span>
+      <span class="w-desc">A free personalized birthday video for your pet, every year, automatically.</span>
+    </a>
+    </div>
+    <p class="workshop-main">More from the workshop: <a href="https://www.sglifeinsurance.com">sglifeinsurance.com</a></p>
+  </section>
+
+  <footer>Garden Stones — a quiet match-3 that grows while you're away.<br>Made in Las Vegas.</footer>
+</div>
+
+<div id="overlay" hidden>
+  <div class="overlay-card" id="overlayCard"></div>
+</div>
+
+<script>
+'use strict';
+var THEME = { currency: 'Petals', saveKey: 'gardenstones-save-v1' };
+var STONE_TYPES = 6;
+var STONE_COLORS = ['#e5484d', '#f76b15', '#e9c400', '#46a758', '#8e4ec6', '#3e9bdc'];
+var STONE_GLYPHS = ['✿', '✧', '❀', '♣', '✦', '❁'];
+var FLOWER_EMOJI = ['🌹', '🌼', '🌷', '🍀', '💜', '🌺'];
+var GOLDEN_FLOWER = '🌟';
+var RARE_BLOOM_CHANCE = 0.02;
+var RARE_BLOOM_BONUS = 50;
+var BASE_MOVES = 30;
+var GARDEN_MILESTONES = [10, 25, 50, 100, 200, 400];
+var GARDEN_NAMES = ['Sprout Patch', 'Bloom Bed', 'Flower Walk', 'Rose Arbor', 'Enchanted Garden', 'Golden Meadow', 'Eternal Garden'];
+
+/* ================= Seeded runs ================= */
+function mulberry32(a){
+  return function(){
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    var t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function seedFromString(s){
+  var h = 2166136261;
+  for (var i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+function dateKeyLocal(d){
+  var m = d.getMonth() + 1, day = d.getDate();
+  return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
+}
+function isDuskHour(h){ return h >= 18 || h < 6; }
+
+/* ================= Circle Level ================= */
+function levelCum(level){ return 100 * level * (level - 1); }
+function levelInfo(lifetime){
+  var level = 1;
+  while (levelCum(level + 1) <= lifetime) level++;
+  return { level: level, into: lifetime - levelCum(level),
+           span: levelCum(level + 1) - levelCum(level), nextAt: levelCum(level + 1) };
+}
+function gardenName(count){
+  var idx = 0;
+  for (var i = 0; i < GARDEN_MILESTONES.length; i++) if (count >= GARDEN_MILESTONES[i]) idx = i + 1;
+  return GARDEN_NAMES[Math.min(idx, GARDEN_NAMES.length - 1)];
+}
+function nextMilestone(count){
+  for (var i = 0; i < GARDEN_MILESTONES.length; i++) if (count < GARDEN_MILESTONES[i]) return GARDEN_MILESTONES[i];
+  return null;
+}
+
+/* ================= Meta & shop ================= */
+function newMeta(){ return { bank:0, lifetime:0, owned:{}, undoTokens:0, rerollTokens:0, bombs:0 }; }
+var SHOP = [
+  { id:'extraMoves', name:'Extra Moves Charm', price:600, perm:true,
+    desc:'+5 moves in every round, forever (30 → 35).' },
+  { id:'bombPack',   name:'Bloom Bomb', price:150, perm:false,
+    desc:'One Bloom Bomb. Tap 💣 Bloom Bomb, then tap any stone — every stone of that colour blooms at once and cascades follow.' },
+  { id:'rerollPack', name:'Reroll Tokens ×3', price:90, perm:false,
+    desc:'Three Reroll tokens. Reroll reshuffles the whole board into a fresh, playable layout (your first reroll each round is free).' },
+  { id:'undoPack',   name:'Undo Tokens ×3', price:90, perm:false,
+    desc:'Three Undo tokens. Undo takes back your last swap — board, score, Petals and move all restored.' }
+];
+function shopItem(id){ for (var i=0;i<SHOP.length;i++) if (SHOP[i].id===id) return SHOP[i]; return null; }
+function buyUpgrade(meta, id){
+  var item = shopItem(id);
+  if (!item) return { ok:false, reason:'unknown' };
+  if (item.perm && meta.owned[id]) return { ok:false, reason:'owned' };
+  if (meta.bank < item.price) return { ok:false, reason:'funds', need: item.price - meta.bank };
+  meta.bank -= item.price;
+  if (id === 'undoPack') meta.undoTokens += 3;
+  else if (id === 'rerollPack') meta.rerollTokens += 3;
+  else if (id === 'bombPack') meta.bombs += 1;
+  else meta.owned[id] = true;
+  return { ok:true };
+}
+function roundMoves(meta){ return BASE_MOVES + (meta.owned.extraMoves ? 5 : 0); }
+
+/* ================= Save (bank, garden, daily — all device-local) ================= */
+function loadSave(){
+  var fallback = { best:0, meta:newMeta(), garden:[], golden:0, daily:{ lastKey:null, streak:0, results:{} } };
+  try {
+    var raw = null;
+    if (typeof localStorage !== 'undefined') raw = localStorage.getItem(THEME.saveKey);
+    if (!raw) return fallback;
+    var data = JSON.parse(raw);
+    if (!data || typeof data !== 'object') return fallback;
+    var meta = newMeta();
+    if (data.meta){
+      meta.bank = data.meta.bank|0; meta.lifetime = data.meta.lifetime|0;
+      meta.undoTokens = data.meta.undoTokens|0; meta.rerollTokens = data.meta.rerollTokens|0;
+      meta.bombs = data.meta.bombs|0; meta.owned = data.meta.owned || {};
+    }
+    var garden = [];
+    if (Array.isArray(data.garden))
+      garden = data.garden.filter(function(f){ return typeof f === 'number' && (f === -1 || (f >= 0 && f < STONE_TYPES)); }).slice(0, 2000);
+    var daily = { lastKey:null, streak:0, results:{} };
+    if (data.daily){
+      daily.lastKey = data.daily.lastKey || null;
+      daily.streak = data.daily.streak|0;
+      if (data.daily.results && typeof data.daily.results === 'object') daily.results = data.daily.results;
+    }
+    return { best: data.best|0, meta: meta, garden: garden, golden: data.golden|0, daily: daily };
+  } catch(e){ return fallback; }
+}
+function persistSave(save){
+  try {
+    if (typeof localStorage !== 'undefined')
+      localStorage.setItem(THEME.saveKey, JSON.stringify(save));
+  } catch(e){}
+}
+
+/* ================= Player profile (device-local only — never uploaded) ================= */
+var PROFILE_KEY = THEME.saveKey.replace('-save-', '-profile-');
+var AVATAR_CHOICES = ['🌸', '🌻', '🦋', '🐝', '🌿', '⭐'];
+function defaultProfile(){ return { name:'', avatar:'', photo:'' }; }
+function loadProfile(){
+  var p = defaultProfile();
+  try {
+    var raw = null;
+    if (typeof localStorage !== 'undefined') raw = localStorage.getItem(PROFILE_KEY);
+    if (!raw) return p;
+    var d = JSON.parse(raw);
+    if (!d || typeof d !== 'object') return p;
+    if (typeof d.name === 'string') p.name = d.name.slice(0, 24);
+    if (typeof d.avatar === 'string' && d.avatar.length <= 8) p.avatar = d.avatar;
+    if (typeof d.photo === 'string' && d.photo.indexOf('data:image/') === 0 && d.photo.length < 200000) p.photo = d.photo;
+  } catch(e){}
+  return p;
+}
+function storeProfile(p){
+  try { if (typeof localStorage !== 'undefined') localStorage.setItem(PROFILE_KEY, JSON.stringify(p)); } catch(e){}
+}
+
+/* ================= Sound settings (device-local) ================= */
+var SOUND_KEY = THEME.saveKey.replace('-save-', '-sound-');
+function loadSound(){
+  var s = { sfx: true, music: 0 };
+  try {
+    var raw = null;
+    if (typeof localStorage !== 'undefined') raw = localStorage.getItem(SOUND_KEY);
+    if (!raw) return s;
+    var d = JSON.parse(raw);
+    if (d && typeof d === 'object'){
+      if (typeof d.sfx === 'boolean') s.sfx = d.sfx;
+      if (typeof d.music === 'number' && d.music >= 0 && d.music <= 3) s.music = d.music|0;
+    }
+  } catch(e){}
+  return s;
+}
+function storeSound(s){
+  try { if (typeof localStorage !== 'undefined') localStorage.setItem(SOUND_KEY, JSON.stringify(s)); } catch(e){}
+}
+
+/* ================= Match-3 engine (pure) ================= */
+function emptyBoard(){
+  var b = [];
+  for (var r = 0; r < 8; r++) b.push([0,0,0,0,0,0,0,0]);
+  return b;
+}
+function cloneBoard(b){ return b.map(function(row){ return row.slice(); }); }
+function findMatches(board){
+  var matched = {}, groups = [], r, c, len, k;
+  for (r = 0; r < 8; r++){
+    c = 0;
+    while (c < 8){
+      var v = board[r][c];
+      if (v === 0){ c++; continue; }
+      len = 1;
+      while (c + len < 8 && board[r][c + len] === v) len++;
+      if (len >= 3){
+        var g = [];
+        for (k = 0; k < len; k++){ matched[r + ',' + (c + k)] = true; g.push([r, c + k]); }
+        groups.push({ type: v, cells: g });
+      }
+      c += len;
+    }
+  }
+  for (c = 0; c < 8; c++){
+    r = 0;
+    while (r < 8){
+      var v2 = board[r][c];
+      if (v2 === 0){ r++; continue; }
+      len = 1;
+      while (r + len < 8 && board[r + len][c] === v2) len++;
+      if (len >= 3){
+        var g2 = [], seen = {};
+        for (k = 0; k < len; k++){
+          var key = (r + k) + ',' + c;
+          if (!matched[key]){ matched[key] = true; g2.push([r + k, c]); }
+          seen[key] = true;
+        }
+        if (g2.length) groups.push({ type: v2, cells: g2 });
+      }
+      r += len;
+    }
+  }
+  var cells = Object.keys(matched).map(function(key){ var p = key.split(','); return [+p[0], +p[1]]; });
+  return { cells: cells, groups: groups, count: cells.length };
+}
+function createsMatch(board, r, c){
+  var v = board[r][c];
+  if (!v) return false;
+  var n = 1, i;
+  for (i = c - 1; i >= 0 && board[r][i] === v; i--) n++;
+  for (i = c + 1; i < 8 && board[r][i] === v; i++) n++;
+  if (n >= 3) return true;
+  n = 1;
+  for (i = r - 1; i >= 0 && board[i][c] === v; i--) n++;
+  for (i = r + 1; i < 8 && board[i][c] === v; i++) n++;
+  return n >= 3;
+}
+function swapCells(board, r1, c1, r2, c2){
+  var t = board[r1][c1]; board[r1][c1] = board[r2][c2]; board[r2][c2] = t;
+}
+function hasAnyMove(board){
+  for (var r = 0; r < 8; r++) for (var c = 0; c < 8; c++){
+    var dirs = [[0, 1], [1, 0]];
+    for (var d = 0; d < 2; d++){
+      var r2 = r + dirs[d][0], c2 = c + dirs[d][1];
+      if (r2 > 7 || c2 > 7) continue;
+      if (board[r][c] === board[r2][c2]) continue;
+      swapCells(board, r, c, r2, c2);
+      var ok = createsMatch(board, r, c) || createsMatch(board, r2, c2);
+      swapCells(board, r, c, r2, c2);
+      if (ok) return true;
+    }
+  }
+  return false;
+}
+function fillBoard(rng){
+  var board = emptyBoard(), r, c, v, guard = 0;
+  do {
+    for (r = 0; r < 8; r++) for (c = 0; c < 8; c++){
+      do { v = 1 + Math.floor(rng() * STONE_TYPES); board[r][c] = v; }
+      while ((c >= 2 && board[r][c-1] === v && board[r][c-2] === v) ||
+             (r >= 2 && board[r-1][c] === v && board[r-2][c] === v));
+    }
+    guard++;
+  } while (!hasAnyMove(board) && guard < 60);
+  return board;
+}
+function collapseBoard(board, rng){
+  for (var c = 0; c < 8; c++){
+    var write = 7;
+    for (var r = 7; r >= 0; r--){
+      if (board[r][c] !== 0){
+        board[write][c] = board[r][c];
+        if (write !== r) board[r][c] = 0;
+        write--;
+      }
+    }
+    for (var r2 = write; r2 >= 0; r2--) board[r2][c] = 1 + Math.floor(rng() * STONE_TYPES);
+  }
+}
+/* One full resolution: cascades until the board settles. Mutates board.
+   Returns score/petals earned, flowers to plant, golden flag, max chain. */
+function resolveBoard(board, rng){
+  var total = { score:0, petals:0, flowers:[], golden:false, goldenBonus:0, maxChain:0, cascades:0, cleared:0 };
+  var chain = 0;
+  while (true){
+    var m = findMatches(board);
+    if (m.count === 0) break;
+    chain++;
+    total.cascades = chain;
+    total.maxChain = chain;
+    total.score += m.count * 10 * chain;
+    total.petals += m.count + (chain - 1) * 2;
+    total.cleared += m.count;
+    m.groups.forEach(function(g){ total.flowers.push(g.type - 1); });
+    if (rng() < RARE_BLOOM_CHANCE){
+      total.golden = true;
+      total.goldenBonus += RARE_BLOOM_BONUS;
+      total.petals += RARE_BLOOM_BONUS;
+    }
+    m.cells.forEach(function(cell){ board[cell[0]][cell[1]] = 0; });
+    collapseBoard(board, rng);
+  }
+  return total;
+}
+/* A swap is legal only if adjacent and it makes a match. Pure check on a clone. */
+function trySwap(board, r1, c1, r2, c2){
+  if (Math.abs(r1 - r2) + Math.abs(c1 - c2) !== 1) return { ok:false, reason:'not-adjacent' };
+  if (r1 < 0 || r1 > 7 || c1 < 0 || c1 > 7 || r2 < 0 || r2 > 7 || c2 < 0 || c2 > 7) return { ok:false, reason:'off-board' };
+  var b = cloneBoard(board);
+  swapCells(b, r1, c1, r2, c2);
+  var m = findMatches(b);
+  if (m.count === 0) return { ok:false, reason:'no-match' };
+  return { ok:true, board: b };
+}
+function createRound(meta, rng){
+  rng = rng || Math.random;
+  return {
+    board: fillBoard(rng), score: 0, roundPetals: 0, movesLeft: roundMoves(meta),
+    over: false, rerollsUsed: 0, lastSwap: null, flowersThisRound: 0, goldenThisRound: 0
+  };
+}
+function useReroll(round, meta, rng){
+  rng = rng || Math.random;
+  if (round.over) return { ok:false, reason:'round-over' };
+  var free = round.rerollsUsed < 1;
+  if (!free && meta.rerollTokens <= 0) return { ok:false, reason:'no-tokens' };
+  if (!free) meta.rerollTokens--;
+  round.rerollsUsed++;
+  round.board = fillBoard(rng);
+  round.lastSwap = null;
+  return { ok:true, cost: free ? 0 : 1 };
+}
+function useUndo(round, meta){
+  if (round.over) return { ok:false, reason:'round-over' };
+  if (meta.undoTokens <= 0) return { ok:false, reason:'no-tokens' };
+  if (!round.lastSwap) return { ok:false, reason:'no-move' };
+  var s = round.lastSwap;
+  round.board = cloneBoard(s.board);
+  round.score = s.score; round.roundPetals = s.roundPetals;
+  round.movesLeft = s.movesLeft;
+  meta.bank = s.bank; meta.lifetime = s.lifetime;
+  meta.undoTokens--;
+  round.lastSwap = null;
+  return { ok:true };
+}
+
+/* ================= UI layer (browser only) ================= */
+if (typeof document !== 'undefined' && document.getElementById && document.getElementById('board')){
+  var save = loadSave();
+  var meta = save.meta;
+  var rngForRun = Math.random;
+  var round = createRound(meta, rngForRun);
+  var selected = null;
+  var busy = false;
+  var bombArmed = false;
+  var boardEl = document.getElementById('board');
+  var msgEl = document.getElementById('msg');
+  var overlayEl = document.getElementById('overlay');
+  var overlayCard = document.getElementById('overlayCard');
+
+  function persist(){
+    if (round.score > save.best) save.best = round.score;
+    save.meta = meta;
+    persistSave(save);
+  }
+  function say(text){ msgEl.textContent = text; }
+
+  /* ---- garden (persists between sessions — flowers stay planted) ---- */
+  function renderGarden(){
+    var wrap = document.getElementById('gardenFlowers');
+    var show = save.garden.slice(-48);
+    if (!show.length){
+      wrap.innerHTML = '<span style="font-size:14px;color:var(--muted);">Nothing planted yet — your first match plants the first flower.</span>';
+    } else {
+      wrap.innerHTML = show.map(function(f){
+        if (f === -1) return '<span class="golden" title="Rare golden bloom">' + GOLDEN_FLOWER + '</span>';
+        return '<span>' + FLOWER_EMOJI[f] + '</span>';
+      }).join('');
+    }
+    var nm = nextMilestone(save.garden.length);
+    document.getElementById('gardenMeta').textContent =
+      save.garden.length + (save.garden.length === 1 ? ' flower' : ' flowers') + ' · ' + gardenName(save.garden.length) +
+      (nm ? ' · ' + (nm - save.garden.length) + ' to next milestone' : ' · fully grown!');
+  }
+  function plantFlowers(types, golden){
+    var before = save.garden.length;
+    types.forEach(function(t){ save.garden.push(t); round.flowersThisRound++; });
+    if (golden){ save.garden.push(-1); save.golden++; round.goldenThisRound++; }
+    var after = save.garden.length;
+    for (var i = 0; i < GARDEN_MILESTONES.length; i++){
+      if (before < GARDEN_MILESTONES[i] && after >= GARDEN_MILESTONES[i]){
+        meta.bank += 25; meta.lifetime += 25;
+        say('🌿 Garden milestone — ' + GARDEN_MILESTONES[i] + ' flowers! Your ' + gardenName(after) + ' pays +25 bonus Petals.');
+        sfx('win');
+      }
+    }
+    renderGarden();
+  }
+
+  /* ---- HUD / board rendering ---- */
+  function renderHud(){
+    document.getElementById('score').textContent = round.score;
+    document.getElementById('moves').textContent = round.movesLeft;
+    document.getElementById('best').textContent = Math.max(save.best, round.score);
+    document.getElementById('bank').textContent = meta.bank;
+    var li = levelInfo(meta.lifetime);
+    document.getElementById('levelLabel').textContent =
+      'Circle Level ' + li.level + ' — ' + (li.nextAt - meta.lifetime) + ' ' + THEME.currency + ' to Level ' + (li.level + 1);
+    document.getElementById('levelFill').style.width = Math.min(100, Math.round(100 * li.into / li.span)) + '%';
+    document.getElementById('shopBank').textContent = meta.bank;
+    var undoBtn = document.getElementById('undoBtn');
+    undoBtn.textContent = '↩ Undo (' + meta.undoTokens + ')';
+    if (meta.undoTokens > 0 && round.lastSwap && !round.over) undoBtn.classList.remove('unavailable');
+    else undoBtn.classList.add('unavailable');
+    var rr = document.getElementById('rerollBtn');
+    rr.textContent = round.rerollsUsed < 1 ? '🔀 Reroll (free)' : '🔀 Reroll (' + meta.rerollTokens + ' tokens)';
+    var bb = document.getElementById('bombBtn');
+    bb.textContent = bombArmed ? '💣 Tap a stone…' : '💣 Bloom Bomb (' + meta.bombs + ')';
+    renderProfileChip();
+  }
+  function renderBoard(matchedSet, goldenHit){
+    boardEl.innerHTML = '';
+    for (var r = 0; r < 8; r++) for (var c = 0; c < 8; c++){
+      var d = document.createElement('div');
+      var v = round.board[r][c];
+      d.className = 'cell'; d.dataset.r = r; d.dataset.c = c;
+      if (v !== 0){
+        d.classList.add('filled');
+        d.style.background = STONE_COLORS[v - 1];
+        var sp = document.createElement('span');
+        sp.className = 'stone'; sp.textContent = STONE_GLYPHS[v - 1];
+        d.appendChild(sp);
+      }
+      if (selected && selected[0] === r && selected[1] === c) d.classList.add('sel');
+      if (matchedSet && matchedSet[r + ',' + c]){
+        d.classList.add('matched');
+        if (goldenHit) d.classList.add('goldenMatch');
+      }
+      boardEl.appendChild(d);
+    }
+  }
+  function renderAll(){ renderHud(); renderBoard(); renderGarden(); renderShop(); }
+  function spawnPetals(cells, colorIdx, golden){
+    var rect = boardEl.getBoundingClientRect();
+    var cellPx = rect.width / 8;
+    cells.forEach(function(cell){
+      for (var i = 0; i < 3; i++){
+        var p = document.createElement('span');
+        p.className = 'petal-particle';
+        p.style.background = golden ? '#ffd700' : STONE_COLORS[colorIdx];
+        p.style.left = (cell[1] * cellPx + cellPx / 2) + 'px';
+        p.style.top = (cell[0] * cellPx + cellPx / 2) + 'px';
+        var ang = Math.random() * 6.283, dist = 22 + Math.random() * 34;
+        p.style.setProperty('--dx', Math.cos(ang) * dist + 'px');
+        p.style.setProperty('--dy', Math.sin(ang) * dist + 'px');
+        boardEl.appendChild(p);
+        (function(el){ setTimeout(function(){ el.remove(); }, 650); })(p);
+      }
+    });
+  }
+
+  /* ---- profile ---- */
+  var profile = loadProfile();
+  var pendingAvatar = profile.avatar;
+  var pendingPhoto = null;
+  function escHtml(s){ return String(s).replace(/[&<>"']/g, function(ch){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[ch]; }); }
+  function avatarHTML(photo, avatar){
+    if (photo) return '<img src="' + photo + '" alt="">';
+    return '<span class="p-av">' + (avatar || '👤') + '</span>';
+  }
+  function profileBadgeHTML(){
+    if (!profile.name && !profile.avatar && !profile.photo) return '';
+    return avatarHTML(profile.photo, profile.avatar) + '<span>' + escHtml(profile.name || 'Player') + '</span>';
+  }
+  function renderProfileChip(){
+    var a = document.getElementById('profileAvatar');
+    if (a) a.innerHTML = avatarHTML(profile.photo, profile.avatar);
+    var n = document.getElementById('profileName');
+    if (n) n.textContent = profile.name || 'Set up profile';
+  }
+  function renderProfilePreview(){
+    var photo = pendingPhoto === null ? profile.photo : pendingPhoto;
+    var name = document.getElementById('profileNameInput').value.replace(/^\s+|\s+$/g, '');
+    document.getElementById('profilePreview').innerHTML =
+      avatarHTML(photo, pendingAvatar) + '<span>' + escHtml(name || 'Player') + '</span>';
+  }
+  function renderAvatarOpts(){
+    var wrap = document.getElementById('avatarOpts');
+    wrap.innerHTML = '';
+    AVATAR_CHOICES.forEach(function(av){
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'avatar-opt' + (pendingAvatar === av && !pendingPhoto ? ' sel' : '');
+      b.textContent = av;
+      b.addEventListener('click', function(){
+        pendingAvatar = av; pendingPhoto = '';
+        renderAvatarOpts(); renderProfilePreview();
+      });
+      wrap.appendChild(b);
+    });
+  }
+  function renderProfileStats(){
+    document.getElementById('profileStats').innerHTML =
+      '<b>Best score:</b> ' + save.best + ' · <b>Circle Level:</b> ' + levelInfo(meta.lifetime).level +
+      '<br><b>Lifetime ' + THEME.currency + ':</b> ' + meta.lifetime + ' · <b>Bank:</b> ' + meta.bank +
+      '<br><b>Garden:</b> ' + save.garden.length + ' flowers (' + save.golden + ' golden) · <b>Daily streak:</b> ' + save.daily.streak + (save.daily.streak === 1 ? ' day' : ' days');
+  }
+  function hidePanels(except){
+    ['helpPanel','shopPanel','sharePanel','profilePanel','soundPanel','boostPanel','boostSoonPanel'].forEach(function(id){
+      if (id === except) return;
+      var el = document.getElementById(id);
+      if (el) el.hidden = true;
+    });
+  }
+  document.getElementById('profileChip').addEventListener('click', function(){
+    var p = document.getElementById('profilePanel');
+    var opening = p.hidden;
+    hidePanels('profilePanel');
+    p.hidden = !opening;
+    if (opening){
+      document.getElementById('profileNameInput').value = profile.name;
+      pendingAvatar = profile.avatar; pendingPhoto = null;
+      renderAvatarOpts(); renderProfilePreview(); renderProfileStats();
+    }
+  });
+  document.getElementById('profileNameInput').addEventListener('input', renderProfilePreview);
+  document.getElementById('photoBtn').addEventListener('click', function(){
+    document.getElementById('photoInput').click();
+  });
+  document.getElementById('photoRemoveBtn').addEventListener('click', function(){
+    pendingPhoto = '';
+    renderAvatarOpts(); renderProfilePreview();
+  });
+  document.getElementById('photoInput').addEventListener('change', function(ev){
+    var file = ev.target.files && ev.target.files[0];
+    ev.target.value = '';
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function(){
+      var img = new Image();
+      img.onload = function(){
+        try {
+          var cv = document.createElement('canvas');
+          cv.width = 96; cv.height = 96;
+          var ctx2 = cv.getContext('2d');
+          var side = Math.min(img.width, img.height);
+          ctx2.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 96, 96);
+          pendingPhoto = cv.toDataURL('image/jpeg', 0.85);
+          renderAvatarOpts(); renderProfilePreview();
+          say('Photo ready — tap Save profile to keep it on this device.');
+        } catch(e){ say('That photo could not be used — try another.'); }
+      };
+      img.onerror = function(){ say('That photo could not be read — try another.'); };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+  document.getElementById('profileSave').addEventListener('click', function(){
+    profile.name = document.getElementById('profileNameInput').value.replace(/^\s+|\s+$/g, '').slice(0, 24);
+    profile.avatar = pendingAvatar;
+    if (pendingPhoto !== null) profile.photo = pendingPhoto;
+    storeProfile(profile);
+    renderProfileChip();
+    document.getElementById('profilePanel').hidden = true;
+    say('Profile saved — it stays on this device.');
+  });
+  document.getElementById('profileClose').addEventListener('click', function(){
+    document.getElementById('profilePanel').hidden = true;
+  });
+
+  /* ---- share ---- */
+  var SHARE_URL = 'https://www.sglifeinsurance.com/gardenstones/';
+  var SHARE_NAME = 'Garden Stones';
+  var SHARE_GAME_TEXT = 'Play Garden Stones — a calm match-3 where every match blooms a flower in a garden that stays planted, and Petals never reset:';
+  var shareModeText = '';
+  var shareLink = SHARE_URL;
+  function shareScoreText(){
+    var li = levelInfo(meta.lifetime);
+    return (profile.name || 'I') + ' scored ' + round.score + ' in ' + SHARE_NAME + ' (best ' + Math.max(save.best, round.score) +
+      ') — Circle Level ' + li.level + ', a garden of ' + save.garden.length + ' flowers, and ' + meta.lifetime + ' ' + THEME.currency + ' earned for life. Can you beat that?';
+  }
+  function challengeLink(score){
+    if (runMode === 'daily') return SHARE_URL + '?daily=1';
+    return SHARE_URL + '?c=' + runSeed + '&s=' + score;
+  }
+  function setShareLinks(text, link){
+    shareModeText = text;
+    shareLink = link || SHARE_URL;
+    document.getElementById('sharePreview').textContent = text;
+    document.getElementById('shareFb').href = 'https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(shareLink) + '&quote=' + encodeURIComponent(text);
+    document.getElementById('shareX').href = 'https://twitter.com/intent/tweet?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent(shareLink);
+    document.getElementById('shareWa').href = 'https://wa.me/?text=' + encodeURIComponent(text + ' ' + shareLink);
+  }
+  function openSharePanel(text, link){
+    hidePanels('sharePanel');
+    document.getElementById('sharePanel').hidden = false;
+    setShareLinks(text, link);
+  }
+  function nativeShare(text, link){
+    if (navigator.share){
+      navigator.share({ title: SHARE_NAME, text: text, url: link }).catch(function(){});
+      return true;
+    }
+    return false;
+  }
+  function legacyCopyText(t){
+    var ta = document.createElement('textarea');
+    ta.value = t; ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch(e){}
+    document.body.removeChild(ta);
+  }
+  function copyShareLink(){
+    var full = (shareModeText ? shareModeText + ' ' : '') + shareLink;
+    function done(){ say('Copied! Paste it anywhere to share.'); }
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(full).then(done, function(){ legacyCopyText(full); done(); });
+    } else { legacyCopyText(full); done(); }
+  }
+  document.getElementById('shareBtn').addEventListener('click', function(){
+    var p = document.getElementById('sharePanel');
+    var opening = p.hidden;
+    hidePanels('sharePanel');
+    p.hidden = !opening;
+    if (opening) setShareLinks(shareScoreText(), challengeLink(round.score));
+  });
+  document.getElementById('shareScoreBtn').addEventListener('click', function(){
+    var t = shareScoreText(); var link = challengeLink(round.score);
+    setShareLinks(t, link);
+    if (!nativeShare(t, link)) say('Pick where to share below — or copy the link.');
+  });
+  document.getElementById('shareGameBtn').addEventListener('click', function(){
+    var t = SHARE_GAME_TEXT;
+    setShareLinks(t, SHARE_URL);
+    if (!nativeShare(t, SHARE_URL)) say('Pick where to share below — or copy the link.');
+  });
+  document.getElementById('shareCopyBtn').addEventListener('click', copyShareLink);
+  document.getElementById('shareClose').addEventListener('click', function(){
+    document.getElementById('sharePanel').hidden = true;
+  });
+
+  /* ---- boosts: paid Petal packs (shortcut only — everything is earnable) ---- */
+  /* PAYMENT LINKS: drop each tier's Stripe Payment Link URL into PACK_LINKS.
+     Keys are the pack amounts; each Stripe link must redirect back to this page
+     with ?pack=<amount> appended (e.g. ?pack=900) so the credit lands on return.
+     A tier with an empty link shows the honest "opens when payments go live" panel. */
+  var PACK_LINKS = { 150: '', 900: '', 2000: '', 4600: '' };
+  var BOOST_PACKS = [
+    { id:'boost-099',  price:'0.99',  amount:150 },
+    { id:'boost-499',  price:'4.99',  amount:900 },
+    { id:'boost-999',  price:'9.99',  amount:2000, tag:'Best Value' },
+    { id:'boost-1999', price:'19.99', amount:4600 }
+  ];
+  function renderBoosts(){
+    var wrap = document.getElementById('boostItems');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    BOOST_PACKS.forEach(function(pack){
+      var row = document.createElement('div');
+      row.className = 'shop-item';
+      var info = document.createElement('div');
+      info.className = 'info';
+      info.innerHTML = '<div class="nm">' + pack.amount + ' ' + THEME.currency + (pack.tag ? ' <span style="color:var(--accent);">· ' + pack.tag + '</span>' : '') + '</div>' +
+        '<div class="ds">Goes straight into your bank and spends exactly like earned ' + THEME.currency + '.</div>';
+      var btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'btn buy primary';
+      btn.textContent = 'Buy — $' + pack.price;
+      btn.setAttribute('data-boost-pack', pack.id);
+      btn.addEventListener('click', function(){ boostCheckout(pack); });
+      row.appendChild(info); row.appendChild(btn);
+      wrap.appendChild(row);
+    });
+  }
+  function boostCheckout(pack){
+    var link = PACK_LINKS[pack.amount];
+    if (link){ window.location.href = link; return; }
+    document.getElementById('boostSoonText').textContent =
+      'The ' + pack.amount + ' ' + THEME.currency + ' pack ($' + pack.price + ') opens when payments go live — ' +
+      'everything here can also be earned by playing. Buying is only a shortcut, never a requirement.';
+    hidePanels('boostSoonPanel');
+    document.getElementById('boostSoonPanel').hidden = false;
+  }
+  function applyPackCredit(){
+    var params = null;
+    try { params = new URLSearchParams(location.search); } catch(e){}
+    if (!params) return;
+    var amt = parseInt(params.get('pack'), 10);
+    if (!amt || !PACK_LINKS[amt]) return;
+    meta.bank += amt; /* bank only — bought Petals are not "lifetime earned" */
+    persist();
+    try { history.replaceState(null, '', location.pathname); } catch(e){}
+    say('⚡ Boost credited: +' + amt + ' ' + THEME.currency + ' added to your bank. Thank you!');
+  }
+  document.getElementById('boostBtn').addEventListener('click', function(){
+    var p = document.getElementById('boostPanel');
+    var opening = p.hidden;
+    hidePanels('boostPanel');
+    p.hidden = !opening;
+    if (opening) renderBoosts();
+  });
+  document.getElementById('boostClose').addEventListener('click', function(){
+    document.getElementById('boostPanel').hidden = true;
+  });
+  document.getElementById('boostSoonClose').addEventListener('click', function(){
+    document.getElementById('boostSoonPanel').hidden = true;
+  });
+
+  /* ---- sound & built-in music (WebAudio, synthesized — no audio files, no autoplay) ---- */
+  var soundSettings = loadSound();
+  var audioCtx = null, musicBus = null, sfxBus = null;
+  var musicTimer = null, musicStep = 0, musicTrack = null;
+  var MUSIC_TRACKS = [
+    { bar:6, wave:'sine', padVol:0.45, chords:[[48,55,59,64],[45,52,57,60],[43,50,55,59],[41,48,53,57]], pluck:{ notes:[72,76,79], chance:0.3 }, pluckVol:0.15 },
+    { bar:5, wave:'triangle', padVol:0.4, chords:[[50,57,61,66],[48,55,60,64],[45,52,57,61],[43,50,55,59]], pluck:{ notes:[74,77,81], chance:0.26 }, pluckVol:0.14 },
+    { bar:7, wave:'sine', padVol:0.45, chords:[[45,52,57,60],[41,48,53,57],[43,50,55,59],[40,47,52,55]], pluck:{ notes:[69,72,76,79], chance:0.2 }, pluckVol:0.13 }
+  ];
+  function ensureAudio(){
+    if (audioCtx){ if (audioCtx.state === 'suspended') audioCtx.resume(); return true; }
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return false;
+      audioCtx = new AC();
+      musicBus = audioCtx.createGain(); musicBus.gain.value = 0.15; musicBus.connect(audioCtx.destination);
+      sfxBus = audioCtx.createGain(); sfxBus.gain.value = 0.45; sfxBus.connect(audioCtx.destination);
+      return true;
+    } catch(e){ return false; }
+  }
+  function tone(dest, freq, t0, dur, type, vol){
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + dur * 0.25);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(dest);
+    o.start(t0); o.stop(t0 + dur + 0.05);
+  }
+  function sfx(kind){
+    if (!soundSettings.sfx || !audioCtx) return;
+    var t = audioCtx.currentTime;
+    if (kind === 'swap') tone(sfxBus, 392, t, 0.09, 'sine', 0.14);
+    else if (kind === 'bad') tone(sfxBus, 196, t, 0.14, 'sine', 0.12);
+    else if (kind === 'bloom'){ tone(sfxBus, 523.25, t, 0.16, 'sine', 0.2); tone(sfxBus, 783.99, t + 0.06, 0.2, 'sine', 0.16); }
+    else if (kind === 'golden'){ [1318.5, 1568, 2093, 1046.5].forEach(function(f, i){ tone(sfxBus, f, t + i * 0.07, 0.3, 'sine', 0.18); }); }
+    else if (kind === 'win'){ [523.25, 659.25, 783.99, 1046.5].forEach(function(f, i){ tone(sfxBus, f, t + i * 0.09, 0.25, 'sine', 0.2); }); }
+    else if (kind === 'end'){ tone(sfxBus, 392, t, 0.25, 'sine', 0.18); tone(sfxBus, 523.25, t + 0.12, 0.35, 'sine', 0.16); }
+  }
+  function chimeArpeggio(chain){
+    if (!soundSettings.sfx || !audioCtx) return;
+    var notes = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
+    var n = Math.min(notes.length, 2 + chain);
+    var t = audioCtx.currentTime;
+    for (var i = 0; i < n; i++)
+      tone(sfxBus, notes[i], t + i * 0.11, 0.55, 'sine', 0.13);
+  }
+  function midiHz(m){ return 440 * Math.pow(2, (m - 69) / 12); }
+  function scheduleBar(){
+    if (!audioCtx || !musicTrack) return;
+    var tr = musicTrack;
+    var t = audioCtx.currentTime + 0.06;
+    var chord = tr.chords[musicStep % tr.chords.length];
+    for (var i = 0; i < chord.length; i++)
+      tone(musicBus, midiHz(chord[i]), t, tr.bar * 1.05, tr.wave, tr.padVol);
+    if (tr.pluck){
+      for (var j = 0; j < tr.pluck.notes.length; j++){
+        if (Math.random() < tr.pluck.chance)
+          tone(musicBus, midiHz(tr.pluck.notes[j]), t + Math.random() * tr.bar * 0.85, 0.7, 'sine', tr.pluckVol);
+      }
+    }
+    musicStep++;
+    musicTimer = setTimeout(scheduleBar, tr.bar * 1000);
+  }
+  function startMusic(){
+    stopMusic();
+    if (!audioCtx || soundSettings.music === 0) return;
+    musicTrack = MUSIC_TRACKS[soundSettings.music - 1];
+    if (!musicTrack) return;
+    musicStep = 0;
+    scheduleBar();
+  }
+  function stopMusic(){ if (musicTimer){ clearTimeout(musicTimer); musicTimer = null; } }
+  function renderSoundPanel(){
+    document.getElementById('sfxToggle').checked = soundSettings.sfx;
+    var opts = document.getElementsByName('musicOpt');
+    for (var i = 0; i < opts.length; i++) opts[i].checked = (+opts[i].value === soundSettings.music);
+  }
+  document.getElementById('soundBtn').addEventListener('click', function(){
+    var p = document.getElementById('soundPanel');
+    var opening = p.hidden;
+    hidePanels('soundPanel');
+    p.hidden = !opening;
+    if (opening) renderSoundPanel();
+  });
+  document.getElementById('soundClose').addEventListener('click', function(){
+    document.getElementById('soundPanel').hidden = true;
+  });
+  document.getElementById('sfxToggle').addEventListener('change', function(ev){
+    soundSettings.sfx = !!ev.target.checked;
+    storeSound(soundSettings);
+    if (soundSettings.sfx && ensureAudio()) sfx('bloom');
+  });
+  Array.prototype.forEach.call(document.getElementsByName('musicOpt'), function(r){
+    r.addEventListener('change', function(){
+      if (!r.checked) return;
+      soundSettings.music = +r.value;
+      storeSound(soundSettings);
+      if (soundSettings.music > 0){ if (ensureAudio()) startMusic(); }
+      else stopMusic();
+    });
+  });
+  /* Audio may only start from an explicit tap: the first tap anywhere wakes the
+     context, and only if the player has sound or music switched on. Nothing
+     ever autoplays, and with both off the game stays silent so the player's
+     own music (Apple Music, Spotify…) is never interrupted. */
+  document.addEventListener('pointerdown', function(){
+    if (!soundSettings.sfx && soundSettings.music === 0) return;
+    if (ensureAudio() && soundSettings.music > 0 && !musicTimer) startMusic();
+  });
+
+  /* ---- runs: normal / challenge / daily ---- */
+  var runMode = 'normal';
+  var runSeed = 1;
+  var challengeTarget = 0;
+  function newSeed(){ return Math.floor(Math.random() * 2000000000) + 1; }
+  function startRun(mode, seed, target){
+    runMode = mode; runSeed = seed; challengeTarget = target || 0;
+    rngForRun = mulberry32(seed >>> 0);
+    round = createRound(meta, rngForRun);
+    selected = null; busy = false; bombArmed = false;
+    overlayEl.hidden = true;
+    persist(); renderAll(); renderBanner();
+    if (mode === 'challenge') say('Challenge board dealt — the exact stones your friend started from. Good luck!');
+    else if (mode === 'daily') say('Daily board dealt — everyone starts from these same stones today.');
+    else say('Tap a stone, then tap its neighbour to swap.');
+  }
+  function startDailyRun(){
+    startRun('daily', seedFromString(THEME.saveKey + ':daily:' + dateKeyLocal(new Date())), 0);
+  }
+  function renderBanner(){
+    var b = document.getElementById('runBanner');
+    if (runMode === 'challenge'){
+      b.hidden = false;
+      b.textContent = '🎯 Challenge! Your friend scored ' + challengeTarget + ' starting from this exact board — beat it!';
+    } else if (runMode === 'daily'){
+      b.hidden = false;
+      b.textContent = '🗓️ Today\'s Daily board — the same starting stones for everyone today. Finish it to build your daily streak!';
+    } else b.hidden = true;
+  }
+  function recordDaily(){
+    var key = dateKeyLocal(new Date());
+    var prev = save.daily.results[key];
+    if (!prev){
+      var y = dateKeyLocal(new Date(Date.now() - 86400000));
+      save.daily.streak = (save.daily.lastKey === y) ? save.daily.streak + 1 : 1;
+      save.daily.lastKey = key;
+    }
+    if (!prev || round.score > prev.score)
+      save.daily.results[key] = { score: round.score, flowers: round.flowersThisRound, level: levelInfo(meta.lifetime).level };
+    persist();
+  }
+  document.getElementById('dailyBtn').addEventListener('click', function(){ startDailyRun(); });
+
+  /* ---- cascade resolution (animated, mirrors resolveBoard scoring) ---- */
+  function awardCascade(m, chain, golden){
+    round.score += m.count * 10 * chain;
+    var petals = m.count + (chain - 1) * 2 + (golden ? RARE_BLOOM_BONUS : 0);
+    round.roundPetals += petals;
+    meta.bank += petals; meta.lifetime += petals;
+    var types = m.groups.map(function(g){ return g.type - 1; });
+    plantFlowers(types, golden);
+  }
+  function stepResolve(chain){
+    var m = findMatches(round.board);
+    if (m.count === 0){ finishResolution(); return; }
+    chain++;
+    var golden = rngForRun() < RARE_BLOOM_CHANCE;
+    var set = {};
+    m.cells.forEach(function(cell){ set[cell[0] + ',' + cell[1]] = true; });
+    renderBoard(set, golden);
+    m.groups.forEach(function(g){ spawnPetals(g.cells, g.type - 1, golden); });
+    if (golden){ sfx('golden'); say('🌟 RARE BLOOM! A golden flower joins your garden — +' + RARE_BLOOM_BONUS + ' bonus Petals!'); }
+    else if (chain >= 4){ chimeArpeggio(chain); say('🎐 Cascade ×' + chain + ' — hear the wind chimes!'); }
+    else if (chain >= 2) say('Cascade ×' + chain + '!');
+    else sfx('bloom');
+    setTimeout(function(){
+      awardCascade(m, chain, golden);
+      m.cells.forEach(function(cell){ round.board[cell[0]][cell[1]] = 0; });
+      collapseBoard(round.board, rngForRun);
+      persist(); renderAll();
+      stepResolve(chain);
+    }, 300);
+  }
+  function finishResolution(){
+    busy = false;
+    renderAll();
+    if (!hasAnyMove(round.board)){
+      round.board = fillBoard(rngForRun);
+      renderAll();
+      say('The garden reshuffled itself — no moves were left. Fresh stones, no charge!');
+    }
+    if (round.movesLeft <= 0 && !round.over){
+      round.over = true;
+      persist();
+      showGameOver();
+    }
+  }
+  function attemptSwap(r1, c1, r2, c2){
+    if (busy || round.over) return;
+    var res = trySwap(round.board, r1, c1, r2, c2);
+    if (!res.ok){
+      sfx('bad');
+      renderBoard();
+      setTimeout(function(){ renderBoard(); }, 120);
+      say('Those two don\'t make a match — swaps need 3 in a row.');
+      return;
+    }
+    round.lastSwap = {
+      board: cloneBoard(round.board), score: round.score, roundPetals: round.roundPetals,
+      movesLeft: round.movesLeft, bank: meta.bank, lifetime: meta.lifetime
+    };
+    round.board = res.board;
+    round.movesLeft--;
+    selected = null;
+    busy = true;
+    sfx('swap');
+    renderAll();
+    stepResolve(0);
+  }
+  function fireBomb(r, c){
+    var type = round.board[r][c];
+    if (!type) return;
+    meta.bombs--;
+    bombArmed = false;
+    round.lastSwap = null;
+    round.movesLeft = Math.max(0, round.movesLeft - 1);
+    busy = true;
+    var cells = [];
+    for (var rr = 0; rr < 8; rr++) for (var cc = 0; cc < 8; cc++)
+      if (round.board[rr][cc] === type){ cells.push([rr, cc]); round.board[rr][cc] = 0; }
+    round.score += cells.length * 10;
+    round.roundPetals += cells.length;
+    meta.bank += cells.length; meta.lifetime += cells.length;
+    plantFlowers([type - 1], false);
+    spawnPetals(cells, type - 1, false);
+    sfx('win');
+    say('💣 Bloom Bomb! ' + cells.length + ' stones bloomed at once.');
+    collapseBoard(round.board, rngForRun);
+    persist(); renderAll();
+    stepResolve(0);
+  }
+
+  /* ---- board input: tap-tap or swipe ---- */
+  var pointerStart = null;
+  function cellFromEvent(ev){
+    var el = document.elementFromPoint(ev.clientX, ev.clientY);
+    while (el && el !== boardEl && !(el.dataset && el.dataset.r !== undefined)) el = el.parentNode;
+    if (!el || !el.dataset || el.dataset.r === undefined) return null;
+    return [+el.dataset.r, +el.dataset.c];
+  }
+  boardEl.addEventListener('pointerdown', function(ev){
+    if (busy || round.over) return;
+    var cell = cellFromEvent(ev);
+    if (cell) pointerStart = { cell: cell, x: ev.clientX, y: ev.clientY };
+  });
+  boardEl.addEventListener('pointerup', function(ev){
+    if (busy || round.over || !pointerStart) return;
+    var start = pointerStart; pointerStart = null;
+    var end = cellFromEvent(ev);
+    if (bombArmed){
+      var target = end || start.cell;
+      bombArmed = false;
+      fireBomb(target[0], target[1]);
+      return;
+    }
+    if (end && (end[0] !== start.cell[0] || end[1] !== start.cell[1])){
+      attemptSwap(start.cell[0], start.cell[1], end[0], end[1]);
+      selected = null;
+      return;
+    }
+    var cell = start.cell;
+    if (!selected){ selected = cell; renderBoard(); return; }
+    if (selected[0] === cell[0] && selected[1] === cell[1]){ selected = null; renderBoard(); return; }
+    if (Math.abs(selected[0] - cell[0]) + Math.abs(selected[1] - cell[1]) === 1){
+      attemptSwap(selected[0], selected[1], cell[0], cell[1]);
+    } else { selected = cell; renderBoard(); }
+  });
+
+  /* ---- controls ---- */
+  document.getElementById('undoBtn').addEventListener('click', function(){
+    if (busy) return;
+    var res = useUndo(round, meta);
+    if (res.ok){ bombArmed = false; persist(); renderAll(); say('Undone — that swap never happened.'); }
+    else if (res.reason === 'no-tokens') say('No Undo tokens — grab a pack in the Garden Shop.');
+    else say('Nothing to undo right now.');
+  });
+  document.getElementById('rerollBtn').addEventListener('click', function(){
+    if (busy) return;
+    var res = useReroll(round, meta, rngForRun);
+    if (res.ok){ selected = null; persist(); renderAll(); say(res.cost ? 'Rerolled — one token spent.' : 'Rerolled — your free one for this round.'); }
+    else if (res.reason === 'no-tokens') say('No Reroll tokens left — grab a pack in the Garden Shop.');
+    else say('Nothing to reroll.');
+  });
+  document.getElementById('bombBtn').addEventListener('click', function(){
+    if (busy || round.over) return;
+    if (bombArmed){ bombArmed = false; renderHud(); say('Bloom Bomb put away.'); return; }
+    if (meta.bombs <= 0){ say('No Bloom Bombs — pick one up in the Garden Shop for 150 Petals.'); return; }
+    bombArmed = true;
+    renderHud();
+    say('💣 Bloom Bomb armed — tap any stone and every stone of its colour blooms!');
+  });
+  document.getElementById('newBtn').addEventListener('click', function(){
+    startRun('normal', newSeed());
+  });
+  document.getElementById('helpBtn').addEventListener('click', function(){
+    var p = document.getElementById('helpPanel');
+    var opening = p.hidden;
+    hidePanels('helpPanel');
+    p.hidden = !opening;
+  });
+  document.getElementById('shopBtn').addEventListener('click', function(){
+    var p = document.getElementById('shopPanel');
+    var opening = p.hidden;
+    hidePanels('shopPanel');
+    p.hidden = !opening;
+    if (opening) renderShop();
+  });
+  document.getElementById('shopClose').addEventListener('click', function(){
+    document.getElementById('shopPanel').hidden = true;
+  });
+  function renderShop(){
+    var wrap = document.getElementById('shopItems');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    SHOP.forEach(function(item){
+      var row = document.createElement('div');
+      row.className = 'shop-item';
+      var owned = item.perm && meta.owned[item.id];
+      var info = document.createElement('div');
+      info.className = 'info';
+      var extra = '';
+      if (item.id === 'undoPack') extra = ' You hold ' + meta.undoTokens + '.';
+      if (item.id === 'rerollPack') extra = ' You hold ' + meta.rerollTokens + '.';
+      if (item.id === 'bombPack') extra = ' You hold ' + meta.bombs + '.';
+      info.innerHTML = '<div class="nm">' + item.name + '</div><div class="ds">' + item.desc + extra + '</div>';
+      var btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'btn buy' + (owned ? '' : ' primary');
+      if (owned){ btn.textContent = 'Owned ✓'; btn.disabled = true; }
+      else if (meta.bank < item.price){ btn.textContent = 'Need ' + (item.price - meta.bank) + ' more'; btn.disabled = true; }
+      else btn.textContent = 'Buy — ' + item.price + ' ' + THEME.currency;
+      btn.addEventListener('click', function(){
+        var res = buyUpgrade(meta, item.id);
+        if (res.ok){ persist(); renderAll(); say(item.name + ' — yours!'); }
+        else renderShop();
+      });
+      row.appendChild(info); row.appendChild(btn);
+      wrap.appendChild(row);
+    });
+    document.getElementById('shopBank').textContent = meta.bank;
+  }
+
+  /* ---- round-over overlay (result card) ---- */
+  function showGameOver(){
+    persist();
+    if (runMode === 'daily') recordDaily();
+    sfx('end');
+    var li = levelInfo(meta.lifetime);
+    var verdict = '';
+    if (runMode === 'challenge'){
+      verdict = round.score > challengeTarget
+        ? '<p>🏆 <b>You beat the challenge score of ' + challengeTarget + '!</b></p>'
+        : round.score === challengeTarget
+          ? '<p>🤝 <b>Dead tie at ' + challengeTarget + '!</b></p>'
+          : '<p>🎯 The challenge was <b>' + challengeTarget + '</b> — you finished ' + (challengeTarget - round.score) + ' short. Play Again deals the same starting board for another run at it.</p>';
+    } else if (runMode === 'daily'){
+      var dr = save.daily.results[dateKeyLocal(new Date())];
+      verdict = '<p>🗓️ <b>Daily board complete!</b> Flowers planted this round: ' + round.flowersThisRound + ' · Circle Level ' + li.level +
+        '<br>Daily streak: <b>' + save.daily.streak + '</b> 🔥' + (dr && dr.score > round.score ? ' · Your best today: ' + dr.score : '') + '</p>';
+    }
+    overlayCard.innerHTML =
+      '<h2>Round over — your garden keeps every flower</h2>' +
+      (profileBadgeHTML() ? '<p class="profile-line">' + profileBadgeHTML() + '</p>' : '') +
+      '<div class="big-score">' + round.score + '</div>' +
+      '<p>Best: ' + save.best + ' · This round earned ' + round.roundPetals + ' ' + THEME.currency + ' and planted ' + round.flowersThisRound + ' flowers' + (round.goldenThisRound ? ' (including ' + round.goldenThisRound + ' golden!)' : '') + '</p>' +
+      '<p>Bank: ' + meta.bank + ' ' + THEME.currency + ' · Circle Level ' + li.level + ' · Garden: ' + save.garden.length + ' flowers — nothing resets but the board. Play again whenever you like.</p>' +
+      verdict +
+      '<button type="button" class="btn primary" id="againBtn">▶ Play Again</button>' +
+      '<button type="button" class="btn" id="ovShareBtn">📤 Share result</button>';
+    overlayEl.hidden = false;
+    document.getElementById('againBtn').addEventListener('click', function(){
+      overlayEl.hidden = true;
+      if (runMode === 'challenge') startRun('challenge', runSeed, challengeTarget);
+      else if (runMode === 'daily') startDailyRun();
+      else startRun('normal', newSeed());
+      say('');
+    });
+    document.getElementById('ovShareBtn').addEventListener('click', function(){
+      overlayEl.hidden = true;
+      openSharePanel(shareScoreText(), challengeLink(round.score));
+    });
+  }
+
+  /* ---- dusk mode & fireflies (after 6pm local) ---- */
+  function applyDusk(){
+    var dusk = isDuskHour(new Date().getHours());
+    document.body.classList.toggle('dusk', dusk);
+    var ff = document.getElementById('fireflies');
+    if (dusk && !ff.dataset.built){
+      ff.dataset.built = '1';
+      for (var i = 0; i < 14; i++){
+        var f = document.createElement('span');
+        f.className = 'firefly';
+        f.style.left = (Math.random() * 96) + 'vw';
+        f.style.top = (Math.random() * 90) + 'vh';
+        f.style.animationDelay = (Math.random() * 8) + 's';
+        f.style.animationDuration = (7 + Math.random() * 6) + 's';
+        ff.appendChild(f);
+      }
+    }
+    ff.hidden = !dusk;
+  }
+  applyDusk();
+  setInterval(applyDusk, 60000);
+
+  /* ---- a butterfly visits the garden now and then ---- */
+  function butterflyVisit(){
+    var strip = document.getElementById('gardenStrip');
+    if (!strip || document.hidden) return;
+    var b = document.createElement('span');
+    b.className = 'butterfly';
+    b.textContent = '🦋';
+    strip.appendChild(b);
+    setTimeout(function(){ b.remove(); }, 7200);
+  }
+  setTimeout(butterflyVisit, 20000);
+  setInterval(butterflyVisit, 90000);
+
+  /* iPhone: block pinch / double-tap zoom gestures during play */
+  document.addEventListener('gesturestart', function(ev){ ev.preventDefault(); });
+  document.addEventListener('gesturechange', function(ev){ ev.preventDefault(); });
+  document.addEventListener('dblclick', function(ev){ ev.preventDefault(); }, { passive:false });
+
+  /* ---- init: boost credit, then challenge link / daily link / fresh board ---- */
+  applyPackCredit();
+  renderAll();
+  var initParams = null;
+  try { initParams = new URLSearchParams(location.search); } catch(e){}
+  var cSeed = initParams ? parseInt(initParams.get('c'), 10) : NaN;
+  var cScore = initParams ? parseInt(initParams.get('s'), 10) : NaN;
+  if (initParams && initParams.get('daily') === '1') startDailyRun();
+  else if (cSeed > 0) startRun('challenge', cSeed, cScore > 0 ? cScore : 0);
+  else startRun('normal', newSeed());
+}
+
+if (typeof module !== 'undefined' && module.exports){
+  module.exports = {
+    THEME: THEME, STONE_TYPES: STONE_TYPES, STONE_COLORS: STONE_COLORS, FLOWER_EMOJI: FLOWER_EMOJI,
+    RARE_BLOOM_CHANCE: RARE_BLOOM_CHANCE, RARE_BLOOM_BONUS: RARE_BLOOM_BONUS, BASE_MOVES: BASE_MOVES,
+    SHOP: SHOP, newMeta: newMeta, buyUpgrade: buyUpgrade, roundMoves: roundMoves,
+    levelInfo: levelInfo, levelCum: levelCum, gardenName: gardenName, nextMilestone: nextMilestone,
+    mulberry32: mulberry32, seedFromString: seedFromString, dateKeyLocal: dateKeyLocal, isDuskHour: isDuskHour,
+    emptyBoard: emptyBoard, cloneBoard: cloneBoard, findMatches: findMatches, createsMatch: createsMatch,
+    hasAnyMove: hasAnyMove, fillBoard: fillBoard, collapseBoard: collapseBoard, resolveBoard: resolveBoard,
+    trySwap: trySwap, createRound: createRound, useReroll: useReroll, useUndo: useUndo,
+    loadSave: loadSave, persistSave: persistSave, loadProfile: loadProfile, storeProfile: storeProfile, PROFILE_KEY: PROFILE_KEY,
+    loadSound: loadSound, storeSound: storeSound, SOUND_KEY: SOUND_KEY
+  };
+}
+</script>
+</body>
+</html>
