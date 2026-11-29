@@ -57,6 +57,15 @@
   @keyframes flashAnim{
     0%{background:var(--flash);box-shadow:0 0 18px 6px var(--flash);transform:scale(1.12);}
     100%{background:var(--cell);box-shadow:none;transform:scale(1);}
+  .cell{position:relative;}
+  .cell.burst{animation:burstAnim .45s ease-out;z-index:2;}
+  @keyframes burstAnim{
+    0%{transform:scale(1);filter:brightness(1);}
+    30%{transform:scale(1.45);filter:brightness(2.4);}
+    100%{transform:scale(.15);filter:brightness(2.8);opacity:0;}
+  }
+  .cell .spark{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;pointer-events:none;z-index:3;animation:sparkFly .45s ease-out forwards;}
+  @keyframes sparkFly{to{transform:translate(var(--dx),var(--dy)) scale(.35);opacity:0;}}
   }
   #msg{text-align:center;min-height:24px;font-size:15px;font-weight:700;color:var(--accent);margin:2px 0;}
   #tray{display:flex;gap:10px;justify-content:center;align-items:flex-start;margin:8px auto 4px;min-height:86px;}
@@ -139,6 +148,7 @@
 
   <div class="controls">
     <button type="button" class="btn" id="undoBtn">↩ Undo</button>
+    <button type="button" class="btn" id="rotateBtn">⟳ Rotate</button>
     <button type="button" class="btn" id="rerollBtn">🔀 Reroll</button>
     <button type="button" class="btn primary" id="shopBtn">⬆ Upgrades</button>
     <button type="button" class="btn" id="helpBtn">? How to Play</button>
@@ -147,6 +157,7 @@
   <div class="panel" id="helpPanel" hidden>
     <h3>How to play</h3>
     <p><b>Tap a piece</b> below the board to pick it up (or drag it), then <b>tap the board</b> where it should land. Fill a whole row or column to clear it.</p>
+    <p><b>Spin a piece:</b> pick it up, then tap <b>⟳ Rotate</b> (or press R) to turn it 90°. A piece that won't fit one way often fits turned — and a row you complete <b>bursts</b> off the board.</p>
     <p><b>Scoring:</b> 1 point per stone placed, 10 per line cleared — clearing 2 or 3 lines at once multiplies the line points ×2 or ×3.</p>
     <p><b>Glow:</b> every line clear pays 25 Glow (combo clears pay 50, 75 or more per line), plus 1 per piece placed. Your Glow bank <b>never resets</b> — a finished round only ends the board, never your bank or your Circle Level.</p>
     <p><b>Upgrades</b> are bought with Glow and last forever: a bigger tray, bomb stones, charms, and more. Undo tokens are the one spendable extra — Undo returns your last placed piece to the tray (it can't undo a placement that cleared a line).</p>
@@ -337,10 +348,18 @@ function canPlace(board, shape, r, c){
   }
   return true;
 }
+function rotateShape(shape){
+  var cells = shape.cells.map(function(cell){ return [cell[1], shape.h - 1 - cell[0]]; });
+  return { cells: cells, h: shape.w, w: shape.h };
+}
 function pieceFitsAnywhere(board, piece){
-  for (var r = 0; r < 8; r++)
-    for (var c = 0; c < 8; c++)
-      if (canPlace(board, piece.shape, r, c)) return true;
+  var shape = piece.shape;
+  for (var k = 0; k < 4; k++){
+    for (var r = 0; r < 8; r++)
+      for (var c = 0; c < 8; c++)
+        if (canPlace(board, shape, r, c)) return true;
+    shape = rotateShape(shape);
+  }
   return false;
 }
 function anyMoves(game){
@@ -504,7 +523,15 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       var v = game.board[r][c];
       var key = r + ',' + c;
       d.className = 'cell'; d.dataset.r = r; d.dataset.c = c;
-      if (flashMap && flashMap[key]){ d.style.background = flashMap[key]; d.classList.add('flash'); }
+      if (flashMap && flashMap[key]){ d.style.background = flashMap[key]; d.classList.add('burst');
+        var dirs = [[-16,-16],[16,-16],[-16,16],[16,16],[0,-20],[0,20]];
+        for (var s = 0; s < dirs.length; s++){
+          var sp = document.createElement('span'); sp.className = 'spark';
+          sp.style.background = flashMap[key];
+          sp.style.setProperty('--dx', dirs[s][0] + 'px'); sp.style.setProperty('--dy', dirs[s][1] + 'px');
+          d.appendChild(sp);
+        }
+      }
       else if (v !== 0){ d.classList.add('filled'); d.style.background = THEME.palette[v - 1]; }
       boardEl.appendChild(d);
     }
@@ -649,6 +676,16 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   boardEl.addEventListener('pointerleave', clearPreview);
 
   /* ---- controls ---- */
+  function rotateSelected(){
+    if (selected < 0){ say('Pick a piece up first, then tap Rotate to spin it.'); return; }
+    var entry = game.tray[selected];
+    if (!entry || entry.used) return;
+    if (entry.piece.bomb){ say('The bomb stone is round — no need to spin it.'); return; }
+    entry.piece = { shape: rotateShape(entry.piece.shape), color: entry.piece.color, bomb: false };
+    clearPreview(); renderTray();
+  }
+  document.getElementById('rotateBtn').addEventListener('click', rotateSelected);
+  document.addEventListener('keydown', function(ev){ if (ev.key === 'r' || ev.key === 'R') rotateSelected(); });
   document.getElementById('undoBtn').addEventListener('click', function(){
     var res = useUndo(game, meta);
     if (res.ok){ persist(); renderAll(); say('Undone — piece is back in your tray.'); }
