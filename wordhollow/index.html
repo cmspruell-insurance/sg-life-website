@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Word Hollow — a spelling adventure | The Why Pack</title>
+<meta name="description" content="A gentle spelling adventure for kids in Wonder Hollow: hear the word, tap the letter tiles, light the Wonder Stones on Doc's circle. Earn Wonder that never goes away — free, kid-safe, no ads, no purchases.">
+<link rel="icon" href="data:,🔤">
+<meta property="og:title" content="Word Hollow — a spelling adventure | The Why Pack">
+<meta property="og:description" content="Hear the word, build it from letter tiles, and light the Wonder Stones. A gentle, kid-safe spelling adventure in Wonder Hollow — earn-only, no purchases.">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
+<style>
+  :root{
+    --bg:#f7ead9; --ink:#3d2b1f; --muted:#7d5f49; --accent:#d9941e; --on-accent:#ffffff;
+    --panel:#fff8ec; --cell:#e8d3ae; --ok:#3f9e4d; --teal:#2a9d8f; --glow:0;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    color:var(--ink);line-height:1.5;min-height:100vh;
+    background:linear-gradient(180deg, hsl(38 85% calc(88% + var(--glow)*6%)) 0%, hsl(42 90% calc(80% + var(--glow)*10%)) 100%);
+    padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);
+    overscroll-behavior:none;touch-action:manipulation;
+  }
+  .wrap{max-width:520px;margin:0 auto;padding:0 16px 8px;}
+  header{padding:calc(20px + env(safe-area-inset-top)) 0 2px;text-align:center;}
+  .logo{font-size:30px;font-weight:800;letter-spacing:-0.5px;}
+  .logo span{color:var(--accent);}
+  .pitch{text-align:center;font-size:16px;color:var(--muted);max-width:460px;margin:6px auto 4px;}
+  .channel-line{text-align:center;font-size:14px;margin:2px 0 0;}
+  .channel-line a{color:var(--accent);font-weight:700;text-decoration:none;}
+  .cast{display:flex;justify-content:center;gap:10px;margin:10px 0 0;}
+  .cast figure{text-align:center;font-size:11px;color:var(--muted);font-weight:700;}
+  .hud{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:14px 0 6px;}
+  .hud .stat{background:var(--panel);border-radius:12px;padding:7px 12px;font-size:14px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.18);text-align:center;}
+  .hud .stat small{display:block;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;}
+  /* Doc's stone circle */
+  #stoneCircle{display:flex;justify-content:center;gap:8px;margin:10px auto 2px;max-width:440px;}
+  .stone{width:44px;height:44px;border-radius:50%;background:#c9b18c;display:flex;align-items:center;justify-content:center;font-size:20px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.2);transition:all .4s;}
+  .stone.lit{background:radial-gradient(circle at 35% 35%, #ffe98a, #f4b942 70%);box-shadow:0 0 16px 4px rgba(244,185,66,.75), inset 0 -3px 0 rgba(0,0,0,.15);}
+  .stone.pulse{animation:stonePulse 1.1s ease-in-out 3;}
+  @keyframes stonePulse{0%,100%{transform:scale(1)}50%{transform:scale(1.3);box-shadow:0 0 30px 12px rgba(244,185,66,.95);}}
+  .circle-label{text-align:center;font-size:13px;color:var(--muted);margin-bottom:4px;}
+  .profile-row{display:flex;justify-content:center;margin:10px 0 0;}
+  .profile-chip{display:inline-flex;align-items:center;gap:8px;}
+  #profileAvatar{display:inline-flex;align-items:center;font-size:20px;line-height:1;}
+  #profileAvatar img{width:26px;height:26px;border-radius:50%;object-fit:cover;}
+  .profile-line{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;color:var(--ink);flex-wrap:wrap;}
+  .profile-line img{width:30px;height:30px;border-radius:50%;object-fit:cover;}
+  .profile-line .p-av{font-size:24px;}
+  #runBanner{max-width:440px;margin:10px auto 0;text-align:center;background:var(--panel);border:2px solid var(--accent);border-radius:12px;padding:9px 14px;font-size:15px;font-weight:700;}
+  #runBanner[hidden]{display:none;}
+  #storyLine{max-width:460px;margin:12px auto 2px;text-align:center;font-size:17px;font-weight:700;background:var(--panel);border-radius:14px;padding:12px 16px;box-shadow:0 2px 8px rgba(0,0,0,.14);}
+  #wordClue{text-align:center;font-size:15px;color:var(--muted);margin:6px auto 0;max-width:440px;}
+  .hear-row{display:flex;justify-content:center;align-items:center;gap:12px;margin:10px 0 2px;}
+  #firefly{width:54px;height:54px;flex:none;}
+  #firefly.bounce{animation:flyBounce .45s ease;}
+  #firefly.celebrate{animation:flyCeleb 1s ease;}
+  #firefly.wiggle{animation:flyWiggle .4s ease;}
+  @keyframes flyBounce{0%,100%{transform:translateY(0)}40%{transform:translateY(-14px) scale(1.1)}}
+  @keyframes flyCeleb{0%{transform:rotate(0) scale(1)}30%{transform:rotate(-14deg) scale(1.25)}60%{transform:rotate(14deg) scale(1.25)}100%{transform:rotate(0) scale(1)}}
+  @keyframes flyWiggle{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+  #wordSlots{display:flex;gap:6px;justify-content:center;margin:12px auto 4px;flex-wrap:wrap;touch-action:none;user-select:none;}
+  .slot{width:52px;height:58px;min-width:44px;border-radius:12px;background:var(--panel);border:3px dashed #c9b18c;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:800;text-transform:uppercase;cursor:pointer;}
+  .slot.filled{border-style:solid;border-color:var(--accent);background:#ffedb8;}
+  .slot.dance{animation:slotDance .7s ease both;}
+  @keyframes slotDance{0%{transform:translateY(0)}30%{transform:translateY(-12px) scale(1.08)}60%{transform:translateY(2px)}100%{transform:translateY(0)}}
+  #msg{text-align:center;min-height:24px;font-size:15px;font-weight:700;color:var(--accent);margin:4px 0;}
+  #tileTray{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:8px auto 4px;max-width:460px;touch-action:none;user-select:none;}
+  .tile{min-width:52px;height:58px;padding:0 6px;border:none;border-radius:12px;background:#8a684a;color:#fff8ec;font-size:26px;font-weight:800;cursor:pointer;font-family:inherit;box-shadow:inset 0 -4px 0 rgba(0,0,0,.3), 0 2px 6px rgba(0,0,0,.2);text-transform:uppercase;touch-action:manipulation;}
+  .tile:active{transform:scale(.96);}
+  .tile.used{opacity:.18;pointer-events:none;}
+  .tile.hushed{background:#6b5a49;animation:tileWiggle 1.2s ease-in-out infinite;}
+  @keyframes tileWiggle{0%,100%{transform:rotate(0)}25%{transform:rotate(-4deg)}75%{transform:rotate(4deg)}}
+  .tile.wobble{animation:tileWobble .45s ease;}
+  @keyframes tileWobble{0%,100%{transform:translateX(0)}20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
+  .tile.pop{animation:tilePop .3s ease;}
+  @keyframes tilePop{0%{transform:scale(1)}50%{transform:scale(1.2)}100%{transform:scale(1)}}
+  .set-picker{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0 0;}
+  .set-chip{background:var(--panel);color:var(--ink);border:3px solid transparent;border-radius:999px;padding:10px 14px;font-size:14px;font-weight:800;cursor:pointer;font-family:inherit;min-height:48px;box-shadow:0 2px 8px rgba(0,0,0,.15);}
+  .set-chip.active{border-color:var(--accent);}
+  .controls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0 4px;position:sticky;bottom:0;z-index:40;padding:10px 0 calc(10px + env(safe-area-inset-bottom));}
+  .btn{background:var(--panel);color:var(--ink);border:none;border-radius:999px;padding:11px 18px;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.18);font-family:inherit;touch-action:manipulation;min-height:48px;}
+  .btn:active{transform:scale(.97);}
+  .btn.primary{background:var(--accent);color:var(--on-accent);}
+  .btn.big{font-size:18px;padding:14px 26px;border-radius:16px;}
+  .panel{background:var(--panel);border-radius:16px;padding:18px;margin:12px 0;box-shadow:0 2px 10px rgba(0,0,0,.15);font-size:15px;}
+  .panel h3{font-size:18px;margin-bottom:8px;}
+  .panel p{margin-bottom:8px;color:var(--muted);}
+  .panel p b{color:var(--ink);}
+  #dailyResult{text-align:center;background:var(--panel);border:2px solid var(--accent);border-radius:14px;padding:12px 16px;max-width:440px;margin:10px auto 0;font-size:15px;}
+  #dailyResult[hidden]{display:none;}
+  #gardenList{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;}
+  #gardenList .gw{background:#eaf6df;border-radius:999px;padding:6px 12px;font-weight:800;font-size:14px;}
+  #profilePanel input[type="text"]{width:100%;padding:10px 12px;border-radius:10px;border:2px solid var(--cell);background:var(--bg);color:var(--ink);font-size:16px;font-family:inherit;margin:6px 0 10px;}
+  .avatar-opts{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px;}
+  .avatar-opt{font-size:24px;width:48px;height:48px;min-height:48px;border-radius:12px;border:3px solid transparent;background:var(--cell);cursor:pointer;font-family:inherit;color:var(--ink);}
+  .avatar-opt.sel{border-color:var(--accent);}
+  .sound-opt{display:flex;align-items:center;gap:8px;font-weight:600;color:var(--ink);margin:6px 0;cursor:pointer;min-height:44px;}
+  .sound-opt input{width:20px;height:20px;flex:none;}
+  #overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:50;padding:calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));}
+  #overlay[hidden]{display:none;}
+  .overlay-card{background:var(--panel);border-radius:20px;padding:26px 22px;max-width:400px;width:100%;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.4);}
+  .overlay-card h2{font-size:24px;margin-bottom:8px;}
+  .overlay-card p{color:var(--muted);margin-bottom:8px;font-size:15px;}
+  .overlay-card .btn{display:block;width:100%;margin-top:10px;}
+  .ceremony-stone{font-size:64px;animation:stonePulse 1.1s ease-in-out 3;}
+  footer{text-align:center;padding:30px 16px 40px;font-size:14px;color:var(--muted);}
+  @media (max-width:380px){.hud .stat{padding:6px 9px;font-size:13px;}.logo{font-size:26px;}.slot{width:46px;height:52px;font-size:24px;}.tile{min-width:46px;height:52px;font-size:23px;}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><div class="logo">🔤 Word<span>Hollow</span></div></header>
+  <p class="pitch">A spelling adventure in Wonder Hollow. Hear the word, build it from letter tiles, and light the Wonder Stones on Doc's circle. Your Wonder never goes away.</p>
+  <p class="channel-line">From <b>The Why Pack</b> — <a href="https://www.youtube.com/@TheWhyPack" target="_blank" rel="noopener">watch the stories on YouTube ▶</a></p>
+
+  <div class="cast" aria-hidden="true">
+    <figure><svg width="44" height="44" viewBox="0 0 44 44"><circle cx="15" cy="10" r="6" fill="#8a684a"/><circle cx="29" cy="10" r="6" fill="#8a684a"/><circle cx="22" cy="24" r="13" fill="#a67c52"/><circle cx="17" cy="22" r="2.4" fill="#3d2b1f"/><circle cx="27" cy="22" r="2.4" fill="#3d2b1f"/><ellipse cx="22" cy="28" rx="4" ry="3" fill="#e8d3ae"/></svg><figcaption>Doc</figcaption></figure>
+    <figure><svg width="44" height="44" viewBox="0 0 44 44"><circle cx="13" cy="12" r="5" fill="#3f9e4d"/><circle cx="31" cy="12" r="5" fill="#3f9e4d"/><circle cx="22" cy="25" r="13" fill="#57b25e"/><circle cx="17" cy="23" r="2.4" fill="#3d2b1f"/><circle cx="27" cy="23" r="2.4" fill="#3d2b1f"/><path d="M16 30 Q22 34 28 30" stroke="#3d2b1f" stroke-width="2" fill="none"/></svg><figcaption>Pip</figcaption></figure>
+    <figure><svg width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="24" r="13" fill="#e76f51"/><circle cx="17" cy="22" r="2.4" fill="#3d2b1f"/><circle cx="27" cy="22" r="2.4" fill="#3d2b1f"/><path d="M18 28 L26 28 L22 33 Z" fill="#f4b942"/><path d="M22 11 L26 4 L28 12 Z" fill="#c94f30"/></svg><figcaption>Wren</figcaption></figure>
+    <figure><svg width="44" height="44" viewBox="0 0 44 44"><polygon points="12,14 16,4 20,13" fill="#7d5f49"/><polygon points="24,13 28,4 32,14" fill="#7d5f49"/><circle cx="22" cy="25" r="13" fill="#a08b6d"/><circle cx="17" cy="23" r="2.4" fill="#3d2b1f"/><circle cx="27" cy="23" r="2.4" fill="#3d2b1f"/><ellipse cx="22" cy="29" rx="4" ry="3" fill="#e8d3ae"/></svg><figcaption>Marble</figcaption></figure>
+    <figure><svg width="44" height="44" viewBox="0 0 44 44"><circle cx="12" cy="13" r="6" fill="#5b7fa6"/><circle cx="32" cy="13" r="6" fill="#5b7fa6"/><circle cx="22" cy="25" r="13" fill="#7ba3c9"/><circle cx="17" cy="23" r="2.4" fill="#fff"/><circle cx="27" cy="23" r="2.4" fill="#fff"/><ellipse cx="22" cy="29" rx="5" ry="3.4" fill="#dcebf7"/></svg><figcaption>Bo</figcaption></figure>
+  </div>
+
+  <div class="hud">
+    <div class="stat"><small>Wonder bank</small><span id="bank">0</span></div>
+    <div class="stat"><small>Words built</small><span id="wordsCount">0</span></div>
+    <div class="stat"><small>Stones lit</small><span id="stonesLit">0 / 6</span></div>
+    <div class="stat"><small>Daily streak</small><span id="streak">0</span></div>
+  </div>
+
+  <div id="stoneCircle" aria-label="Doc's stone circle"></div>
+  <p class="circle-label">Doc's stone circle — finish a word set to light a stone.</p>
+
+  <div class="profile-row">
+    <button type="button" class="btn profile-chip" id="profileChip"><span id="profileAvatar">👤</span><span id="profileName">Set up profile</span></button>
+  </div>
+  <div id="runBanner" hidden></div>
+
+  <div id="storyLine"></div>
+  <p id="wordClue"></p>
+  <div class="hear-row">
+    <svg id="firefly" viewBox="0 0 54 54" aria-hidden="true"><ellipse cx="14" cy="16" rx="9" ry="5" fill="#bfe3ff" transform="rotate(-30 14 16)"/><ellipse cx="40" cy="16" rx="9" ry="5" fill="#bfe3ff" transform="rotate(30 40 16)"/><circle cx="27" cy="30" r="11" fill="#ffd94d"/><circle cx="23" cy="27" r="2" fill="#3d2b1f"/><circle cx="31" cy="27" r="2" fill="#3d2b1f"/><path d="M22 34 Q27 38 32 34" stroke="#3d2b1f" stroke-width="2" fill="none"/></svg>
+    <button type="button" class="btn primary big" id="hearBtn">🔊 Hear it</button>
+    <button type="button" class="btn" id="hintBtn">💡 Hint</button>
+  </div>
+  <div id="wordSlots" aria-label="Word you are building"></div>
+  <div id="msg" aria-live="polite"></div>
+  <div id="tileTray" aria-label="Letter tiles"></div>
+  <div class="hear-row">
+    <button type="button" class="btn" id="removeBtn">⌫ Take a letter back</button>
+    <button type="button" class="btn" id="dailyBtn">🗓️ Daily Set</button>
+  </div>
+
+  <div class="set-picker" id="setPicker" aria-label="Word sets"></div>
+
+  <div class="controls">
+    <button type="button" class="btn" id="helpBtn">? How to Play</button>
+    <button type="button" class="btn" id="gardenBtn">🌼 Word Garden</button>
+    <button type="button" class="btn" id="shareBtn">📤 Share</button>
+    <button type="button" class="btn" id="soundBtn">🔊 Sound</button>
+  </div>
+
+  <div id="dailyResult" hidden></div>
+
+  <div class="panel" id="helpPanel" hidden>
+    <h3>How to play</h3>
+    <p>🎵 <b>Your music:</b> Want your own music? Start it in Apple Music or Spotify, then play — our sounds won't stop it. Turn Sound Effects off for music only (see 🔊 Sound).</p>
+    <p><b>Hear it, build it:</b> tap <b>🔊 Hear it</b> to hear the word out loud, then tap the letter tiles in order to build it. Tap a filled box (or <b>⌫ Take a letter back</b>) to undo a letter. There are no wrong-answer punishments here — a letter that doesn't fit next just wobbles, and you try again.</p>
+    <p><b>Hints are free:</b> tap 💡 Hint any time to be told the next letter. Asking for help is always a good idea in the Hollow.</p>
+    <p><b>Lord Muddle's hush:</b> once in each set, Lord Muddle playfully hushes one letter tile — it turns dusky and wiggles, and it won't tap. Build one correct letter anywhere and the hush pops right off. It's a game, never a punishment, and it can never block your first letter.</p>
+    <p><b>Wonder Stones:</b> every word you build earns <b>10 Wonder</b>, and finishing a whole set earns <b>25 more</b> and lights the next stone on Doc's circle in a little lighting ceremony. Your Wonder bank and your lit stones <b>never reset</b>.</p>
+    <p><b>Daily Set:</b> one set is the Daily Set — the same for everyone that day. Finish it on back-to-back days to grow your streak, and the whole Hollow glows a little brighter for every streak day.</p>
+    <p><b>Challenge a friend:</b> use 📤 Share to send the exact word you're building — your friend gets the same word to build. Sharing here is just a friendly hello: no scores are posted anywhere, ever.</p>
+    <p><b>Grown-ups:</b> Word Hollow is earn-only. There is nothing to buy, no ads, and no chat. Names and photos in a profile stay on this device and are never uploaded.</p>
+  </div>
+
+  <div class="panel" id="gardenPanel" hidden>
+    <h3>🌼 Your Word Garden</h3>
+    <p>Every word you build plants itself here, so you can see all the words you know. <b><span id="gardenCount">0</span> words</b> so far.</p>
+    <div id="gardenList"></div>
+    <button type="button" class="btn" id="gardenClose" style="margin-top:12px;">Close</button>
+  </div>
+
+  <div class="panel" id="sharePanel" hidden>
+    <h3>📤 Share Word Hollow</h3>
+    <p id="sharePreview"></p>
+    <button type="button" class="btn primary" id="shareChallengeBtn" style="margin:4px 4px 4px 0;">🎯 Challenge a friend to this word</button>
+    <button type="button" class="btn" id="shareGameBtn" style="margin:4px 0;">🎮 Share the game</button>
+    <button type="button" class="btn" id="shareCopyBtn" style="margin:4px 0 4px 4px;">🔗 Copy link</button>
+    <p style="margin-top:8px;">Sharing is a friendly hello from a grown-up's device — Word Hollow never posts anything by itself.</p>
+    <button type="button" class="btn" id="shareClose" style="margin-top:8px;">Close</button>
+  </div>
+
+  <div class="panel" id="profilePanel" hidden>
+    <h3>👤 Your profile</h3>
+    <p>Your name and picture stay on this device — nothing is uploaded, posted, or sent anywhere. Profiles here are just for fun on this device.</p>
+    <label for="profileNameInput"><b>Display name</b></label>
+    <input type="text" id="profileNameInput" maxlength="24" placeholder="e.g. Alex">
+    <p><b>Pick a picture</b></p>
+    <div class="avatar-opts" id="avatarOpts"></div>
+    <button type="button" class="btn" id="photoBtn">📷 Use my photo</button>
+    <button type="button" class="btn" id="photoRemoveBtn">Remove photo</button>
+    <input type="file" id="photoInput" accept="image/*" hidden>
+    <p id="profilePreview" class="profile-line" style="margin-top:12px;"></p>
+    <h3 style="margin-top:14px;">Your stats</h3>
+    <p id="profileStats"></p>
+    <button type="button" class="btn primary" id="profileSave">Save profile</button>
+    <button type="button" class="btn" id="profileClose" style="margin-left:6px;">Close</button>
+  </div>
+
+  <div class="panel" id="soundPanel" hidden>
+    <h3>🔊 Sound</h3>
+    <p>Want your own music? Start it in Apple Music or Spotify, then play — our sounds won't stop it. Turn Sound Effects off for music only.</p>
+    <label class="sound-opt"><input type="checkbox" id="sfxToggle"> Sound Effects</label>
+    <p style="margin-top:10px;"><b>Built-in music</b> — gentle tunes the game makes itself, no downloads. It starts <b>Off</b> by default, so your own music is never overridden.</p>
+    <label class="sound-opt"><input type="radio" name="musicOpt" value="0"> Off</label>
+    <label class="sound-opt"><input type="radio" name="musicOpt" value="1"> Track 1 — Creek Morning</label>
+    <label class="sound-opt"><input type="radio" name="musicOpt" value="2"> Track 2 — Garden Light</label>
+    <label class="sound-opt"><input type="radio" name="musicOpt" value="3"> Track 3 — Firefly Dusk</label>
+    <button type="button" class="btn" id="soundClose" style="margin-top:12px;">Close</button>
+  </div>
+
+  <footer>Word Hollow — a Why Pack game. Wonder in the Hollow is earned, never bought.<br>Made in Las Vegas.</footer>
+</div>
+
+<div id="overlay" hidden><div class="overlay-card" id="overlayCard"></div></div>
+
+<script>
+'use strict';
+var THEME = { currency: 'Wonder', saveKey: 'wordhollow-save-v1' };
+// ==LOGIC START==
+/* ================= Word sets (original, age-appropriate ~7-11) ================= */
+var SETS = [
+  { id:'creek', title:"Pip's Creek", friend:'Pip', emoji:'🐸',
+    intro:'Pip the frog is hopping the stepping stones — help Pip spell the creek words!',
+    words:[
+      { w:'BRIDGE', clue:'You walk across it to get over the creek.', story:'Pip needs the word BRIDGE to cross the creek.' },
+      { w:'RIVER', clue:'Moving water that flows to the sea.', story:'Pip watches the RIVER sparkle past the stones.' },
+      { w:'STONE', clue:'A smooth rock you can hop onto.', story:'Pip lands on a warm STONE to rest.' },
+      { w:'FROG', clue:'A green hopper who says ribbit.', story:'A tiny FROG cheers Pip on from a lily pad.' },
+      { w:'BOAT', clue:'It floats and carries you on water.', story:'Pip waves at a paper BOAT sailing by.' }
+    ]},
+  { id:'garden', title:"Wren's Garden", friend:'Wren', emoji:'🌱',
+    intro:'Wren is waking up the garden — spell the garden words to help things grow!',
+    words:[
+      { w:'SEED', clue:'A tiny thing a whole plant sleeps inside.', story:'Wren tucks a SEED into the soft earth.' },
+      { w:'BLOOM', clue:'When a flower opens up wide.', story:'The first BLOOM opens to say good morning.' },
+      { w:'LEAF', clue:'The green part of a plant that drinks sunshine.', story:'A LEAF catches a drop of morning dew.' },
+      { w:'RAIN', clue:'Water that falls from clouds.', story:'Soft RAIN pats the garden like a drum.' },
+      { w:'GARDEN', clue:'A place where flowers and vegetables grow.', story:'The whole GARDEN hums with bees and color.' }
+    ]},
+  { id:'sky', title:"Bo's Sky Watch", friend:'Bo', emoji:'⭐',
+    intro:'Bo is watching the sky from the hill — spell the sky words before the stars come out!',
+    words:[
+      { w:'STAR', clue:'A tiny bright light in the night sky.', story:'Bo spots the very first STAR of the evening.' },
+      { w:'MOON', clue:'It glows in the night sky and changes shape.', story:'The MOON peeks over the Hollow hill.' },
+      { w:'CLOUD', clue:'A soft white shape floating in the sky.', story:'A CLOUD shaped like a sheep drifts past Bo.' },
+      { w:'WIND', clue:'Moving air you can feel but not see.', story:'The WIND tells the grass which way to dance.' },
+      { w:'KITE', clue:'It flies on a string on a breezy day.', story:'Bo launches a KITE with a long ribbon tail.' }
+    ]},
+  { id:'kitchen', title:"Marble's Kitchen", friend:'Marble', emoji:'🍞',
+    intro:'Marble is baking a Hollow picnic — spell the kitchen words to fill the basket!',
+    words:[
+      { w:'BREAD', clue:'Baked, sliceable, and great with jam.', story:'Marble pulls warm BREAD from the oven.' },
+      { w:'SOUP', clue:'A warm meal you eat with a spoon from a bowl.', story:'A pot of SOUP bubbles on the stove.' },
+      { w:'HONEY', clue:'Sweet and golden, made by bees.', story:'Marble drizzles HONEY over a biscuit.' },
+      { w:'APPLE', clue:'A crunchy fruit that grows on trees.', story:'An APPLE a day goes into the picnic basket.' },
+      { w:'CAKE', clue:'A sweet treat with candles on birthdays.', story:'Marble frosts a CAKE for the whole Hollow.' }
+    ]},
+  { id:'forest', title:"Doc's Forest Path", friend:'Doc', emoji:'🌲',
+    intro:'Doc knows every path in the forest — spell the forest words to walk it together!',
+    words:[
+      { w:'TREE', clue:'Tall, with a trunk, branches, and leaves.', story:'Doc pats the oldest TREE in the Hollow.' },
+      { w:'BEAR', clue:'A big furry forest animal who loves honey.', story:'A sleepy BEAR waves from behind the pines.' },
+      { w:'DEER', clue:'A gentle forest animal with long legs.', story:'A DEER steps quietly onto the path.' },
+      { w:'PINE', clue:'An evergreen tree with needles and cones.', story:'The PINE trees smell like a holiday.' },
+      { w:'PATH', clue:'A trail you follow through the woods.', story:'The PATH winds home through the forest.' }
+    ]},
+  { id:'music', title:"Wren's Music Hollow", friend:'Wren', emoji:'🎵',
+    intro:'Wren is starting a Hollow band — spell the music words to join in!',
+    words:[
+      { w:'SONG', clue:'Words and music together that you sing.', story:'Wren teaches everyone a brand-new SONG.' },
+      { w:'DRUM', clue:'You tap it to make a beat.', story:'Bo keeps the beat on a hollow-log DRUM.' },
+      { w:'BELL', clue:'It rings with a clear, bright sound.', story:'A tiny BELL rings to start the concert.' },
+      { w:'SING', clue:'To make music with your voice.', story:'All the friends SING together at dusk.' },
+      { w:'TUNE', clue:'A melody you can hum.', story:'Pip hums a TUNE all the way home.' }
+    ]}
+];
+function setById(id){ for (var i=0;i<SETS.length;i++) if (SETS[i].id===id) return SETS[i]; return null; }
+function findWord(word){
+  word = String(word||'').toUpperCase();
+  for (var s=0;s<SETS.length;s++) for (var k=0;k<SETS[s].words.length;k++)
+    if (SETS[s].words[k].w===word) return { setIdx:s, wordIdx:k, entry:SETS[s].words[k] };
+  return null;
+}
+var WONDER_PER_WORD = 10, WONDER_SET_BONUS = 25;
+
+/* ================= Seeded shuffle ================= */
+function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; var t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+function seedFromString(s){ var h=2166136261; for (var i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619); } return h>>>0; }
+function shuffled(arr, rng){ var a=arr.slice(); for (var i=a.length-1;i>0;i--){ var j=Math.floor(rng()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t; } return a; }
+
+/* ================= Round state machine =================
+   Tiles carry pos = the position in the word their letter came from.
+   A tap is correct when the tile's LETTER matches the next needed letter
+   (duplicate letters are interchangeable). A wrong letter never punishes:
+   it just wobbles (ok:false, reason:'try-again').
+   Lord Muddle hush: on the first word of a set, the tile with pos===1 is
+   hushed. pos 1 is never the first letter needed, so the hush can never
+   block progress; it frees after the first correct placement. */
+function createRound(setIdx, wordIdx, seed, withHush){
+  var entry = SETS[setIdx].words[wordIdx];
+  var word = entry.w;
+  var rng = mulberry32(seed>>>0);
+  var tiles = [];
+  for (var i=0;i<word.length;i++) tiles.push({ id:i, letter:word[i], pos:i, used:false });
+  tiles = shuffled(tiles, rng);
+  if (tiles.map(function(t){return t.letter;}).join('')===word && word.length>1){
+    var tmp=tiles[0]; tiles[0]=tiles[1]; tiles[1]=tmp;
+  }
+  var hushedId = -1;
+  if (withHush){ for (var k=0;k<tiles.length;k++) if (tiles[k].pos===1) hushedId=tiles[k].id; }
+  return { setIdx:setIdx, wordIdx:wordIdx, word:word, clue:entry.clue, story:entry.story,
+           tiles:tiles, placed:[], hushedId:hushedId, hushFreed: hushedId<0,
+           complete:false, tries:0 };
+}
+function tileById(round, id){ for (var i=0;i<round.tiles.length;i++) if (round.tiles[i].id===id) return round.tiles[i]; return null; }
+function nextLetter(round){ return round.complete ? null : round.word[round.placed.length]; }
+function tapTile(round, id){
+  if (round.complete) return { ok:false, reason:'complete' };
+  var tile = tileById(round, id);
+  if (!tile || tile.used) return { ok:false, reason:'used' };
+  if (id===round.hushedId && !round.hushFreed) return { ok:false, reason:'hushed' };
+  if (tile.letter !== nextLetter(round)){ round.tries++; return { ok:false, reason:'try-again', expected: nextLetter(round) }; }
+  tile.used = true; round.placed.push(id);
+  var freedNow = false;
+  if (!round.hushFreed && round.hushedId>=0){ round.hushFreed = true; freedNow = true; }
+  if (round.placed.length===round.word.length) round.complete = true;
+  return { ok:true, freedNow:freedNow, complete:round.complete };
+}
+function removeLast(round){
+  if (!round.placed.length) return { ok:false, reason:'empty' };
+  var id = round.placed.pop();
+  var tile = tileById(round, id); if (tile) tile.used=false;
+  round.complete = false;
+  return { ok:true, removed:id };
+}
+function hintFor(round){ return nextLetter(round); }
+function builtWord(round){ return round.placed.map(function(id){ return tileById(round,id).letter; }).join(''); }
+
+/* ================= Dates, daily & streaks ================= */
+function pad2(n){ return (n<10?'0':'')+n; }
+function dateKeyLocal(d){ return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate()); }
+function addDaysKey(key, delta){ var p=key.split('-'); return dateKeyLocal(new Date(+p[0], +p[1]-1, +p[2]+delta)); }
+function dailySetIndex(key){ return seedFromString('wordhollow:daily:'+key) % SETS.length; }
+function applyDailyComplete(daily, today){
+  if (daily.lastKey===today) return daily;
+  daily.streak = (daily.lastKey===addDaysKey(today,-1)) ? daily.streak+1 : 1;
+  daily.lastKey = today;
+  return daily;
+}
+function streakIsBroken(daily, today){
+  if (!daily.lastKey) return daily.streak>0;
+  return daily.lastKey!==today && daily.lastKey!==addDaysKey(today,-1);
+}
+function hollowGlow(streak){ return Math.min(7, Math.max(0, streak|0)) / 7; }
+
+/* ================= Challenge links (?w=&m= — same word, same set) ================= */
+function challengeParams(word, setId){ return '?w='+encodeURIComponent(String(word).toLowerCase())+'&m='+encodeURIComponent(setId); }
+function parseChallenge(search){
+  if (!search) return null;
+  var q = String(search).replace(/^\?/, ''), parts = q.split('&'), map = {};
+  parts.forEach(function(p){ var kv=p.split('='); if (kv.length===2) map[decodeURIComponent(kv[0])]=decodeURIComponent(kv[1]); });
+  if (!map.w) return null;
+  var found = findWord(map.w);
+  if (!found) return null;
+  if (map.m && setById(map.m) && SETS[found.setIdx].id!==map.m){
+    /* m names a different set than the word lives in — trust the word. */
+  }
+  return { word: found.entry.w, setIdx: found.setIdx, wordIdx: found.wordIdx };
+}
+
+/* ================= Save / profile / sound (device-local only) ================= */
+function newSave(){ return { meta:{ bank:0, lifetime:0 }, setsLit:{}, learned:[], stats:{ words:0, sets:0 }, daily:{ lastKey:null, streak:0, results:{} } }; }
+function loadSave(){
+  var s = newSave();
+  try {
+    var raw = null; if (typeof localStorage!=='undefined') raw = localStorage.getItem(THEME.saveKey);
+    if (!raw) return s;
+    var d = JSON.parse(raw); if (!d || typeof d!=='object') return s;
+    if (d.meta){ s.meta.bank=d.meta.bank|0; s.meta.lifetime=d.meta.lifetime|0; }
+    if (d.setsLit && typeof d.setsLit==='object') s.setsLit=d.setsLit;
+    if (Array.isArray(d.learned)) s.learned=d.learned.filter(function(w){ return typeof w==='string'; }).slice(0,500);
+    if (d.stats){ s.stats.words=d.stats.words|0; s.stats.sets=d.stats.sets|0; }
+    if (d.daily){ s.daily.lastKey=d.daily.lastKey||null; s.daily.streak=d.daily.streak|0; if (d.daily.results && typeof d.daily.results==='object') s.daily.results=d.daily.results; }
+    return s;
+  } catch(e){ return s; }
+}
+function persistSave(save){ try { if (typeof localStorage!=='undefined') localStorage.setItem(THEME.saveKey, JSON.stringify(save)); } catch(e){} }
+function awardWonder(save, pts){ save.meta.bank+=pts; save.meta.lifetime+=pts; }
+var PROFILE_KEY = THEME.saveKey.replace('-save-', '-profile-');
+var AVATAR_CHOICES = ['🦊','🐰','🦉','🐢','⭐','🌸'];
+function defaultProfile(){ return { name:'', avatar:'', photo:'' }; }
+function loadProfile(){
+  var p = defaultProfile();
+  try {
+    var raw = null; if (typeof localStorage!=='undefined') raw = localStorage.getItem(PROFILE_KEY);
+    if (!raw) return p;
+    var d = JSON.parse(raw); if (!d || typeof d!=='object') return p;
+    if (typeof d.name==='string') p.name=d.name.slice(0,24);
+    if (typeof d.avatar==='string' && d.avatar.length<=8) p.avatar=d.avatar;
+    if (typeof d.photo==='string' && d.photo.indexOf('data:image/')===0 && d.photo.length<200000) p.photo=d.photo;
+  } catch(e){}
+  return p;
+}
+function storeProfile(p){ try { if (typeof localStorage!=='undefined') localStorage.setItem(PROFILE_KEY, JSON.stringify(p)); } catch(e){} }
+var SOUND_KEY = THEME.saveKey.replace('-save-', '-sound-');
+function loadSound(){
+  var s = { sfx:true, music:0 };
+  try {
+    var raw = null; if (typeof localStorage!=='undefined') raw = localStorage.getItem(SOUND_KEY);
+    if (!raw) return s;
+    var d = JSON.parse(raw);
+    if (d && typeof d==='object'){ if (typeof d.sfx==='boolean') s.sfx=d.sfx; if (typeof d.music==='number' && d.music>=0 && d.music<=3) s.music=d.music|0; }
+  } catch(e){}
+  return s;
+}
+function storeSound(s){ try { if (typeof localStorage!=='undefined') localStorage.setItem(SOUND_KEY, JSON.stringify(s)); } catch(e){} }
+function litCount(save){ var n=0; for (var i=0;i<SETS.length;i++) if (save.setsLit[SETS[i].id]) n++; return n; }
+
+if (typeof module!=='undefined' && module.exports){
+  module.exports = { SETS:SETS, setById:setById, findWord:findWord, WONDER_PER_WORD:WONDER_PER_WORD, WONDER_SET_BONUS:WONDER_SET_BONUS,
+    mulberry32:mulberry32, seedFromString:seedFromString, shuffled:shuffled,
+    createRound:createRound, tapTile:tapTile, removeLast:removeLast, hintFor:hintFor, builtWord:builtWord, nextLetter:nextLetter,
+    dateKeyLocal:dateKeyLocal, addDaysKey:addDaysKey, dailySetIndex:dailySetIndex, applyDailyComplete:applyDailyComplete, streakIsBroken:streakIsBroken, hollowGlow:hollowGlow,
+    challengeParams:challengeParams, parseChallenge:parseChallenge,
+    newSave:newSave, loadSave:loadSave, awardWonder:awardWonder, litCount:litCount,
+    loadProfile:loadProfile, storeProfile:storeProfile, PROFILE_KEY:PROFILE_KEY, AVATAR_CHOICES:AVATAR_CHOICES,
+    loadSound:loadSound, storeSound:storeSound, SOUND_KEY:SOUND_KEY, THEME:THEME };
+}
+// ==LOGIC END==
+</script>
+<script>
+'use strict';
+/* ================= UI layer (browser only) ================= */
+if (typeof document !== 'undefined' && document.getElementById && document.getElementById('wordSlots')){
+  var save = loadSave();
+  var profile = loadProfile();
+  var soundSettings = loadSound();
+  var mode = 'set'; /* 'set' | 'daily' | 'challenge' */
+  var curSet = 0, round = null, ceremonyPending = null;
+  var msgEl = document.getElementById('msg');
+  function $(id){ return document.getElementById(id); }
+  function say(t){ msgEl.textContent = t; }
+  function todayStr(){ return dateKeyLocal(new Date()); }
+  function escHtml(s){ return String(s).replace(/[&<>"']/g, function(ch){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[ch]; }); }
+  function avatarHTML(photo, avatar){ if (photo) return '<img src="'+photo+'" alt="">'; return '<span class="p-av">'+(avatar||'👤')+'</span>'; }
+  function profileBadgeHTML(){ if (!profile.name && !profile.avatar && !profile.photo) return ''; return avatarHTML(profile.photo, profile.avatar)+'<span>'+escHtml(profile.name||'Player')+'</span>'; }
+  function hidePanels(except){ ['helpPanel','gardenPanel','sharePanel','profilePanel','soundPanel'].forEach(function(id){ if (id!==except){ var el=$(id); if (el) el.hidden=true; } }); }
+  function togglePanel(id){ var p=$(id); var opening=p.hidden; hidePanels(id); p.hidden=!opening; return opening; }
+
+  /* ---- audio: SFX + synthesized music, never autoplay ---- */
+  var audioCtx=null, musicBus=null, sfxBus=null, musicTimer=null, musicStep=0, musicTrack=null;
+  var MUSIC_TRACKS=[
+    { bar:4.5, wave:'triangle', padVol:0.4, chords:[[48,52,55,60],[43,50,55,59],[45,52,57,60],[41,48,53,57]], pluck:{ notes:[72,76,79,84], chance:0.5 }, pluckVol:0.18 },
+    { bar:5, wave:'triangle', padVol:0.4, chords:[[43,50,55,59],[50,57,62,66],[40,47,52,55],[48,55,60,64]], pluck:{ notes:[71,74,79,83], chance:0.45 }, pluckVol:0.16 },
+    { bar:6, wave:'sine', padVol:0.45, chords:[[41,48,53,57],[48,55,60,64],[50,57,60,65],[46,53,58,62]], pluck:{ notes:[70,74,77,82], chance:0.25 }, pluckVol:0.14 }
+  ];
+  function ensureAudio(){
+    if (audioCtx){ if (audioCtx.state==='suspended') audioCtx.resume(); return true; }
+    try { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
+      audioCtx = new AC();
+      musicBus = audioCtx.createGain(); musicBus.gain.value=0.14; musicBus.connect(audioCtx.destination);
+      sfxBus = audioCtx.createGain(); sfxBus.gain.value=0.4; sfxBus.connect(audioCtx.destination);
+      return true;
+    } catch(e){ return false; }
+  }
+  function tone(dest, freq, t0, dur, type, vol){ var o=audioCtx.createOscillator(), g=audioCtx.createGain(); o.type=type; o.frequency.value=freq; g.gain.setValueAtTime(0.0001,t0); g.gain.exponentialRampToValueAtTime(vol,t0+dur*0.25); g.gain.exponentialRampToValueAtTime(0.0001,t0+dur); o.connect(g); g.connect(dest); o.start(t0); o.stop(t0+dur+0.05); }
+  function midiHz(m){ return 440*Math.pow(2,(m-69)/12); }
+  function sfx(kind){
+    if (!soundSettings.sfx || !audioCtx) return;
+    var t = audioCtx.currentTime;
+    if (kind==='place') tone(sfxBus, 523.25, t, 0.14, 'sine', 0.22);
+    else if (kind==='try') tone(sfxBus, 233, t, 0.12, 'sine', 0.1);
+    else if (kind==='free'){ tone(sfxBus, 659.25, t, 0.12, 'sine', 0.2); tone(sfxBus, 987.77, t+0.07, 0.16, 'sine', 0.18); }
+    else if (kind==='win'){ [523.25,659.25,783.99].forEach(function(f,i){ tone(sfxBus, f, t+i*0.08, 0.2, 'sine', 0.2); }); }
+    else if (kind==='chime'){ [392,523.25,659.25,783.99,1046.5].forEach(function(f,i){ tone(sfxBus, f, t+i*0.11, 0.34, 'sine', 0.22); }); }
+  }
+  function scheduleBar(){
+    if (!audioCtx || !musicTrack) return;
+    var tr = musicTrack, t = audioCtx.currentTime + 0.06, chord = tr.chords[musicStep % tr.chords.length];
+    chord.forEach(function(m){ tone(musicBus, midiHz(m), t, tr.bar*0.95, tr.wave, tr.padVol*0.11); });
+    if (tr.pluck && Math.random() < tr.pluck.chance){ var n = tr.pluck.notes[Math.floor(Math.random()*tr.pluck.notes.length)]; tone(musicBus, midiHz(n), t+tr.bar*0.4, 0.5, 'sine', tr.pluckVol*0.5); }
+    musicStep++;
+  }
+  function applyMusic(){
+    if (musicTimer){ clearInterval(musicTimer); musicTimer=null; }
+    musicTrack = null;
+    if (soundSettings.music>0 && ensureAudio()){
+      musicTrack = MUSIC_TRACKS[soundSettings.music-1]; musicStep = 0;
+      scheduleBar();
+      musicTimer = setInterval(scheduleBar, musicTrack.bar*1000);
+    }
+  }
+
+  /* ---- speech: Hear it (graceful fallback) ---- */
+  function speechAvailable(){ try { return typeof window!=='undefined' && 'speechSynthesis' in window && !!window.speechSynthesis; } catch(e){ return false; } }
+  function speakWord(){
+    if (!round) return;
+    if (!speechAvailable()){ say('No voice on this device — the next letter is '+hintFor(round)+'. You can build it with the tiles!'); fireflyReact('wiggle'); return; }
+    try {
+      window.speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(round.word.toLowerCase());
+      u.rate = 0.82; u.pitch = 1.05;
+      window.speechSynthesis.speak(u);
+    } catch(e){ say('No voice on this device — the next letter is '+hintFor(round)+'.'); }
+  }
+
+  /* ---- firefly ---- */
+  function fireflyReact(kind){
+    var f = $('firefly'); if (!f || !f.classList) return;
+    f.classList.remove('bounce','celebrate','wiggle');
+    void f.offsetWidth;
+    f.classList.add(kind==='celebrate' ? 'celebrate' : kind==='wiggle' ? 'wiggle' : 'bounce');
+  }
+
+  /* ---- rendering ---- */
+  function renderHud(){
+    $('bank').textContent = save.meta.bank;
+    $('wordsCount').textContent = save.stats.words;
+    $('stonesLit').textContent = litCount(save)+' / '+SETS.length;
+    $('streak').textContent = save.daily.streak;
+    document.body.style.setProperty('--glow', hollowGlow(save.daily.streak).toFixed(2));
+    renderCircle(null); renderProfileChip(); renderGarden();
+  }
+  function renderCircle(pulseSetId){
+    var wrap = $('stoneCircle'); wrap.innerHTML='';
+    SETS.forEach(function(s){
+      var d = document.createElement('div');
+      d.className = 'stone' + (save.setsLit[s.id] ? ' lit' : '') + (pulseSetId===s.id ? ' pulse' : '');
+      d.textContent = save.setsLit[s.id] ? '✨' : s.emoji;
+      d.title = s.title;
+      wrap.appendChild(d);
+    });
+  }
+  function renderSetPicker(){
+    var wrap = $('setPicker'); wrap.innerHTML='';
+    SETS.forEach(function(s, idx){
+      var b = document.createElement('button');
+      b.type='button'; b.className='set-chip' + ((mode==='set' && curSet===idx) ? ' active' : '');
+      b.textContent = (save.setsLit[s.id] ? '✨ ' : s.emoji+' ') + s.title;
+      b.addEventListener('click', function(){ ensureAudio(); startSet(idx); });
+      wrap.appendChild(b);
+    });
+  }
+  function renderRound(){
+    if (!round) return;
+    var set = SETS[round.setIdx];
+    $('storyLine').textContent = round.story;
+    $('wordClue').textContent = 'Clue: '+round.clue+'  ·  Set: '+set.title+' — word '+(round.wordIdx+1)+' of '+set.words.length;
+    var slots = $('wordSlots'); slots.innerHTML='';
+    for (var i=0;i<round.word.length;i++){
+      var d = document.createElement('div');
+      var filled = i < round.placed.length;
+      d.className = 'slot' + (filled ? ' filled' : '') + (round.complete ? ' dance' : '');
+      d.textContent = filled ? tileById(round, round.placed[i]).letter : '';
+      d.setAttribute('aria-label', filled ? 'Letter '+(i+1)+': '+d.textContent : 'Empty letter box '+(i+1));
+      (function(idx){ d.addEventListener('click', function(){ if (idx===round.placed.length-1) doRemove(); }); })(i);
+      slots.appendChild(d);
+    }
+    var tray = $('tileTray'); tray.innerHTML='';
+    round.tiles.forEach(function(tile){
+      var b = document.createElement('button');
+      b.type='button';
+      b.className = 'tile' + (tile.used ? ' used' : '') + ((tile.id===round.hushedId && !round.hushFreed) ? ' hushed' : '');
+      b.textContent = tile.letter;
+      b.id = 'tile-'+tile.id;
+      b.setAttribute('aria-label', 'Letter tile '+tile.letter + ((tile.id===round.hushedId && !round.hushFreed) ? ' (hushed by Lord Muddle)' : ''));
+      b.addEventListener('click', function(){ ensureAudio(); doTap(tile.id); });
+      tray.appendChild(b);
+    });
+    var banner = $('runBanner');
+    if (mode==='challenge'){ banner.hidden=false; banner.textContent='🎯 Challenge! A friend built this exact word — can you build it too?'; }
+    else if (mode==='daily'){ banner.hidden=false; banner.textContent='🗓️ Today\'s Daily Set — '+SETS[dailySetIndex(todayStr())].title+', the same for everyone today. Finish it to grow your streak!'; }
+    else banner.hidden=true;
+    if (!speechAvailable()) $('hearBtn').textContent='🔤 No voice — tap for a letter hint';
+  }
+  function renderAll(){ renderHud(); renderSetPicker(); renderRound(); }
+
+  /* ---- game flow ---- */
+  function seedFor(setIdx, wordIdx){
+    var base = 'wordhollow:'+mode+':'+SETS[setIdx].id+':'+wordIdx+':'+SETS[setIdx].words[wordIdx].w;
+    if (mode==='daily') base += ':'+todayStr();
+    return seedFromString(base);
+  }
+  function startSet(idx){
+    mode='set'; curSet=idx;
+    round = createRound(idx, 0, seedFor(idx,0), true);
+    $('dailyResult').hidden = true;
+    renderAll();
+    say(SETS[idx].intro);
+  }
+  function startDaily(){
+    mode='daily'; curSet = dailySetIndex(todayStr());
+    round = createRound(curSet, 0, seedFor(curSet,0), true);
+    renderAll();
+    say('Daily Set time! '+SETS[curSet].intro);
+    renderDailyResult();
+  }
+  function startChallenge(ch){
+    mode='challenge'; curSet = ch.setIdx;
+    round = createRound(ch.setIdx, ch.wordIdx, seedFromString('wordhollow:challenge:'+ch.word), false);
+    renderAll();
+    say('Challenge word! Build '+ch.word.length+' letters. '+SETS[ch.setIdx].intro);
+  }
+  function doTap(id){
+    if (!round || round.complete) return;
+    var tileEl = $('tile-'+id);
+    var res = tapTile(round, id);
+    if (!res.ok){
+      if (tileEl && tileEl.classList){ tileEl.classList.remove('wobble'); void tileEl.offsetWidth; tileEl.classList.add('wobble'); }
+      if (res.reason==='hushed'){ say('Shh… Lord Muddle hushed that tile! Build one correct letter and it pops free.'); fireflyReact('wiggle'); }
+      else if (res.reason==='try-again'){ say('That letter comes later — try the one that fits next. You\'ve got this!'); sfx('try'); fireflyReact('wiggle'); }
+      return;
+    }
+    sfx('place'); fireflyReact('bounce');
+    if (res.freedNow){ say('Pop! Lord Muddle\'s hush fell off — that tile is free now!'); sfx('free'); }
+    renderRound(); renderHud();
+    if (res.complete) onWordComplete();
+    else say('Yes! Next letter…');
+  }
+  function doRemove(){
+    if (!round) return;
+    var res = removeLast(round);
+    if (res.ok){ renderRound(); say('Letter taken back. No problem at all.'); }
+  }
+  function onWordComplete(){
+    awardWonder(save, WONDER_PER_WORD);
+    save.stats.words++;
+    if (save.learned.indexOf(round.word)<0) save.learned.push(round.word);
+    persistSave(save);
+    sfx('win'); fireflyReact('celebrate');
+    renderAll();
+    say('🎉 You built '+round.word+'! +'+WONDER_PER_WORD+' Wonder. '+round.clue);
+    var finishedSet = round, wasMode = mode;
+    setTimeout(function(){
+      if (round!==finishedSet) return;
+      if (wasMode==='challenge'){ say('Challenge complete! Send a challenge back with 📤 Share.'); return; }
+      if (finishedSet.wordIdx < SETS[finishedSet.setIdx].words.length-1){
+        var next = finishedSet.wordIdx+1;
+        round = createRound(finishedSet.setIdx, next, seedFor(finishedSet.setIdx, next), false);
+        renderAll(); say('Next word — listen, then build!');
+      } else onSetComplete(finishedSet);
+    }, 1500);
+  }
+  function onSetComplete(finishedSet){
+    var set = SETS[finishedSet.setIdx];
+    awardWonder(save, WONDER_SET_BONUS);
+    var firstTime = !save.setsLit[set.id];
+    if (firstTime){ save.setsLit[set.id]=true; save.stats.sets++; }
+    if (mode==='daily'){
+      var t = todayStr();
+      if (!save.daily.results[t]){
+        applyDailyComplete(save.daily, t);
+        save.daily.results[t] = { set:set.id, words:set.words.length, wonder: set.words.length*WONDER_PER_WORD + WONDER_SET_BONUS };
+      }
+    }
+    persistSave(save);
+    renderAll(); renderCircle(set.id);
+    if (mode==='daily') renderDailyResult();
+    showCeremony(set, firstTime);
+  }
+  function showCeremony(set, firstTime){
+    sfx('chime'); fireflyReact('celebrate');
+    var card = $('overlayCard');
+    card.innerHTML = '<div class="ceremony-stone">✨</div><h2>'+(firstTime ? 'A Wonder Stone lights up!' : 'The stone glows again!')+'</h2>'+
+      '<p>You finished <b>'+escHtml(set.title)+'</b> — +'+WONDER_SET_BONUS+' Wonder bonus.</p>'+
+      '<p>'+litCount(save)+' of '+SETS.length+' stones are lit on Doc\'s circle.</p>'+
+      '<p class="profile-line">'+profileBadgeHTML()+'</p>'+
+      '<button type="button" class="btn primary" id="ceremonyBtn">Keep exploring 🌈</button>';
+    $('overlay').hidden = false;
+    $('ceremonyBtn').addEventListener('click', function(){
+      $('overlay').hidden = true;
+      var next = (curSet+1) % SETS.length;
+      startSet(next);
+    });
+  }
+  function renderDailyResult(){
+    var t = todayStr(), res = save.daily.results[t], el = $('dailyResult');
+    if (mode!=='daily' || !res){ if (mode!=='daily') el.hidden=true; else { el.hidden=false; el.innerHTML='🗓️ <b>Daily Set:</b> '+escHtml(SETS[dailySetIndex(t)].title)+' — finish all '+SETS[dailySetIndex(t)].words.length+' words today to grow your streak!'; } return; }
+    el.hidden=false;
+    el.innerHTML = '<div class="profile-line">'+profileBadgeHTML()+'</div>'+
+      '<div>🗓️ <b>Daily Set done — '+escHtml(res.set ? (setById(res.set) ? setById(res.set).title : res.set) : '')+'</b></div>'+
+      '<div>'+res.words+' words built · +'+res.wonder+' Wonder · Streak: <b>'+save.daily.streak+' day'+(save.daily.streak===1?'':'s')+'</b> 🔥</div>'+
+      '<div>The Hollow glows brighter with every streak day.</div>';
+  }
+  function renderGarden(){
+    var list = $('gardenList'); if (!list) return;
+    list.innerHTML='';
+    save.learned.slice().sort().forEach(function(w){ var s=document.createElement('span'); s.className='gw'; s.textContent='🌼 '+w; list.appendChild(s); });
+    $('gardenCount').textContent = save.learned.length;
+  }
+
+  /* ---- profile ---- */
+  var pendingAvatar = profile.avatar, pendingPhoto = null;
+  function renderProfileChip(){ var a=$('profileAvatar'); if (a) a.innerHTML=avatarHTML(profile.photo, profile.avatar); var n=$('profileName'); if (n) n.textContent = profile.name || 'Set up profile'; }
+  function renderProfilePreview(){ var photo = pendingPhoto===null ? profile.photo : pendingPhoto; var name = $('profileNameInput').value.replace(/^\s+|\s+$/g,''); $('profilePreview').innerHTML = avatarHTML(photo, pendingAvatar)+'<span>'+escHtml(name||'Player')+'</span>'; }
+  function renderAvatarOpts(){ var wrap=$('avatarOpts'); wrap.innerHTML=''; AVATAR_CHOICES.forEach(function(av){ var b=document.createElement('button'); b.type='button'; b.className='avatar-opt'+(pendingAvatar===av && !pendingPhoto ? ' sel':''); b.textContent=av; b.addEventListener('click', function(){ pendingAvatar=av; pendingPhoto=''; renderAvatarOpts(); renderProfilePreview(); }); wrap.appendChild(b); }); }
+  function renderProfileStats(){ $('profileStats').innerHTML = '<b>Words built:</b> '+save.stats.words+' · <b>Sets finished:</b> '+save.stats.sets+'<br><b>Stones lit:</b> '+litCount(save)+' of '+SETS.length+' · <b>Lifetime Wonder:</b> '+save.meta.lifetime+'<br><b>Daily streak:</b> '+save.daily.streak+(save.daily.streak===1?' day':' days')+' · <b>Words in your garden:</b> '+save.learned.length; }
+  $('profileChip').addEventListener('click', function(){ var opening = togglePanel('profilePanel'); if (opening){ $('profileNameInput').value=profile.name; pendingAvatar=profile.avatar; pendingPhoto=null; renderAvatarOpts(); renderProfilePreview(); renderProfileStats(); } });
+  $('profileNameInput').addEventListener('input', renderProfilePreview);
+  $('photoBtn').addEventListener('click', function(){ $('photoInput').click(); });
+  $('photoRemoveBtn').addEventListener('click', function(){ pendingPhoto=''; renderAvatarOpts(); renderProfilePreview(); });
+  $('photoInput').addEventListener('change', function(ev){
+    var file = ev.target.files && ev.target.files[0]; ev.target.value='';
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function(){ var img = new Image(); img.onload = function(){ try { var cv=document.createElement('canvas'); cv.width=96; cv.height=96; var ctx=cv.getContext('2d'); var side=Math.min(img.width,img.height); ctx.drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,0,0,96,96); pendingPhoto=cv.toDataURL('image/jpeg',0.85); renderAvatarOpts(); renderProfilePreview(); say('Photo ready — tap Save profile to keep it on this device.'); } catch(e){ say('That photo could not be used — try another.'); } }; img.onerror=function(){ say('That photo could not be read — try another.'); }; img.src=reader.result; };
+    reader.readAsDataURL(file);
+  });
+  $('profileSave').addEventListener('click', function(){ profile.name = $('profileNameInput').value.replace(/^\s+|\s+$/g,'').slice(0,24); profile.avatar = pendingAvatar; if (pendingPhoto!==null) profile.photo = pendingPhoto; storeProfile(profile); renderProfileChip(); renderProfilePreview(); renderDailyResult(); say('Profile saved — it stays on this device.'); });
+  $('profileClose').addEventListener('click', function(){ $('profilePanel').hidden=true; });
+
+  /* ---- share (kid-safe: generic text + link, native share or copy only) ---- */
+  var SHARE_NAME = 'Word Hollow';
+  var shareText = '', shareLink = '';
+  function gameUrl(){ try { return window.location.origin + window.location.pathname; } catch(e){ return ''; } }
+  function setShare(text, link){ shareText=text; shareLink=link; $('sharePreview').textContent = text+' '+link; }
+  function nativeShare(text, link){ if (typeof navigator!=='undefined' && navigator.share){ navigator.share({ title:SHARE_NAME, text:text, url:link }).catch(function(){}); return true; } return false; }
+  function legacyCopyText(t){ var ta=document.createElement('textarea'); ta.value=t; ta.setAttribute('readonly',''); ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch(e){} document.body.removeChild(ta); }
+  function copyShare(){ var full=(shareText?shareText+' ':'')+shareLink; function done(){ say('Copied! A grown-up can paste it anywhere to share.'); } if (typeof navigator!=='undefined' && navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(full).then(done, function(){ legacyCopyText(full); done(); }); } else { legacyCopyText(full); done(); } }
+  $('shareBtn').addEventListener('click', function(){ var opening=togglePanel('sharePanel'); if (opening && round) setShare('I\'m building the word '+round.word+' in Word Hollow — a gentle spelling adventure in Wonder Hollow. Can you build it too?', gameUrl()+challengeParams(round.word, SETS[round.setIdx].id)); });
+  $('shareChallengeBtn').addEventListener('click', function(){ if (!round) return; var link=gameUrl()+challengeParams(round.word, SETS[round.setIdx].id); var t='I\'m building the word '+round.word+' in Word Hollow — a gentle spelling adventure in Wonder Hollow. Can you build it too?'; setShare(t, link); if (!nativeShare(t, link)) say('Copy the link below to send your challenge.'); });
+  $('shareGameBtn').addEventListener('click', function(){ var t='Play Word Hollow — a gentle spelling adventure in Wonder Hollow! Hear the word, build it from letter tiles, and light the Wonder Stones.'; setShare(t, gameUrl()); if (!nativeShare(t, gameUrl())) say('Copy the link below to share the game.'); });
+  $('shareCopyBtn').addEventListener('click', copyShare);
+  $('shareClose').addEventListener('click', function(){ $('sharePanel').hidden=true; });
+
+  /* ---- controls & panels ---- */
+  $('hearBtn').addEventListener('click', function(){ ensureAudio(); speakWord(); });
+  $('hintBtn').addEventListener('click', function(){ if (!round || round.complete) return; var h=hintFor(round); say('Hint: the next letter is '+h+'. Look for the '+h+' tile!'); fireflyReact('bounce'); });
+  $('removeBtn').addEventListener('click', doRemove);
+  $('dailyBtn').addEventListener('click', function(){ ensureAudio(); startDaily(); });
+  $('helpBtn').addEventListener('click', function(){ togglePanel('helpPanel'); });
+  $('gardenBtn').addEventListener('click', function(){ var opening=togglePanel('gardenPanel'); if (opening) renderGarden(); });
+  $('gardenClose').addEventListener('click', function(){ $('gardenPanel').hidden=true; });
+  $('soundBtn').addEventListener('click', function(){ togglePanel('soundPanel'); });
+  $('soundClose').addEventListener('click', function(){ $('soundPanel').hidden=true; });
+  $('sfxToggle').addEventListener('change', function(){ soundSettings.sfx = $('sfxToggle').checked; storeSound(soundSettings); if (soundSettings.sfx) ensureAudio(); });
+  var musicRadios = document.getElementsByName ? document.getElementsByName('musicOpt') : [];
+  for (var mr=0; mr<musicRadios.length; mr++){ (function(radio){ radio.addEventListener('change', function(){ soundSettings.music = parseInt(radio.value,10)||0; storeSound(soundSettings); if (soundSettings.music>0) ensureAudio(); applyMusic(); }); })(musicRadios[mr]); }
+
+  /* ---- boot ---- */
+  if (streakIsBroken(save.daily, todayStr())){ save.daily.streak=0; save.daily.lastKey=null; persistSave(save); }
+  $('sfxToggle').checked = soundSettings.sfx;
+  for (var sr=0; sr<musicRadios.length; sr++){ if (parseInt(musicRadios[sr].value,10)===soundSettings.music) musicRadios[sr].checked=true; }
+  var challenge = null;
+  try { challenge = parseChallenge(window.location.search); } catch(e){}
+  if (challenge) startChallenge(challenge); else startSet(0);
+  renderHud();
+}
+</script>
+</body>
+</html>
