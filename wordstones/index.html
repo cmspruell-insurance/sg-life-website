@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Word Stones — the daily word, carved in stone</title>
+<meta name="description" content="One word a day, carved into stone tiles. Guess it in six tries, bank Runes that never reset, and spend them on hint stones, charms and an extra guess.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔤</text></svg>">
+<meta property="og:title" content="Word Stones — the daily word, carved in stone">
+<meta property="og:description" content="One word a day, carved into stone tiles. Guess it in six tries, bank Runes that never reset, and spend them on hint stones, charms and an extra guess.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://www.sglifeinsurance.com/wordstones/">
+<meta name="twitter:card" content="summary">
+<style>
+  :root{
+    --bg:#0b1220;
+    --ink:#e8eef7;
+    --muted:#93a5bd;
+    --accent:#f4b942;
+    --on-accent:#1a1405;
+    --panel:#16233a;
+    --board:#0e1930;
+    --cell:#1d2c47;
+    --teal:#0a9396;
+    --graytile:#46536b;
+    --ok:#37d67a;
+    --bad:#ef476f;
+    --flash:#ffe66d;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg);color:var(--ink);line-height:1.5;min-height:100vh;
+  }
+  .wrap{max-width:520px;margin:0 auto;padding:0 16px 8px;}
+  header{padding:20px 0 2px;text-align:center;}
+  .logo{font-size:30px;font-weight:800;letter-spacing:-0.5px;}
+  .logo span{color:var(--accent);}
+  .pitch{text-align:center;font-size:16px;color:var(--muted);max-width:460px;margin:6px auto 4px;}
+  .hud{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:14px 0 6px;}
+  .hud .stat{background:var(--panel);border-radius:12px;padding:7px 12px;font-size:14px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.18);text-align:center;}
+  .hud .stat small{display:block;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;}
+  .level-row{max-width:440px;margin:4px auto 10px;text-align:center;font-size:13px;color:var(--muted);}
+  .level-bar{height:8px;background:var(--panel);border-radius:99px;overflow:hidden;margin-top:4px;}
+  .level-fill{height:100%;background:var(--accent);border-radius:99px;transition:width .4s;}
+  .modes{display:flex;gap:8px;justify-content:center;margin:8px 0 2px;}
+  .mode-btn{
+    background:var(--panel);color:var(--ink);border:none;border-radius:999px;padding:11px 22px;
+    font-size:15px;font-weight:800;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.18);font-family:inherit;
+    touch-action:manipulation;min-height:48px;
+  }
+  .mode-btn.active{background:var(--accent);color:var(--on-accent);}
+  #vowelBanner{
+    text-align:center;font-size:15px;font-weight:700;color:var(--accent);
+    background:var(--panel);border-radius:12px;padding:8px 12px;max-width:440px;margin:8px auto 0;
+  }
+  #vowelBanner[hidden]{display:none;}
+  #board{
+    display:grid;grid-template-columns:repeat(5,1fr);gap:5px;
+    width:min(88vw,330px);margin:10px auto 4px;padding:10px;
+    background:var(--board);border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.28);
+    user-select:none;
+  }
+  .tile{
+    aspect-ratio:1;border-radius:22%;background:var(--cell);position:relative;
+    display:flex;align-items:center;justify-content:center;
+    font-size:clamp(20px,6vw,28px);font-weight:800;text-transform:uppercase;
+    box-shadow:inset 0 -3px 0 rgba(0,0,0,.25),inset 0 2px 0 rgba(255,255,255,.10);
+    border:2px solid transparent;
+  }
+  .tile.filled{border-color:rgba(255,255,255,.28);}
+  .tile.hinted{background:var(--accent);color:var(--on-accent);border-color:#fff3c4;}
+  .tile.gold{background:var(--accent);color:var(--on-accent);}
+  .tile.teal{background:var(--teal);color:#fff;}
+  .tile.gray{background:var(--graytile);color:#c7d0de;}
+  .tile.flip{animation:flipTile .5s ease both;}
+  @keyframes flipTile{0%{transform:rotateX(0)}50%{transform:rotateX(92deg)}100%{transform:rotateX(0)}}
+  .tile.shake{animation:shakeX .55s ease both;}
+  @keyframes shakeX{
+    10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(3px)}
+    30%,50%,70%{transform:translateX(-5px)}40%,60%{transform:translateX(5px)}
+  }
+  .tile.dance{animation:danceTile .8s ease both;}
+  @keyframes danceTile{0%{transform:translateY(0)}30%{transform:translateY(-14px) scale(1.08)}55%{transform:translateY(2px)}75%{transform:translateY(-7px)}100%{transform:translateY(0)}}
+  .tile.burst{animation:burstAnim .45s ease-out;}
+  @keyframes burstAnim{
+    0%{transform:scale(1);filter:brightness(1);}
+    30%{transform:scale(1.3);filter:brightness(2.2);}
+    100%{transform:scale(1);filter:brightness(1);}
+  }
+  .tile .spark{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;pointer-events:none;z-index:3;animation:sparkFly .5s ease-out forwards;}
+  @keyframes sparkFly{to{transform:translate(var(--dx),var(--dy)) scale(.35);opacity:0;}}
+  #msg{text-align:center;min-height:24px;font-size:15px;font-weight:700;color:var(--accent);margin:2px 0;}
+  #countdown{text-align:center;font-size:14px;color:var(--muted);min-height:20px;}
+  #dailyResult{
+    text-align:center;background:var(--panel);border-radius:12px;padding:10px 14px;
+    max-width:440px;margin:8px auto 0;font-size:15px;
+  }
+  #dailyResult[hidden]{display:none;}
+  #dailyResult .btn{margin-top:8px;}
+  #keyboard{width:min(96vw,500px);margin:10px auto 4px;display:flex;flex-direction:column;gap:6px;user-select:none;}
+  .krow{display:flex;gap:6px;justify-content:center;}
+  .key{
+    flex:1 1 0;max-width:44px;min-height:52px;border:none;border-radius:8px;background:var(--cell);
+    color:var(--ink);font-size:16px;font-weight:800;cursor:pointer;font-family:inherit;
+    touch-action:manipulation;text-transform:uppercase;padding:0;
+  }
+  .key:active{transform:scale(.96);}
+  .key.wide{max-width:70px;flex:1.6 1 0;font-size:12px;letter-spacing:.3px;}
+  .key.gold{background:var(--accent);color:var(--on-accent);}
+  .key.teal{background:var(--teal);color:#fff;}
+  .key.gray{background:#2a3648;color:#7e8ca3;}
+  .controls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0 4px;position:sticky;bottom:0;z-index:40;background:var(--bg);padding:10px 0 calc(10px + env(safe-area-inset-bottom));}
+  .btn{
+    background:var(--panel);color:var(--ink);border:none;border-radius:999px;padding:11px 18px;
+    font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.18);font-family:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent;min-height:48px;
+  }
+  .btn:active{transform:scale(.97);}
+  .btn.primary{background:var(--accent);color:var(--on-accent);}
+  .btn:disabled{opacity:.45;cursor:not-allowed;transform:none;}
+  .btn.unavailable{opacity:.55;}
+  .panel{background:var(--panel);border-radius:16px;padding:18px;margin:12px 0;box-shadow:0 2px 10px rgba(0,0,0,.15);font-size:15px;}
+  .panel h3{font-size:18px;margin-bottom:8px;}
+  .panel p{margin-bottom:8px;color:var(--muted);}
+  .panel p b{color:var(--ink);}
+  .shop-item{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--cell);}
+  .shop-item:last-child{border-bottom:none;}
+  .shop-item .info{flex:1;}
+  .shop-item .info .nm{font-weight:800;font-size:16px;}
+  .shop-item .info .ds{font-size:13px;color:var(--muted);}
+  .shop-item .buy{white-space:nowrap;}
+  #overlay{
+    position:fixed;inset:0;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;
+    z-index:50;padding:20px;
+  }
+  #overlay[hidden]{display:none;}
+  .overlay-card{background:var(--panel);border-radius:20px;padding:26px 22px;max-width:400px;width:100%;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.4);}
+  .overlay-card h2{font-size:24px;margin-bottom:8px;}
+  .overlay-card p{color:var(--muted);margin-bottom:8px;font-size:15px;}
+  .overlay-card p b{color:var(--ink);}
+  .overlay-card .big-score{font-size:40px;font-weight:800;color:var(--accent);margin:6px 0;}
+  .overlay-card .btn{display:block;width:100%;margin-top:10px;}
+  .overlay-card .word-reveal{font-size:26px;font-weight:800;letter-spacing:6px;color:var(--ink);margin:6px 0;text-transform:uppercase;}
+  section.workshop{padding:26px 0 0;}
+  section.workshop h2{font-size:22px;font-weight:800;text-align:center;margin-bottom:6px;}
+  .workshop-sub{text-align:center;font-size:15px;color:var(--muted);max-width:480px;margin:0 auto 16px;}
+  .workshop-grid{display:flex;flex-direction:column;gap:10px;}
+  .workshop-card{display:block;background:var(--panel);border-radius:16px;padding:14px 18px;text-decoration:none;color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.15);}
+  .workshop-card .w-name{display:block;font-size:17px;font-weight:800;margin-bottom:2px;}
+  .workshop-card .w-desc{display:block;font-size:14px;color:var(--muted);}
+  .workshop-main{text-align:center;font-size:14px;color:var(--muted);margin-top:16px;}
+  .workshop-main a{color:var(--accent);font-weight:700;}
+  @media (min-width:560px){.workshop-grid{display:grid;grid-template-columns:1fr 1fr;}}
+  footer{text-align:center;padding:30px 16px 40px;font-size:14px;color:var(--muted);}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="logo">🔤 Word<span>Stones</span></div>
+  </header>
+  <p class="pitch">One word a day, carved in stone. Guess it in six tries — gold means right spot, teal means right letter, wrong stone. Your Runes never reset.</p>
+
+  <div class="hud">
+    <div class="stat"><small>Runes bank</small><span id="bank">0</span></div>
+    <div class="stat"><small>Daily streak</small><span id="streak">0</span></div>
+    <div class="stat"><small>Best streak</small><span id="bestStreak">0</span></div>
+    <div class="stat"><small>Hint stones</small><span id="hintCount">0</span></div>
+  </div>
+  <div class="level-row">
+    <span id="levelLabel">Circle Level 1</span>
+    <div class="level-bar"><div class="level-fill" id="levelFill" style="width:0%"></div></div>
+  </div>
+
+  <div class="modes">
+    <button type="button" class="mode-btn" id="dailyBtn">📅 Daily</button>
+    <button type="button" class="mode-btn" id="practiceBtn">🎲 Practice</button>
+  </div>
+
+  <div id="vowelBanner" hidden></div>
+  <div id="board" aria-label="Word board"></div>
+  <div id="msg" aria-live="polite"></div>
+  <div id="countdown"></div>
+  <div id="dailyResult" hidden></div>
+  <div id="keyboard" aria-label="On-screen keyboard"></div>
+
+  <div class="controls">
+    <button type="button" class="btn" id="hintBtn">💡 Hint</button>
+    <button type="button" class="btn" id="secondBtn">✦ Second Chance</button>
+    <button type="button" class="btn" id="newPracticeBtn">↻ New Word</button>
+    <button type="button" class="btn primary" id="shopBtn">⬆ Upgrades</button>
+    <button type="button" class="btn" id="helpBtn">? How to Play</button>
+    <button type="button" class="btn" id="proBtn">⭐ Pro</button>
+  </div>
+
+  <div class="panel" id="helpPanel" hidden>
+    <h3>How to play</h3>
+    <p><b>Daily:</b> one word per day — the same word for everyone. Guess it in <b>6 tries</b> (7 with the Extra Guess upgrade). Type with the stone keys or your real keyboard, then press <b>Enter</b>.</p>
+    <p><b>Colors:</b> <b>gold</b> = right letter, right spot. <b>Teal</b> = the letter is in the word, wrong spot. <b>Gray</b> = not in the word. Watch duplicate letters — a gray twin can still mean the letter is in the word once.</p>
+    <p><b>Runes:</b> a Daily win pays <b>100 + 25 per guess you had left</b> — win in 1 guess and that's 225. A Daily loss still pays <b>5 Runes for every gold or teal stone</b> you uncovered. Practice wins pay half; practice losses pay nothing. Your bank <b>never resets</b>, and your Circle Level keeps rising.</p>
+    <p><b>Streak:</b> win the Daily on back-to-back days to grow your streak. A <b>Streak Shield</b> is spent automatically on a Daily loss to keep the streak alive.</p>
+    <p><b>Hint Stones</b> reveal one letter in its exact spot, locked in gold. <b>Second Chance</b> (120 Runes, once per game) buys one extra guess after a loss. <b>Practice</b> is unlimited — warm up there any time.</p>
+    <p><b>Your record:</b> <span id="statsLine">0 played · 0 won</span></p>
+  </div>
+
+  <div class="panel" id="proPanel" hidden>
+    <h3>⭐ Pro — coming with the app launch</h3>
+    <p>Free players keep the full game, forever. Pro is the same game with the governor off:</p>
+    <p>✨ <b>Double Runes</b> — every payout pays twice, so upgrades come twice as fast.</p>
+    <p>🧩 <b>Hard Words mode</b> — six-letter words for players who find five too easy.</p>
+    <p>💡 <b>Unlimited Hint Stones</b> — a hint whenever you want one, no pack needed.</p>
+    <p>➕ <b>Extra Guess from day one</b> — seven rows in every game, included.</p>
+    <p>🎨 <b>Exclusive board themes</b> — stone sets and boards free players can't get.</p>
+    <p>Pro arrives with the app. Until then, everything above is a preview — the free game you're playing now is the whole game, and it stays free.</p>
+  </div>
+
+  <div class="panel" id="shopPanel" hidden>
+    <h3>⬆ Upgrade Shop — spend your Runes</h3>
+    <p>Permanent upgrades last forever. Your bank: <b><span id="shopBank">0</span> Runes</b></p>
+    <div id="shopItems"></div>
+    <button type="button" class="btn" id="shopClose" style="margin-top:12px;">Close shop</button>
+  </div>
+
+  <section class="workshop">
+    <h2>More little inventions from the same workshop</h2>
+    <p class="workshop-sub">Small tools from one workshop — each does a single job, and does it automatically.</p>
+    <div class="workshop-grid">
+    <a class="workshop-card" href="https://www.sglifeinsurance.com/tumblestones/">
+      <span class="w-name">💎 Tumble Stones</span>
+      <span class="w-desc">The calm block puzzle — place jewel stones, burst lines, bank Glow that never resets.</span>
+    </a>
+    <a class="workshop-card" href="https://www.sglifeinsurance.com/wonderstones/">
+      <span class="w-name">✨ Wonder Stones</span>
+      <span class="w-desc">The stone-circle game in Wonder Hollow — Doc's porch, golden light, made for Why Pack families.</span>
+    </a>
+    <a class="workshop-card" href="https://www.sglifeinsurance.com/pawday/">
+      <span class="w-name">🐾 PawDay</span>
+      <span class="w-desc">A free personalized birthday video for your pet, every year, automatically.</span>
+    </a>
+    <a class="workshop-card" href="https://www.sglifeinsurance.com/loopcard/">
+      <span class="w-name">🔁 LoopCard</span>
+      <span class="w-desc">Free personal video shout-outs, delivered right on the day you choose.</span>
+    </a>
+    <a class="workshop-card" href="https://www.sglifeinsurance.com/dreampost/">
+      <span class="w-name">🌙 DreamPost</span>
+      <span class="w-desc">Text your dream when you wake up — get its story and a painting back by breakfast.</span>
+    </a>
+    <a class="workshop-card" href="https://www.sglifeinsurance.com/tinychapters/">
+      <span class="w-name">📖 Tiny Chapters</span>
+      <span class="w-desc">The baby book that fills itself — ten seconds of talking becomes a printed book.</span>
+    </a>
+    <a class="workshop-card" href="https://www.sglifeinsurance.com/sharperstandard/">
+      <span class="w-name">✨ Sharper Standard</span>
+      <span class="w-desc">One coordinated collection refreshes a whole room — everything but furniture.</span>
+    </a>
+    <a class="workshop-card" href="https://www.sglifeinsurance.com/duedate/">
+      <span class="w-name">📅 DueDate</span>
+      <span class="w-desc">Every deadline in your life, watched — reminded early, calmly, every time.</span>
+    </a>
+    </div>
+    <p class="workshop-main">More from the workshop: <a href="https://www.sglifeinsurance.com">sglifeinsurance.com</a></p>
+  </section>
+
+  <footer>Word Stones — a daily word that keeps what you earn.<br>Made in Las Vegas.</footer>
+</div>
+
+<div id="overlay" hidden>
+  <div class="overlay-card" id="overlayCard"></div>
+</div>
+
+<script>
+'use strict';
+var THEME = { currency: 'Runes', saveKey: 'wordstones-save-v1' };
+
+// ==LOGIC START==
+/* ================= Word lists (baked in at build time) =================
+   Answers: 5-letter words from the top ~3,000 of the google-10000-english
+   frequency list. Valid guesses: every 5-letter word in the full 10,000
+   list, plus a small supplement of common words that list omits. */
+var ANSWERS = ('about,other,which,their,there,first,would,these,click,price,state,email,world,music,after,video,where,books,links,years,order,items,group,under,games,could,great,hotel,store,terms,right,local,those,using,phone,forum,based,black,check,index,being,women,today,south,pages,found,house,photo,power,while,three,total,place,think,north,posts,media,water,since,guide,board,white,small,times,sites,level,hours,image,title,shall,class,still,money,every,visit,tools,reply,value,press,learn,print,stock,point,sales,large,table,start,model,human,movie,march,yahoo,going,study,staff,again,april,never,users,topic,below,party,login,legal,above,quote,story,rates,young,field,paper,girls,night,texas,poker,issue,range,court,audio,light,write,offer,given,files,event,china,needs,might,month,major,areas,space,cards,child,enter,share,added,radio,until,color,track,least,trade,david,green,close,drive,short,means,daily,beach,costs,style,front,parts,early,miles,sound,works,rules,final,adult,thing,cheap,third,gifts,cover,often,watch,deals,words,linux,james,heart,error,clear,makes,india,taken,known,cases,quick,whole,later,basic,shows,along,among,death,speed,brand,stuff,japan,doing,loans,shoes,entry,notes,force,river,album,views,plans,build,types,lines,apply,asked,cross,weeks,lower,union,names,leave,teens,woman,cable,score,shown,flash,ideas,allow,homes,super,asian,cause,focus,rooms,voice,comes,brown,forms,glass,happy,smith,thank,prior,sport,ready,round,built,blood,earth,nokia,italy,basis,award,peter,extra,pussy,rated,quite,horse,stars,lists,owner,takes,bring,input,agent,valid,grand,trial,units,wrote,ships,metal,funds,guest,seems,trust,multi,grade,panel,floor,match,plant,sense,stage,goods,maybe,spain,youth,break,dance,apple,enjoy,block,civil,steel,songs,fixed,wrong,hands,paris,fully,worth,peace,coast,grant,agree,blogs,scale,stand,frame,chief,gives,heard,begin,royal,clean,bible,suite,vegas,chris,piece,sheet,seven,older,cells,looks,calls,whose,naked,lives,stone,tests,buyer,steve,label,scott,canon,waste,chair,phase,motor,shirt,crime,count,claim,patch,santa,alone,jones,saint,drugs,joint,fresh,dates,upper,prime,limit,began,louis,steps,shops,creek,urban,tours,labor,admin,heavy,solid,theme,porno,touch,goals,serve,magic,mount,smart,latin,avoid,birth,virus,abuse,facts,faith,chain,moved,reach,sorry,gamma,truth,films,owned,draft,chart,jesus,clubs,equal,codes,kinds,teams,funny,tried,named,laser,harry,taxes,mouse,brain,dream,false,falls,stats,carry,hello,clips,brief,ended,eight,wants,alert,queen,sweet,diego,truck,votes,ocean,signs,depth,train,feeds,route,frank,anime,speak,query,rural,judge,bytes,fight,filed,korea,banks,kelly,leads,brian,miami,wales,minor,noted,spent,davis,helps,cycle,sleep,scene,drink,intel,rings,henry,guess,ahead,devel,delta,cisco,alpha,bonus,adobe,trees,dress,refer,babes,layer,spend,clock,ratio,proof,empty,maine,ideal,specs,parks,cream,boxes').split(',');
+var GUESSES = ('aaron,abbey,about,above,abuse,acids,acres,actor,acute,adams,added,adieu,admin,admit,adobe,adopt,adult,after,again,agent,aging,agree,ahead,aimed,aisle,alarm,album,alert,algae,alias,alice,alien,align,alike,alive,allah,allan,allen,allow,alloy,alone,along,aloud,alpha,alter,amber,amend,amino,among,angel,anger,angle,angry,anime,ankle,annex,annie,apart,apnic,apple,apply,april,apron,arbor,areas,arena,argue,arise,armed,armor,arose,array,arrow,aruba,ascii,ashen,ashes,asian,aside,asked,aspen,asset,atlas,atoll,atone,audio,audit,autos,avail,avoid,awake,award,aware,awful,axiom,azure,babes,bacon,badge,badly,bagel,baker,balls,bands,banks,barry,based,bases,basic,basin,basis,batch,baths,beach,beads,beans,bears,beast,beats,began,begin,begun,being,belle,belly,below,belts,bench,berry,betty,bible,bikes,bills,billy,bingo,birds,birth,bitch,black,blade,blair,blake,blame,blank,blast,blend,bless,blind,blink,block,blogs,blond,blood,bloom,blues,board,boats,bobby,bonds,bones,bonus,boobs,books,boost,booth,boots,booty,bored,bound,boxed,boxes,brain,brake,brand,brass,brave,bread,break,breed,brian,brick,bride,brief,bring,broad,broke,brook,brown,bruce,brush,bryan,bucks,buddy,build,built,bunch,bunny,burke,burns,burst,buses,busty,butts,buyer,bytes,cabin,cable,cache,cakes,calls,camel,camps,canal,candy,canon,cards,carey,cargo,carlo,carol,carry,cases,casey,casio,catch,cause,cedar,cells,cents,chain,chair,chalk,champ,chant,chaos,charm,chart,chase,cheap,cheat,check,cheek,cheer,chess,chest,chevy,chick,chief,child,chile,china,chips,choir,chord,chore,chose,chris,chuck,churn,cider,cigar,cindy,circa,cisco,cited,civic,civil,claim,clamp,clara,clark,clash,clasp,class,clean,clear,clerk,click,cliff,climb,cling,clips,cloak,clock,clone,close,cloth,cloud,clubs,coach,coast,cocks,codes,cohen,coins,colin,colon,color,combo,comes,comic,condo,congo,const,coral,corps,costa,costs,could,count,court,cover,crack,craft,craig,crane,craps,crash,crate,crazy,cream,creek,crest,crime,crops,cross,crowd,crown,crude,cruel,crumb,crush,crust,cubic,curve,cyber,cycle,czech,daddy,daily,dairy,daisy,dance,danny,dated,dates,david,davis,deals,dealt,death,debug,debut,decor,delay,delhi,delta,dense,depot,depth,derby,derek,devel,devil,devon,diana,diane,diary,dicke,dicks,diego,diffs,digit,dildo,dirty,disco,discs,disks,dodge,doing,dolls,donna,donor,doors,doubt,dover,dozen,draft,drain,drama,drawn,draws,dream,dress,dried,drill,drink,drive,drops,drove,drugs,drums,drunk,dryer,dubai,dutch,dying,dylan,eagle,early,earth,ebony,ebook,eddie,edgar,edges,eerie,egypt,eight,elder,elect,elite,ellen,ellis,elvis,emacs,email,emily,empty,ended,endif,enemy,enjoy,enter,entry,epson,equal,erase,error,essay,essex,euros,evans,event,every,exact,exams,excel,exist,extra,faced,faces,facts,fails,fairy,faith,falls,false,fancy,fares,farms,fatal,fatty,fault,favor,fears,feeds,feels,fence,ferry,fever,fewer,fiber,fibre,field,fifth,fifty,fight,filed,files,filme,films,final,finds,fired,fires,firms,first,fixed,fixes,flags,flame,flash,fleet,flesh,float,flood,floor,flour,flows,floyd,fluid,flush,flyer,focal,focus,folks,fonts,foods,force,forge,forms,forth,forty,forum,fotos,found,frame,frank,fraud,fresh,front,frost,fruit,fully,funds,funky,funny,fuzzy,gains,games,gamma,gates,gauge,genes,genre,ghana,ghost,giant,gifts,girls,given,gives,glass,glenn,globe,glory,gnome,goals,going,gonna,goods,gotta,grace,grade,grain,grams,grand,grant,graph,grass,grave,great,greek,green,grill,gross,group,grove,grown,grows,guard,guess,guest,guide,guild,hairy,haiti,hands,handy,happy,harry,haven,hayes,heads,heard,heart,heath,heavy,helen,hello,helps,hence,henry,herbs,highs,hills,hindu,hints,hired,hobby,holds,holes,holly,homes,honda,honey,honor,hoped,hopes,horny,horse,hosts,hotel,hours,house,howto,human,humor,icons,idaho,ideal,ideas,image,inbox,index,india,indie,inner,input,intel,inter,intro,iraqi,irate,irish,isaac,islam,issue,italy,items,ivory,jacob,james,jamie,janet,japan,jason,jeans,jenny,jerry,jesse,jesus,jewel,jimmy,johns,joins,joint,jokes,jones,joyce,judge,juice,julia,julie,karen,karma,kathy,katie,keeps,keith,kelly,kenny,kenya,kerry,kevin,kills,kinda,kinds,kings,kitty,klein,knife,knock,known,knows,kodak,korea,label,labor,laden,lakes,lamps,lance,lands,lanes,lanka,large,larry,laser,later,latex,latin,laugh,laura,layer,leads,learn,lease,least,leave,leeds,legal,lemon,leone,level,lewis,lexus,light,liked,likes,limit,linda,lined,lines,links,linux,lions,lists,lived,liver,lives,lloyd,loads,loans,lobby,local,locks,lodge,logan,logic,login,logos,looks,loops,loose,lopez,lotus,louis,loved,lover,loves,lower,lucas,lucia,lucky,lunch,lycos,lying,lyric,macro,magic,mails,maine,major,maker,makes,males,malta,mambo,manga,manor,maple,march,marco,mardi,maria,marie,mario,marks,marsh,mason,match,maybe,mayor,mazda,meals,means,meant,medal,media,meets,menus,mercy,merge,merit,merry,metal,meter,metro,meyer,miami,micro,might,milan,miles,milfs,mills,minds,mines,minor,minus,mixed,mixer,model,modem,modes,money,monte,month,moore,moral,moses,motel,motor,mount,mouse,mouth,moved,moves,movie,mpegs,msgid,multi,music,myers,mysql,nails,naked,named,names,nancy,nasty,naval,needs,nepal,nerve,never,newer,newly,niger,night,nikon,noble,nodes,noise,nokia,north,noted,notes,notre,novel,nurse,nylon,oasis,occur,ocean,offer,often,older,olive,omaha,omega,onion,opens,opera,orbit,order,organ,oscar,other,ought,outer,owned,owner,oxide,ozone,packs,pages,paint,pairs,panel,panic,pants,paper,papua,paris,parks,parts,party,pasta,paste,patch,paths,patio,paxil,peace,pearl,peers,penis,penny,perry,perth,peter,phase,phone,photo,phpbb,piano,picks,piece,pills,pilot,pipes,pitch,pixel,pizza,place,plain,plane,plans,plant,plate,plays,plaza,plots,poems,point,poker,polar,polls,pools,porno,ports,posts,pound,power,press,price,pride,prime,print,prior,prize,probe,promo,proof,proud,prove,proxy,pulse,pumps,punch,puppy,purse,pussy,qatar,queen,query,quest,queue,quick,quiet,quilt,quite,quote,races,racks,radar,radio,raise,rally,ralph,ranch,randy,range,ranks,rapid,rated,rates,ratio,reach,reads,ready,realm,rebel,refer,rehab,relax,relay,remix,renew,reply,reset,retro,rhode,ricky,rider,rides,ridge,right,rings,risks,river,roads,robin,robot,rocks,rocky,roger,roles,rolls,roman,rooms,roots,roses,rouge,rough,round,route,rover,royal,rugby,ruled,rules,rural,safer,sagem,saint,salad,salem,sales,sally,salon,samba,samoa,sandy,santa,sanyo,sarah,satin,sauce,saudi,saved,saver,saves,sbjct,scale,scary,scene,scoop,scope,score,scott,scout,screw,scuba,seats,seeds,seeks,seems,sells,sends,sense,serum,serve,setup,seven,shade,shaft,shake,shall,shame,shape,share,shark,sharp,sheep,sheer,sheet,shelf,shell,shift,shine,ships,shirt,shock,shoes,shoot,shops,shore,short,shots,shown,shows,sides,sight,sigma,signs,silly,simon,since,singh,sites,sixth,sized,sizes,skill,skins,skirt,skype,slate,slave,sleep,slide,slope,slots,sluts,small,smart,smell,smile,smith,smoke,snake,socks,solar,solid,solve,songs,sonic,sorry,sorts,souls,sound,south,space,spain,spank,sparc,spare,speak,specs,speed,spell,spend,spent,sperm,spice,spies,spine,split,spoke,sport,spots,spray,squad,stack,staff,stage,stake,stamp,stand,stars,start,state,stats,stays,steal,steam,steel,steps,steve,stick,still,stock,stone,stood,stops,store,storm,story,strap,strip,stuck,study,stuff,style,sucks,sudan,sugar,suite,suits,sunny,super,surge,susan,sweet,swift,swing,swiss,sword,syria,table,tahoe,taken,takes,tales,talks,tamil,tampa,tanks,tapes,tasks,taste,taxes,teach,teams,tears,teddy,teens,teeth,tells,terms,terry,tests,texas,texts,thank,thats,theft,their,theme,there,these,theta,thick,thing,think,third,thong,those,three,throw,thumb,tiger,tight,tiles,timer,times,tions,tired,tires,title,today,token,tokyo,tommy,toner,tones,tools,tooth,topic,total,touch,tough,tours,tower,towns,toxic,trace,track,tract,tracy,trade,trail,train,trans,trash,treat,trees,trend,trial,tribe,trick,tried,tries,trips,trout,truck,truly,trunk,trust,truth,tubes,tulsa,tumor,tuner,tunes,turbo,turns,twice,twiki,twins,twist,tyler,types,ultra,uncle,under,union,units,unity,until,upper,upset,urban,usage,users,using,usual,utils,valid,value,valve,vault,vegas,venue,verde,verse,video,views,villa,vinyl,viral,virus,visit,vista,vital,vocal,voice,volvo,voted,votes,vsnet,wages,wagon,wales,walks,walls,wanna,wants,waste,watch,water,watts,waves,wayne,weeks,weird,wells,welsh,wendy,whale,whats,wheat,wheel,where,which,while,white,whole,whore,whose,wider,width,wiley,winds,wines,wings,wired,wires,witch,wives,woman,women,woods,words,works,world,worry,worse,worst,worth,would,wound,wrist,write,wrong,wrote,xanax,xerox,xhtml,yacht,yahoo,yards,years,yeast,yemen,yield,young,yours,youth,yukon,zdnet,zones').split(',');
+var GUESS_SET = {};
+GUESSES.forEach(function(w){ GUESS_SET[w] = true; });
+ANSWERS.forEach(function(w){ GUESS_SET[w] = true; });
+function isValidGuess(w){ return !!GUESS_SET[w]; }
+
+/* ================= Scoring — two-pass duplicate-letter algorithm =================
+   Pass 1: exact matches become 'gold' and consume that answer letter.
+   Pass 2: each remaining guess letter becomes 'teal' only while an
+   unconsumed copy of it remains in the answer, else 'gray'. */
+function scoreGuess(answer, guess){
+  var res = ['gray','gray','gray','gray','gray'];
+  var remaining = {};
+  var i, ch;
+  for (i = 0; i < 5; i++){
+    if (guess[i] === answer[i]) res[i] = 'gold';
+    else { ch = answer[i]; remaining[ch] = (remaining[ch] || 0) + 1; }
+  }
+  for (i = 0; i < 5; i++){
+    if (res[i] === 'gold') continue;
+    ch = guess[i];
+    if (remaining[ch] > 0){ res[i] = 'teal'; remaining[ch]--; }
+  }
+  return res;
+}
+function countMarks(result){
+  var n = 0;
+  for (var i = 0; i < result.length; i++) if (result[i] === 'gold' || result[i] === 'teal') n++;
+  return n;
+}
+
+/* ================= Dates & the daily word ================= */
+function pad2(n){ return (n < 10 ? '0' : '') + n; }
+function dateKeyLocal(d){ return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+function todayKey(){ return dateKeyLocal(new Date()); }
+function addDaysKey(key, delta){
+  var p = key.split('-');
+  var d = new Date(+p[0], +p[1] - 1, +p[2] + delta);
+  return dateKeyLocal(d);
+}
+function hashStr(s){
+  var h = 2166136261;
+  for (var i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+function dailyIndexFor(key, n){ return hashStr('wordstones:' + key) % n; }
+function dailyWordFor(key){ return ANSWERS[dailyIndexFor(key, ANSWERS.length)]; }
+
+/* ================= Points economy ================= */
+var SECOND_CHANCE_COST = 120;
+function winPayout(guessesUsed, maxGuesses){ return 100 + 25 * (maxGuesses - guessesUsed); }
+function practicePayout(guessesUsed, maxGuesses){ return Math.floor(winPayout(guessesUsed, maxGuesses) / 2); }
+function lossConsolation(totalMarks){ return 5 * totalMarks; }
+
+/* ================= Circle Level (same thresholds as the Stones family) ================= */
+function levelCum(level){ return 100 * level * (level - 1); }
+function levelInfo(lifetime){
+  var level = 1;
+  while (levelCum(level + 1) <= lifetime) level++;
+  return { level: level, into: lifetime - levelCum(level),
+           span: levelCum(level + 1) - levelCum(level), nextAt: levelCum(level + 1) };
+}
+
+/* ================= Meta & shop ================= */
+function newMeta(){ return { bank:0, lifetime:0, owned:{}, hintStones:0, streakShields:0 }; }
+var SHOP = [
+  { id:'extraGuess', name:'Extra Guess',        price:400, perm:true,
+    desc:'Seven rows instead of six — in Daily and Practice, forever.' },
+  { id:'hintPack',   name:'Hint Stones ×3',     price:150, perm:false,
+    desc:'Three Hint Stones. Each one reveals a letter in its exact spot, locked in gold.' },
+  { id:'vowelCharm', name:'Vowel Charm',        price:500, perm:true,
+    desc:'At the start of every game, one vowel that IS in the word is named for you.' },
+  { id:'shieldPack', name:'Streak Shields ×3',  price:300, perm:false,
+    desc:'Three Streak Shields. One is spent automatically on a Daily loss to keep your streak alive.' }
+];
+function shopItem(id){ for (var i = 0; i < SHOP.length; i++) if (SHOP[i].id === id) return SHOP[i]; return null; }
+function buyUpgrade(meta, id){
+  var item = shopItem(id);
+  if (!item) return { ok:false, reason:'unknown' };
+  if (item.perm && meta.owned[id]) return { ok:false, reason:'owned' };
+  if (meta.bank < item.price) return { ok:false, reason:'funds', need: item.price - meta.bank };
+  meta.bank -= item.price;
+  if (id === 'hintPack') meta.hintStones += 3;
+  else if (id === 'shieldPack') meta.streakShields += 3;
+  else meta.owned[id] = true;
+  return { ok:true };
+}
+function awardRunes(meta, pts){ meta.bank += pts; meta.lifetime += pts; }
+
+/* ================= Game state ================= */
+function baseRows(meta){ return meta.owned.extraGuess ? 7 : 6; }
+function maxGuessesFor(meta, game){ return baseRows(meta) + (game.secondUsed ? 1 : 0); }
+function newGame(answer, mode, date){
+  return { answer: answer, mode: mode, date: date || null,
+           guesses: [], results: [], marks: 0,
+           status: 'playing', hinted: {}, secondUsed: false,
+           finalized: false, payout: 0, charmVowel: undefined };
+}
+function applyGuess(game, word){
+  var result = scoreGuess(game.answer, word);
+  game.guesses.push(word);
+  game.results.push(result);
+  game.marks += countMarks(result);
+  var win = (word === game.answer);
+  if (win) game.status = 'won';
+  return { result: result, win: win };
+}
+function knownGoldPositions(game){
+  var known = {};
+  game.results.forEach(function(res){
+    for (var i = 0; i < 5; i++) if (res[i] === 'gold') known[i] = true;
+  });
+  return known;
+}
+function chooseHint(game){
+  var known = knownGoldPositions(game);
+  for (var i = 0; i < 5; i++){
+    if (!game.hinted[i] && !known[i]){
+      game.hinted[i] = game.answer[i];
+      return i;
+    }
+  }
+  return -1;
+}
+var VOWELS = ['a','e','i','o','u'];
+function vowelInWord(answer){
+  for (var i = 0; i < answer.length; i++) if (VOWELS.indexOf(answer[i]) >= 0) return answer[i];
+  return null;
+}
+function charmVowelFor(game, meta){
+  if (!meta.owned.vowelCharm) return undefined;
+  if (game.charmVowel === undefined) game.charmVowel = vowelInWord(game.answer);
+  return game.charmVowel;
+}
+function secondChanceState(meta, game){
+  if (game.status !== 'lost-pending') return { state:'not-lost' };
+  if (game.secondUsed) return { state:'used' };
+  if (meta.bank < SECOND_CHANCE_COST) return { state:'funds', need: SECOND_CHANCE_COST - meta.bank };
+  return { state:'ready' };
+}
+function useSecondChance(meta, game){
+  var st = secondChanceState(meta, game);
+  if (st.state !== 'ready') return { ok:false, reason: st.state, need: st.need || 0 };
+  meta.bank -= SECOND_CHANCE_COST;
+  game.secondUsed = true;
+  game.status = 'playing';
+  return { ok:true, cost: SECOND_CHANCE_COST };
+}
+
+/* ================= Streaks ================= */
+function streakIsBroken(streak, today){
+  if (!streak.lastKey) return streak.count > 0;
+  return streak.lastKey !== today && streak.lastKey !== addDaysKey(today, -1);
+}
+function applyDailyWin(streak, today){
+  if (streak.lastKey === today) return streak;
+  if (streak.lastKey === addDaysKey(today, -1)) streak.count += 1;
+  else streak.count = 1;
+  streak.lastKey = today;
+  return streak;
+}
+function applyDailyLoss(meta, streak, today){
+  if (meta.streakShields > 0){
+    meta.streakShields -= 1;
+    streak.lastKey = today;
+    return { shieldUsed:true, alive: streak.count > 0 };
+  }
+  streak.count = 0;
+  streak.lastKey = null;
+  return { shieldUsed:false, alive:false };
+}
+
+if (typeof module !== 'undefined' && module.exports){
+  module.exports = {
+    ANSWERS: ANSWERS, GUESSES: GUESSES, isValidGuess: isValidGuess,
+    scoreGuess: scoreGuess, countMarks: countMarks,
+    dateKeyLocal: dateKeyLocal, addDaysKey: addDaysKey, hashStr: hashStr,
+    dailyIndexFor: dailyIndexFor, dailyWordFor: dailyWordFor,
+    winPayout: winPayout, practicePayout: practicePayout, lossConsolation: lossConsolation,
+    SECOND_CHANCE_COST: SECOND_CHANCE_COST,
+    levelCum: levelCum, levelInfo: levelInfo,
+    newMeta: newMeta, SHOP: SHOP, buyUpgrade: buyUpgrade, awardRunes: awardRunes,
+    baseRows: baseRows, maxGuessesFor: maxGuessesFor, newGame: newGame,
+    applyGuess: applyGuess, knownGoldPositions: knownGoldPositions, chooseHint: chooseHint,
+    vowelInWord: vowelInWord, charmVowelFor: charmVowelFor,
+    secondChanceState: secondChanceState, useSecondChance: useSecondChance,
+    streakIsBroken: streakIsBroken, applyDailyWin: applyDailyWin, applyDailyLoss: applyDailyLoss
+  };
+}
+// ==LOGIC END==
+
+/* ================= Save ================= */
+function newSave(){
+  return { meta: newMeta(), stats: { played:0, won:0 },
+           streak: { count:0, lastKey:null }, bestStreak: 0,
+           dailyResults: {}, dailyGame: null, practiceGame: null, mode: 'daily' };
+}
+function loadSave(){
+  var fallback = newSave();
+  try {
+    var raw = null;
+    if (typeof localStorage !== 'undefined') raw = localStorage.getItem(THEME.saveKey);
+    if (!raw) return fallback;
+    var data = JSON.parse(raw);
+    if (!data || typeof data !== 'object') return fallback;
+    var s = newSave();
+    if (data.meta){
+      s.meta.bank = data.meta.bank|0; s.meta.lifetime = data.meta.lifetime|0;
+      s.meta.hintStones = data.meta.hintStones|0; s.meta.streakShields = data.meta.streakShields|0;
+      s.meta.owned = data.meta.owned || {};
+    }
+    if (data.stats){ s.stats.played = data.stats.played|0; s.stats.won = data.stats.won|0; }
+    if (data.streak){ s.streak.count = data.streak.count|0; s.streak.lastKey = data.streak.lastKey || null; }
+    s.bestStreak = data.bestStreak|0;
+    s.dailyResults = data.dailyResults || {};
+    s.dailyGame = data.dailyGame || null;
+    s.practiceGame = data.practiceGame || null;
+    s.mode = data.mode === 'practice' ? 'practice' : 'daily';
+    return s;
+  } catch(e){ return fallback; }
+}
+function persist(){
+  try {
+    if (typeof localStorage !== 'undefined')
+      localStorage.setItem(THEME.saveKey, JSON.stringify(save));
+  } catch(e){}
+}
+
+/* ================= UI layer (browser only) ================= */
+if (typeof document !== 'undefined' && document.getElementById && document.getElementById('board')){
+  var save = loadSave();
+  var meta = save.meta;
+  var boardEl = document.getElementById('board');
+  var msgEl = document.getElementById('msg');
+  var keyboardEl = document.getElementById('keyboard');
+  var overlayEl = document.getElementById('overlay');
+  var overlayCard = document.getElementById('overlayCard');
+  var cur = ['','','','',''];
+  var revealing = false;
+
+  function say(text){ msgEl.textContent = text; }
+  function currentGame(){ return save.mode === 'daily' ? save.dailyGame : save.practiceGame; }
+  function todayStr(){ return dateKeyLocal(new Date()); }
+
+  function randomAnswer(except){
+    var w = except;
+    while (w === except) w = ANSWERS[Math.floor(Math.random() * ANSWERS.length)];
+    return w;
+  }
+  function freshDaily(){
+    var t = todayStr();
+    save.dailyGame = newGame(dailyWordFor(t), 'daily', t);
+  }
+  function freshPractice(){
+    var prev = save.practiceGame ? save.practiceGame.answer : null;
+    save.practiceGame = newGame(randomAnswer(prev), 'practice', null);
+  }
+
+  /* ---- finalizing games ---- */
+  function finalizeWin(game){
+    if (game.finalized) return;
+    game.finalized = true;
+    var max = maxGuessesFor(meta, game);
+    var pts = game.mode === 'daily' ? winPayout(game.guesses.length, max)
+                                    : practicePayout(game.guesses.length, max);
+    game.payout = pts;
+    awardRunes(meta, pts);
+    save.stats.played++; save.stats.won++;
+    if (game.mode === 'daily'){
+      save.dailyResults[game.date] = { outcome:'won', guesses: game.guesses.length };
+      applyDailyWin(save.streak, game.date);
+      if (save.streak.count > save.bestStreak) save.bestStreak = save.streak.count;
+    }
+    persist();
+  }
+  function finalizeLoss(game){
+    if (game.finalized) return { shieldUsed:false };
+    game.finalized = true;
+    game.status = 'lost';
+    var pts = game.mode === 'daily' ? lossConsolation(game.marks) : 0;
+    game.payout = pts;
+    if (pts > 0) awardRunes(meta, pts);
+    save.stats.played++;
+    var res = { shieldUsed:false };
+    if (game.mode === 'daily'){
+      save.dailyResults[game.date] = { outcome:'lost', guesses: game.guesses.length };
+      res = applyDailyLoss(meta, save.streak, game.date);
+    }
+    persist();
+    return res;
+  }
+
+  /* ---- day rollover / stale games ---- */
+  function settleDates(){
+    var t = todayStr();
+    if (streakIsBroken(save.streak, t)){ save.streak.count = 0; save.streak.lastKey = null; }
+    var dg = save.dailyGame;
+    if (dg && dg.date !== t){
+      if (dg.status === 'lost-pending') finalizeLoss(dg);
+      save.dailyGame = null;
+    }
+    if (!save.dailyGame) freshDaily();
+    if (!save.practiceGame) freshPractice();
+    persist();
+  }
+
+  /* ---- rendering ---- */
+  function renderHud(){
+    document.getElementById('bank').textContent = meta.bank;
+    document.getElementById('streak').textContent = save.streak.count;
+    document.getElementById('bestStreak').textContent = save.bestStreak;
+    document.getElementById('hintCount').textContent = meta.hintStones;
+    document.getElementById('shopBank').textContent = meta.bank;
+    document.getElementById('statsLine').textContent =
+      save.stats.played + ' played · ' + save.stats.won + ' won';
+    var li = levelInfo(meta.lifetime);
+    document.getElementById('levelLabel').textContent =
+      'Circle Level ' + li.level + ' — ' + (li.nextAt - meta.lifetime) + ' ' + THEME.currency + ' to Level ' + (li.level + 1);
+    document.getElementById('levelFill').style.width = Math.min(100, Math.round(100 * li.into / li.span)) + '%';
+    document.getElementById('dailyBtn').classList.toggle('active', save.mode === 'daily');
+    document.getElementById('practiceBtn').classList.toggle('active', save.mode === 'practice');
+    /* Hint & Second Chance are NEVER hard-disabled — they dim and speak a reason. */
+    var game = currentGame();
+    var hintBtn = document.getElementById('hintBtn');
+    hintBtn.textContent = '💡 Hint (' + meta.hintStones + ')';
+    var hintOk = game && game.status === 'playing' && meta.hintStones > 0 && !revealing;
+    hintBtn.classList.toggle('unavailable', !hintOk);
+    var scBtn = document.getElementById('secondBtn');
+    var sc = game ? secondChanceState(meta, game) : { state:'not-lost' };
+    scBtn.textContent = '✦ Second Chance (' + SECOND_CHANCE_COST + ')';
+    scBtn.classList.toggle('unavailable', sc.state !== 'ready');
+    renderShop();
+  }
+  function rowCount(game){
+    var rows = maxGuessesFor(meta, game);
+    if (game.guesses.length > rows) rows = game.guesses.length;
+    if (game.status === 'playing' && game.guesses.length === rows) rows = game.guesses.length + 1;
+    return rows;
+  }
+  function currentWord(){
+    var game = currentGame();
+    var w = '';
+    for (var i = 0; i < 5; i++) w += game.hinted[i] ? game.hinted[i] : (cur[i] || ' ');
+    return w;
+  }
+  function renderBoard(){
+    var game = currentGame();
+    boardEl.innerHTML = '';
+    var rows = rowCount(game);
+    for (var r = 0; r < rows; r++){
+      for (var c = 0; c < 5; c++){
+        var d = document.createElement('div');
+        d.className = 'tile';
+        d.id = 'tile-' + r + '-' + c;
+        if (r < game.guesses.length){
+          d.textContent = game.guesses[r][c].toUpperCase();
+          d.classList.add(game.results[r][c]);
+        } else if (r === game.guesses.length && game.status === 'playing'){
+          if (game.hinted[c]){ d.textContent = game.hinted[c].toUpperCase(); d.classList.add('hinted'); }
+          else if (cur[c]){ d.textContent = cur[c].toUpperCase(); d.classList.add('filled'); }
+        }
+        boardEl.appendChild(d);
+      }
+    }
+    renderBanner(game);
+    renderDailyResult(game);
+  }
+  function renderBanner(game){
+    var b = document.getElementById('vowelBanner');
+    var v = charmVowelFor(game, meta);
+    if (v === undefined){ b.hidden = true; return; }
+    b.hidden = false;
+    b.textContent = v ? '✨ Vowel Charm — the word holds an ' + v.toUpperCase() + '.'
+                      : '✨ Vowel Charm — no A, E, I, O or U in this word.';
+  }
+  function renderDailyResult(game){
+    var el = document.getElementById('dailyResult');
+    if (save.mode !== 'daily' || (game.status !== 'won' && game.status !== 'lost')){
+      el.hidden = true; return;
+    }
+    el.hidden = false;
+    el.innerHTML = (game.status === 'won'
+        ? '✅ Today’s word carved in <b>' + game.guesses.length + '</b> — you banked <b>' + game.payout + ' Runes</b>.'
+        : 'Today’s word was <b>' + game.answer.toUpperCase() + '</b>.' +
+          (game.payout > 0 ? ' Consolation: <b>' + game.payout + ' Runes</b>.' : '')) +
+      '<br><button type="button" class="btn primary" id="toPracticeBtn">🎲 Play Practice</button>';
+    document.getElementById('toPracticeBtn').addEventListener('click', function(){ setMode('practice'); });
+  }
+  var KB_ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+  function letterStates(game){
+    var rank = { gray:1, teal:2, gold:3 };
+    var best = {};
+    game.results.forEach(function(res, ri){
+      for (var i = 0; i < 5; i++){
+        var ch = game.guesses[ri][i], st = res[i];
+        if (!best[ch] || rank[st] > rank[best[ch]]) best[ch] = st;
+      }
+    });
+    Object.keys(game.hinted).forEach(function(pos){ best[game.hinted[pos]] = 'gold'; });
+    return best;
+  }
+  function buildKeyboard(){
+    keyboardEl.innerHTML = '';
+    KB_ROWS.forEach(function(rowStr, ri){
+      var row = document.createElement('div');
+      row.className = 'krow';
+      if (ri === 2){
+        var enter = document.createElement('button');
+        enter.type = 'button'; enter.className = 'key wide'; enter.textContent = 'Enter';
+        enter.addEventListener('click', function(){ onEnter(); });
+        row.appendChild(enter);
+      }
+      rowStr.split('').forEach(function(ch){
+        var k = document.createElement('button');
+        k.type = 'button'; k.className = 'key'; k.textContent = ch.toUpperCase();
+        k.dataset.key = ch;
+        k.addEventListener('click', function(){ onLetter(ch); });
+        row.appendChild(k);
+      });
+      if (ri === 2){
+        var back = document.createElement('button');
+        back.type = 'button'; back.className = 'key wide'; back.textContent = '⌫';
+        back.setAttribute('aria-label', 'Backspace');
+        back.addEventListener('click', function(){ onBackspace(); });
+        row.appendChild(back);
+      }
+      keyboardEl.appendChild(row);
+    });
+  }
+  function renderKeyboard(){
+    var game = currentGame();
+    var states = letterStates(game);
+    var keys = keyboardEl.querySelectorAll('.key[data-key]');
+    for (var i = 0; i < keys.length; i++){
+      var ch = keys[i].dataset.key;
+      keys[i].classList.remove('gold','teal','gray');
+      if (states[ch]) keys[i].classList.add(states[ch]);
+    }
+  }
+  function renderAll(){ renderHud(); renderBoard(); renderKeyboard(); }
+
+  /* ---- input ---- */
+  function inputOpen(){
+    var game = currentGame();
+    return game && game.status === 'playing' && !revealing && overlayEl.hidden;
+  }
+  function onLetter(ch){
+    if (!inputOpen()) return;
+    var game = currentGame();
+    for (var i = 0; i < 5; i++){
+      if (!game.hinted[i] && !cur[i]){ cur[i] = ch; break; }
+    }
+    renderBoard();
+  }
+  function onBackspace(){
+    if (!inputOpen()) return;
+    var game = currentGame();
+    for (var i = 4; i >= 0; i--){
+      if (!game.hinted[i] && cur[i]){ cur[i] = ''; break; }
+    }
+    renderBoard();
+  }
+  function shakeRow(r){
+    for (var c = 0; c < 5; c++){
+      var t = document.getElementById('tile-' + r + '-' + c);
+      if (t){ t.classList.add('shake'); setTimeout((function(el){ return function(){ el.classList.remove('shake'); }; })(t), 600); }
+    }
+  }
+  function onEnter(){
+    if (!inputOpen()) return;
+    var game = currentGame();
+    var word = currentWord();
+    if (word.indexOf(' ') >= 0){ shakeRow(game.guesses.length); say('Not enough letters.'); return; }
+    word = word.toLowerCase();
+    if (!isValidGuess(word)){ shakeRow(game.guesses.length); say('Not in word list.'); return; }
+    submitGuess(word);
+  }
+  function submitGuess(word){
+    var game = currentGame();
+    var res = applyGuess(game, word);
+    cur = ['','','','',''];
+    persist();
+    renderAll();
+    revealing = true;
+    var r = game.guesses.length - 1;
+    for (var c = 0; c < 5; c++){
+      (function(col){
+        var t = document.getElementById('tile-' + r + '-' + col);
+        if (t) t.classList.add('flip');
+        setTimeout(function(){
+          var el = document.getElementById('tile-' + r + '-' + col);
+          if (el){ el.classList.remove('gray'); el.className = 'tile ' + res.result[col]; el.textContent = word[col].toUpperCase(); }
+          renderKeyboard();
+        }, col * 300 + 250);
+      })(c);
+    }
+    setTimeout(function(){
+      revealing = false;
+      renderAll();
+      if (res.win){ onWin(game); }
+      else if (game.guesses.length >= maxGuessesFor(meta, game)){
+        game.status = 'lost-pending';
+        persist(); renderAll();
+        showLossOverlay(game);
+      } else {
+        say('');
+      }
+    }, 5 * 300 + 350);
+  }
+  function burstRow(r){
+    var dirs = [[-16,-16],[16,-16],[-16,16],[16,16],[0,-20],[0,20]];
+    for (var c = 0; c < 5; c++){
+      var t = document.getElementById('tile-' + r + '-' + c);
+      if (!t) continue;
+      t.classList.add('burst','dance');
+      t.style.animationDelay = (c * 0.09) + 's';
+      for (var s = 0; s < dirs.length; s++){
+        var sp = document.createElement('span');
+        sp.className = 'spark';
+        sp.style.background = 'var(--flash)';
+        sp.style.setProperty('--dx', dirs[s][0] + 'px');
+        sp.style.setProperty('--dy', dirs[s][1] + 'px');
+        t.appendChild(sp);
+      }
+    }
+  }
+  function onWin(game){
+    finalizeWin(game);
+    renderAll();
+    burstRow(game.guesses.length - 1);
+    var daily = game.mode === 'daily';
+    overlayCard.innerHTML =
+      '<h2>' + (game.guesses.length === 1 ? 'One guess. Incredible!' : 'Carved it!') + '</h2>' +
+      '<div class="word-reveal">' + game.answer.toUpperCase() + '</div>' +
+      '<p>Guessed in <b>' + game.guesses.length + '</b> — you banked <b>' + game.payout + ' Runes</b>' +
+      (daily ? '' : ' (practice pays half)') + '.</p>' +
+      (daily ? '<p>Daily streak: <b>' + save.streak.count + '</b> 🔥</p><p id="ovCountdown"></p>'
+             : '') +
+      (daily ? '<button type="button" class="btn primary" id="ovPractice">🎲 Play Practice</button>'
+             : '<button type="button" class="btn primary" id="ovNew">↻ New Practice Word</button>') +
+      '<button type="button" class="btn" id="ovClose">Admire the board</button>';
+    overlayEl.hidden = false;
+    var close = document.getElementById('ovClose');
+    close.addEventListener('click', function(){ overlayEl.hidden = true; renderAll(); });
+    if (daily){
+      document.getElementById('ovPractice').addEventListener('click', function(){
+        overlayEl.hidden = true; setMode('practice');
+      });
+    } else {
+      document.getElementById('ovNew').addEventListener('click', function(){
+        overlayEl.hidden = true; freshPractice(); cur = ['','','','','']; persist(); renderAll(); say('');
+      });
+    }
+  }
+  function showLossOverlay(game){
+    var sc = secondChanceState(meta, game);
+    var daily = game.mode === 'daily';
+    var consolation = daily ? lossConsolation(game.marks) : 0;
+    overlayCard.innerHTML =
+      '<h2>Out of guesses</h2>' +
+      '<p>The word was</p>' +
+      '<div class="word-reveal">' + game.answer.toUpperCase() + '</div>' +
+      (daily ? '<p>Take the loss and bank <b>' + consolation + ' Runes</b> consolation for the gold and teal stones you found.' +
+               (meta.streakShields > 0 ? ' A Streak Shield will guard your streak.' : '') + '</p>'
+             : '<p>No consolation in Practice — the Daily is where losses still pay.</p>') +
+      (sc.state === 'ready'
+        ? '<button type="button" class="btn primary" id="ovSecond">✦ Second Chance — ' + SECOND_CHANCE_COST + ' Runes, one more guess</button>'
+        : sc.state === 'funds'
+          ? '<p>Second Chance costs ' + SECOND_CHANCE_COST + ' Runes — you need ' + sc.need + ' more.</p>'
+          : '') +
+      '<button type="button" class="btn" id="ovTakeLoss">Take the loss</button>';
+    overlayEl.hidden = false;
+    if (sc.state === 'ready'){
+      document.getElementById('ovSecond').addEventListener('click', function(){
+        var res = useSecondChance(meta, game);
+        overlayEl.hidden = true;
+        if (res.ok){ persist(); renderAll(); say('Second Chance! One more guess — make it count.'); }
+      });
+    }
+    document.getElementById('ovTakeLoss').addEventListener('click', function(){
+      var res = finalizeLoss(game);
+      overlayEl.hidden = true;
+      renderAll();
+      if (game.mode === 'daily'){
+        say(res.shieldUsed ? 'Streak Shield spent — your streak survives at ' + save.streak.count + '.'
+                           : 'The word was ' + game.answer.toUpperCase() + '. New word at midnight.');
+      } else say('The word was ' + game.answer.toUpperCase() + '.');
+    });
+  }
+
+  /* ---- controls ---- */
+  function setMode(mode){
+    if (save.mode === mode) { renderAll(); return; }
+    save.mode = mode;
+    cur = ['','','','',''];
+    persist();
+    renderAll();
+    say(mode === 'daily' ? 'Today’s Daily word.' : 'Practice — unlimited words, half pay.');
+    var g = currentGame();
+    if (g && g.status === 'lost-pending') showLossOverlay(g);
+  }
+  document.getElementById('dailyBtn').addEventListener('click', function(){ setMode('daily'); });
+  document.getElementById('practiceBtn').addEventListener('click', function(){ setMode('practice'); });
+  document.getElementById('hintBtn').addEventListener('click', function(){
+    var game = currentGame();
+    if (!game || game.status !== 'playing'){ say('Hints are for a game in play — this one is finished.'); return; }
+    if (revealing){ say('Wait for the stones to settle…'); return; }
+    if (meta.hintStones <= 0){ say('No Hint Stones — grab a pack of 3 in the Upgrade Shop.'); return; }
+    var pos = chooseHint(game);
+    if (pos < 0){ say('Every letter is already revealed — you’ve got this.'); return; }
+    meta.hintStones--;
+    persist(); renderAll();
+    say('Hint: stone ' + (pos + 1) + ' is ' + game.answer[pos].toUpperCase() + ', locked in gold.');
+  });
+  document.getElementById('secondBtn').addEventListener('click', function(){
+    var game = currentGame();
+    var sc = game ? secondChanceState(meta, game) : { state:'not-lost' };
+    if (sc.state === 'ready'){ showLossOverlay(game); return; }
+    if (sc.state === 'funds'){ say('Second Chance needs ' + SECOND_CHANCE_COST + ' Runes — you need ' + sc.need + ' more.'); return; }
+    if (sc.state === 'used'){ say('Second Chance already used this game — one per game.'); return; }
+    say('Second Chance appears after a lost game — one extra guess for ' + SECOND_CHANCE_COST + ' Runes.');
+  });
+  document.getElementById('newPracticeBtn').addEventListener('click', function(){
+    if (save.mode !== 'practice'){
+      setMode('practice');
+      say('Practice mode — tap New Word any time for a fresh one.');
+      return;
+    }
+    var g = currentGame();
+    if (g && g.status === 'lost-pending'){ say('Finish this one first — take the loss or use Second Chance.'); return; }
+    freshPractice();
+    cur = ['','','','',''];
+    persist(); renderAll();
+    say('Fresh practice word dealt.');
+  });
+  document.getElementById('helpBtn').addEventListener('click', function(){
+    var p = document.getElementById('helpPanel');
+    p.hidden = !p.hidden;
+    document.getElementById('shopPanel').hidden = true;
+    document.getElementById('proPanel').hidden = true;
+  });
+  document.getElementById('proBtn').addEventListener('click', function(){
+    var p = document.getElementById('proPanel');
+    p.hidden = !p.hidden;
+    document.getElementById('helpPanel').hidden = true;
+    document.getElementById('shopPanel').hidden = true;
+  });
+  document.getElementById('shopBtn').addEventListener('click', function(){
+    var p = document.getElementById('shopPanel');
+    p.hidden = !p.hidden;
+    document.getElementById('helpPanel').hidden = true;
+    document.getElementById('proPanel').hidden = true;
+    renderShop();
+  });
+  document.getElementById('shopClose').addEventListener('click', function(){
+    document.getElementById('shopPanel').hidden = true;
+  });
+  function renderShop(){
+    var wrap = document.getElementById('shopItems');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    SHOP.forEach(function(item){
+      var row = document.createElement('div');
+      row.className = 'shop-item';
+      var owned = item.perm && meta.owned[item.id];
+      var info = document.createElement('div');
+      info.className = 'info';
+      var extra = item.id === 'hintPack' ? ' You hold ' + meta.hintStones + '.' :
+                  item.id === 'shieldPack' ? ' You hold ' + meta.streakShields + '.' : '';
+      info.innerHTML = '<div class="nm">' + item.name + '</div><div class="ds">' + item.desc + extra + '</div>';
+      var btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'btn buy' + (owned ? '' : ' primary');
+      if (owned){ btn.textContent = 'Owned ✓'; btn.disabled = true; }
+      else if (meta.bank < item.price){ btn.textContent = 'Need ' + (item.price - meta.bank) + ' more'; btn.disabled = true; }
+      else btn.textContent = 'Buy — ' + item.price + ' ' + THEME.currency;
+      btn.addEventListener('click', function(){
+        var res = buyUpgrade(meta, item.id);
+        if (res.ok){ persist(); renderAll(); say(item.name + ' — yours!'); }
+        else renderShop();
+      });
+      row.appendChild(info); row.appendChild(btn);
+      wrap.appendChild(row);
+    });
+    document.getElementById('shopBank').textContent = meta.bank;
+  }
+
+  /* ---- physical keyboard ---- */
+  document.addEventListener('keydown', function(ev){
+    if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    if (ev.key === 'Enter'){ onEnter(); }
+    else if (ev.key === 'Backspace'){ ev.preventDefault(); onBackspace(); }
+    else if (/^[a-zA-Z]$/.test(ev.key)){ onLetter(ev.key.toLowerCase()); }
+  });
+
+  /* ---- countdown to the next daily word ---- */
+  function tickCountdown(){
+    var now = new Date();
+    var mid = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0);
+    var secs = Math.max(0, Math.floor((mid - now) / 1000));
+    var h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), s = secs % 60;
+    var txt = 'Next daily word in ' + pad2(h) + ':' + pad2(m) + ':' + pad2(s);
+    document.getElementById('countdown').textContent = txt;
+    var ov = document.getElementById('ovCountdown');
+    if (ov) ov.textContent = txt + '.';
+    if (secs === 0) location.reload();
+  }
+
+  /* ---- init ---- */
+  settleDates();
+  buildKeyboard();
+  renderAll();
+  tickCountdown();
+  setInterval(tickCountdown, 1000);
+  var startGame = currentGame();
+  if (startGame && startGame.status === 'lost-pending') showLossOverlay(startGame);
+  else if (save.mode === 'daily' && save.dailyGame.status === 'won')
+    say('Today’s word is carved. New word at midnight — Practice is open.');
+  else if (save.mode === 'daily' && save.dailyGame.status === 'lost')
+    say('Today’s word got away. New word at midnight — Practice is open.');
+}
+</script>
+</body>
+</html>
