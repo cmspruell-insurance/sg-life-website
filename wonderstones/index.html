@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wonder Stones — Doc's Stone Circle | The Why Pack</title>
+<meta name="description" content="A gentle block puzzle from Wonder Hollow: place the stones on Doc's porch circle, clear a row, and watch the Hollow glow gold. Earn Wonder, level up your circle, and unlock upgrades — free, kid-safe, no ads, no purchases.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✨</text></svg>">
+<meta property="og:title" content="Wonder Stones — Doc's Stone Circle | The Why Pack">
+<meta property="og:description" content="A gentle block puzzle from Wonder Hollow: place the stones on Doc's porch circle, clear a row, and watch the Hollow glow gold. Earn Wonder, level up your circle, and unlock upgrades — free, kid-safe, no ads, no purchases.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://www.sglifeinsurance.com/wonderstones/">
+<meta name="twitter:card" content="summary">
+<style>
+  :root{
+    --bg:#f7ead9;
+    --ink:#3d2b1f;
+    --muted:#7d5f49;
+    --accent:#d9941e;
+    --on-accent:#ffffff;
+    --panel:#fff8ec;
+    --board:#6f4e37;
+    --cell:#8a684a;
+    --ok:#3f9e4d;
+    --bad:#c0392b;
+    --flash:#ffd94d;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg);color:var(--ink);line-height:1.5;min-height:100vh;
+  }
+  .wrap{max-width:520px;margin:0 auto;padding:0 16px 8px;}
+  header{padding:20px 0 2px;text-align:center;}
+  .logo{font-size:30px;font-weight:800;letter-spacing:-0.5px;}
+  .logo span{color:var(--accent);}
+  .pitch{text-align:center;font-size:16px;color:var(--muted);max-width:460px;margin:6px auto 4px;}
+  .channel-line{text-align:center;font-size:14px;margin:2px 0 0;}
+  .channel-line a{color:var(--accent);font-weight:700;text-decoration:none;}
+  .hud{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:14px 0 6px;}
+  .hud .stat{background:var(--panel);border-radius:12px;padding:7px 12px;font-size:14px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.18);}
+  .hud .stat small{display:block;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;}
+  .level-row{max-width:440px;margin:4px auto 10px;text-align:center;font-size:13px;color:var(--muted);}
+  .level-bar{height:8px;background:var(--panel);border-radius:99px;overflow:hidden;margin-top:4px;}
+  .level-fill{height:100%;background:var(--accent);border-radius:99px;transition:width .4s;}
+  #board{
+    display:grid;grid-template-columns:repeat(8,1fr);gap:3px;
+    width:min(92vw,440px);margin:6px auto;padding:8px;
+    background:var(--board);border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.28);
+    touch-action:none;user-select:none;
+  }
+  .cell{aspect-ratio:1;border-radius:22%;background:var(--cell);position:relative;}
+  .cell.filled{box-shadow:inset 0 -3px 0 rgba(0,0,0,.25),inset 0 2px 0 rgba(255,255,255,.25);}
+  .cell.preview-ok{outline:3px solid var(--ok);outline-offset:-3px;}
+  .cell.preview-bad{outline:3px solid var(--bad);outline-offset:-3px;}
+  .cell.flash{animation:flashAnim .28s ease-out;}
+  @keyframes flashAnim{
+    0%{background:var(--flash);box-shadow:0 0 18px 6px var(--flash);transform:scale(1.12);}
+    100%{background:var(--cell);box-shadow:none;transform:scale(1);}
+  }
+  #msg{text-align:center;min-height:24px;font-size:15px;font-weight:700;color:var(--accent);margin:2px 0;}
+  #tray{display:flex;gap:10px;justify-content:center;align-items:flex-start;margin:8px auto 4px;min-height:86px;}
+  .piece{
+    background:var(--panel);border:3px solid transparent;border-radius:14px;padding:8px;cursor:pointer;
+    display:grid;gap:2px;box-shadow:0 2px 8px rgba(0,0,0,.18);touch-action:none;
+  }
+  .piece.selected{border-color:var(--accent);}
+  .piece.used{opacity:.18;pointer-events:none;}
+  .piece .pcell{width:17px;height:17px;border-radius:4px;}
+  .piece .pcell.on{box-shadow:inset 0 -2px 0 rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.3);}
+  .piece .pcell.off{background:transparent;box-shadow:none;}
+  .controls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0 4px;}
+  .btn{
+    background:var(--panel);color:var(--ink);border:none;border-radius:999px;padding:11px 18px;
+    font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.18);font-family:inherit;
+  }
+  .btn:active{transform:scale(.97);}
+  .btn.primary{background:var(--accent);color:var(--on-accent);}
+  .btn:disabled{opacity:.45;cursor:not-allowed;transform:none;}
+  .panel{background:var(--panel);border-radius:16px;padding:18px;margin:12px 0;box-shadow:0 2px 10px rgba(0,0,0,.15);font-size:15px;}
+  .panel h3{font-size:18px;margin-bottom:8px;}
+  .panel p{margin-bottom:8px;color:var(--muted);}
+  .panel p b{color:var(--ink);}
+  .shop-item{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--cell);}
+  .shop-item:last-child{border-bottom:none;}
+  .shop-item .info{flex:1;}
+  .shop-item .info .nm{font-weight:800;font-size:16px;}
+  .shop-item .info .ds{font-size:13px;color:var(--muted);}
+  .shop-item .buy{white-space:nowrap;}
+  #overlay{
+    position:fixed;inset:0;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;
+    z-index:50;padding:20px;
+  }
+  #overlay[hidden]{display:none;}
+  .overlay-card{background:var(--panel);border-radius:20px;padding:26px 22px;max-width:400px;width:100%;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.4);}
+  .overlay-card h2{font-size:24px;margin-bottom:8px;}
+  .overlay-card p{color:var(--muted);margin-bottom:8px;font-size:15px;}
+  .overlay-card .big-score{font-size:40px;font-weight:800;color:var(--accent);margin:6px 0;}
+  .overlay-card .btn{display:block;width:100%;margin-top:10px;}
+  #ghost{position:fixed;z-index:60;pointer-events:none;display:grid;gap:3px;opacity:.9;}
+  #ghost .gcell{border-radius:22%;}
+  section.workshop{padding:26px 0 0;}
+  section.workshop h2{font-size:22px;font-weight:800;text-align:center;margin-bottom:6px;}
+  .workshop-sub{text-align:center;font-size:15px;color:var(--muted);max-width:480px;margin:0 auto 16px;}
+  .workshop-grid{display:flex;flex-direction:column;gap:10px;}
+  .workshop-card{display:block;background:var(--panel);border-radius:16px;padding:14px 18px;text-decoration:none;color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.15);}
+  .workshop-card .w-name{display:block;font-size:17px;font-weight:800;margin-bottom:2px;}
+  .workshop-card .w-desc{display:block;font-size:14px;color:var(--muted);}
+  .workshop-main{text-align:center;font-size:14px;color:var(--muted);margin-top:16px;}
+  .workshop-main a{color:var(--accent);font-weight:700;}
+  @media (min-width:560px){.workshop-grid{display:grid;grid-template-columns:1fr 1fr;}}
+  footer{text-align:center;padding:30px 16px 40px;font-size:14px;color:var(--muted);}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="logo">✨ Wonder<span>Stones</span></div>
+  </header>
+  <p class="pitch">Doc's stone circle, right on the porch in Wonder Hollow. Place the stones, clear a row, and watch the Hollow glow — every clear earns Wonder, and your Wonder never goes away.</p>
+<p class="channel-line">From <b>The Why Pack</b> — <a href="https://www.youtube.com/@TheWhyPack" target="_blank" rel="noopener">watch the stories on YouTube ▶</a></p>
+
+  <div class="hud">
+    <div class="stat"><small>Score</small><span id="score">0</span></div>
+    <div class="stat"><small>Best</small><span id="best">0</span></div>
+    <div class="stat"><small>Wonder bank</small><span id="bank">0</span></div>
+    <div class="stat"><small>Undo tokens</small><span id="tokens">0</span></div>
+  </div>
+  <div class="level-row">
+    <span id="levelLabel">Circle Level 1</span>
+    <div class="level-bar"><div class="level-fill" id="levelFill" style="width:0%"></div></div>
+  </div>
+
+  <div id="board" aria-label="Game board"></div>
+  <div id="msg" aria-live="polite"></div>
+  <div id="tray" aria-label="Your pieces"></div>
+
+  <div class="controls">
+    <button type="button" class="btn" id="undoBtn">↩ Undo</button>
+    <button type="button" class="btn" id="rerollBtn">🔀 Reroll</button>
+    <button type="button" class="btn primary" id="shopBtn">⬆ Upgrades</button>
+    <button type="button" class="btn" id="helpBtn">? How to Play</button>
+  </div>
+
+  <div class="panel" id="helpPanel" hidden>
+    <h3>How to play</h3>
+    <p><b>Tap a piece</b> below the board to pick it up (or drag it), then <b>tap the board</b> where it should land. Fill a whole row or column to clear it.</p>
+    <p><b>Scoring:</b> 1 point per stone placed, 10 per line cleared — clearing 2 or 3 lines at once multiplies the line points ×2 or ×3.</p>
+    <p><b>Wonder:</b> every line clear pays 25 Wonder (combo clears pay 50, 75 or more per line), plus 1 per piece placed. Your Wonder bank <b>never resets</b> — a finished round only ends the board, never your bank or your Circle Level.</p>
+    <p><b>Upgrades</b> are bought with Wonder and last forever: a bigger tray, bomb stones, charms, and more. Undo tokens are the one spendable extra — Undo returns your last placed piece to the tray (it can't undo a placement that cleared a line).</p>
+    <p><b>Second Chance:</b> when no piece fits, you can clear the bottom row once per round to keep going — 120 Wonder, or free forever with the Second Chance Charm.</p>
+  </div>
+
+  <div class="panel" id="shopPanel" hidden>
+    <h3>⬆ Upgrade Shop — spend your Wonder</h3>
+    <p>Permanent upgrades last forever. Your bank: <b><span id="shopBank">0</span> Wonder</b></p>
+    <div id="shopItems"></div>
+    <button type="button" class="btn" id="shopClose" style="margin-top:12px;">Close shop</button>
+  </div>
+
+  <section class="workshop">
+    <h2>More little inventions from the same workshop</h2>
+    <p class="workshop-sub">Small tools from one workshop — each does a single job, and does it automatically.</p>
+    <div class="workshop-grid">
+    <a class="workshop-card" href="https://www.sglifeinsurance.com/pawday/">
+      <span class="w-name">🐾 PawDay</span>
+      <span class="w-desc">A free personalized birthday video for your pet, every year, automatically.</span>
+    </a>
+    <a class="workshop-card" href="https://www.sglifeinsurance.com/loopcard/">
+      <span class="w-name">🔁 LoopCard</span>
+      <span class="w-desc">Free personal video shout-outs, delivered right on the day you choose.</span>
+    </a>
+    <a class="workshop-card" href="https://www.sglifeinsurance.com/dreampost/">
+      <span class="w-name">🌙 DreamPost</span>
+      <span class="w-desc">Text your dream when you wake up — get its story and a painting back by breakfast.</span>
+    </a>
+    <a class="workshop-card" href="https://www.sglifeinsurance.com/tinychapters/">
+      <span class="w-name">📖 Tiny Chapters</span>
+      <span class="w-desc">The baby book that fills itself — ten seconds of talking becomes a printed book.</span>
+    </a>
+    <a class="workshop-card" href="https://www.sglifeinsurance.com/sharperstandard/">
+      <span class="w-name">✨ Sharper Standard</span>
+      <span class="w-desc">One coordinated collection refreshes a whole room — everything but furniture.</span>
+    </a>
+    <a class="workshop-card" href="https://www.sglifeinsurance.com/duedate/">
+      <span class="w-name">📅 DueDate</span>
+      <span class="w-desc">Every deadline in your life, watched — reminded early, calmly, every time.</span>
+    </a>
+    <a class="workshop-card" href="https://www.sglifeinsurance.com/tumblestones/">
+      <span class="w-name">💎 Tumble Stones</span>
+      <span class="w-desc">The same stone game in jewel tones — a calm slate-board puzzle for grown-ups.</span>
+    </a>
+    </div>
+    <p class="workshop-main">More from the workshop: <a href="https://www.sglifeinsurance.com">sglifeinsurance.com</a></p>
+  </section>
+
+  <footer>Wonder Stones — a Why Pack game. Stones in the Hollow are earned, never bought.<br>Made in Las Vegas.</footer>
+</div>
+
+<div id="overlay" hidden>
+  <div class="overlay-card" id="overlayCard"></div>
+</div>
+
+<script>
+'use strict';
+var THEME = {"currency": "Wonder", "saveKey": "wonderstones-save-v1", "palette": ["#e76f51", "#e9c46a", "#2a9d8f", "#f4a261", "#bc6c25", "#606c38", "#dda15e", "#457b9d"], "bombColor": "#3a2a1c"};
+
+/* ================= Piece shapes (original set) ================= */
+var SHAPE_DEFS = [
+  ['X'],
+  ['XX'], ['X','X'],
+  ['XXX'], ['X','X','X'],
+  ['XXXX'], ['X','X','X','X'],
+  ['XXXXX'], ['X','X','X','X','X'],
+  ['XX','XX'],
+  ['XXX','XXX','XXX'],
+  ['X.','XX'], ['XX','X.'], ['XX','.X'], ['.X','XX'],
+  ['X..','X..','XXX'], ['XXX','X..','X..'], ['XXX','..X','..X'], ['..X','..X','XXX'],
+  ['XXX','.X.'], ['.X.','XX','.X.'], ['.X.','XXX'], ['X.','XX','X.'],
+  ['.XX','XX.'], ['XX.','.XX'], ['X.','XX','.X'], ['.X','XX','X.'],
+  ['.X.','XXX','.X.'],
+  ['XXX','XXX'],
+  ['XX','XX','XX']
+];
+var SHAPES = SHAPE_DEFS.map(function(def){
+  var cells = [];
+  for (var r = 0; r < def.length; r++)
+    for (var c = 0; c < def[r].length; c++)
+      if (def[r][c] === 'X') cells.push([r, c]);
+  return { cells: cells, h: def.length, w: def[0].length };
+});
+var BOMB_PIECE = { cells: [[0,0]], h: 1, w: 1, bomb: true };
+
+/* ================= Upgrade shop catalogue ================= */
+var SECOND_CHANCE_PRICE = 120;
+var SHOP = [
+  { id:'tray',        name:'Extra Tray Slot',       price:1200, perm:true,
+    desc:'See 4 pieces at a time instead of 3, from your next deal on.' },
+  { id:'bomb',        name:'Bomb Stone',            price:800,  perm:true,
+    desc:'Unlocks the Bomb Stone — a rare 1×1 piece that blasts a 3×3 area clear.' },
+  { id:'comboCharm',  name:'Combo Charm',           price:600,  perm:true,
+    desc:'+50% ' + THEME.currency + ' from multi-line combo clears, forever.' },
+  { id:'secondCharm', name:'Second Chance Charm',   price:500,  perm:true,
+    desc:'Your once-a-round Second Chance costs nothing, forever.' },
+  { id:'rerollCharm', name:'Reroll Charm',          price:300,  perm:true,
+    desc:'3 free rerolls every round instead of 1, and extra rerolls cost half.' },
+  { id:'undoPack',    name:'Undo Tokens ×3',        price:90,   perm:false,
+    desc:'Three Undo tokens. Undo returns your last placed piece to the tray.' }
+];
+function shopItem(id){ for (var i=0;i<SHOP.length;i++) if (SHOP[i].id===id) return SHOP[i]; return null; }
+
+/* ================= Meta (persistent bank & upgrades) ================= */
+function newMeta(){ return { bank:0, lifetime:0, owned:{}, undoTokens:0 }; }
+function loadSave(){
+  var fallback = { best:0, meta:newMeta() };
+  try {
+    var raw = null;
+    if (typeof localStorage !== 'undefined') raw = localStorage.getItem(THEME.saveKey);
+    if (!raw) return fallback;
+    var data = JSON.parse(raw);
+    if (!data || typeof data !== 'object') return fallback;
+    var meta = newMeta();
+    if (data.meta) {
+      meta.bank = data.meta.bank|0; meta.lifetime = data.meta.lifetime|0;
+      meta.undoTokens = data.meta.undoTokens|0; meta.owned = data.meta.owned || {};
+    }
+    return { best: data.best|0, meta: meta };
+  } catch(e){ return fallback; }
+}
+function persistSave(save){
+  try {
+    if (typeof localStorage !== 'undefined')
+      localStorage.setItem(THEME.saveKey, JSON.stringify(save));
+  } catch(e){}
+}
+
+/* ================= Circle Level ================= */
+function levelCum(level){ return 100 * level * (level - 1); } /* total lifetime pts needed to BE this level */
+function levelInfo(lifetime){
+  var level = 1;
+  while (levelCum(level + 1) <= lifetime) level++;
+  return { level: level, into: lifetime - levelCum(level),
+           span: levelCum(level + 1) - levelCum(level), nextAt: levelCum(level + 1) };
+}
+
+/* ================= Shop logic ================= */
+function buyUpgrade(meta, id){
+  var item = shopItem(id);
+  if (!item) return { ok:false, reason:'unknown' };
+  if (item.perm && meta.owned[id]) return { ok:false, reason:'owned' };
+  if (meta.bank < item.price) return { ok:false, reason:'funds', need: item.price - meta.bank };
+  meta.bank -= item.price;
+  if (id === 'undoPack') meta.undoTokens += 3; else meta.owned[id] = true;
+  return { ok:true };
+}
+function secondChanceCost(meta){ return meta.owned.secondCharm ? 0 : SECOND_CHANCE_PRICE; }
+function rerollCost(meta){ return meta.owned.rerollCharm ? 20 : 40; }
+function rerollFreeAllowance(meta){ return meta.owned.rerollCharm ? 3 : 1; }
+
+/* ================= Game state & engine ================= */
+function emptyBoard(){
+  var b = [];
+  for (var r = 0; r < 8; r++){ b.push([0,0,0,0,0,0,0,0]); }
+  return b;
+}
+function randomPiece(rng, meta){
+  if (meta.owned.bomb && rng() < 0.12)
+    return { shape: BOMB_PIECE, color: 0, bomb: true };
+  var shape = SHAPES[Math.floor(rng() * SHAPES.length)];
+  var color = 1 + Math.floor(rng() * THEME.palette.length);
+  return { shape: shape, color: color, bomb: false };
+}
+function traySize(meta){ return meta.owned.tray ? 4 : 3; }
+function dealTray(game, meta, rng){
+  var n = traySize(meta), tray = [];
+  for (var i = 0; i < n; i++) tray.push({ piece: randomPiece(rng, meta), used: false });
+  game.tray = tray;
+  game.dealId++;
+}
+function createGame(meta, rng){
+  rng = rng || Math.random;
+  var game = {
+    board: emptyBoard(), tray: [], score: 0, roundPoints: 0,
+    rerollsUsed: 0, secondUsed: false, over: false, pendingSecond: false,
+    dealId: 0, lastMove: null, selected: -1
+  };
+  dealTray(game, meta, rng);
+  return game;
+}
+function canPlace(board, shape, r, c){
+  for (var i = 0; i < shape.cells.length; i++){
+    var rr = r + shape.cells[i][0], cc = c + shape.cells[i][1];
+    if (rr < 0 || rr > 7 || cc < 0 || cc > 7) return false;
+    if (board[rr][cc] !== 0) return false;
+  }
+  return true;
+}
+function pieceFitsAnywhere(board, piece){
+  for (var r = 0; r < 8; r++)
+    for (var c = 0; c < 8; c++)
+      if (canPlace(board, piece.shape, r, c)) return true;
+  return false;
+}
+function anyMoves(game){
+  for (var i = 0; i < game.tray.length; i++)
+    if (!game.tray[i].used && pieceFitsAnywhere(game.board, game.tray[i].piece)) return true;
+  return false;
+}
+function findLines(board){
+  var rows = [], cols = [], r, c, full;
+  for (r = 0; r < 8; r++){ full = true; for (c = 0; c < 8; c++) if (!board[r][c]) { full = false; break; } if (full) rows.push(r); }
+  for (c = 0; c < 8; c++){ full = true; for (r = 0; r < 8; r++) if (!board[r][c]) { full = false; break; } if (full) cols.push(c); }
+  return { rows: rows, cols: cols, count: rows.length + cols.length };
+}
+function awardPoints(game, meta, pts){
+  game.roundPoints += pts; meta.bank += pts; meta.lifetime += pts;
+}
+function afterMove(game){
+  if (anyMoves(game)) return;
+  if (!game.secondUsed) game.pendingSecond = true; else game.over = true;
+}
+function place(game, meta, slot, r, c, rng){
+  rng = rng || Math.random;
+  if (game.over || game.pendingSecond) return { ok:false, reason:'round-over' };
+  var entry = game.tray[slot];
+  if (!entry || entry.used) return { ok:false, reason:'no-piece' };
+  var piece = entry.piece;
+  if (!canPlace(game.board, piece.shape, r, c)) return { ok:false, reason:'blocked' };
+
+  var placedCells = [], i, rr, cc;
+  if (piece.bomb){
+    var removed = 0;
+    for (var dr = -1; dr <= 1; dr++) for (var dc = -1; dc <= 1; dc++){
+      rr = r + dr; cc = c + dc;
+      if (rr >= 0 && rr < 8 && cc >= 0 && cc < 8 && game.board[rr][cc] !== 0){
+        game.board[rr][cc] = 0; removed++; placedCells.push([rr, cc]);
+      }
+    }
+    game.score += removed;
+    awardPoints(game, meta, removed * 2);
+    entry.used = true;
+    game.lastMove = null;
+    if (game.tray.every(function(t){ return t.used; })) dealTray(game, meta, rng);
+    afterMove(game);
+    return { ok:true, bomb:true, removed:removed, clearedCells:placedCells, lines:0, scoreGain:removed, pointsGain:removed * 2 };
+  }
+
+  for (i = 0; i < piece.shape.cells.length; i++){
+    rr = r + piece.shape.cells[i][0]; cc = c + piece.shape.cells[i][1];
+    game.board[rr][cc] = piece.color; placedCells.push([rr, cc]);
+  }
+  var scoreGain = piece.shape.cells.length;
+  var pointsGain = 1; /* 1 per piece placed */
+  var lines = findLines(game.board);
+  var clearedCells = [];
+  if (lines.count > 0){
+    var seen = {};
+    lines.rows.forEach(function(row){ for (var k = 0; k < 8; k++){ seen[row + ',' + k] = true; } });
+    lines.cols.forEach(function(col){ for (var k = 0; k < 8; k++){ seen[k + ',' + col] = true; } });
+    Object.keys(seen).forEach(function(key){
+      var p = key.split(','); game.board[+p[0]][+p[1]] = 0; clearedCells.push([+p[0], +p[1]]);
+    });
+    scoreGain += 10 * lines.count * lines.count;      /* 10/line, ×2/×3 combo multiplier */
+    var linePoints = 25 * lines.count * lines.count;  /* 25/line, combo pays 50/75+ per line */
+    if (lines.count >= 2 && meta.owned.comboCharm) linePoints = Math.round(linePoints * 1.5);
+    pointsGain += linePoints;
+  }
+  game.score += scoreGain;
+  awardPoints(game, meta, pointsGain);
+  entry.used = true;
+  game.lastMove = { slot: slot, cells: placedCells, hadClear: lines.count > 0, dealId: game.dealId };
+  if (game.tray.every(function(t){ return t.used; })) dealTray(game, meta, rng);
+  afterMove(game);
+  return { ok:true, bomb:false, placed:placedCells, clearedCells:clearedCells,
+           lines:lines.count, scoreGain:scoreGain, pointsGain:pointsGain };
+}
+function useReroll(game, meta, rng){
+  rng = rng || Math.random;
+  if (game.over || game.pendingSecond) return { ok:false, reason:'round-over' };
+  var free = game.rerollsUsed < rerollFreeAllowance(meta);
+  var cost = free ? 0 : rerollCost(meta);
+  if (!free && meta.bank < cost) return { ok:false, reason:'funds', need: cost - meta.bank };
+  var anyUnused = game.tray.some(function(t){ return !t.used; });
+  if (!anyUnused) return { ok:false, reason:'no-piece' };
+  meta.bank -= cost;
+  game.rerollsUsed++;
+  game.tray.forEach(function(t){ if (!t.used) t.piece = randomPiece(rng, meta); });
+  game.selected = -1; game.lastMove = null;
+  afterMove(game);
+  return { ok:true, cost: cost };
+}
+function useUndo(game, meta){
+  if (game.over || game.pendingSecond) return { ok:false, reason:'round-over' };
+  if (meta.undoTokens <= 0) return { ok:false, reason:'no-tokens' };
+  var lm = game.lastMove;
+  if (!lm) return { ok:false, reason:'no-move' };
+  if (lm.hadClear) return { ok:false, reason:'cleared' };
+  if (lm.dealId !== game.dealId) return { ok:false, reason:'new-deal' };
+  lm.cells.forEach(function(cell){ game.board[cell[0]][cell[1]] = 0; });
+  game.tray[lm.slot].used = false;
+  meta.undoTokens--;
+  game.lastMove = null;
+  return { ok:true };
+}
+function useSecondChance(game, meta){
+  if (!game.pendingSecond || game.secondUsed) return { ok:false, reason:'unavailable' };
+  var cost = secondChanceCost(meta);
+  if (meta.bank < cost) return { ok:false, reason:'funds', need: cost - meta.bank };
+  meta.bank -= cost;
+  game.secondUsed = true;
+  game.pendingSecond = false;
+  for (var c = 0; c < 8; c++) game.board[7][c] = 0;
+  game.lastMove = null;
+  if (!anyMoves(game)) game.over = true;
+  return { ok:true, cost: cost };
+}
+function endRound(game){ game.pendingSecond = false; game.over = true; }
+
+/* ================= UI layer (browser only) ================= */
+if (typeof document !== 'undefined' && document.getElementById && document.getElementById('board')){
+  var save = loadSave();
+  var meta = save.meta;
+  var game = createGame(meta);
+  var selected = -1;
+  var boardEl = document.getElementById('board');
+  var trayEl = document.getElementById('tray');
+  var msgEl = document.getElementById('msg');
+  var overlayEl = document.getElementById('overlay');
+  var overlayCard = document.getElementById('overlayCard');
+  var previewKeys = [];
+  var drag = null;
+  var lastDragEnd = 0;
+
+  function persist(){ if (game.score > save.best) save.best = game.score; save.meta = meta; persistSave(save); }
+  function say(text){ msgEl.textContent = text; }
+
+  function renderHud(){
+    document.getElementById('score').textContent = game.score;
+    document.getElementById('best').textContent = Math.max(save.best, game.score);
+    document.getElementById('bank').textContent = meta.bank;
+    document.getElementById('tokens').textContent = meta.undoTokens;
+    var li = levelInfo(meta.lifetime);
+    document.getElementById('levelLabel').textContent =
+      'Circle Level ' + li.level + ' — ' + (li.nextAt - meta.lifetime) + ' ' + THEME.currency + ' to Level ' + (li.level + 1);
+    document.getElementById('levelFill').style.width = Math.min(100, Math.round(100 * li.into / li.span)) + '%';
+    document.getElementById('shopBank').textContent = meta.bank;
+    var undoBtn = document.getElementById('undoBtn');
+    undoBtn.textContent = '↩ Undo (' + meta.undoTokens + ')';
+    undoBtn.disabled = !(meta.undoTokens > 0 && game.lastMove && !game.lastMove.hadClear &&
+                         game.lastMove.dealId === game.dealId && !game.over && !game.pendingSecond);
+    var rr = document.getElementById('rerollBtn');
+    if (game.rerollsUsed < rerollFreeAllowance(meta)) rr.textContent = '🔀 Reroll (free)';
+    else rr.textContent = '🔀 Reroll (' + rerollCost(meta) + ' ' + THEME.currency + ')';
+    rr.disabled = game.over || game.pendingSecond;
+  }
+  function renderBoard(flashMap){
+    boardEl.innerHTML = '';
+    for (var r = 0; r < 8; r++) for (var c = 0; c < 8; c++){
+      var d = document.createElement('div');
+      var v = game.board[r][c];
+      var key = r + ',' + c;
+      d.className = 'cell'; d.dataset.r = r; d.dataset.c = c;
+      if (flashMap && flashMap[key]){ d.style.background = flashMap[key]; d.classList.add('flash'); }
+      else if (v !== 0){ d.classList.add('filled'); d.style.background = THEME.palette[v - 1]; }
+      boardEl.appendChild(d);
+    }
+  }
+  function pieceGridHTML(piece, cellPx){
+    var html = '';
+    for (var r = 0; r < piece.shape.h; r++) for (var c = 0; c < piece.shape.w; c++){
+      var on = piece.shape.cells.some(function(cell){ return cell[0] === r && cell[1] === c; });
+      var style = 'width:' + cellPx + 'px;height:' + cellPx + 'px;';
+      if (on) style += 'background:' + (piece.bomb ? THEME.bombColor : THEME.palette[piece.color - 1]) + ';';
+      html += '<div class="pcell ' + (on ? 'on' : 'off') + '" style="' + style + '">' +
+              (piece.bomb && on ? '<span style="font-size:' + (cellPx - 3) + 'px;line-height:1;">💣</span>' : '') + '</div>';
+    }
+    return html;
+  }
+  function renderTray(){
+    trayEl.innerHTML = '';
+    game.tray.forEach(function(entry, idx){
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'piece' + (entry.used ? ' used' : '') + (selected === idx ? ' selected' : '');
+      b.style.gridTemplateColumns = 'repeat(' + entry.piece.shape.w + ', 17px)';
+      b.innerHTML = pieceGridHTML(entry.piece, 17);
+      b.setAttribute('aria-label', entry.piece.bomb ? 'Bomb stone' : 'Piece ' + (idx + 1));
+      b.addEventListener('pointerdown', function(ev){ onPiecePointerDown(ev, idx, b); });
+      trayEl.appendChild(b);
+    });
+  }
+  function renderAll(flashMap){ renderHud(); renderBoard(flashMap); renderTray(); renderShop(); }
+
+  function clearPreview(){
+    previewKeys.forEach(function(key){
+      var p = key.split(',');
+      var el = boardEl.children[(+p[0]) * 8 + (+p[1])];
+      if (el) el.classList.remove('preview-ok', 'preview-bad');
+    });
+    previewKeys = [];
+  }
+  function showPreview(piece, r, c){
+    clearPreview();
+    var ok = canPlace(game.board, piece.shape, r, c);
+    piece.shape.cells.forEach(function(cell){
+      var rr = r + cell[0], cc = c + cell[1];
+      if (rr < 0 || rr > 7 || cc < 0 || cc > 7) return;
+      var el = boardEl.children[rr * 8 + cc];
+      if (el){ el.classList.add(ok ? 'preview-ok' : 'preview-bad'); previewKeys.push(rr + ',' + cc); }
+    });
+  }
+  function boardCellFromEvent(ev){
+    var rect = boardEl.getBoundingClientRect();
+    var x = ev.clientX - rect.left, y = ev.clientY - rect.top;
+    if (x < 0 || y < 0 || x >= rect.width || y >= rect.height) return null;
+    return { r: Math.floor(y / (rect.height / 8)), c: Math.floor(x / (rect.width / 8)) };
+  }
+  function attemptPlace(slot, r, c){
+    var entry = game.tray[slot];
+    if (!entry) return;
+    var color = entry.piece.bomb ? THEME.bombColor : THEME.palette[entry.piece.color - 1];
+    var res = place(game, meta, slot, r, c);
+    if (!res.ok){ say('That spot doesn’t fit — try another.'); return; }
+    selected = -1;
+    persist();
+    if (res.clearedCells && res.clearedCells.length){
+      var flashMap = {};
+      res.clearedCells.forEach(function(cell){ flashMap[cell[0] + ',' + cell[1]] = color; });
+      renderAll(flashMap);
+      setTimeout(function(){ renderBoard(); }, 300);
+    } else renderAll();
+    if (res.bomb) say('💣 Boom! ' + res.removed + ' stones blasted (+' + res.pointsGain + ' ' + THEME.currency + ')');
+    else if (res.lines > 1) say('Combo ×' + res.lines + '! +' + res.pointsGain + ' ' + THEME.currency);
+    else if (res.lines === 1) say('Line clear! +' + res.pointsGain + ' ' + THEME.currency);
+    else say('');
+    if (game.pendingSecond) showSecondChance();
+    else if (game.over) showGameOver();
+  }
+
+  /* ---- piece selection + drag ---- */
+  function onPiecePointerDown(ev, idx, el){
+    if (game.over || game.pendingSecond) return;
+    ev.preventDefault();
+    selected = (selected === idx) ? -1 : idx;
+    renderTray(); renderHud();
+    if (selected === -1) return;
+    var rect = el.getBoundingClientRect();
+    var cellPx = 17 + 2;
+    drag = {
+      idx: idx, startX: ev.clientX, startY: ev.clientY, active: false,
+      grabR: Math.max(0, Math.min(game.tray[idx].piece.shape.h - 1, Math.floor((ev.clientY - rect.top) / cellPx))),
+      grabC: Math.max(0, Math.min(game.tray[idx].piece.shape.w - 1, Math.floor((ev.clientX - rect.left) / cellPx))),
+      ghost: null
+    };
+    window.addEventListener('pointermove', onDragMove);
+    window.addEventListener('pointerup', onDragUp, { once: true });
+  }
+  function onDragMove(ev){
+    if (!drag) return;
+    if (!drag.active && Math.hypot(ev.clientX - drag.startX, ev.clientY - drag.startY) > 10){
+      drag.active = true;
+      var piece = game.tray[drag.idx].piece;
+      var g = document.createElement('div');
+      g.id = 'ghost';
+      var cellPx = Math.round(boardEl.getBoundingClientRect().width / 8) - 3;
+      drag.cellPx = cellPx;
+      g.style.gridTemplateColumns = 'repeat(' + piece.shape.w + ', ' + cellPx + 'px)';
+      g.innerHTML = pieceGridHTML(piece, cellPx).replace(/pcell/g, 'gcell');
+      document.body.appendChild(g);
+      drag.ghost = g;
+    }
+    if (drag.active && drag.ghost){
+      var piece2 = game.tray[drag.idx].piece;
+      drag.ghost.style.left = (ev.clientX - drag.grabC * (drag.cellPx + 3)) + 'px';
+      drag.ghost.style.top = (ev.clientY - drag.grabR * (drag.cellPx + 3) - 30) + 'px';
+      var cell = boardCellFromEvent(ev);
+      if (cell) showPreview(piece2, cell.r - drag.grabR, cell.c - drag.grabC);
+      else clearPreview();
+    }
+  }
+  function onDragUp(ev){
+    window.removeEventListener('pointermove', onDragMove);
+    if (!drag) return;
+    var wasActive = drag.active;
+    if (drag.ghost) drag.ghost.remove();
+    clearPreview();
+    if (wasActive){
+      lastDragEnd = Date.now();
+      var cell = boardCellFromEvent(ev);
+      if (cell) attemptPlace(drag.idx, cell.r - drag.grabR, cell.c - drag.grabC);
+    }
+    drag = null;
+  }
+  boardEl.addEventListener('pointerup', function(ev){
+    if (Date.now() - lastDragEnd < 350) return;   /* drag already handled it */
+    if (selected < 0 || game.over || game.pendingSecond) return;
+    var cell = boardCellFromEvent(ev);
+    if (cell) attemptPlace(selected, cell.r, cell.c);
+  });
+  boardEl.addEventListener('pointermove', function(ev){
+    if (drag || selected < 0 || game.over || game.pendingSecond) return;
+    var cell = boardCellFromEvent(ev);
+    if (cell) showPreview(game.tray[selected].piece, cell.r, cell.c);
+  });
+  boardEl.addEventListener('pointerleave', clearPreview);
+
+  /* ---- controls ---- */
+  document.getElementById('undoBtn').addEventListener('click', function(){
+    var res = useUndo(game, meta);
+    if (res.ok){ persist(); renderAll(); say('Undone — piece is back in your tray.'); }
+    else if (res.reason === 'cleared') say('Undo can’t take back a placement that cleared a line.');
+    else if (res.reason === 'no-tokens') say('No Undo tokens — grab a pack in the Upgrade Shop.');
+    else say('Nothing to undo right now.');
+  });
+  document.getElementById('rerollBtn').addEventListener('click', function(){
+    var res = useReroll(game, meta);
+    if (res.ok){ selected = -1; persist(); renderAll(); say(res.cost ? 'Rerolled for ' + res.cost + ' ' + THEME.currency + '.' : 'Rerolled — free one used.'); if (game.pendingSecond) showSecondChance(); else if (game.over) showGameOver(); }
+    else if (res.reason === 'funds') say('Reroll needs ' + res.need + ' more ' + THEME.currency + '.');
+    else say('Nothing to reroll.');
+  });
+  document.getElementById('helpBtn').addEventListener('click', function(){
+    var p = document.getElementById('helpPanel');
+    p.hidden = !p.hidden;
+    document.getElementById('shopPanel').hidden = true;
+  });
+  document.getElementById('shopBtn').addEventListener('click', function(){
+    var p = document.getElementById('shopPanel');
+    p.hidden = !p.hidden;
+    document.getElementById('helpPanel').hidden = true;
+    renderShop();
+  });
+  document.getElementById('shopClose').addEventListener('click', function(){
+    document.getElementById('shopPanel').hidden = true;
+  });
+
+  function renderShop(){
+    var wrap = document.getElementById('shopItems');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    SHOP.forEach(function(item){
+      var row = document.createElement('div');
+      row.className = 'shop-item';
+      var owned = item.perm && meta.owned[item.id];
+      var info = document.createElement('div');
+      info.className = 'info';
+      var extra = item.id === 'undoPack' ? ' You hold ' + meta.undoTokens + '.' : '';
+      info.innerHTML = '<div class="nm">' + item.name + '</div><div class="ds">' + item.desc + extra + '</div>';
+      var btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'btn buy' + (owned ? '' : ' primary');
+      if (owned){ btn.textContent = 'Owned ✓'; btn.disabled = true; }
+      else if (meta.bank < item.price){ btn.textContent = 'Need ' + (item.price - meta.bank) + ' more'; btn.disabled = true; }
+      else btn.textContent = 'Buy — ' + item.price + ' ' + THEME.currency;
+      btn.addEventListener('click', function(){
+        var res = buyUpgrade(meta, item.id);
+        if (res.ok){ persist(); renderAll(); say(item.name + ' — yours!'); }
+        else renderShop();
+      });
+      row.appendChild(info); row.appendChild(btn);
+      wrap.appendChild(row);
+    });
+    document.getElementById('shopBank').textContent = meta.bank;
+  }
+
+  /* ---- overlays ---- */
+  function showSecondChance(){
+    var cost = secondChanceCost(meta);
+    var afford = meta.bank >= cost;
+    overlayCard.innerHTML =
+      '<h2>No moves left!</h2>' +
+      '<p>Your score so far: <b>' + game.score + '</b></p>' +
+      '<p>Second Chance clears the whole bottom row so you can keep playing. Once per round.</p>' +
+      '<button type="button" class="btn primary" id="scBtn" ' + (afford ? '' : 'disabled') + '>' +
+        (cost === 0 ? '✦ Use Second Chance — free with your Charm' :
+          afford ? '✦ Use Second Chance — ' + cost + ' ' + THEME.currency
+                 : 'Need ' + (cost - meta.bank) + ' more ' + THEME.currency) + '</button>' +
+      '<button type="button" class="btn" id="endBtn">End round</button>';
+    overlayEl.hidden = false;
+    if (afford) document.getElementById('scBtn').addEventListener('click', function(){
+      var res = useSecondChance(game, meta);
+      overlayEl.hidden = true;
+      if (res.ok){ persist(); renderAll(); say('Second Chance! Bottom row cleared — keep going.'); if (game.over) showGameOver(); }
+    });
+    document.getElementById('endBtn').addEventListener('click', function(){
+      endRound(game); overlayEl.hidden = true; persist(); renderAll(); showGameOver();
+    });
+  }
+  function showGameOver(){
+    persist();
+    var li = levelInfo(meta.lifetime);
+    overlayCard.innerHTML =
+      '<h2>Round over — your stones keep their glow</h2>' +
+      '<div class="big-score">' + game.score + '</div>' +
+      '<p>Best: ' + save.best + ' · This round earned ' + game.roundPoints + ' ' + THEME.currency + '</p>' +
+      '<p>Bank: ' + meta.bank + ' ' + THEME.currency + ' · Circle Level ' + li.level + ' — nothing resets but the board.</p>' +
+      '<button type="button" class="btn primary" id="againBtn">▶ Play Again</button>';
+    overlayEl.hidden = false;
+    document.getElementById('againBtn').addEventListener('click', function(){
+      overlayEl.hidden = true;
+      game = createGame(meta);
+      selected = -1;
+      persist(); renderAll(); say('');
+    });
+  }
+
+  renderAll();
+}
+
+if (typeof module !== 'undefined' && module.exports){
+  module.exports = {
+    SHAPES: SHAPES, BOMB_PIECE: BOMB_PIECE, SHOP: SHOP, SECOND_CHANCE_PRICE: SECOND_CHANCE_PRICE,
+    newMeta: newMeta, levelInfo: levelInfo, levelCum: levelCum,
+    buyUpgrade: buyUpgrade, secondChanceCost: secondChanceCost, rerollCost: rerollCost,
+    createGame: createGame, canPlace: canPlace, pieceFitsAnywhere: pieceFitsAnywhere,
+    anyMoves: anyMoves, findLines: findLines, place: place,
+    useReroll: useReroll, useUndo: useUndo, useSecondChance: useSecondChance, endRound: endRound,
+    traySize: traySize, emptyBoard: emptyBoard
+  };
+}
+</script>
+</body>
+</html>
