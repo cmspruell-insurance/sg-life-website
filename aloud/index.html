@@ -607,7 +607,7 @@ function splitSentences(text) {
 /* ================= Reader state ================= */
 var S = {
   book: null, model: [], sents: [], spans: [],
-  idx: 0, playing: false, gen: 0,
+  idx: 0, playing: false, paused: false, gen: 0,
   voice: null, voicesList: [], rate: 1, view: null,
   timer: { endAt: 0, int: null }
 };
@@ -743,7 +743,6 @@ function speakCurrent() {
   if (!synth || !S.sents.length) return;
   S.gen++;
   var gen = S.gen;
-  synth.cancel();
   var u = new SpeechSynthesisUtterance(S.sents[S.idx].text);
   if (S.voice) u.voice = S.voice;
   u.lang = (S.voice && S.voice.lang) || "en-US";
@@ -751,10 +750,34 @@ function speakCurrent() {
   u.onend = function () { if (S.playing && gen === S.gen) advance(); };
   u.onerror = function (e) {
     if (e.error === "canceled" || e.error === "interrupted") return;
+    if (e.error === "not-allowed" || e.error === "synthesis-unavailable" || e.error === "audio-busy" || e.error === "language-unavailable" || e.error === "voice-unavailable") {
+      /* Fatal on this device — stop and say so plainly instead of silently flipping pages. */
+      S.playing = false; S.paused = false; S.gen++;
+      var b = $("playBtn"); if (b) b.textContent = "▶";
+      $("progress").textContent = "Your phone's voice couldn't start reading just now. Try tapping play once more — if it still won't read, open this page in Safari or Chrome and tap play there.";
+      return;
+    }
     if (S.playing && gen === S.gen) advance();
   };
   markHL(true); updateProgress(); savePos();
-  synth.speak(u);
+  /* iOS Safari silently drops an utterance that is spoken in the same tick as a
+     cancel() — the pending cancel kills it, no sound, no error. So: when the
+     queue is idle (the normal Play tap and sentence-to-sentence chaining), speak
+     immediately with NO cancel first — this also keeps the first speak inside
+     the tap gesture, which iOS requires. Only cancel when something really is
+     queued, and then let the cancel flush before speaking (speech is already
+     unlocked by then, so the short delay is safe). */
+  if (synth.speaking || synth.pending) {
+    synth.cancel();
+    setTimeout(function () {
+      if (!S.playing || gen !== S.gen) return;
+      try { synth.resume(); } catch (e) {}
+      synth.speak(u);
+    }, 60);
+  } else {
+    try { synth.resume(); } catch (e) {} /* un-stick an iOS queue left paused */
+    synth.speak(u);
+  }
 }
 function advance() {
   if (S.idx < S.sents.length - 1) { S.idx++; speakCurrent(); }
@@ -768,18 +791,29 @@ function advance() {
 function playReading() {
   if (!S.book) { $("progress").textContent = "Pick a book from the shelf first — or scan a cover, scan pages, add a file, or paste your own text."; return; }
   if (!synth) { $("progress").textContent = "This browser doesn't offer read-aloud voices — try Chrome, Edge, or Safari."; return; }
+  loadVoices(); /* warm the voice list inside the tap — iOS often has none ready at page load */
   S.playing = true;
   $("playBtn").textContent = "⏸";
+  if (S.paused) {
+    /* Resume the paused utterance where it left off (iOS pattern: resume(),
+       never cancel + re-speak). If the queue lost it, start the sentence fresh. */
+    S.paused = false;
+    var held = false;
+    try { held = !!synth.paused; } catch (e) {}
+    try { synth.resume(); } catch (e) {}
+    if (!held && !synth.speaking && !synth.pending) speakCurrent();
+    return;
+  }
   speakCurrent();
 }
 function pauseReading() {
-  S.playing = false; S.gen++;
-  if (synth) synth.cancel();
+  S.playing = false; S.paused = true;
+  if (synth) { try { synth.pause(); } catch (e) {} }
   $("playBtn").textContent = "▶";
   savePos();
 }
 function stopReading() {
-  S.playing = false; S.gen++;
+  S.playing = false; S.paused = false; S.gen++;
   if (synth) synth.cancel();
   var b = $("playBtn"); if (b) b.textContent = "▶";
 }
@@ -793,6 +827,10 @@ function jumpTo(i) {
   if (!S.sents.length) return;
   var was = S.playing;
   S.idx = Math.max(0, Math.min(i, S.sents.length - 1));
+  if (S.paused) { /* the paused utterance is for the old spot — drop it so Play starts here */
+    S.paused = false; S.gen++;
+    if (synth) synth.cancel();
+  }
   if (was) speakCurrent(); else { markHL(true); updateProgress(); savePos(); }
 }
 $("prevSec").addEventListener("click", function () {
@@ -830,11 +868,29 @@ function loadVoices() {
     sel.appendChild(o);
   });
   var pick = 0;
+  /* Default pick: the system default voice, else an on-device English voice.
+     Alphabetical-first on iOS can be a novelty or not-yet-downloaded voice,
+     which fails silently — the default/local voice always speaks. */
+  S.voicesList.forEach(function (v, i) { if (v.default) pick = i; });
+  if (!S.voicesList[pick] || !S.voicesList[pick].default) {
+    S.voicesList.forEach(function (v, i) { if (/^en/i.test(v.lang || "") && v.localService) pick = i; });
+  }
   S.voicesList.forEach(function (v, i) { if (prevName && v.name === prevName) pick = i; });
   sel.value = pick;
   S.voice = S.voicesList[pick];
 }
 if (synth) { loadVoices(); if ("onvoiceschanged" in synth) synth.onvoiceschanged = loadVoices; }
+/* iOS frequently returns an empty voice list until the first user touch —
+   warm it up on the first tap anywhere so voices are ready by Play time. */
+if (synth) {
+  var warmVoicesOnce = function () {
+    loadVoices();
+    window.removeEventListener("pointerdown", warmVoicesOnce);
+    window.removeEventListener("touchend", warmVoicesOnce);
+  };
+  window.addEventListener("pointerdown", warmVoicesOnce);
+  window.addEventListener("touchend", warmVoicesOnce);
+}
 $("voiceSel").addEventListener("change", function () {
   S.voice = S.voicesList[+this.value] || null;
   if (S.playing) speakCurrent();
