@@ -145,6 +145,7 @@ body.pc-playing.pc-state-playing #pcStick{display:block;}
     <h3>❓ How to play</h3>
     <p>🟡 <b>Munch every dot</b> in the maze to clear the level. Arrow keys, WASD, swipe, or the on-screen pad all steer — tap a direction early and you'll turn the moment you can.</p>
     <p>👻 <b>Four Gloomies</b> hunt you, each its own way: Rascal chases you head-on, Rosie cuts you off, Wink flanks you off Rascal's position, Ditto flips between chasing you and chasing your mirror image across the maze, and Shylo backs off when he gets close.</p>
+    <p>🔥 <b>Endgame warning:</b> the fewer dots left, the faster Rascal hunts — he speeds up twice as the maze empties, so save a power pellet for the last stretch.</p>
     <p class="example">⭐ <b>Worked example:</b> eat a glowing power pellet, then chase the blue Gloomie before it flashes back — blue Gloomies are worth 200, then 400, 800, 1600 in a row!</p>
     <p>🔥 <b>Frenzy mode</b> (button below): one endless maze that swaps every 90 seconds while the speed keeps rising — chase your own Frenzy best. Watch <b>Ditto</b>: he flips between chasing you and chasing your mirror image, and pulses just before he switches.</p>
     <p>🍓 A <b>Star Berry</b> pops up mid-maze after 70 and 170 munches — grab it fast for bonus points. Every point you score is also <b>Munch</b> in your bank, and your bank <b>never resets</b>.</p>
@@ -718,6 +719,22 @@ function targetShy(ghost, player, corner){
   if (dx * dx + dy * dy > 64) return { x: player.tx, y: player.ty };
   return { x: corner.x, y: corner.y };
 }
+/* ---------- Cruise Elroy (the chaser's endgame signature) ----------
+   As the maze empties, the chaser hunts faster in two stages, driven by the
+   share of dots REMAINING in the current maze:
+     stage 1 at <=25% of dots left: +8% speed
+     stage 2 at <=12% of dots left: +16% speed
+   Mode exclusions (frightened / scatter) are enforced by the caller. */
+var ELROY_STAGE1_REMAIN = 0.25, ELROY_STAGE2_REMAIN = 0.12;
+var ELROY_MULTS = [1, 1.08, 1.16];
+function elroyStage(dotsLeftNow, dotsTotalNow){
+  if (!dotsTotalNow || dotsTotalNow <= 0 || dotsLeftNow < 0) return 0;
+  var frac = dotsLeftNow / dotsTotalNow;
+  if (frac <= ELROY_STAGE2_REMAIN) return 2;
+  if (frac <= ELROY_STAGE1_REMAIN) return 1;
+  return 0;
+}
+function elroySpeedMult(stage){ return ELROY_MULTS[stage] || 1; }
 /* PURE-LOGIC-END */
 
 var SAVE_KEY = 'mazemuncher-save-v1';
@@ -764,7 +781,7 @@ function levelInfo(lifetime){
 
 /* ---------- maze state ---------- */
 var dots = [];           /* MH x MW: 0 none, 1 dot, 2 power */
-var dotsLeft = 0, dotsEaten = 0;
+var dotsLeft = 0, dotsEaten = 0, dotsTotal = 0;
 function buildMaze(){
   dots = []; dotsLeft = 0; dotsEaten = 0;
   for (var y = 0; y < MH; y++){
@@ -777,6 +794,7 @@ function buildMaze(){
     }
     dots.push(row);
   }
+  dotsTotal = dotsLeft; /* Elroy stages scale off this maze's full dot count */
 }
 function walkable(x, y, forGhost, gstate){
   if (y < 0 || y >= MH) return false;
@@ -999,6 +1017,16 @@ function ghostDecide(g, tx, ty){
   }
   g.dir = { x: best.x, y: best.y };
 }
+/* Elroy stage for a ghost RIGHT NOW: chaser only, active only, Chase mode
+   only — never while frightened (frightened speed wins) and never in Scatter
+   (early-game scatter stays a breather). */
+function elroyStageNow(g){
+  if (!g || !g.def || g.def.kind !== 'chaser') return 0;
+  if (g.state !== 'active') return 0;
+  if (frightTimer > 0) return 0;
+  if (curMode() !== 'chase') return 0;
+  return elroyStage(dotsLeft, dotsTotal);
+}
 function ghostSpeed(g){
   var t = tileOf(g);
   var inTunnel = t.ty === 9 && (t.tx < 5 || t.tx > 13);
@@ -1007,6 +1035,14 @@ function ghostSpeed(g){
   if (g.state === 'entering' || g.state === 'leaving') return base * 1.15;
   if (frightTimer > 0) return base * 0.55;
   if (inTunnel) return base * 0.6;
+  var elroy = elroyStageNow(g);
+  if (elroy > 0){
+    /* Elroy cap: never faster than the player's frightened-chase speed
+       (playerSpeed with the frightened 1.04x applied), so even Elroy 2
+       stays catchable-outrunnable on L1 — the player stays competitive. */
+    var elroyCap = playerSpeed() * (frightTimer > 0 ? 1 : 1.04);
+    return Math.min(base * elroySpeedMult(elroy), elroyCap);
+  }
   return Math.min(base, playerSpeed() * 0.97);
 }
 function playerSpeed(){
@@ -1283,7 +1319,28 @@ function drawGhost(g, now){
   var px = g.x * T, py = g.y * T + bobY, r = T * 0.60;
   var frightened = frightTimer > 0 && g.state === 'active';
   var flashing = frightened && frightTimer < 2 && Math.floor(now * 4) % 2 === 0;
+  /* Elroy tell: a fading speed trail behind Rascal + an intensified glow,
+     so the player can READ the endgame speed-up the moment it kicks in.
+     Stage 2 trails longer and glows harder than stage 1. */
+  var elroyDraw = (typeof elroyStageNow === 'function') ? elroyStageNow(g) : 0;
+  if (elroyDraw > 0 && g.state === 'active' && (g.dir.x !== 0 || g.dir.y !== 0)){
+    var trailN = elroyDraw === 2 ? 4 : 3;
+    for (var ti = trailN; ti >= 1; ti--){
+      ctx.globalAlpha = 0.30 - ti * 0.055;
+      ctx.fillStyle = g.def.color;
+      ctx.beginPath();
+      ctx.arc(px - g.dir.x * ti * T * 0.42, py - g.dir.y * ti * T * 0.42, r * (1 - ti * 0.16), 0, 6.283);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = g.def.color;
+    ctx.globalAlpha = elroyDraw === 2 ? 0.85 : 0.55;
+    ctx.lineWidth = elroyDraw === 2 ? 2.6 : 1.8;
+    ctx.beginPath(); ctx.arc(px, py, r + 5 + Math.sin(now * 10) * 1.2, 0, 6.283); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
   if (g.state !== 'eyes' && g.state !== 'entering'){
+    if (elroyDraw > 0 && !frightened){ ctx.shadowColor = g.def.color; ctx.shadowBlur = elroyDraw === 2 ? 18 : 11; }
     ctx.fillStyle = frightened ? (flashing ? '#f8f7ff' : '#2438d8') : g.def.color;
     ctx.beginPath();
     ctx.arc(px, py, r, Math.PI, 0);
@@ -1295,6 +1352,7 @@ function drawGhost(g, now){
       ctx.lineTo(fx - (2 * r / 8), py + r * 0.85);
     }
     ctx.closePath(); ctx.fill();
+    ctx.shadowBlur = 0;
   }
   if (frightened){
     ctx.fillStyle = flashing ? '#ef476f' : '#ffd9c0';
