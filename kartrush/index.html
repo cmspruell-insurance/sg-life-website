@@ -36,6 +36,8 @@ header{flex:0 0 auto;display:flex;align-items:center;justify-content:space-betwe
 @keyframes seekerFlash{50%{opacity:.3}}
 @media (prefers-reduced-motion: reduce){ #seekerWarn{animation:none} }
 #centerMsg{position:absolute;top:26%;left:50%;transform:translate(-50%,-50%);font-size:52px;font-weight:900;color:#fff;text-shadow:0 4px 0 rgba(0,0,0,.5);z-index:6;pointer-events:none;text-align:center}
+#teachToast{position:absolute;top:64px;left:50%;transform:translateX(-50%);z-index:7;pointer-events:none;background:rgba(10,14,34,.88);color:#fff;font-weight:800;font-size:16px;padding:9px 18px;border-radius:999px;border:2px solid var(--accent);box-shadow:0 6px 20px rgba(0,0,0,.45);white-space:nowrap}
+#teachToast[hidden]{display:none}
 .controls{flex:0 0 auto;display:flex;gap:6px;align-items:center;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:rgba(11,16,32,.98);border-top:1px solid rgba(167,176,200,.16);overflow-x:auto;z-index:40}
 .touch{display:none;position:absolute;bottom:calc(12px + env(safe-area-inset-bottom));left:0;right:0;z-index:8;pointer-events:none;justify-content:space-between;align-items:flex-end;padding:0 18px}
 .touch .zone{pointer-events:auto}
@@ -138,6 +140,7 @@ body{background:linear-gradient(180deg,#0b1020 0%,#101736 55%,#0b1020 100%)}
   <div id="wrongWay">⚠ WRONG WAY!</div>
   <div id="seekerWarn">⚠ SEEKER INCOMING — DODGE!</div>
   <div id="centerMsg"></div>
+  <div id="teachToast" hidden></div>
   <div id="progressBar"></div>
   <div class="touch" id="touchBar">
     <div class="zone wheelZone">
@@ -159,7 +162,6 @@ body{background:linear-gradient(180deg,#0b1020 0%,#101736 55%,#0b1020 100%)}
   <button type="button" class="btn" id="modeBtn">Mode: Single Race</button>
   <button type="button" class="btn" id="boostBtn">⚡ Bolts Packs</button>
   <button type="button" class="btn" id="garageBtn">🏎️ Garage</button>
-  <span style="font-size:11.5px;color:var(--muted);white-space:nowrap">Auto-accelerate ON by default (switch in ⏸ pause) · Wheel + pedals on touch · Arrows/WASD drive · E item · P pause</span>
 </div>
 
 <div class="overlay" id="startOverlay">
@@ -167,11 +169,7 @@ body{background:linear-gradient(180deg,#0b1020 0%,#101736 55%,#0b1020 100%)}
     <div style="font-size:2.6rem">🏎️💨</div>
     <h2>Kart Rush</h2>
     <p>Race 7 rivals, drift for boosts, bank Bolts that never reset — <b>free to play</b>.</p>
-    <details class="more-fold"><summary>More — track, mode, sound &amp; tips</summary>
-    <p>Race 7 rivals over <b>4 laps</b> (3 on the longest tracks). Drift corners to charge a boost, grab <b>🎁 item boxes</b>, and watch out for peel traps. Finish high to bank <b>🔩 Bolts</b> — they never reset.</p>
-    <p><b>Worked example:</b> Hold <b>DRIFT</b> through the long bend until the sparks turn <b>orange</b>, then let go for a super boost.</p>
-    <p><b>Rocket start:</b> tap and hold the throttle right as the last light is about to go green — too early and you stall!</p>
-    <p id="freeNote" style="text-align:left;font-size:13px">🆓 <b>Free to play:</b> Single Races and Fastest Lap Challenges on the first 4 tracks — Garage, Bank and Bolts all open. The <b>Full Game</b> (🛒 Store, $6.99) adds the other 10 tracks, every Cup, the Championship and the Ladder.</p>
+    <details class="more-fold"><summary>More — track, mode &amp; sound</summary>
     <label style="display:block;text-align:left;font-size:13px;font-weight:700">Track
       <select id="trackSel">
         <option value="0">🌻 Sunny Meadows</option>
@@ -208,7 +206,6 @@ body{background:linear-gradient(180deg,#0b1020 0%,#101736 55%,#0b1020 100%)}
     <p id="dailySpot" style="text-align:left;font-size:13.5px"></p>
     <button type="button" class="btn" id="dailySpotBtn">☀️ Race today's Daily Spotlight</button>
     <button type="button" class="btn primary start-big" id="bigStart">🏁 START RACE</button>
-    <button type="button" class="btn" id="howBtn">How to play</button>
   </div>
 </div>
 
@@ -688,6 +685,7 @@ var CUPS=[
 var CUP_BY_ID={}; CUPS.forEach(function(c){ CUP_BY_ID[c.id]=c; });
 function migrateSave(sv){
   if(!sv||typeof sv!=='object') sv={ best:0, meta:{ bank:0, lifetime:0, owned:{} }, game:null };
+  if(!sv.taught||typeof sv.taught!=='object') sv.taught={}; /* REFINED PHASE 4: one-shot teaching flags */
   if(!sv.meta||typeof sv.meta!=='object') sv.meta={ bank:0, lifetime:0, owned:{} };
   var m=sv.meta;
   if(typeof m.bank!=='number') m.bank=0;
@@ -1411,6 +1409,10 @@ function updateKart(k,dt,inp){
   if(def.water && veh.hover) gripF=(veh.grip||1);
   var offroad=Math.abs(k.lat)>def.halfW-4;
   var steer=inp.steer||0, gas=!!inp.up, brake=!!inp.down;
+  if(k.isPlayer){ /* REFINED PHASE 4: correct action dismisses the active teaching prompt (covers keyboard steering too) */
+    if(teachActive==='steer'&&Math.abs(steer)>0.25) teachDone();
+    else if(teachActive==='drift'&&k.drift) teachDone();
+  }
   var topW=TOPW*(veh.top||1)*(k.isPlayer?1:k.aiSkill);
   if(k.comet>0){ k.comet-=dt; topW*=1.22; }
   if(k.boostT>0){ k.boostT-=dt; topW*=1.3; if(Math.random()<0.8) spawn(k.x-Math.cos(k.heading)*26, k.y-Math.sin(k.heading)*26, Math.random()*30-15, Math.random()*30-15, .28, '#ffd166', 7); }
@@ -2068,6 +2070,41 @@ function render(){
 }
 
 /* ---------- main loop + HUD ---------- */
+/* ---- REFINED PHASE 4: one-shot in-game teaching prompts ----
+   No instruction pop-ups: the game teaches inside play, one small
+   non-blocking toast at a time, the first moment each verb is needed.
+   Dismissed by the player's next correct action (4s backstop); on
+   dismissal the flag persists in save.taught so it never repeats. */
+var teachActive=null, teachT=0;
+function teachShow(key,text){
+  if(!save.taught||save.taught[key]||teachActive) return;
+  teachActive=key; teachT=0;
+  var el=document.getElementById('teachToast'); if(el){ el.textContent=text; el.hidden=false; }
+}
+function teachDone(){
+  if(!teachActive) return;
+  if(!save.taught) save.taught={};
+  save.taught[teachActive]=true; persist();
+  teachActive=null;
+  var el=document.getElementById('teachToast'); if(el) el.hidden=true;
+}
+function teachTick(dt){
+  var el=document.getElementById('teachToast'); if(!el) return;
+  if(G.paused||G.state!=='race'){ el.hidden=true; return; } /* never during pause */
+  if(teachActive){
+    el.hidden=false;
+    teachT+=dt;
+    if(teachActive==='steer'&&Math.abs(wheel.steer)>0.25) return teachDone();
+    if(teachActive==='gas'&&G.player&&Math.abs(G.player.vf)>40) return teachDone();
+    if(teachActive==='drift'&&G.player&&G.player.drift) return teachDone();
+    if(teachT>=4) return teachDone();
+    return;
+  }
+  if(!save.taught||!G.player) return;
+  if(!save.taught.steer) return teachShow('steer','Drag the wheel to steer');
+  if(!save.taught.gas&&!autoAccelOn()) return teachShow('gas','Hold GAS to go');
+  if(!save.taught.drift&&Math.abs(G.player.vf)>320) return teachShow('drift','Hold BRAKE in a turn to drift');
+}
 function frame(ts){
   requestAnimationFrame(frame);
   var dt=Math.min(0.05,(ts-(G.lastTs||ts))/1000); G.lastTs=ts; G.lastDt=dt||0.016;
@@ -2075,6 +2112,7 @@ function frame(ts){
   if(G.state==='countdown'||G.state==='race'){
     paintWheel(dt);
     stepRace(dt);
+    teachTick(dt); /* REFINED PHASE 4: contextual teaching prompts */
     if(G.state==='race'){
       var pos=G.mode==='trial'?1:playerPos();
       if(G.mode!=='trial' && G._sndPos!==undefined && pos!==G._sndPos){ Snd.posJingle(pos<G._sndPos); } if(G.mode!=='trial') G._sndPos=pos;
@@ -2108,7 +2146,7 @@ requestAnimationFrame(frame);
    steering wheel, the pedals, the item control and the ⏸ pause button.
    Everything else — Garage, Bank & packs, standings, sound, help —
    lives in the pause menu (or on the start screen). */
-function togglePause(){ if(G.state!=='race'&&G.state!=='countdown') return; G.paused=!G.paused; document.getElementById('pauseOverlay').hidden=!G.paused; if(G.paused){ syncPauseSound(); syncAutoAccelBtn(); } }
+function togglePause(){ if(G.state!=='race'&&G.state!=='countdown') return; G.paused=!G.paused; document.getElementById('pauseOverlay').hidden=!G.paused; if(G.paused){ syncPauseSound(); syncAutoAccelBtn(); var tt=document.getElementById('teachToast'); if(tt) tt.hidden=true; } }
 document.getElementById('pauseBtn').addEventListener('click',togglePause);
 document.getElementById('resumeBtn').addEventListener('click',togglePause);
 document.getElementById('restartBtn').addEventListener('click',function(){
@@ -2140,7 +2178,7 @@ function syncAutoAccelBtn(){
 })();
 function openHelp(){ if((G.state==='race'||G.state==='countdown') && !G.paused) togglePause(); document.getElementById('helpOverlay').hidden=false; }
 document.getElementById('helpBtn').addEventListener('click',openHelp);
-document.getElementById('howBtn').addEventListener('click',openHelp);
+var _howBtnEl=document.getElementById('howBtn'); if(_howBtnEl) _howBtnEl.addEventListener('click',openHelp); /* howBtn left the start card in REFINED PHASE 4 — How to Play lives in the pause menu (pauseHelpBtn) + header helpBtn */
 document.getElementById('pauseHelpBtn').addEventListener('click',openHelp);
 document.getElementById('helpClose').addEventListener('click',function(){ document.getElementById('helpOverlay').hidden=true; });
 function renderLadder(){
