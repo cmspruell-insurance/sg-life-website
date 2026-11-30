@@ -57,9 +57,9 @@
   .tally div{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed var(--line);}
   .tally div:last-child{border-bottom:none;font-weight:800;color:var(--accent);}
   /* touch controls */
-  #touch{position:absolute;left:0;right:0;bottom:0;display:none;justify-content:space-between;padding:0 10px calc(10px + env(safe-area-inset-bottom));pointer-events:none;z-index:5;}
+  #touch{position:absolute;left:0;right:0;bottom:0;display:none;justify-content:space-between;padding:0 10px calc(10px + env(safe-area-inset-bottom));pointer-events:none;z-index:5;touch-action:none;}
   #touch .cluster{display:flex;gap:10px;pointer-events:none;}
-  .tbtn{pointer-events:auto;width:62px;height:62px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(10,12,30,.45);color:#fff;font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none;}
+  .tbtn{pointer-events:auto;width:68px;height:68px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(10,12,30,.45);color:#fff;font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none;}
   .tbtn.on{background:rgba(255,209,102,.65);color:#231a04;}
   .tbtn small{font-size:10px;display:block;}
   @media (pointer:coarse){ #touch{display:flex;} }
@@ -599,6 +599,8 @@ var SFX = (function(){
   function env(g, t, a, peak, d){ g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(peak, 0.0002), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
   function tone(type, f0, f1, dur, vol, delay){
     if (!ac || save.settings.mute) return;
+    var pv = 1 + (Math.random() * 0.10 - 0.05);   /* ±5% pitch variation on every sound */
+    f0 *= pv; if (f1) f1 *= pv;
     var t = ac.currentTime + (delay || 0);
     var o = ac.createOscillator(), g = ac.createGain();
     o.type = type; o.frequency.setValueAtTime(f0, t);
@@ -620,6 +622,8 @@ var SFX = (function(){
     init: init,
     applySettings: function(){ if (master) master.gain.value = save.settings.mute ? 0 : (save.settings.vol || 0.8); if (save.settings.mute) this.stopAmb(); },
     jump: function(){ tone('sine', 300, 720, 0.16, 0.18); },
+    land: function(){ tone('sine', 150, 70, 0.08, 0.10); noiseBurst(0.06, 0.08, 500); },
+    toss: function(){ tone('square', 720, 240, 0.12, 0.12); },
     coin: function(){ tone('square', 1320, 1320, 0.07, 0.07); tone('square', 1760, 1760, 0.12, 0.07, 0.06); },
     stomp: function(){ tone('sine', 320, 70, 0.14, 0.3); noiseBurst(0.08, 0.12, 700); },
     spring: function(){ tone('sine', 220, 980, 0.22, 0.22); },
@@ -670,7 +674,7 @@ function earnStarCoins(n){
    '@' start  'F' star gate  'w' Pebble Pup  's' Shellback Snail  'h' Moon Hopper
    ============================================================================ */
 var LEVELS = [
-  { name:"Dawn Meadow", par:90, sky:["#79c4f2","#d8f3ff"], ground:[[0,19],[23,45],[49,83]], dirt:"#7a4a21", platforms:[],
+  { name:"Dawn Meadow", par:90, sky:["#79c4f2","#d8f3ff"], ground:[[0,83]], dirt:"#7a4a21", platforms:[],
     rows:[
       '....................................................................................',
       '....................................................................................',
@@ -681,9 +685,9 @@ var LEVELS = [
       '.................................B?B!B..............CCCC..........?.................',
       '....................................................====.......L....................',
       '.............L......CCC.......................CCC..............L....................',
-      '..@..........L................w.........s.................w....L......w.........F...',
-      '####################...#######################...###################################',
-      '####################...#######################...###################################'
+      '..@..........L..........................s.......w.........w....L......w.........F...',
+      '####################################################################################',
+      '####################################################################################'
     ] },
   { name:"Bramble Hollow", par:110, sky:["#3b2d5c","#9a6bb5"], ground:[[0,15],[20,38],[43,60],[65,95]], dirt:"#5d3a1e", platforms:[],
     rows:[
@@ -799,6 +803,17 @@ var canvas = document.getElementById('game');
 var ctx = canvas.getContext('2d');
 var SOLID = { '#':1, '=':1, 'L':1, 'B':1, '?':1, '!':1, '*':1, 'u':1 };
 var GRAV = 2100;
+/* FUN PASS tuning (Celeste published numbers, research report §7):
+   rise gravity 2100 with jump speed 800 -> apex 0.38s, height ~3.8 tiles.
+   Fall gravity is 1.6x rise gravity; fall speed capped. Coyote 0.10s,
+   jump buffer 0.12s, ground accel reaches top speed (245) in ~0.08s,
+   air accel exactly 0.65x ground accel. */
+var FALL_MULT = 1.6, MAX_FALL = 1150;
+var COYOTE_T = 0.10, JUMP_BUF_T = 0.12;
+var RUN_ACCEL_G = 3200, RUN_ACCEL_A = 2080;
+var hitStop = 0, shakeT = 0, shakeDur = 0.28, shakeMag = 0, diedThisFrame = false;
+function doHitStop(sec){ hitStop = Math.max(hitStop, sec); }
+function doShake(mag, dur){ shakeMag = mag; shakeT = dur; shakeDur = dur; }
 
 var state = 'menu';           /* menu | intro | play | pause | tally | over */
 var run = null;               /* { levelIdx, score, coins, lives } */
@@ -811,7 +826,7 @@ var player = null;
 function newPlayer(x, y, form){
   return { x:x, y:y, w:26, h:30, vx:0, vy:0, face:1, form:form||0,
     onGround:false, coyote:0, jumpBuf:0, jumpCut:true, chain:0,
-    hurtT:0, sparkleT:0, throwCd:0, squashT:0, gliding:false, plat:null, glideT:0 };
+    hurtT:0, sparkleT:0, throwCd:0, squashT:0, squashAmt:0.7, crouchT:0, dustT:0, gliding:false, plat:null, glideT:0 };
 }
 function setForm(f){
   var feet = player.y + player.h;
@@ -924,7 +939,22 @@ function moveEntity(e, dt, isPlayer){
           var d = Math.abs((tx2 * TILE + TILE / 2) - (e.x + e.w / 2));
           if (d < bestD){ bestD = d; best = { tx:tx2, ty:tyt }; }
         }
-      if (best){ e.y = (tyt + 1) * TILE + 0.01; e.vy = 0; result.hitHead = best; }
+      if (best){
+        /* corner correction (player only, Celeste-style): if a sideways nudge
+           of up to half a tile clears the head row, slide around the edge
+           instead of bonking */
+        var corrected = false;
+        if (isPlayer){
+          var offs = [-4, 4, -8, 8, -12, 12, -16, 16, -20, 20];
+          for (var oi = 0; oi < offs.length && !corrected; oi++){
+            var nx2 = e.x + offs[oi], blocked = false;
+            for (var hx = Math.floor(nx2 / TILE); hx <= Math.floor((nx2 + e.w - 1) / TILE); hx++)
+              if (isSolid(hx, tyt)){ blocked = true; break; }
+            if (!blocked){ e.x = nx2; corrected = true; }
+          }
+        }
+        if (!corrected){ e.y = (tyt + 1) * TILE + 0.01; e.vy = 0; result.hitHead = best; }
+      }
     }
     if (result.hitHead) break;
   }
@@ -974,6 +1004,7 @@ function hurtPlayer(){
   if (player.form > 0){
     setForm(player.form - 1);
     player.hurtT = 2;
+    doShake(4, 0.2);   /* small decaying shake — heavy events only */
     burst(player.x + player.w / 2, player.y + player.h / 2, 12, '#ffb703', 200, 0.5, 3, 400);
   } else die();
 }
@@ -981,10 +1012,15 @@ function die(){
   if (state !== 'play') return;
   run.lives--;
   burst(player.x + player.w / 2, player.y + player.h / 2, 18, '#ef476f', 260, 0.7, 4, 500);
+  doShake(6, 0.28);
+  diedThisFrame = true;   /* update() bails after this frame's caller — refs are stale */
   if (run.lives <= 0){ gameOver(); return; }
-  var keepForm = 0;
-  loadLevel(run.levelIdx, keepForm);
-  showIntro(true);
+  /* death is cheap (Celeste model): instant respawn at level start, same
+     frame — no intro overlay, no fade, lives economy unchanged */
+  loadLevel(run.levelIdx, 0);
+  player.hurtT = 1.2;   /* brief spawn protection */
+  hideOverlay();
+  state = 'play';
 }
 
 /* ---------- level flow ---------- */
@@ -1070,7 +1106,7 @@ document.addEventListener('keydown', function(e){
   if (e.key === 'Shift') keys.run = true;
   if (e.key === 'x' || e.key === 'X' || e.key === 'f' || e.key === 'F'){ if (!e.repeat) throwQueued = true; }
   if (JUMP_KEYS[e.key]){
-    if (!keys.jump && player) player.jumpBuf = 0.12;   /* jump buffering */
+    if (!keys.jump && player) player.jumpBuf = JUMP_BUF_T;   /* jump buffering */
     keys.jump = true;
   }
   if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape')){
@@ -1086,16 +1122,27 @@ document.addEventListener('keyup', function(e){
 });
 function bindTouch(id, down, up){
   var el = document.getElementById(id);
-  function on(e){ e.preventDefault(); el.classList.add('on'); down(); }
-  function off(e){ e.preventDefault(); el.classList.remove('on'); up(); }
+  var active = {};   /* per-pointerId tracking: move + jump work simultaneously,
+                        and one finger lifting never cancels another's press */
+  function on(e){
+    e.preventDefault();
+    try { el.setPointerCapture(e.pointerId); } catch(err){}
+    var wasEmpty = !Object.keys(active).length;
+    active[e.pointerId] = 1;
+    if (wasEmpty){ el.classList.add('on'); down(); }
+  }
+  function off(e){
+    if (e && e.pointerId !== undefined) delete active[e.pointerId];
+    if (!Object.keys(active).length){ el.classList.remove('on'); up(); }
+  }
   el.addEventListener('pointerdown', on);
   el.addEventListener('pointerup', off);
-  el.addEventListener('pointerleave', off);
   el.addEventListener('pointercancel', off);
+  el.addEventListener('lostpointercapture', off);
 }
 bindTouch('tLeft', function(){ keys.left = true; }, function(){ keys.left = false; });
 bindTouch('tRight', function(){ keys.right = true; }, function(){ keys.right = false; });
-bindTouch('tA', function(){ if (player) player.jumpBuf = 0.12; keys.jump = true; }, function(){ keys.jump = false; });
+bindTouch('tA', function(){ if (player) player.jumpBuf = JUMP_BUF_T; keys.jump = true; }, function(){ keys.jump = false; });
 bindTouch('tB', function(){ throwQueued = true; keys.run = true; }, function(){ keys.run = false; });
 
 /* ============================================================================
@@ -1120,6 +1167,7 @@ function killEnemy(e, pts, star){
   burst(e.x + e.w / 2, e.y + e.h / 2, 10, '#c8b8ff', 200, 0.5, 3, 500);
 }
 function stompEnemy(e){
+  doHitStop(0.05);   /* 3-frame hit-stop on stomp (tiered juice: heavy events only) */
   player.chain = Math.min(player.chain + 1, 4);
   if (e.kind === 's' && e.state === 'walk'){
     e.state = 'shell'; e.timer = 9; e.vx = 0;
@@ -1135,6 +1183,7 @@ function stompEnemy(e){
   bouncePlayer();
 }
 function kickShell(e, dir){
+  SFX.kick();
   e.state = 'shellmove'; e.dir = dir; e.vx = dir * 430; e.grace = 0.15;
   e.x += dir * 8;
   addScore(100, e.x + e.w / 2, e.y);
@@ -1147,11 +1196,17 @@ function throwEmbers(){
     world.embers.push({ x: player.x + player.w / 2 - 7 + player.face * 14, y: player.y + 12,
       w:14, h:14, vx: player.face * (390 - i * 40), vy: -70 - i * 90, life: 3, onGround:false });
   }
-  if (n > 0) player.throwCd = 0.28;
+  if (n > 0){
+    player.throwCd = 0.28;
+    SFX.toss();   /* ember toss feedback: sound + recoil + muzzle flash */
+    player.vx -= player.face * 45;
+    burst(player.x + player.w / 2 + player.face * 16, player.y + 12, 4, '#ff9f43', 120, 0.25, 3, 100);
+  }
 }
 
 function update(dt){
   elapsed += dt;
+  diedThisFrame = false;
   var p = player;
   /* platforms */
   world.plats.forEach(function(pl){
@@ -1170,24 +1225,25 @@ function update(dt){
   var maxSpeed = keys.run ? 345 : 245;
   var dir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
   if (dir !== 0){
-    p.vx = approach(p.vx, dir * maxSpeed, (p.onGround ? 2600 : 1700) * dt);
+    p.vx = approach(p.vx, dir * maxSpeed, (p.onGround ? RUN_ACCEL_G : RUN_ACCEL_A) * dt);
     p.face = dir;
   } else {
     p.vx = approach(p.vx, 0, (p.onGround ? 2800 : 500) * dt);
   }
   /* coyote time + buffered jump */
-  p.coyote = p.onGround ? 0.1 : Math.max(0, p.coyote - dt);
+  p.coyote = p.onGround ? COYOTE_T : Math.max(0, p.coyote - dt);
   p.jumpBuf = Math.max(0, p.jumpBuf - dt);
   if (p.jumpBuf > 0 && (p.onGround || p.coyote > 0)){
     p.vy = -(owned('boots') ? 880 : 800);       /* Spring Boots: +10% jump */
     SFX.jump();
+    p.crouchT = 0.05;   /* anticipation crouch squash on the launch frames */
     p.jumpBuf = 0; p.coyote = 0; p.jumpCut = false; p.plat = null; p.onGround = false;
     burst(p.x + p.w / 2, p.y + p.h, 5, '#ffffff', 90, 0.3, 2, 200);
   }
   /* variable jump height */
   if (!keys.jump && !p.jumpCut && p.vy < 0){ p.vy *= 0.45; p.jumpCut = true; }
-  /* gravity + Feather Fall glide */
-  p.vy += GRAV * dt;
+  /* gravity: falls are 1.6x rise gravity (Celeste-style fall feel) + Feather Fall glide */
+  p.vy += (p.vy > 0 ? GRAV * FALL_MULT : GRAV) * dt;
   p.gliding = false;
   p.glideT = Math.max(0, (p.glideT || 0) - dt);
   var canGlide = owned('feather') || owned('skyCape') || p.glideT > 0;
@@ -1195,7 +1251,7 @@ function update(dt){
     p.vy = Math.min(p.vy, owned('skyCape') ? 45 : 58); p.gliding = true;
     if (Math.random() < 0.35) spawnP(p.x + p.w / 2, p.y + p.h, -p.face * 30, 20, 0.4, 3, '#cfe8ff', 0);
   }
-  if (p.vy > 1150) p.vy = 1150;
+  if (p.vy > MAX_FALL) p.vy = MAX_FALL;
   var vyBefore = p.vy, wasGround = p.onGround;
   var mv = moveEntity(p, dt, true);
   if (mv.hitHead) bumpBlock(mv.hitHead.tx, mv.hitHead.ty);
@@ -1211,9 +1267,20 @@ function update(dt){
   if (!p.onGround) p.plat = null;
   if (p.onGround && !wasGround){
     p.chain = 0;
-    if (vyBefore > 520){ p.squashT = 0.13; burst(p.x + p.w / 2, p.y + p.h, 6, '#d8c9a3', 110, 0.35, 3, 250); }
+    if (vyBefore > 300){   /* landing squash scaled by fall speed + dust + sound */
+      p.squashAmt = Math.min(1, Math.max(0.3, vyBefore / MAX_FALL));
+      p.squashT = 0.10 + 0.08 * p.squashAmt;
+      burst(p.x + p.w / 2, p.y + p.h, 4 + Math.round(6 * p.squashAmt), '#d8c9a3', 110, 0.35, 3, 250);
+      if (vyBefore > 380) SFX.land();
+    }
+  }
+  /* run dust while sprinting along the ground */
+  if (p.onGround && Math.abs(p.vx) > 140){
+    p.dustT -= dt;
+    if (p.dustT <= 0){ p.dustT = 0.09; spawnP(p.x + p.w / 2 - p.face * 10, p.y + p.h - 2, -p.face * 30, -24, 0.32, 2.5, '#d8c9a3', 120); }
   }
   p.squashT = Math.max(0, p.squashT - dt);
+  p.crouchT = Math.max(0, p.crouchT - dt);
   p.hurtT = Math.max(0, p.hurtT - dt);
   p.sparkleT = Math.max(0, p.sparkleT - dt);
   p.throwCd = Math.max(0, p.throwCd - dt);
@@ -1320,6 +1387,7 @@ function update(dt){
       } else hurtPlayer();
     }
   });
+  if (diedThisFrame) return;   /* died mid-enemy-loop: world/player were rebuilt by die() */
   /* bounce springs */
   world.springs.forEach(function(sp){
     sp.anim = Math.max(0, sp.anim - dt);
@@ -1363,9 +1431,10 @@ function update(dt){
       var gstomp = p.vy > 60 && (p.y + p.h) - gd.y < 22;
       if (gstomp && gd.hurtT <= 0){
         gd.hp--; gd.hurtT = 0.7; SFX.stomp(); bouncePlayer();
+        doHitStop(0.07); doShake(5, 0.25);   /* guardian hit: 4-frame stop + small shake */
         burst(gd.x + gd.w / 2, gd.y, 12, '#c8b8ff', 220, 0.5, 4, 400);
         popup(gd.x + gd.w / 2, gd.y - 14, gd.hp > 0 ? ('Guardian ' + gd.hp + ' left!') : 'GUARDIAN DOWN!', '#ffe66d');
-        if (gd.hp <= 0){ gd.dead = true; earnStarCoins(25); addScore(1000, gd.x + gd.w / 2, gd.y); SFX.fanfare(); burst(gd.x + gd.w / 2, gd.y + 26, 26, '#ffd166', 300, 0.9, 4, 400); }
+        if (gd.hp <= 0){ gd.dead = true; earnStarCoins(25); addScore(1000, gd.x + gd.w / 2, gd.y); SFX.fanfare(); doHitStop(0.09); doShake(7, 0.3); burst(gd.x + gd.w / 2, gd.y + 26, 26, '#ffd166', 300, 0.9, 4, 400); }
       } else if (p.sparkleT > 0){ /* sparkle does not hurt the guardian — stomps only */ }
       else if (gd.hurtT <= 0.3) hurtPlayer();
     }
@@ -1378,9 +1447,12 @@ function update(dt){
       p.x = world.gateTx * TILE - p.w - 14;
     } else levelComplete();
   }
+  if (diedThisFrame) return;   /* died to the guardian: world/player were rebuilt by die() */
   if (p.y > ROWS * TILE + 60) die();
-  /* camera: smooth follow */
-  var target = Math.max(0, Math.min(p.x + p.w / 2 - VIEW_W / 2, world.w * TILE - VIEW_W));
+  if (diedThisFrame) return;   /* fell in a pit: respawned — stale refs end here */
+  /* camera: smooth follow with look-ahead in the movement direction, so the
+     landing zone is always in view (levels are one screen tall) */
+  var target = Math.max(0, Math.min(p.x + p.w / 2 - VIEW_W / 2 + p.face * 64 + p.vx * 0.12, world.w * TILE - VIEW_W));
   cam.x += (target - cam.x) * Math.min(1, dt * 6);
 }
 
@@ -1501,7 +1573,8 @@ function drawPlayer(){
   var p = player;
   var cx = p.x + p.w / 2 - cam.x, feet = p.y + p.h;
   var sx = 1, sy = 1;
-  if (p.squashT > 0){ sy = 0.76; sx = 1.2; }
+  if (p.crouchT > 0){ sy = 0.84; sx = 1.16; }   /* anticipation crouch on launch */
+  else if (p.squashT > 0){ var sa = p.squashAmt || 0.7; sy = 1 - 0.26 * sa; sx = 1 + 0.22 * sa; }   /* land squash scaled by fall speed */
   else if (!p.onGround){ var st = Math.min(Math.abs(p.vy) / 4200, 0.13); sy = 1 + st; sx = 1 - st; }
   ctx.save();
   ctx.translate(cx, feet);
@@ -1586,6 +1659,10 @@ function draw(){
   if (!world) return;
   ctx.clearRect(0, 0, VIEW_W, VIEW_H);
   drawBackground();
+  /* screen shake: small, decaying, heavy events only (guardian hits / death) */
+  var shx = 0, shy = 0;
+  if (shakeT > 0){ var sm = shakeMag * (shakeT / shakeDur); shx = (Math.random() * 2 - 1) * sm; shy = (Math.random() * 2 - 1) * sm; }
+  ctx.save(); ctx.translate(shx, shy);
   var tx0 = Math.max(0, Math.floor(cam.x / TILE) - 1), tx1 = Math.min(world.w - 1, tx0 + 26);
   for (var ty = 0; ty < ROWS; ty++)
     for (var tx = tx0; tx <= tx1; tx++){
@@ -1661,6 +1738,7 @@ function draw(){
     ctx.fillStyle = pp.color; ctx.fillText(pp.text, pp.x - cam.x, pp.y);
   });
   ctx.globalAlpha = 1;
+  ctx.restore();
 }
 
 /* ============================================================================
@@ -1913,7 +1991,11 @@ function frame(ts){
   requestAnimationFrame(frame);
   var dt = Math.min(0.033, lastTs ? (ts - lastTs) / 1000 : 0.016);
   lastTs = ts;
-  if (state === 'play') update(dt);
+  if (shakeT > 0) shakeT = Math.max(0, shakeT - dt);
+  if (state === 'play'){
+    if (hitStop > 0) hitStop -= dt;   /* hit-stop: world freezes, input buffers keep reading */
+    else update(dt);
+  }
   if (state !== 'pause'){
     timeNow += dt;
     if (world){
