@@ -83,6 +83,8 @@ header{padding:10px 0 2px}
 .watchlist li b{color:var(--teal)}
 .watchlist li span{color:#6B857F;font-size:.88rem;white-space:nowrap}
 .watchlist .empty{color:#A9BDB8;text-align:center;font-size:.92rem;border:1.5px dashed var(--line);border-radius:14px;padding:12px;background:transparent}
+.watchlist .watch-clear{display:none;margin:2px auto 0;background:transparent;border:1.5px solid var(--line);border-radius:999px;padding:6px 16px;font:inherit;font-size:.85rem;font-weight:600;color:#6B857F;cursor:pointer}
+.watchlist .watch-clear:hover{border-color:var(--teal);color:var(--teal)}
 /* coverage line */
 .coverage{margin:18px auto 0;max-width:480px;background:var(--amber-soft);border:2px dashed #E4B95E;border-radius:16px;padding:14px 16px;text-align:left}
 .coverage .cov-label{font-size:.78rem;font-weight:900;text-transform:uppercase;letter-spacing:.09em;color:#8A5E08;margin-bottom:6px}
@@ -258,6 +260,7 @@ body::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z-index:9
       <div class="watchlist">
         <h4>Your watchlist</h4>
         <ul id="watchUl"><li class="empty" id="watchEmpty">Nothing here yet — say a date and watch this fill up.</li></ul>
+        <button type="button" class="watch-clear" id="watchClear">Clear my demo list</button>
       </div>
       <div class="coverage" id="coverageBox">
         <div class="cov-label">Your coverage — in every DueDate message</div>
@@ -596,6 +599,10 @@ function parseSpoken(raw){
       typeRow = document.getElementById('typeRow'), typeInput = document.getElementById('typeInput'),
       watchUl = document.getElementById('watchUl'), demo = document.getElementById('demo');
   var seenKeys = {};
+  var WL_KEY = 'duedate.demo.watchlist.v1';
+  var savedItems = [], restoring = false;
+  function saveWatchlist(){ try{ localStorage.setItem(WL_KEY, JSON.stringify(savedItems)); }catch(e){} }
+  function loadWatchlist(){ try{ var raw = localStorage.getItem(WL_KEY); if(raw){ var arr = JSON.parse(raw); if(arr && arr.length) return arr; } }catch(e){} return []; }
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   var recog = null, listening = false;
 
@@ -672,6 +679,11 @@ function parseSpoken(raw){
     watchUl.appendChild(li);
     var cat = p.category || categoryForItem(p.item);
     if(cat) watchedCats[cat] = 1;
+    if(!restoring){
+      savedItems.push({item:p.item, verb:p.verb, dateStr:p.dateStr, headsStr:p.headsStr, hasYear:p.hasYear, dateISO:p.date.toISOString(), category:cat || null});
+      saveWatchlist();
+    }
+    var cb = document.getElementById('watchClear'); if(cb) cb.style.display = 'block';
     renderCoverage();
   }
   function runCapture(text){
@@ -726,6 +738,26 @@ function parseSpoken(raw){
   for(var i=0;i<chips.length;i++){
     chips[i].addEventListener('click', function(){ runCapture(this.getAttribute('data-say')); });
   }
+  // Restore the visitor's saved demo watchlist (localStorage) and wire the Clear reset.
+  (function(){
+    var stored = loadWatchlist();
+    restoring = true;
+    stored.forEach(function(r){
+      savedItems.push(r);
+      addToWatchlist({item:r.item, verb:r.verb, dateStr:r.dateStr, headsStr:r.headsStr, hasYear:r.hasYear, date:new Date(r.dateISO), category:r.category || undefined});
+    });
+    restoring = false;
+    var cb = document.getElementById('watchClear');
+    if(cb){
+      cb.addEventListener('click', function(){
+        savedItems = []; seenKeys = {}; watchedCats = {};
+        try{ localStorage.removeItem(WL_KEY); }catch(e){}
+        watchUl.innerHTML = '<li class="empty" id="watchEmpty">Nothing here yet \u2014 say a date and watch this fill up.</li>';
+        cb.style.display = 'none';
+        renderCoverage();
+      });
+    }
+  })();
   renderCoverage();
   var found = document.querySelectorAll('[data-found]');
   for(var j=0;j<found.length;j++){
