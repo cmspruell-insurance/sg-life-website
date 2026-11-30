@@ -524,6 +524,7 @@
   try { params = new URLSearchParams(location.search); } catch(e){}
   var P = {};
   if (params){ ['pack','item','unlock'].forEach(function(k){ var v = params.get(k); if (v) P[k] = v; }); }
+  var ownerParam = params ? params.get('owner') : null;   /* OWNER TEST UNLOCK: test-link param */
   var M = parseObj(get(MARKER_KEY), {});
   var D = parseObj(get(PENDING_KEY), {});
   var hadMarker = !!get(MARKER_KEY);
@@ -580,6 +581,15 @@
   /* unlock */
   if (P.unlock === '1' || M.unlock === '1' || D['unlock:1']) resolve('unlock', '1', creditUnlock);
 
+  /* OWNER TEST UNLOCK — ?owner=<test code> sets the same permanent unlocked
+     flag a completed purchase sets (state:'unlocked' in the same unlock
+     record), tagged via:'owner-test' so the record stays honest. Grants the
+     game unlock ONLY — no packs, items, points or Gold are credited. */
+  var ownerUnlockedNow = false;
+  if (ownerParam === 'goldbean' && !unlocked){
+    creditUnlock(); unlockRec.via = 'owner-test'; ownerUnlockedNow = true;
+  }
+
   if (dirty) set(SAVE_KEY, JSON.stringify(saveObj));
   del(PENDING_KEY);                                  /* every pending record was resolved above */
   if (hadMarker) del(MARKER_KEY);
@@ -587,10 +597,10 @@
 
   /* strip the crediting params so the game's own handlers cannot double-credit;
      unrelated params (challenge links etc.) are preserved. */
-  if (params && (P.pack || P.item || P.unlock)){
+  if (params && (P.pack || P.item || P.unlock || ownerParam)){
     try {
       var kept = [];
-      params.forEach(function(v, k){ if (k !== 'pack' && k !== 'item' && k !== 'unlock') kept.push(encodeURIComponent(k) + '=' + encodeURIComponent(v)); });
+      params.forEach(function(v, k){ if (k !== 'pack' && k !== 'item' && k !== 'unlock' && k !== 'owner') kept.push(encodeURIComponent(k) + '=' + encodeURIComponent(v)); });
       history.replaceState(null, '', location.pathname + (kept.length ? '?' + kept.join('&') : '') + location.hash);
     } catch(e){}
   }
@@ -636,6 +646,18 @@
       '.sg-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:9600;background:#1e3a24;color:#c9f5d2;border:1px solid #3f7a4d;border-radius:12px;padding:12px 18px;font-weight:700;box-shadow:0 10px 26px rgba(0,0,0,.4);max-width:92vw;text-align:center}';
     document.head.appendChild(css);
 
+    /* OWNER TEST UNLOCK toast — direct for the test link, via a one-shot
+       session flag after the gate-code reload. */
+    var ownerToastMsg = ownerUnlockedNow;
+    try { if (window.sessionStorage && sessionStorage.getItem('sg-owner-toast')){ ownerToastMsg = true; sessionStorage.removeItem('sg-owner-toast'); } } catch(e){}
+    if (ownerToastMsg){
+      var otoast = document.createElement('div');
+      otoast.className = 'sg-toast';
+      otoast.textContent = '🔑 Owner test unlock — testing mode, no charge';
+      document.body.appendChild(otoast);
+      setTimeout(function(){ if (otoast.parentNode) otoast.parentNode.removeChild(otoast); }, 6000);
+    }
+
     if (creditedNotes.length){
       var toast = document.createElement('div');
       toast.className = 'sg-toast';
@@ -656,12 +678,39 @@
         '<ul>' + perks + '</ul>' +
         '<button type="button" class="sg-btn" id="sgUnlockBtn">Unlock — $6.99</button>' +
         '<p class="sg-note" id="sgUnlockNote">Your unlock saves on this device the moment you come back from checkout — even if you close the tab, it is never lost. Everything in the game can also be earned by playing; buying is only a shortcut, never a requirement.</p>' +
+        '<p class="sg-note" style="margin-top:16px"><a href="#" id="sgOwnerLink" style="color:inherit;font-size:.82rem;opacity:.65">Owner test code</a></p>' +
+        '<div id="sgOwnerBox" hidden style="margin-top:6px">' +
+          '<input type="text" id="sgOwnerCode" placeholder="Test code" autocomplete="off" style="padding:10px 12px;border-radius:10px;border:1px solid #3a3f63;background:#10132a;color:#f2ead8;font-size:.95rem;max-width:190px"> ' +
+          '<button type="button" class="sg-close" id="sgOwnerBtn">Unlock testing</button>' +
+          '<p class="sg-note" id="sgOwnerMsg"></p>' +
+        '</div>' +
         '</div>';
       document.body.appendChild(lock);
       document.addEventListener('keydown', function(ev){ ev.stopPropagation(); }, true);
       document.getElementById('sgUnlockBtn').addEventListener('click', function(){
         if (STORE_LINKS.unlock){ writePending('unlock', '1'); window.location.href = STORE_LINKS.unlock; }
         else document.getElementById('sgUnlockNote').textContent = 'Payments open very soon — the unlock button goes live the moment checkout does. Thanks for your patience!';
+      });
+      /* OWNER TEST UNLOCK — gate code entry: the same unlock as the test
+         link, persisted to the same unlock record, then a reload so the
+         game boots unlocked exactly as it does after a purchase return. */
+      var sgOwnerLink = document.getElementById('sgOwnerLink');
+      var sgOwnerBox = document.getElementById('sgOwnerBox');
+      sgOwnerLink.addEventListener('click', function(ev){
+        ev.preventDefault();
+        sgOwnerBox.hidden = !sgOwnerBox.hidden;
+        if (!sgOwnerBox.hidden){ var sgInp = document.getElementById('sgOwnerCode'); if (sgInp) sgInp.focus(); }
+      });
+      document.getElementById('sgOwnerBtn').addEventListener('click', function(){
+        var sgVal = (document.getElementById('sgOwnerCode').value || '').trim();
+        if (sgVal === 'goldbean'){
+          creditUnlock(); unlockRec.via = 'owner-test';
+          set(UNLOCK_KEY, JSON.stringify(unlockRec));
+          try { sessionStorage.setItem('sg-owner-toast', '1'); } catch(e){}
+          location.reload();
+        } else {
+          document.getElementById('sgOwnerMsg').textContent = "That code doesn't unlock testing";
+        }
       });
       return;
     }
