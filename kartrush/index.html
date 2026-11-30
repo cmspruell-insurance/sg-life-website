@@ -169,6 +169,7 @@ body{background:linear-gradient(180deg,#0b1020 0%,#101736 55%,#0b1020 100%)}
     <p>Race 7 rivals over <b>4 laps</b> (3 on the longest tracks). Drift corners to charge a boost, grab <b>🎁 item boxes</b>, and watch out for peel traps. Finish high to bank <b>🔩 Bolts</b> — they never reset.</p>
     <p><b>Worked example:</b> Hold <b>DRIFT</b> through the long bend until the sparks turn <b>orange</b>, then let go for a super boost.</p>
     <p><b>Rocket start:</b> tap and hold the throttle right as the last light is about to go green — too early and you stall!</p>
+    <p id="freeNote" style="text-align:left;font-size:13px">🆓 <b>Free to play:</b> Single Races and Fastest Lap Challenges on the first 4 tracks — Garage, Bank and Bolts all open. The <b>Full Game</b> (🛒 Store, $6.99) adds the other 10 tracks, every Cup, the Championship and the Ladder.</p>
     <label style="display:block;text-align:left;font-size:13px;font-weight:700">Track
       <select id="trackSel">
         <option value="0">🌻 Sunny Meadows</option>
@@ -299,7 +300,8 @@ body{background:linear-gradient(180deg,#0b1020 0%,#101736 55%,#0b1020 100%)}
 
 <script>
 /* ============================================================================
-   STORE MODULE — $6.99 full-game unlock + direct-buy upgrade shelf +
+   STORE MODULE — FREE TO PLAY + $6.99 Full Game unlock (deeper content
+   only) + direct-buy upgrade shelf +
    pending-purchase fallback. Injected before the game's own script so all
    crediting lands in localStorage BEFORE the game loads its save.
    Crediting rules (never double-credit):
@@ -316,7 +318,7 @@ body{background:linear-gradient(180deg,#0b1020 0%,#101736 55%,#0b1020 100%)}
     name: 'Kart Rush',
     saveKey: 'kartrush-save-v1',
     altKeys: [],
-    perks: ['The whole game — all 10 tracks, 13 vehicles, the Garage and every Cup', 'Unlimited racing, forever — no lives, no energy, no timers', 'Your Bolts, upgrades and progress save automatically', 'Yours forever on this device — one payment, no subscription'],
+    perks: ['All 14 tracks — free play covers the first 4', 'Every Cup: Kart, Supercar, Sky & Space and Dino, plus the 14-track Championship', 'The Championship Ladder — 3-race series, top-3 promotion, a Champion to dethrone', 'Cup wins still earn their premium vehicles free, exactly as in the Garage'],
     defaultSave: function(){ return { best:0, meta:{ bank:0, lifetime:0, gold:0, goldFromConvert:0, owned:{} }, game:null }; },
     items: [
     { id:'gripTires', name:'Grip Tires', price:'4.99', desc:'Less drift slide and faster cornering — carry more speed through bends.', effects:[{ owned:'gripTires' }] },
@@ -454,6 +456,13 @@ body{background:linear-gradient(180deg,#0b1020 0%,#101736 55%,#0b1020 100%)}
   if (hadMarker) del(MARKER_KEY);
   set(UNLOCK_KEY, JSON.stringify(unlockRec));
 
+  /* FREE-TO-PLAY MODEL: the game boots and plays its core loop for
+     everyone. `unlocked` now means the $6.99 Full Game (deeper content)
+     is owned; the game script reads window.SG_FULL_GAME and gates only
+     that deeper content. Existing owners and grandfathered saves keep
+     everything — nobody loses content. */
+  window.SG_FULL_GAME = unlocked;
+
   /* strip the crediting params so the game's own handlers cannot double-credit;
      unrelated params (challenge links etc.) are preserved. */
   if (params && (P.pack || P.item || P.unlock || ownerParam)){
@@ -525,54 +534,6 @@ body{background:linear-gradient(180deg,#0b1020 0%,#101736 55%,#0b1020 100%)}
       setTimeout(function(){ if (toast.parentNode) toast.parentNode.removeChild(toast); }, 6000);
     }
 
-    if (!unlocked){
-      var lock = document.createElement('div');
-      lock.className = 'sg-lock';
-      var perks = CFG.perks.map(function(p){ return '<li>' + p + '</li>'; }).join('');
-      lock.innerHTML = '<div class="sg-card">' +
-        '<div style="font-size:2.4rem">🔓</div>' +
-        '<h2>' + CFG.name + '</h2>' +
-        '<div class="sg-price">$6.99</div>' +
-        '<p style="margin:0">Unlock the full game — one payment, yours forever.<br>No subscription, no ads, no timers.</p>' +
-        '<ul>' + perks + '</ul>' +
-        '<button type="button" class="sg-btn" id="sgUnlockBtn">Unlock — $6.99</button>' +
-        '<p class="sg-note" id="sgUnlockNote">Your unlock saves on this device the moment you come back from checkout — even if you close the tab, it is never lost. Everything in the game can also be earned by playing; buying is only a shortcut, never a requirement.</p>' +
-        '<p class="sg-note" style="margin-top:16px"><a href="#" id="sgOwnerLink" style="color:inherit;font-size:.82rem;opacity:.65">Owner test code</a></p>' +
-        '<div id="sgOwnerBox" hidden style="margin-top:6px">' +
-          '<input type="text" id="sgOwnerCode" placeholder="Test code" autocomplete="off" style="padding:10px 12px;border-radius:10px;border:1px solid #3a3f63;background:#10132a;color:#f2ead8;font-size:.95rem;max-width:190px"> ' +
-          '<button type="button" class="sg-close" id="sgOwnerBtn">Unlock testing</button>' +
-          '<p class="sg-note" id="sgOwnerMsg"></p>' +
-        '</div>' +
-        '</div>';
-      document.body.appendChild(lock);
-      document.addEventListener('keydown', function(ev){ ev.stopPropagation(); }, true);
-      document.getElementById('sgUnlockBtn').addEventListener('click', function(){
-        if (STORE_LINKS.unlock){ writePending('unlock', '1'); window.location.href = STORE_LINKS.unlock; }
-        else document.getElementById('sgUnlockNote').textContent = 'Payments open very soon — the unlock button goes live the moment checkout does. Thanks for your patience!';
-      });
-      /* OWNER TEST UNLOCK — gate code entry: the same unlock as the test
-         link, persisted to the same unlock record, then a reload so the
-         game boots unlocked exactly as it does after a purchase return. */
-      var sgOwnerLink = document.getElementById('sgOwnerLink');
-      var sgOwnerBox = document.getElementById('sgOwnerBox');
-      sgOwnerLink.addEventListener('click', function(ev){
-        ev.preventDefault();
-        sgOwnerBox.hidden = !sgOwnerBox.hidden;
-        if (!sgOwnerBox.hidden){ var sgInp = document.getElementById('sgOwnerCode'); if (sgInp) sgInp.focus(); }
-      });
-      document.getElementById('sgOwnerBtn').addEventListener('click', function(){
-        var sgVal = (document.getElementById('sgOwnerCode').value || '').trim();
-        if (sgVal === 'goldbean'){
-          creditUnlock(); unlockRec.via = 'owner-test';
-          set(UNLOCK_KEY, JSON.stringify(unlockRec));
-          try { sessionStorage.setItem('sg-owner-toast', '1'); } catch(e){}
-          location.reload();
-        } else {
-          document.getElementById('sgOwnerMsg').textContent = "That code doesn't unlock testing";
-        }
-      });
-      return;
-    }
 
     if (!CFG.items.length) return;
     var sbtn = document.createElement('button');
@@ -581,10 +542,28 @@ body{background:linear-gradient(180deg,#0b1020 0%,#101736 55%,#0b1020 100%)}
     var panel = null;
     function ownedCount(id){ var s = parseObj(get(SAVE_KEY), null); if (!s || !s.meta || !s.meta.owned) return 0; var v = s.meta.owned[id]; return v === true ? 1 : (v|0); }
     function metaCount(f){ var s = parseObj(get(SAVE_KEY), null); if (!s || !s.meta) return 0; return s.meta[f]|0; }
+
+    /* FREE-TO-PLAY: the Full Game card lives at the top of the store panel.
+       The game itself is free; this unlocks only the deeper content named
+       in CFG.perks. The Stripe link is the original unlock link, unchanged. */
+    function sgFullCard(){
+      if (unlocked) return '<p style="margin:.2em 0 6px;font-size:.95rem"><b>🔓 Full Game — Owned ✓</b> Everything in ' + CFG.name + ' is open to you. Thank you!</p>';
+      var perks = CFG.perks.map(function(p){ return '<li>' + p + '</li>'; }).join('');
+      return '<div style="border:1px solid #ffd166;border-radius:14px;padding:14px;margin:10px 0;text-align:center">' +
+        '<div style="font-size:1.6rem">🔓</div>' +
+        '<div style="font-weight:800;font-size:1.15rem">' + CFG.name + ' — Full Game</div>' +
+        '<div class="sg-price">$6.99</div>' +
+        '<p style="margin:0">' + CFG.name + ' is <b>free to play</b>. The Full Game adds the deeper content:</p>' +
+        '<ul style="text-align:left;margin:12px auto;max-width:370px;line-height:1.6;padding-left:20px">' + perks + '</ul>' +
+        '<button type="button" class="sg-btn" id="sgUnlockBtn">Unlock the Full Game — $6.99</button>' +
+        '<p class="sg-note" id="sgUnlockNote">One payment, yours forever — no subscription, no ads, no timers. Your unlock saves on this device the moment you come back from checkout — even if you close the tab, it is never lost.</p>' +
+        '</div>';
+    }
     function renderPanel(){
       var sheet = panel.querySelector('.sg-sheet');
       var html = '<h3 style="margin:.1em 0 .3em">🛒 ' + CFG.name + ' Store — upgrades, right now</h3>' +
         '<p style="margin:.2em 0 6px;font-size:.92rem;opacity:.9">Buy the actual upgrades with real money — no pack-opening, no waiting. <b>Everything here can also be earned by playing</b>; buying is only a shortcut, never a requirement. Consumables are repeatable — buy as many times as you want. Purchases save automatically and are never lost.</p>';
+      html += sgFullCard();
       CFG.items.forEach(function(it){
         var owned = false, label = '';
         if (it.rankOf){ var n = ownedCount(it.rankOf); label = n ? ('Rank ' + n + ' owned') : ''; }
@@ -599,8 +578,41 @@ body{background:linear-gradient(180deg,#0b1020 0%,#101736 55%,#0b1020 100%)}
                  : kitUnwired ? '<span class="sg-owned" style="cursor:default">Earn in Garage — ' + it.gold + ' Gold</span>'
                  : '<button type="button" class="sg-buy" data-sg-item="' + it.id + '">Buy — $' + it.price + '</button>') + '</div>';
       });
+      if (!unlocked){
+        html += '<p class="sg-note" style="margin-top:14px"><a href="#" id="sgOwnerLink" style="color:inherit;font-size:.82rem;opacity:.65">Owner test code</a></p>' +
+        '<div id="sgOwnerBox" hidden style="margin-top:6px">' +
+          '<input type="text" id="sgOwnerCode" placeholder="Test code" autocomplete="off" style="padding:10px 12px;border-radius:10px;border:1px solid #3a3f63;background:#10132a;color:#f2ead8;font-size:.95rem;max-width:190px"> ' +
+          '<button type="button" class="sg-close" id="sgOwnerBtn">Unlock testing</button>' +
+          '<p class="sg-note" id="sgOwnerMsg"></p>' +
+        '</div>';
+      }
       html += '<p class="sg-note" id="sgStoreNote"></p><button type="button" class="sg-close" id="sgStoreClose">Close</button>';
       sheet.innerHTML = html;
+      var sgUb = sheet.querySelector('#sgUnlockBtn');
+      if (sgUb) sgUb.addEventListener('click', function(){
+        if (STORE_LINKS.unlock){ writePending('unlock', '1'); window.location.href = STORE_LINKS.unlock; }
+        else { var nn = sheet.querySelector('#sgUnlockNote'); if (nn) nn.textContent = 'Checkout could not open just now — please tap again in a moment.'; }
+      });
+      var sgOl = sheet.querySelector('#sgOwnerLink');
+      if (sgOl) sgOl.addEventListener('click', function(ev){
+        ev.preventDefault();
+        var box = sheet.querySelector('#sgOwnerBox');
+        box.hidden = !box.hidden;
+        if (!box.hidden){ var inp = sheet.querySelector('#sgOwnerCode'); if (inp) inp.focus(); }
+      });
+      var sgOb = sheet.querySelector('#sgOwnerBtn');
+      if (sgOb) sgOb.addEventListener('click', function(){
+        var v = (sheet.querySelector('#sgOwnerCode').value || '').trim();
+        if (v === 'goldbean'){
+          creditUnlock(); unlockRec.via = 'owner-test';
+          set(UNLOCK_KEY, JSON.stringify(unlockRec));
+          try { sessionStorage.setItem('sg-owner-toast', '1'); } catch(e){}
+          location.reload();
+        } else {
+          sheet.querySelector('#sgOwnerMsg').textContent = "That code doesn't unlock testing";
+        }
+      });
+
       sheet.querySelector('#sgStoreClose').addEventListener('click', function(){ panel.hidden = true; });
       var buys = sheet.querySelectorAll('[data-sg-item]');
       for (var i = 0; i < buys.length; i++) buys[i].addEventListener('click', function(){
@@ -610,7 +622,7 @@ body{background:linear-gradient(180deg,#0b1020 0%,#101736 55%,#0b1020 100%)}
         else sheet.querySelector('#sgStoreNote').textContent = 'That item opens when payments go live — and it can be earned by playing in the meantime.';
       });
     }
-    sbtn.addEventListener('click', function(){
+    function openStore(){
       if (!panel){
         panel = document.createElement('div');
         panel.className = 'sg-panel';
@@ -619,7 +631,9 @@ body{background:linear-gradient(180deg,#0b1020 0%,#101736 55%,#0b1020 100%)}
       }
       panel.hidden = false;
       renderPanel();
-    });
+    }
+    sbtn.addEventListener('click', openStore);
+    window.SG_OPEN_STORE = openStore;
   });
 })();
 
@@ -634,6 +648,14 @@ function championshipPoints(pos){ var T=[10,8,6,5,4,3,2,1]; return (pos>=1&&pos<
 function finishBolts(pos){ var T=[100,80,65,50,40,30,20,15]; return (pos>=1&&pos<=8)?T[pos-1]:10; }
 function computePositions(prog){ var order=prog.map(function(p,i){return i;}).sort(function(a,b){return prog[b]-prog[a];}); var pos=new Array(prog.length); order.forEach(function(idx,rank){ pos[idx]=rank+1; }); return pos; }
 function levelFromLifetime(l){ return 1+Math.floor(Math.pow(l||0,0.42)/3); }
+
+/* FREE-TO-PLAY SPLIT: free = Single Race + Fastest Lap Challenge on the
+   first FREE_TRACK_COUNT tracks (Daily Spotlight included, on free tracks).
+   Full Game (window.SG_FULL_GAME, set by the store module) = all 14 tracks,
+   every Cup, the Championship and the Championship Ladder. The Garage,
+   Bank, Bolts packs and the vehicle economy are unchanged for everyone. */
+var SG_FULL = (typeof window !== 'undefined' && window.SG_FULL_GAME === true);
+var FREE_TRACK_COUNT = 4;
 
 /*PURE-START — dependency-free logic, exercised by the node harness */
 var VEHICLES=[
@@ -1161,7 +1183,7 @@ function stepItemBuffer(){
    always forgiven, a longer gap simply restarts at 1 — never framed
    as a loss, nothing expires, no Bolts/Gold are created or removed. */
 function dayKey(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
-function dailyTrackIdx(d){ var k=dayKey(d||new Date()); var h=0; for(var i=0;i<k.length;i++) h=(h*31 + k.charCodeAt(i))>>>0; return h % TRACKS.length; }
+function dailyTrackIdx(d){ var k=dayKey(d||new Date()); var h=0; for(var i=0;i<k.length;i++) h=(h*31 + k.charCodeAt(i))>>>0; return SG_FULL ? (h % TRACKS.length) : (h % FREE_TRACK_COUNT); }
 function dailyMarkDone(){
   var D=save.meta.dailySpot, today=dayKey(new Date());
   if(D.doneDay===today) return false;
@@ -2071,16 +2093,31 @@ function renderLadder(){
 function beginFromMenu(){
   Snd.init(); G.dailyRun=false;
   var mv=document.getElementById('modeSel').value;
+  if (!SG_FULL && mv!=='single' && mv!=='trial'){
+    mv='single'; document.getElementById('modeSel').value='single';
+    popup('🔒 Cups, the Championship and the Ladder live in the Full Game (🛒 Store) — free Single Race instead!','#ffd166');
+  }
+  if (!SG_FULL && (parseInt(document.getElementById('trackSel').value,10)||0) >= FREE_TRACK_COUNT){
+    document.getElementById('trackSel').value='0';
+    popup('🔒 Tracks 5–14 live in the Full Game (🛒 Store) — free race on Sunny Meadows instead!','#ffd166');
+  }
   if(mv==='single'){ G.mode='single'; G.cupId=null; G.cupTracks=[]; startRace(parseInt(document.getElementById('trackSel').value,10)||0); }
   else if(mv==='trial'){ G.mode='trial'; G.cupId=null; G.cupTracks=[]; startRace(parseInt(document.getElementById('trackSel').value,10)||0); }
   else if(mv==='ladder'){ var L=save.meta.ladder; if(L.seriesDone || ((L.points|0)===0 && L.raceIdx===0)){ beginLadderSeries(); } else { G.mode='ladder'; G.cupId=null; G.cupTracks=[]; startRace(ladderSeriesTracks(L.tier)[L.raceIdx]); } }
   else { var cup=CUP_BY_ID[mv]||CUPS[4]; G.mode='champ'; G.cupId=cup.id; G.cupTracks=cup.tracks.slice(); G.champRace=0; G.champPoints=[0,0,0,0,0,0,0,0]; G.cupStarsRun=0; startRace(G.cupTracks[0]); }
 }
 document.getElementById('dailySpotBtn').addEventListener('click',function(){ Snd.init(); G.mode='trial'; G.cupId=null; G.cupTracks=[]; G.dailyRun=true; startRace(dailyTrackIdx()); });
+/* FREE-TO-PLAY: mark the Full Game tracks and modes in the menu selects. */
+if (!SG_FULL){
+  var tsel=document.getElementById('trackSel');
+  for (var oi=0; oi<tsel.options.length; oi++){ if ((parseInt(tsel.options[oi].value,10)||0) >= FREE_TRACK_COUNT){ tsel.options[oi].disabled=true; tsel.options[oi].textContent += ' 🔒 Full Game'; } }
+  var msel=document.getElementById('modeSel');
+  for (var oj=0; oj<msel.options.length; oj++){ var ov=msel.options[oj].value; if (ov!=='single' && ov!=='trial'){ msel.options[oj].disabled=true; msel.options[oj].textContent += ' 🔒'; } }
+} else { var fnote=document.getElementById('freeNote'); if (fnote) fnote.hidden=true; }
 renderDailySpot();
 document.getElementById('bigStart').addEventListener('click',beginFromMenu);
 document.getElementById('startBtn').addEventListener('click',function(){ if(G.state==='menu'){ document.getElementById('startOverlay').hidden=false; } else if(G.state==='results'){ beginFromMenu(); } });
-document.getElementById('modeBtn').addEventListener('click',function(){ var s=document.getElementById('modeSel'); var order=['single','kart','super','sky','dino','champ','ladder','trial']; var i=order.indexOf(s.value); s.value=order[(i+1)%order.length]; this.textContent='Mode: '+s.options[s.selectedIndex].textContent; renderModeInfo(); });
+document.getElementById('modeBtn').addEventListener('click',function(){ var s=document.getElementById('modeSel'); var order=['single','kart','super','sky','dino','champ','ladder','trial']; var i=order.indexOf(s.value); for(var n=0;n<order.length;n++){ i=(i+1)%order.length; if(!s.querySelector('option[value="'+order[i]+'"]').disabled) break; } s.value=order[i]; this.textContent='Mode: '+s.options[s.selectedIndex].textContent; renderModeInfo(); });
 document.getElementById('modeSel').addEventListener('change',renderModeInfo);
 document.getElementById('trackSel').addEventListener('change',function(){ G.trackIdx=parseInt(this.value,10)||0; G.track=trackAt(G.trackIdx); renderModeInfo(); });
 function renderModeInfo(){
