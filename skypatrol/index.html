@@ -1427,7 +1427,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       ambientNodes = { gain: g };
     } catch(e){}
   }
-  function syncAmbient(){ if (ambientNodes) ambientNodes.gain.value = soundSettings.sfx ? 0.016 : 0; }
+  function syncAmbient(){ if (ambientNodes) ambientNodes.gain.gain.value = soundSettings.sfx ? 0.016 : 0; }
   /* INFERNO ROAR (escalation #2): a low fire rumble that swells under heavy
      fire at the top tiers and while inferno zones burn. Brown-noise loop
      through a lowpass, gain driven by syncInfernoRoar each frame; rides the
@@ -1450,9 +1450,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   }
   function syncInfernoRoar(intensity){
     if (!audioCtx) return;
-    if (!soundSettings.sfx){ if (infernoNodes) infernoNodes.gain.value = 0; return; }
+    if (!soundSettings.sfx){ if (infernoNodes) infernoNodes.gain.gain.value = 0; return; }
     startInfernoRoar();
-    if (infernoNodes) infernoNodes.gain.setTargetAtTime(0.055 * Math.max(0, Math.min(1, intensity)), audioCtx.currentTime, 0.25);
+    if (infernoNodes) infernoNodes.gain.gain.setTargetAtTime(0.055 * Math.max(0, Math.min(1, intensity)), audioCtx.currentTime, 0.25);
   }
   function sfx(kind){
     if (!soundSettings.sfx || !audioCtx) return;
@@ -1656,6 +1656,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   var PLAYER_HITBOX_R = 4;
   var GRAZE_R = 30; /* near-miss band around the core */
   var runTime = 0, grazeCount = 0, firstPowerDropped = false, recoveryT = 0, steerPid = null, steerSeenT = 0;
+  var hotStreak = 0, hotStreakT = 0; /* SUBSTANCE (rescue pass): HOT STREAK — 8 kills without a hull hit lights a 10s x2 score window; taking a hit ends it */
   /* VFX upgrade (visual only) */
   var shakeAmp = 4, shakeDur = 0.3, hitStopT = 0, slowMoT = 0, timeScale = 1, vignetteT = 0;
   var casings = [], bursts = [], particlePool = [], casingPool = [];
@@ -1767,7 +1768,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     spiralT = 0.4; burstT = 1.2; spiralAng = 0;
     runPower = powerRating(meta, 1);
     bombs = meta.owned.bombBay ? 2 : 0;
-    runTime = 0; grazeCount = 0; firstPowerDropped = false; recoveryT = 0; steerPid = null;
+    runTime = 0; grazeCount = 0; firstPowerDropped = false; recoveryT = 0; steerPid = null; hotStreak = 0; hotStreakT = 0;
     player = { x: GW / 2, y: GH - 110, tx: GW / 2, ty: GH - 110, hull: maxHull(meta), gun: 1, shield: upgradeCount(meta, 'aegis') >= 3 || !!meta.owned.merge, fireT: 0, invuln: 2 };
     bossRef = null; spawnQueue = []; waveState = 'intro'; waveT = 1.4; dying = 0; paused = false;
     bestAtStart = save.best; isNewBest = false;
@@ -2382,8 +2383,12 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = stroke || '#ffffff'; ctx.stroke(); ctx.restore();
   }
   function killEnemy(e){
-    score += ETYPES[e.type].score * (e.elite ? 2 : 1);
+    score += ETYPES[e.type].score * (e.elite ? 2 : 1) * (hotStreakT > 0 ? 2 : 1);
     kills++;
+    if (hotStreakT <= 0){
+      hotStreak++;
+      if (hotStreak >= 8){ hotStreak = 0; hotStreakT = 10; say('🔥 HOT STREAK! Double score for 10 seconds — don\'t get hit!'); sfx('power'); }
+    }
     if (e.type === 'splitter'){
       for (var si = 0; si < 3; si++)
         pendingSpawns.push({ type:'mini', x:e.x + (si - 1) * 20, y:e.y + (si % 2) * 12 });
@@ -2455,7 +2460,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       say('Shield down!');
       return;
     }
-    p.hull--; p.gun = Math.max(1, p.gun - 1); p.invuln = 2; addShake(7, 0.35); vignetteT = 0.45;
+    p.hull--; hotStreak = 0; hotStreakT = 0; /* HOT STREAK ends on a hull hit */
+    p.gun = Math.max(1, p.gun - 1); p.invuln = 2; addShake(7, 0.35); vignetteT = 0.45;
     if (p.gun >= 1) recoveryT = 5; /* FUN PASS 9.4: lost gun tier recoverable well within ~15s */
     sfx('hit'); explode(p.x, p.y, 12, 'hit');
     if (p.hull <= 0){
@@ -2535,6 +2541,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     }
     var p = player;
     runTime += dt;
+    if (hotStreakT > 0) hotStreakT -= dt; /* HOT STREAK window ticks down */
     if (!firstPowerDropped && runTime >= 12){ /* FUN PASS 9.4: power-up within first 20s, guaranteed */
       firstPowerDropped = true;
       pickups.push({ kind:'gun', x:p.x, y:Math.max(40, p.y - 190), vy:95, vx:0, r:13 });
@@ -3983,9 +3990,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       (profileBadgeHTML() ? '<p class="profile-line">' + profileBadgeHTML() + '</p>' : '') +
       '<p>Best: <b>' + save.best + '</b> · Bank: <b>' + meta.bank + ' Stars</b></p>' +
       (noteHTML || '') +
-      START_INSTRUCTIONS +
       '<button type="button" class="btn primary start-big" id="startGateBtn">Start playing</button>' +
-      topScoresHTML();
+      '<details class="more-fold"><summary>More — how to play &amp; top scores</summary>' + START_INSTRUCTIONS + topScoresHTML() + '</details>';
     overlayEl.hidden = false;
     document.getElementById('startGateBtn').addEventListener('click', function(){
       overlayEl.hidden = true;
@@ -3999,9 +4005,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       '<p>Best: <b>' + save.best + '</b> · Bank: <b>' + meta.bank + ' Stars</b></p>' +
       '<p>You left a run in the sky: <b>Wave ' + Math.max(1, savedRun.wave) + ' · Score ' + savedRun.score + '</b></p>' +
       '<button type="button" class="btn primary start-big" id="resumeRunBtn">▶ Resume — Wave ' + Math.max(1, savedRun.wave) + '</button>' +
-      START_INSTRUCTIONS +
       '<button type="button" class="btn" id="newRunBtn">Start playing</button>' +
-      topScoresHTML();
+      '<details class="more-fold"><summary>More — how to play &amp; top scores</summary>' + START_INSTRUCTIONS + topScoresHTML() + '</details>';
     overlayEl.hidden = false;
     document.getElementById('resumeRunBtn').addEventListener('click', function(){ resumeSavedRun(savedRun); });
     document.getElementById('newRunBtn').addEventListener('click', function(){
