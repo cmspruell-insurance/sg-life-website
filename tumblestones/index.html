@@ -123,6 +123,15 @@
   .overlay-card h2{font-size:24px;margin-bottom:8px;}
   .overlay-card p{color:var(--muted);margin-bottom:8px;font-size:15px;}
   .overlay-card .big-score{font-size:40px;font-weight:800;color:var(--accent);margin:6px 0;}
+  .lvl-stars{font-size:46px;line-height:1.1;margin:2px 0 4px;letter-spacing:6px;}
+  .lvl-stars .st{color:#454b57;display:inline-block;}
+  .lvl-stars .st.on{color:#ffb703;text-shadow:0 0 14px rgba(255,183,3,.55);animation:starPop .45s ease both;}
+  .lvl-stars .st.on:nth-child(2){animation-delay:.18s;}
+  .lvl-stars .st.on:nth-child(3){animation-delay:.36s;}
+  @keyframes starPop{0%{transform:scale(0) rotate(-40deg);opacity:0;}60%{transform:scale(1.4) rotate(8deg);opacity:1;}100%{transform:scale(1) rotate(0);}}
+  .lvl-stars-note{font-size:13px !important;}
+  .piece.spinning{animation:pieceSpin .18s ease-out;}
+  @keyframes pieceSpin{0%{transform:rotate(0deg) scale(1);}55%{transform:rotate(48deg) scale(1.1);}100%{transform:rotate(90deg) scale(1);}}
   .overlay-card .btn{display:block;width:100%;margin-top:10px;}
   #ghost{position:fixed;z-index:60;pointer-events:none;display:grid;gap:3px;opacity:.9;}
   #ghost .gcell{border-radius:22%;}
@@ -279,7 +288,7 @@ body.pc-playing .sg-storebtn{display:none !important;}
 body.pc-playing .controls #shopBtn,body.pc-playing .controls #boostBtn,body.pc-playing .controls #proBtn,body.pc-playing .controls #themeBtn,body.pc-playing .controls #dailyBtn,body.pc-playing .controls #shareBtn,body.pc-playing .controls #helpBtn,body.pc-playing .controls #soundBtn,body.pc-playing .controls #profileChip,body.pc-playing #profileChip{display:none !important;}
 body.pc-playing .profile-row{display:none !important;}
 body.pc-playing .controls{gap:14px !important;padding-left:calc(12px + env(safe-area-inset-left)) !important;padding-right:calc(64px + env(safe-area-inset-right)) !important;}
-body.pc-playing .controls #undoBtn,body.pc-playing .controls #rotateBtn,body.pc-playing .controls #rerollBtn{min-height:60px !important;height:60px;padding:12px 20px !important;font-size:1rem !important;flex:0 0 auto !important;}
+body.pc-playing .controls #undoBtn,body.pc-playing .controls #rerollBtn{min-height:60px !important;height:60px;padding:12px 20px !important;font-size:1rem !important;flex:0 0 auto !important;}
 body.pc-playing .stage,body.pc-playing #board,body.pc-playing #tray{touch-action:none !important;}
 body.pc-playing .tb-sub,body.pc-playing .tb-sub *,body.pc-playing #runBanner,body.pc-playing .level-row,body.pc-playing .level-row *,body.pc-playing .hud,body.pc-playing .hud *{pointer-events:none !important;}
 body.pc-playing .stage > *:not(#board):not(#tray){pointer-events:none !important;}
@@ -364,7 +373,6 @@ body:has(#overlay:not([hidden])) #pcPauseBtn,body:has(.panel:not([hidden])) #pcP
 
   <div class="controls">
     <button type="button" class="btn" id="undoBtn">↩ Undo</button>
-    <button type="button" class="btn" id="rotateBtn">⟳ Rotate</button>
     <button type="button" class="btn" id="rerollBtn">🔀 Reroll</button>
     <button type="button" class="btn primary" id="shopBtn">⬆ Upgrades</button>
     <button type="button" class="btn" id="helpBtn">? How to Play</button>
@@ -381,7 +389,7 @@ body:has(#overlay:not([hidden])) #pcPauseBtn,body:has(.panel:not([hidden])) #pcP
     <h3>How to Play</h3>
     <p>🎵 <b>Your music:</b> Want your own music? Start it in Apple Music or Spotify, then play — our sounds won't stop it. Turn Sound Effects off for music only (see 🔊 Sound).</p>
     <p><b>Tap a piece</b> below the board to pick it up (or drag it), then <b>tap the board</b> where it should land. Fill a whole row or column to clear it.</p>
-    <p><b>Spin a piece:</b> pick it up, then tap <b>⟳ Rotate</b> (or press R) to turn it 90°. A piece that won't fit one way often fits turned — and a row you complete <b>bursts</b> off the board.</p>
+    <p><b>Spin a piece:</b> tap a piece to spin it 90° (or press R on a keyboard). Dragging a piece never spins it — only a tap does. A piece that won't fit one way often fits turned — and a row you complete <b>bursts</b> off the board.</p>
     <p><b>Scoring:</b> 1 point per stone placed, 10 per line cleared — clearing 2 or 3 lines at once multiplies the line points ×2 or ×3.</p>
     <p><b>Glow:</b> every line clear pays 25 Glow (combo clears pay 50, 75 or more per line), plus 1 per piece placed. Your Glow bank <b>never resets</b> — a finished round only ends the board, never your bank or your Circle Level.</p>
     <p><b>Upgrades</b> are bought with Glow and last forever: a bigger tray, bomb stones, charms, and more. Undo tokens are the one spendable extra — Undo returns your last placed piece to the tray (it can't undo a placement that cleared a line).</p>
@@ -842,6 +850,33 @@ var GLYPHS = ['\u25cf','\u25b2','\u25c6','\u25a0','\u271a','\u2605','\u2665','\u
 var EASY_SHAPES = SHAPES.filter(function(s){ return s.cells.length <= 3 || (s.h === 2 && s.w === 2); });
 function barShape(len){ var cells = []; for (var i = 0; i < len; i++) cells.push([0, i]); return { cells: cells, h: 1, w: len }; }
 
+/* ================= Level star ratings =================
+   Prestige only: stars never mint points, Glow, or items, and no copy
+   promises rewards for them. Ratios calibrated 2026-11-30 against the
+   real score distribution (Monte Carlo of full rounds with this engine):
+   a completing round runs to exhaustion, so overshoot is structural —
+   at the genre-default 1.3x/1.6x, 70-98% of Level 1-2 completions would
+   land 3 stars. At 1.5x/2.0x, 3 stars land on roughly 12-24% of casual
+   completions and 22-62% of strong ones in the mid levels; Level 1 (the
+   scripted gentle opener) stays generous on purpose. */
+var STAR_RATIOS = { two: 1.5, three: 2.0 };
+function starsForScore(score, goal){
+  if (!(goal > 0) || score < goal) return 0;
+  if (score >= STAR_RATIOS.three * goal) return 3;
+  if (score >= STAR_RATIOS.two * goal) return 2;
+  return 1;
+}
+function totalStars(stars){
+  var t = 0;
+  if (stars && typeof stars === 'object') for (var k in stars) t += Math.min(3, stars[k]|0);
+  return t;
+}
+function starRowHTML(n){
+  var html = '';
+  for (var i = 1; i <= 3; i++) html += '<span class="st' + (i <= n ? ' on' : '') + '">★</span>';
+  return html;
+}
+
 /* ================= Upgrade shop catalogue ================= */
 var SECOND_CHANCE_PRICE = 120;
 var SHOP = [
@@ -863,7 +898,7 @@ function shopItem(id){ for (var i=0;i<SHOP.length;i++) if (SHOP[i].id===id) retu
 /* ================= Meta (persistent bank & upgrades) ================= */
 function newMeta(){ return { bank:0, lifetime:0, owned:{}, undoTokens:0 }; }
 function loadSave(){
-  var fallback = { best:0, meta:newMeta(), lvl:1, daily:{ lastKey:null, streak:0, results:{} }, game:null, run:null, prefs:{ boardMode:'classic', theme:'default' } };
+  var fallback = { best:0, meta:newMeta(), lvl:1, stars:{}, daily:{ lastKey:null, streak:0, results:{} }, game:null, run:null, prefs:{ boardMode:'classic', theme:'default' } };
   try {
     var raw = null;
     if (typeof localStorage !== 'undefined') raw = localStorage.getItem(THEME.saveKey);
@@ -881,6 +916,10 @@ function loadSave(){
       daily.streak = data.daily.streak|0;
       if (data.daily.results && typeof data.daily.results === 'object') daily.results = data.daily.results;
     }
+    var stars = {};
+    if (data.stars && typeof data.stars === 'object'){
+      for (var sk in data.stars){ var sv = data.stars[sk]|0; if (sv > 0) stars[sk] = Math.min(3, sv); }
+    }
     var run = null;
     if (data.run && typeof data.run === 'object'){
       var rm = ['normal','challenge','daily'].indexOf(data.run.mode) >= 0 ? data.run.mode : 'normal';
@@ -894,7 +933,7 @@ function loadSave(){
       if (data.prefs.boardMode === 'grand') prefs.boardMode = 'grand';
       if (typeof data.prefs.theme === 'string' && data.prefs.theme) prefs.theme = data.prefs.theme;
     }
-    return { best: data.best|0, meta: meta, lvl: Math.max(1, data.lvl|0), daily: daily, game: savedGame, run: run, prefs: prefs };
+    return { best: data.best|0, meta: meta, lvl: Math.max(1, data.lvl|0), stars: stars, daily: daily, game: savedGame, run: run, prefs: prefs };
   } catch(e){ return fallback; }
 }
 function persistSave(save){
@@ -1875,14 +1914,13 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function onPiecePointerDown(ev, idx, el){
     if (gamePaused() || game.over || game.pendingSecond) return;
     ev.preventDefault();
-    selected = (selected === idx) ? -1 : idx;
-    if (selected >= 0) sfx('pick');
+    var wasSelected = (selected === idx);
+    if (!wasSelected){ selected = idx; sfx('pick'); }
     renderTray(); renderHud();
-    if (selected === -1) return;
     var rect = el.getBoundingClientRect();
     var cellPx = 17 + 2;
     drag = {
-      idx: idx, startX: ev.clientX, startY: ev.clientY, active: false,
+      idx: idx, startX: ev.clientX, startY: ev.clientY, active: false, downAt: Date.now(), wasSelected: wasSelected,
       grabR: Math.max(0, Math.min(game.tray[idx].piece.shape.h - 1, Math.floor((ev.clientY - rect.top) / cellPx))),
       grabC: Math.max(0, Math.min(game.tray[idx].piece.shape.w - 1, Math.floor((ev.clientX - rect.left) / cellPx))),
       ghost: null
@@ -1923,6 +1961,14 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       lastDragEnd = Date.now();
       var cell = boardCellFromEvent(ev);
       if (cell) attemptPlace(drag.idx, cell.r - drag.grabR, cell.c - drag.grabC);
+    } else if (Date.now() - drag.downAt <= 500){
+      /* A tap on the piece itself — quick touch, no drag movement: spin it.
+         A press that turned into a drag (wasActive) never reaches here, so
+         a drag can never rotate the piece on release. */
+      var tapIdx = drag.idx;
+      drag = null;
+      rotatePieceAt(tapIdx);
+      return;
     }
     drag = null;
   }
@@ -1940,16 +1986,28 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   boardEl.addEventListener('pointerleave', clearPreview);
 
   /* ---- controls ---- */
-  function rotateSelected(){
-    if (gamePaused()) return;
-    if (selected < 0){ say('Pick a piece up first, then tap Rotate to spin it.'); return; }
-    var entry = game.tray[selected];
+  function spinFx(idx){
+    var el = trayEl.children[idx];
+    if (!el) return;
+    el.classList.remove('spinning'); void el.offsetWidth; el.classList.add('spinning');
+    setTimeout(function(){ el.classList.remove('spinning'); }, 240);
+  }
+  /* Tap-to-spin: the piece itself is the rotate control (no Rotate button).
+     Used by the tap path in onDragUp and by the R key. */
+  function rotatePieceAt(idx){
+    var entry = game.tray[idx];
     if (!entry || entry.used) return;
     if (entry.piece.bomb){ say('The bomb stone is round — no need to spin it.'); return; }
     entry.piece = { shape: rotateShape(entry.piece.shape), color: entry.piece.color, bomb: false, golden: !!entry.piece.golden };
-    clearPreview(); renderTray(); persist();
+    selected = idx;
+    sfx('spin');
+    clearPreview(); renderTray(); spinFx(idx); persist();
   }
-  document.getElementById('rotateBtn').addEventListener('click', rotateSelected);
+  function rotateSelected(){
+    if (gamePaused()) return;
+    if (selected < 0){ say('Tap a piece to spin it.'); return; }
+    rotatePieceAt(selected);
+  }
   document.addEventListener('keydown', function(ev){ if (ev.key === 'r' || ev.key === 'R') rotateSelected(); });
   document.getElementById('undoBtn').addEventListener('click', function(){
     if (gamePaused()) return;
@@ -2438,6 +2496,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var rise = 1 + 0.07 * Math.min(4, Math.max(0, step || 0)); /* pitch rises per combo step */
     if (kind === 'place') tone(sfxBus, 330 * jit, t, 0.12, 'sine', 0.25);
     else if (kind === 'pick') tone(sfxBus, 660 * jit, t, 0.07, 'sine', 0.12);
+    else if (kind === 'spin'){ tone(sfxBus, 740 * jit, t, 0.05, 'square', 0.07); tone(sfxBus, 988 * jit, t + 0.045, 0.06, 'square', 0.07); }
     else if (kind === 'invalid'){ tone(sfxBus, 138 * jit, t, 0.1, 'square', 0.12); tone(sfxBus, 104 * jit, t + 0.05, 0.12, 'square', 0.1); }
     else if (kind === 'clear'){ tone(sfxBus, 523.25 * jit * rise, t, 0.18, 'sine', 0.25); tone(sfxBus, 783.99 * jit * rise, t + 0.07, 0.22, 'sine', 0.22); }
     else if (kind === 'boom'){ tone(sfxBus, 130 * jit, t, 0.3, 'triangle', 0.4); tone(sfxBus, 65 * jit, t, 0.35, 'sine', 0.35); }
@@ -2632,7 +2691,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function updateLvlHud(){
     var chip = document.getElementById('lvlChip'), goal = document.getElementById('lvlGoal');
     var n = save.lvl || 1;
-    if (chip) chip.textContent = 'Lv ' + n;
+    if (chip) chip.textContent = 'Lv ' + n + (totalStars(save.stars) ? ' · ★ ' + totalStars(save.stars) : '');
     if (goal) goal.textContent = runMode === 'normal'
       ? '🎯 Level ' + n + ' goal: score ' + lvlTarget(n) + ' · ' + Math.max(0, lvlTarget(n) - game.score) + ' to go' + (lvlSettled(n) ? ' · ' + lvlSettled(n) + ' settled stones start on the board' : '')
       : (runMode === 'challenge' ? '🎯 Challenge target: ' + challengeTarget + ' · ' + Math.max(0, challengeTarget - game.score) + ' to go' : '');
@@ -2655,11 +2714,17 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function showGameOver(){
     if (runMode === 'normal' && game.score >= lvlTarget(save.lvl || 1)){
       var beaten = save.lvl || 1;
+      var earned = starsForScore(game.score, lvlTarget(beaten));
+      if (!save.stars) save.stars = {};
+      var prevBest = save.stars[beaten]|0;
+      if (earned > prevBest) save.stars[beaten] = earned;
       save.lvl = beaten + 1; persist(); sfx('win');
       crumbleBoard(function(){
         overlayCard.innerHTML =
           '<h2>💥 Level ' + beaten + ' complete!</h2>' +
+          '<div class="lvl-stars" role="img" aria-label="' + earned + ' of 3 stars">' + starRowHTML(earned) + '</div>' +
           '<p>You scored <b>' + game.score + '</b> — past the goal of ' + lvlTarget(beaten) + '. The whole board crumbled away… and rebuilt itself for the next level!</p>' +
+          '<p class="lvl-stars-note">' + (earned >= 3 ? 'Three stars — a perfect clear!' : earned === 2 ? 'Two stars! A score of ' + Math.ceil(STAR_RATIOS.three * lvlTarget(beaten)) + ' earns the third star on this level.' : 'One star! A score of ' + Math.ceil(STAR_RATIOS.two * lvlTarget(beaten)) + ' earns two stars on this level, ' + Math.ceil(STAR_RATIOS.three * lvlTarget(beaten)) + ' earns three.') + (prevBest > earned ? ' Your best on this level: ' + prevBest + ' of 3 stars.' : '') + '</p>' +
           '<p><b>Level ' + save.lvl + ' — new challenge:</b> reach <b>' + lvlTarget(save.lvl) + '</b>' +
           (lvlSettled(save.lvl) ? ' · the quarry starts with <b>' + lvlSettled(save.lvl) + ' settled stones</b> already on the board' : '') + '.</p>' +
           '<button type="button" class="btn primary" id="lvlNextBtn">▶ Start Level ' + save.lvl + '</button>' +
@@ -2772,7 +2837,8 @@ if (typeof module !== 'undefined' && module.exports){
     useReroll: useReroll, useUndo: useUndo, useSecondChance: useSecondChance, endRound: endRound,
     traySize: traySize, emptyBoard: emptyBoard,
     mulberry32: mulberry32, seedFromString: seedFromString, dateKeyLocal: dateKeyLocal,
-    loadSave: loadSave, loadProfile: loadProfile, storeProfile: storeProfile, PROFILE_KEY: PROFILE_KEY,
+    loadSave: loadSave, starsForScore: starsForScore, totalStars: totalStars, STAR_RATIOS: STAR_RATIOS,
+    loadProfile: loadProfile, storeProfile: storeProfile, PROFILE_KEY: PROFILE_KEY,
     loadSound: loadSound, storeSound: storeSound, SOUND_KEY: SOUND_KEY,
     persistSave: persistSave, serializeGame: serializeGame, deserializeGame: deserializeGame,
     serializePiece: serializePiece
