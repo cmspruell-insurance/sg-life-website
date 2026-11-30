@@ -34,6 +34,7 @@ header{flex:0 0 auto;display:flex;align-items:center;justify-content:space-betwe
 #wrongWay{position:absolute;top:34%;left:50%;transform:translate(-50%,-50%);font-size:30px;font-weight:900;color:var(--bad);text-shadow:0 2px 0 #000;z-index:6;display:none;pointer-events:none}
 #seekerWarn{position:absolute;top:17%;left:50%;transform:translate(-50%,-50%);font-size:24px;font-weight:900;color:#fff;background:rgba(239,71,111,.88);border:2px solid var(--accent);border-radius:999px;padding:7px 18px;z-index:6;display:none;pointer-events:none;text-shadow:0 2px 0 #000;white-space:nowrap;animation:seekerFlash .4s steps(2,start) infinite}
 @keyframes seekerFlash{50%{opacity:.3}}
+@media (prefers-reduced-motion: reduce){ #seekerWarn{animation:none} }
 #centerMsg{position:absolute;top:26%;left:50%;transform:translate(-50%,-50%);font-size:52px;font-weight:900;color:#fff;text-shadow:0 4px 0 rgba(0,0,0,.5);z-index:6;pointer-events:none;text-align:center}
 .controls{flex:0 0 auto;display:flex;gap:6px;align-items:center;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:rgba(11,16,32,.98);border-top:1px solid rgba(167,176,200,.16);overflow-x:auto;z-index:40}
 .touch{display:none;position:absolute;bottom:calc(12px + env(safe-area-inset-bottom));left:0;right:0;z-index:8;pointer-events:none;justify-content:space-between;align-items:flex-end;padding:0 18px}
@@ -158,7 +159,7 @@ body{background:linear-gradient(180deg,#0b1020 0%,#101736 55%,#0b1020 100%)}
   <button type="button" class="btn" id="modeBtn">Mode: Single Race</button>
   <button type="button" class="btn" id="boostBtn">⚡ Bolts Packs</button>
   <button type="button" class="btn" id="garageBtn">🏎️ Garage</button>
-  <span style="font-size:11.5px;color:var(--muted);white-space:nowrap">Steering wheel + GAS/BRAKE pedals on touch · Arrows/WASD drive · E item · P pause</span>
+  <span style="font-size:11.5px;color:var(--muted);white-space:nowrap">Auto-accelerates — you steer, drift &amp; use items · Wheel + BRAKE on touch · Arrows/WASD drive · E item · P pause</span>
 </div>
 
 <div class="overlay" id="startOverlay">
@@ -204,7 +205,7 @@ body{background:linear-gradient(180deg,#0b1020 0%,#101736 55%,#0b1020 100%)}
 <div class="overlay" id="helpOverlay" hidden>
   <div class="card">
     <h2>How to play</h2>
-    <p><b>Drive (bird's-eye view):</b> on touch screens, turn the <b>steering wheel</b> (bottom left) and hold the <b>GAS</b> and <b>BRAKE</b> pedals (bottom right) — they all work at the same time. On a keyboard: ↑/W gas · ↓/S brake &amp; reverse · ←→/AD steer. The wheel and pedals own their corners of the screen; everything else is in the ⏸ pause menu.</p>
+    <p><b>Drive (bird's-eye view):</b> your kart <b>accelerates on its own</b> — your jobs are steering, drifting and items. On touch screens, turn the <b>steering wheel</b> (bottom left) and use the <b>BRAKE</b> pedal (bottom right) only when you need to slow down, reverse or drift; <b>GAS</b> is only for the rocket start at the lights. On a keyboard: ↓/S brake &amp; reverse · ←→/AD steer (↑/W still works if you like holding it). The wheel and pedals own their corners of the screen; everything else is in the ⏸ pause menu.</p>
     <p><b>Drift:</b> hold <b>BRAKE</b> while steering hard at speed (or hold <b>Shift/Space</b> on a keyboard). Blue sparks = mini-turbo, orange sparks = super-turbo — straighten up to release the boost. Follow the gold dots through each sector — a lap only counts when you drive the whole circuit.</p>
     <p><b>Items:</b> drive through a 🎁 box, then press <b>E or Enter</b>: Turbo Berry (boost), Peel Trap (drop behind), Bubble Shield (blocks one hit), Comet Coat (invincible + fast), Seeker Acorn (homes in on the kart ahead).</p>
     <p><b>Example:</b> Hold <b>DRIFT</b> through the long bend until the sparks turn orange, then let go for a super boost.</p>
@@ -1088,7 +1089,7 @@ function shapeSteer(x){
 }
 function input(dt){
   var target=(key('arrowright')||key('d')?1:0)-(key('arrowleft')||key('a')?1:0);
-  var rate=4.5*(dt||0.016);
+  var rate=11*(dt||0.016); /* FUN PASS: full keyboard lock in ~91ms (<100ms, research §6.2) */
   if(kbSteer<target) kbSteer=Math.min(target,kbSteer+rate); else if(kbSteer>target) kbSteer=Math.max(target,kbSteer-rate);
   var steer;
   if(wheel.held || Math.abs(wheel.steer)>STEER_DZ){
@@ -1102,7 +1103,12 @@ function input(dt){
   }
   return {
     steer: Math.max(-1,Math.min(1,steer)),
-    up: key('arrowup')||key('w')||touch.gas, down: key('arrowdown')||key('s')||touch.brake,
+    /* FUN PASS: auto-accelerate ON during the race (research §6.1, Mario Kart
+       Tour model) — the player's jobs are steer, drift and items. Holding
+       BRAKE (pedal or ↓/S) cancels auto-accelerate so braking, reversing and
+       brake-drift still work exactly as before. During the countdown auto
+       stays OFF, so the rocket-start throttle timing is unchanged. */
+    up: key('arrowup')||key('w')||touch.gas || (G.state==='race' && !(key('arrowdown')||key('s')||touch.brake)), down: key('arrowdown')||key('s')||touch.brake,
     drift: key('shift')||key(' '),
     accelMul: owned('featherFrame')?1.35:1
   };
