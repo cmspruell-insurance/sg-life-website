@@ -180,6 +180,15 @@ table.stats td:last-child{text-align:right;color:var(--ink);font-weight:700;}
 .wbtn.on{background:#2c5a34;color:#c9f5d2;border-color:#3f7a4d;}
 .wbtn[disabled]{opacity:.45;cursor:default;}
 .wchips{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;}
+/* GRAPHICS PASS: polished menus — gold-edged sheets, soft depth, lively buttons */
+.overlay{backdrop-filter:blur(3px);}
+.sheet{box-shadow:0 18px 50px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,217,138,.14); border-color:#574a92;}
+.sheet h2{letter-spacing:.6px; text-shadow:0 2px 10px rgba(0,0,0,.45);}
+.bigbtn{transition:transform .08s ease, filter .12s ease, box-shadow .12s ease; box-shadow:0 4px 14px rgba(0,0,0,.35);}
+.bigbtn:hover{filter:brightness(1.09);}
+.bigbtn:active{transform:scale(.975);}
+.sw{transition:background .15s ease;}
+.announceBig{text-shadow:0 3px 14px rgba(0,0,0,.5);}
 </style>
 </head>
 <body>
@@ -361,6 +370,7 @@ table.stats td:last-child{text-align:right;color:var(--ink);font-weight:700;}
       <div class="closeRow"><h2>Sound</h2><button class="xbtn" data-close="soundOv">✕</button></div>
       <div class="trow"><div><div class="lb">Sound effects</div><div class="ds">Hits, whooshes, the K.O. boom.</div></div><button class="sw on" id="swSfx" aria-label="Toggle sound effects"></button></div>
       <div class="trow"><div><div class="lb">Music</div><div class="ds">A quiet dojo loop, generated in your browser.</div></div><button class="sw" id="swMusic" aria-label="Toggle music"></button></div>
+      <div class="trow"><div><div class="lb">Fight ambience</div><div class="ds">A quiet taiko drum bed and room air under fights. Pausing the fight mutes it too.</div></div><button class="sw on" id="swAmb" aria-label="Toggle fight ambience"></button></div>
       <p class="mini">Want your own music? Start it in Apple Music or Spotify, then play — our sounds won't stop it. Turn Sound Effects off for music only.</p>
     </div>
   </div>
@@ -938,7 +948,7 @@ function trialsFor(c){
 /* ================= SAVE / PROFILE ================= */
 const SAVE_KEY = "ninjaclash-save-v1";
 let save = { honor:0, bestLevel:0, wins:0, losses:0, scheme:"traditional", trials:{},
-  profile:{ name:"", color:"#f4a93b" }, sound:{ sfx:true, music:false } };
+  profile:{ name:"", color:"#f4a93b" }, sound:{ sfx:true, music:false, amb:true } };
 try{ const raw = localStorage.getItem(SAVE_KEY); if(raw){ const p = JSON.parse(raw); if(p && typeof p==="object") save = Object.assign(save, p); } }catch(e){}
 if(!save.trials) save.trials = {};
 if(typeof save.timerOff !== "boolean") save.timerOff = false;
@@ -1182,23 +1192,52 @@ function noise(dur, vol, freq, delay){
   const g = c.createGain(); g.gain.value = vol||0.15;
   src.connect(f); f.connect(g); g.connect(c.destination); src.start(t0);
 }
+
+/* SOUND PASS: layered taiko-style hits — a deep membrane body under a skin
+   slap, so impacts land with weight; every helper keeps tone()'s ±5% pitch
+   variation, so repeats never sound stamped out. All synthesized, no files. */
+function taikoHit(strength, delay){
+  const st = strength || 1;
+  tone(150, 0.20, "sine", 0.20 * st, 52, delay);            // membrane body
+  tone(320, 0.055, "triangle", 0.09 * st, 190, delay);      // skin slap
+  noise(0.05, 0.10 * st, 760, delay);                       // stick tick
+}
+function woodClack(delay){
+  tone(880, 0.045, "square", 0.075, 660, delay);
+  tone(1420, 0.03, "square", 0.05, 1080, delay);
+}
+function metalRing(delay){
+  tone(2090, 0.16, "sine", 0.045, 1980, delay);
+  tone(3160, 0.10, "sine", 0.028, 2900, delay);
+}
 const SFX = {
-  punch(){ noise(0.07, 0.20, 900); tone(160, 0.07, "triangle", 0.10, 70); },
-  kick(){ noise(0.10, 0.24, 650); tone(120, 0.10, "triangle", 0.12, 55); },
-  sword(){ noise(0.14, 0.16, 2600); tone(700, 0.12, "sawtooth", 0.05, 180); },
-  clang(){ tone(1250, 0.10, "square", 0.07, 900); noise(0.06, 0.10, 3200); },
-  block(){ tone(300, 0.06, "square", 0.08, 200); noise(0.05, 0.08, 1800); },
-  ward(){ tone(880, 0.14, "sine", 0.10, 1320); noise(0.08, 0.08, 3000); },
-  jump(){ tone(280, 0.12, "sine", 0.07, 560); },
-  roll(){ noise(0.12, 0.10, 500); },
-  bolt(){ tone(220, 0.25, "sawtooth", 0.09, 880); noise(0.2, 0.08, 1600); },
-  special(){ tone(180, 0.35, "sawtooth", 0.10, 720); noise(0.3, 0.10, 2000); },
+  punch(){ noise(0.06, 0.20, 950); tone(170, 0.07, "triangle", 0.10, 72); taikoHit(0.55); },
+  kick(){ noise(0.09, 0.24, 620); tone(125, 0.10, "triangle", 0.12, 54); taikoHit(0.95); },
+  sword(){ noise(0.13, 0.16, 3000); tone(760, 0.12, "sawtooth", 0.05, 190); metalRing(); taikoHit(0.35); },
+  clang(){ tone(1250, 0.10, "square", 0.07, 900); noise(0.06, 0.10, 3200); metalRing(); },
+  block(){ woodClack(); tone(250, 0.07, "triangle", 0.10, 150); taikoHit(0.32); noise(0.04, 0.07, 1700); },
+  parry(){ metalRing(); woodClack(); tone(620, 0.10, "sine", 0.08, 1560); noise(0.07, 0.09, 3400); },
+  perfectParry(){ metalRing(); tone(880, 0.16, "sine", 0.09, 1318); tone(1318, 0.20, "sine", 0.07, 1760, 0.05); taikoHit(1.05); noise(0.10, 0.10, 3600); },
+  ward(){ tone(880, 0.14, "sine", 0.10, 1320); noise(0.08, 0.08, 3000); woodClack(); },
+  jump(){ tone(280, 0.12, "sine", 0.07, 560); noise(0.06, 0.04, 1400); },
+  roll(){ noise(0.12, 0.10, 500); noise(0.16, 0.05, 900, 0.03); },
+  bolt(){ tone(220, 0.25, "sawtooth", 0.09, 880); noise(0.2, 0.08, 1600); noise(0.08, 0.10, 3400); },
+  brand(b){
+    if(b === "ember"){ noise(0.22, 0.10, 820); noise(0.10, 0.08, 1250, 0.07); tone(196, 0.22, "triangle", 0.07, 98); }
+    else if(b === "frost"){ tone(1560, 0.20, "sine", 0.07, 2480); tone(2340, 0.16, "sine", 0.05, 3120, 0.06); noise(0.12, 0.05, 4200); }
+    else if(b === "storm"){ noise(0.07, 0.14, 3600); tone(180, 0.28, "sawtooth", 0.10, 1240); noise(0.22, 0.08, 1500, 0.03); }
+    else if(b === "venom"){ tone(210, 0.14, "sine", 0.08, 96); tone(168, 0.14, "sine", 0.07, 84, 0.09); tone(240, 0.12, "sine", 0.06, 110, 0.18); noise(0.14, 0.05, 620, 0.05); }
+  },
+  special(){ tone(180, 0.35, "sawtooth", 0.10, 720); noise(0.3, 0.10, 2000); taikoHit(0.7, 0.05); },
   heal(){ tone(520, 0.18, "sine", 0.10, 780); tone(660, 0.22, "sine", 0.09, 990, 0.08); tone(880, 0.3, "sine", 0.08, 1320, 0.16); },
   kit(){ tone(740, 0.1, "sine", 0.10); tone(988, 0.16, "sine", 0.10, null, 0.09); },
-  ko(){ tone(90, 0.6, "sawtooth", 0.16, 34); noise(0.5, 0.22, 300); },
+  ko(){ tone(90, 0.6, "sawtooth", 0.16, 34); noise(0.5, 0.22, 300); taikoHit(1.5); taikoHit(1.1, 0.14); },
   combo(){ tone(440, 0.09, "square", 0.09); tone(554, 0.09, "square", 0.09, null, 0.07); tone(659, 0.14, "square", 0.10, null, 0.14); },
-  finish(){ tone(70, 0.9, "sawtooth", 0.18, 30); noise(0.7, 0.2, 240); tone(1200, 0.4, "square", 0.06, 300, 0.1); },
-  ui(){ tone(600, 0.05, "square", 0.05); }
+  finish(){ tone(70, 0.9, "sawtooth", 0.16, 30); tone(96, 0.75, "sawtooth", 0.07, 690, 0.05); noise(0.7, 0.18, 240);
+    for(let i = 0; i < 6; i++) taikoHit(0.35 + i * 0.13, i * 0.07); taikoHit(1.6, 0.46); tone(1200, 0.4, "square", 0.05, 300, 0.42); },
+  announceRound(){ taikoHit(1.25); woodClack(0.16); taikoHit(0.8, 0.30); },
+  announceFight(){ taikoHit(1.45); metalRing(0.02); tone(523, 0.12, "square", 0.06, 784, 0.03); },
+  ui(){ tone(600, 0.05, "square", 0.05); woodClack(); }
 };
 function startMusic(){
   if(musicNodes || !save.sound.music) return; const c = ac(); if(!c) return;
@@ -1214,6 +1253,53 @@ function startMusic(){
   musicNodes = { iv, g };
 }
 function stopMusic(){ if(musicNodes){ clearInterval(musicNodes.iv); try{ musicNodes.g.disconnect(); }catch(e){} musicNodes = null; } }
+/* SOUND PASS: quiet fight ambience — a soft taiko pulse + room air, built
+   only from oscillators/noise. Runs only during fight phases, auto-mutes
+   while paused, and has its own switch in the Sound menu (Pause → Sound).
+   Cleanly separable: stopAmbience() tears down every node it made. */
+let ambNodes = null;
+function startAmbience(){
+  if(ambNodes || !AC) return;
+  const c = AC;
+  const g = c.createGain(); g.gain.setValueAtTime(0, c.currentTime);
+  g.gain.linearRampToValueAtTime(0.05, c.currentTime + 0.8); g.connect(c.destination);
+  const len = Math.max(1, Math.floor(c.sampleRate * 1.5));
+  const buf = c.createBuffer(1, len, c.sampleRate); const d = buf.getChannelData(0);
+  for(let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  const air = c.createBufferSource(); air.buffer = buf; air.loop = true;
+  const lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 320;
+  const ag = c.createGain(); ag.gain.value = 0.16;
+  air.connect(lp); lp.connect(ag); ag.connect(g); air.start();
+  let step = 0;
+  const iv = setInterval(()=>{
+    if(!ambNodes) return;
+    const t0 = c.currentTime + 0.03, strong = step % 4 === 0;
+    const o = c.createOscillator(), og = c.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(strong ? 118 : 96, t0);
+    o.frequency.exponentialRampToValueAtTime(50, t0 + 0.22);
+    og.gain.setValueAtTime(strong ? 0.5 : 0.28, t0); og.gain.exponentialRampToValueAtTime(0.001, t0 + 0.26);
+    o.connect(og); og.connect(g); o.start(t0); o.stop(t0 + 0.3);
+    if(step % 2 === 1){ const o2 = c.createOscillator(), og2 = c.createGain();
+      o2.type = "square"; o2.frequency.value = 1180;
+      og2.gain.setValueAtTime(0.045, t0 + 0.31); og2.gain.exponentialRampToValueAtTime(0.001, t0 + 0.36);
+      o2.connect(og2); og2.connect(g); o2.start(t0 + 0.31); o2.stop(t0 + 0.38); }
+    step++;
+  }, 1180);
+  ambNodes = { iv, g, air };
+}
+function stopAmbience(){
+  if(!ambNodes) return;
+  const a = ambNodes; ambNodes = null;
+  clearInterval(a.iv);
+  try{ a.g.gain.linearRampToValueAtTime(0, AC.currentTime + 0.25); }catch(e){}
+  setTimeout(()=>{ try{ a.air.stop(); }catch(e){} try{ a.g.disconnect(); }catch(e){} }, 320);
+}
+function syncAmbience(){
+  const want = !!AC && save.sound.sfx && save.sound.amb !== false && !paused &&
+    ["versus","intro","fight","roundEnd","finisher","finisherHold","training"].indexOf(phase) >= 0;
+  if(want && !ambNodes) startAmbience();
+  else if(!want && ambNodes) stopAmbience();
+}
 </script>
 
 <script>
@@ -1645,7 +1731,7 @@ function tryBreak(f, foe){
   }
 }
 function doSpecial(f, foe){
-  f.meter = 0; SFX.special();
+  f.meter = 0; SFX.special(); if(f.brands && f.brands.length) SFX.brand(f.brands[0]);
   const mul = save.scheme === "swift" ? 1.0 : 0.8;
   f.atkDmgMul = mul;
   banner = { text: f.def.specialName + "!", sub: f.def.name, t:0, ttl:1000, color:f.def.color };
@@ -1806,7 +1892,7 @@ function applyHit(att, def, moveKey){
   // Spirit Ward: negates the strike entirely
   if(def.warding && def.y >= GROUND){
     const perfect = performance.now() - def.wardStartT <= 160;
-    SFX.ward(); sparks(def.x - att.face*16, def.y-80, "#7aa2ff", perfect ? 18 : 10, 180);
+    (perfect ? SFX.perfectParry() : SFX.ward()); sparks(def.x - att.face*16, def.y-80, "#7aa2ff", perfect ? 18 : 10, 180);
     def.spirit = Math.min(SPIRIT_MAX, def.spirit + 55);
     att.vx = -att.face * 120;
     if(perfect){ slowmo(0.3, 300); spawnShockwave(def.x - att.face*16, def.y-80, "#bfe6ff"); spawnHitSparks(def.x - att.face*16, def.y-80, "#bfe6ff", 12); sparks(def.x - att.face*16, def.y-80, "#ffffff", 14, 260); triggerHitStop(45, 3); banner = { text:"PERFECT WARD!", sub: def.def.name + " reads it perfectly", t:0, ttl:900, color:"#7aa2ff" }; if(!def.isCPU) addHonor(5); }
@@ -1881,12 +1967,15 @@ function applyBrandHit(att, def, durMul){
   for(const b of att.brands){
     const info = BRAND_INFO[b]; if(!info) continue;
     if(b === "ember"){
+      SFX.brand("ember");
       def.brand = "ember"; def.brandT = info.dotMs * mul; def.brandDotT = 0;
       for(let i=0;i<8;i++) pushP({ kind:"aura", x:def.x+(Math.random()*36-18), y:def.y-40-Math.random()*70, vx:0, vy:-60-Math.random()*40, t:0, ttl:520, color:info.color });
     } else if(b === "venom"){
+      SFX.brand("venom");
       def.brand = "venom"; def.brandT = info.dotMs * mul; def.brandDotT = 0;
       for(let i=0;i<8;i++) pushP({ kind:"aura", x:def.x+(Math.random()*36-18), y:def.y-40-Math.random()*70, vx:Math.random()*30-15, vy:-26, t:0, ttl:640, color:info.color });
     } else if(b === "frost"){
+      SFX.brand("frost");
       def.slowT = Math.max(def.slowT, info.slowMs); sparks(def.x, def.y-80, info.color, 14, 220);
     } else if(b === "storm"){
       if(stormStrikeRoll(b, Math.random())){
@@ -1894,7 +1983,7 @@ function applyBrandHit(att, def, durMul){
         spawnFork(def.x, def.y-70, info.color); spawnFork(def.x + 16, def.y-70, info.color);
         sparks(def.x, def.y-80, info.color, 16, 300);
         banner = { text:"⚡ STORM STRIKE!", sub: att.def.name + "'s brand calls the lightning", t:0, ttl:800, color:info.color };
-        SFX.bolt();
+        SFX.brand("storm");
       }
     }
   }
@@ -2001,8 +2090,9 @@ function buildFighters(){
 }
 function beginRound(){
   phase = "intro";
+  SFX.announceRound();
   announce = { text:"ROUND " + round, sub: activeArena().name + (mode==="cpu" ? " · Level " + level : "") + (save.timerOff ? " · No time limit" : ""), t:0, ttl:1300, color:"#ffd98a" };
-  setTimeout(()=>{ if(phase==="intro" && !paused){ announce = { text:"FIGHT!", t:0, ttl:700, color:"#7dff8a" }; phase = "fight"; } }, 1350);
+  setTimeout(()=>{ if(phase==="intro" && !paused){ announce = { text:"FIGHT!", t:0, ttl:700, color:"#7dff8a" }; SFX.announceFight(); phase = "fight"; } }, 1350);
 }
 function setupRound(){ buildFighters(); beginRound(); }
 function endRound(winnerSide){
@@ -2345,6 +2435,7 @@ function drawWeapon(c, weapon, ang, gi, skin, color, glow){
     if(weapon==="frost"){ grad.addColorStop(0, "#eafcff"); grad.addColorStop(1, "#8fd8ee"); }
     else { grad.addColorStop(0, "#eef1f6"); grad.addColorStop(1, "#aeb6c4"); }
     c.fillStyle = grad; c.beginPath(); c.moveTo(2, -3.2); c.lineTo(L, -1.5); c.lineTo(L+9, 0); c.lineTo(L, 1.5); c.lineTo(2, 3.2); c.closePath(); c.fill();
+    c.strokeStyle = "rgba(255,255,255,0.55)"; c.lineWidth = 1.1; c.beginPath(); c.moveTo(6, -1.1); c.lineTo(L - 3, -0.7); c.stroke(); /* GRAPHICS PASS: blade shine */
     if(weapon==="frost"){ c.fillStyle = "rgba(255,255,255,0.9)"; c.fillRect(16, -5.4, 3.4, 3.4); c.fillRect(32, 3.4, 3.4, 3.4); c.fillRect(44, -5, 2.6, 2.6); }
     if(weapon==="odachi"){ c.strokeStyle = "rgba(70,80,100,0.6)"; c.lineWidth = 1.2; c.beginPath(); c.moveTo(6, 0.6); c.lineTo(L+4, 0.4); c.stroke(); }
   } else if(weapon==="kunai" || weapon==="daggers"){
@@ -2529,6 +2620,12 @@ function drawNinjaFigure(c, f, t, scaleMul){
   c.fillStyle = "rgba(255,255,255,0.20)"; c.beginPath(); c.ellipse(1, -76, torsoW*0.30, 7.5, 0, 0, 7); c.fill();
   c.fillStyle = "rgba(0,0,0,0.20)"; c.beginPath(); c.ellipse(1, -62, torsoW*0.32, 4.5, 0, 0, 7); c.fill();
   c.strokeStyle = "rgba(0,0,0,0.22)"; c.lineWidth = 1.6; c.beginPath(); c.moveTo(1, -84); c.lineTo(1, -68); c.stroke();
+  /* GRAPHICS PASS: fabric folds — soft diagonal creases that follow the wrap */
+  c.strokeStyle = "rgba(0,0,0,0.13)"; c.lineWidth = 1.3;
+  c.beginPath(); c.moveTo(torsoX + 3, -80); c.quadraticCurveTo(1, -76, torsoX + torsoW - 4, -81); c.stroke();
+  c.beginPath(); c.moveTo(torsoX + 4, -70); c.quadraticCurveTo(1, -66.5, torsoX + torsoW - 5, -71); c.stroke();
+  c.strokeStyle = "rgba(255,255,255,0.10)";
+  c.beginPath(); c.moveTo(torsoX + 3, -83.5); c.quadraticCurveTo(1, -80, torsoX + torsoW - 4, -84.5); c.stroke();
   c.fillStyle = gi;
   c.fillStyle = giD; // inner V wrap
   c.beginPath(); c.moveTo(-6*wS, -86); c.lineTo(8*wS, -86); c.lineTo(1, -62); c.closePath(); c.fill();
@@ -2571,6 +2668,11 @@ function drawNinjaFigure(c, f, t, scaleMul){
   /* belt / sash */
   c.fillStyle = giD; roundRect(c, torsoX, -52, torsoW, 7, 3); c.fill();
   c.fillStyle = "#f4a93b"; roundRect(c, -3, -52, 7, 7, 2); c.fill();
+  /* GRAPHICS PASS: belt knot + hanging ends that trail the body's sway */
+  c.strokeStyle = giD; c.lineWidth = 3.4; c.lineCap = "round";
+  c.beginPath(); c.moveTo(-1, -46); c.quadraticCurveTo(-3 + sway * 0.7, -38, -5 + sway, -31); c.stroke();
+  c.beginPath(); c.moveTo(3, -46); c.quadraticCurveTo(5 + sway * 0.7, -39, 4 + sway, -33); c.stroke();
+  c.fillStyle = "#f4a93b"; c.beginPath(); c.arc(-5 + sway, -31, 1.7, 0, 7); c.fill(); c.beginPath(); c.arc(4 + sway, -33, 1.7, 0, 7); c.fill();
   if(cosOn("belt-flair")){ /* Champion Belt Flair cosmetic: wide gold band + glowing medallion */
     const beltG = c.createLinearGradient(0, -54, 0, -42);
     beltG.addColorStop(0, "#ffe066"); beltG.addColorStop(0.5, "#e9b83a"); beltG.addColorStop(1, "#a8741a");
@@ -2610,6 +2712,11 @@ function drawNinjaFigure(c, f, t, scaleMul){
   if(_pose && _pose.stage==="stagger"){ bx = -20*wS; by = -88; }   // arm thrown up, off balance
   if(_pose && _pose.stage==="crumple"){ bx = -10*wS; by = -34; }   // arm drops with the body
   c.beginPath(); c.moveTo(-6, -78); c.lineTo(bx, by); c.stroke();
+  /* GRAPHICS PASS: sleeve cuff + forearm wrap band on the back arm */
+  c.strokeStyle = giD; c.lineWidth = 3;
+  c.beginPath(); c.moveTo(((-6 + bx) / 2) - 2.5, ((-78 + by) / 2) + 2); c.lineTo(((-6 + bx) / 2) + 2.5, ((-78 + by) / 2) - 2); c.stroke();
+  c.strokeStyle = accent; c.lineWidth = 1.7;
+  c.beginPath(); c.moveTo(bx - 3.4, by + 1.5); c.lineTo(bx + 3, by - 2.4); c.stroke();
   c.fillStyle = skin; c.beginPath(); c.arc(bx, by, 5, 0, 7); c.fill();
   /* ---- front arm + weapon (always in hand) ---- */
   const shX = 8, shY = -78;
@@ -2669,6 +2776,9 @@ function drawNinjaFigure(c, f, t, scaleMul){
   }
   /* ---- head + per-archetype headgear ---- */
   c.fillStyle = skin; c.beginPath(); c.arc(1, -99, 13, 0, 7); c.fill();
+  /* GRAPHICS PASS: face shading — jaw shadow + brow highlight give the head form */
+  c.fillStyle = "rgba(0,0,0,0.10)"; c.beginPath(); c.ellipse(1, -90.5, 9.5, 4.6, 0, 0, 7); c.fill();
+  c.fillStyle = "rgba(255,255,255,0.20)"; c.beginPath(); c.ellipse(-2.5, -105, 6.4, 3.4, -0.35, 0, 7); c.fill();
   if(el==="oni"){
     c.strokeStyle = "#e8e3d8"; c.lineWidth = 4.6;
     c.beginPath(); c.moveTo(-8, -108); c.quadraticCurveTo(-17, -119, -14, -128); c.stroke();
@@ -2746,44 +2856,162 @@ function drawNinjaFigure(c, f, t, scaleMul){
 function line(c, x1, y1, x2, y2, w, col){ c.strokeStyle = col; c.lineWidth = w; c.lineCap = "round"; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); }
 function fist(c, x, y, col){ c.fillStyle = col; c.beginPath(); c.arc(x, y, 5.4, 0, 7); c.fill(); }
 function roundRect(c, x, y, w, h, r){ c.beginPath(); c.moveTo(x+r, y); c.arcTo(x+w, y, x+w, y+h, r); c.arcTo(x+w, y+h, x, y+h, r); c.arcTo(x, y+h, x, y, r); c.arcTo(x, y, x+w, y, r); c.closePath(); }
+/* GRAPHICS PASS: arena backgrounds are pre-rendered ONCE per arena/width
+   onto an offscreen canvas (sky, silhouettes, floor texture, set dressing,
+   vignette), then blitted each frame — the per-frame cost is one drawImage
+   plus a capped ambient layer (petals / mist / dust / embers / torch glow).
+   Original code-drawn art in this game's own style; no external assets. */
+let _arenaCache = null;
+function _seedRand(seed){ let v = seed; return ()=>{ v = (v * 16807) % 2147483647; return (v - 1) / 2147483646; }; }
+function buildArenaCache(ar){
+  const cv2 = document.createElement("canvas"); cv2.width = W; cv2.height = H;
+  const b = cv2.getContext("2d");
+  const rnd = _seedRand(1237 + W);
+  const g = b.createLinearGradient(0, 0, 0, H); g.addColorStop(0, ar.sky[0]); g.addColorStop(1, ar.sky[1]);
+  b.fillStyle = g; b.fillRect(0, 0, W, H);
+  const moon = ar.skin === "shadow" ? "255,93,108" : "255,244,200";
+  b.fillStyle = "rgba(" + moon + ",0.9)"; b.beginPath(); b.arc(W*0.78, 74, ar.skin === "shadow" ? 36 : 30, 0, 7); b.fill();
+  b.fillStyle = "rgba(" + moon + ",0.16)"; b.beginPath(); b.arc(W*0.78, 74, 52, 0, 7); b.fill();
+  b.fillStyle = "rgba(255,255,255,0.5)";
+  for(let i = 0; i < 26; i++){ b.globalAlpha = 0.14 + rnd() * 0.3; b.fillRect(rnd() * W, rnd() * 120, 1.6, 1.6); }
+  b.globalAlpha = 1;
+  /* far rooftops / pagodas */
+  b.fillStyle = ar.far;
+  for(let i = 0; i < 6; i++){ const bx = i*180 - 14; b.fillRect(bx, GROUND-150-(i%3)*26, 26, 150+(i%3)*26); b.beginPath(); b.moveTo(bx-8, GROUND-150-(i%3)*26); b.lineTo(bx+13, GROUND-182-(i%3)*26); b.lineTo(bx+34, GROUND-150-(i%3)*26); b.fill(); }
+  if(ar.skin === "blossom"){
+    b.fillStyle = "#4a2c20";
+    for(let i = 0; i < 3; i++){ const tx = 120 + i * (W / 3); b.fillRect(tx, GROUND-196, 9, 118); b.fillRect(tx-16, GROUND-168, 26, 5); }
+    b.fillStyle = "rgba(247,168,196,0.5)";
+    for(let i = 0; i < 6; i++){ const bx = i*180 + 46, by = GROUND - 168 - (i%3)*26;
+      b.beginPath(); b.arc(bx, by, 30, 0, 7); b.arc(bx+24, by+8, 22, 0, 7); b.arc(bx-24, by+9, 20, 0, 7); b.fill(); }
+    b.fillStyle = "rgba(255,205,225,0.65)";
+    for(let i = 0; i < 6; i++){ const bx = i*180 + 38, by = GROUND - 176 - (i%3)*26;
+      b.beginPath(); b.arc(bx, by, 16, 0, 7); b.arc(bx+30, by+12, 11, 0, 7); b.fill(); }
+  }
+  if(ar.name === "Neon Rooftop"){ /* glowing sign boards on the far skyline */
+    const cols = ["#ff5d8f", "#58b7ff", "#ffd23e", "#7dff8a"];
+    for(let i = 0; i < 4; i++){ const sx = 90 + i * (W / 4.2), sy = 120 + (i % 2) * 54, col = cols[i % 4];
+      b.save(); b.shadowColor = col; b.shadowBlur = 16; b.fillStyle = col; b.globalAlpha = 0.5;
+      b.fillRect(sx, sy, 15, 44 + (i % 3) * 12); b.restore(); b.globalAlpha = 1;
+      b.strokeStyle = "rgba(0,0,0,0.35)"; b.lineWidth = 1.4; b.strokeRect(sx, sy, 15, 44 + (i % 3) * 12); }
+    b.strokeStyle = ar.far; b.lineWidth = 3;
+    b.beginPath(); b.moveTo(W*0.30, 66); b.lineTo(W*0.30, 150); b.moveTo(W*0.30, 84); b.lineTo(W*0.30 + 26, 66); b.stroke();
+  }
+  if(ar.name === "Bamboo Grove"){ /* bamboo stand behind the pillars */
+    for(let i = 0; i < 15; i++){ const bx = 24 + i * (W / 14) + rnd() * 14;
+      b.strokeStyle = i % 2 ? "#1e5240" : "#27624c"; b.lineWidth = 6 + rnd() * 3;
+      b.beginPath(); b.moveTo(bx, GROUND - 10); b.lineTo(bx + 6, 60); b.stroke();
+      b.strokeStyle = "rgba(220,255,230,0.20)"; b.lineWidth = 1.6;
+      for(let nI = 0; nI < 4; nI++){ const ny = 110 + nI * 82 + rnd() * 18; b.beginPath(); b.moveTo(bx - 4 + nI * 1.2, ny); b.lineTo(bx + 5 + nI * 1.2, ny); b.stroke(); }
+      b.fillStyle = "rgba(90,180,120,0.5)";
+      for(let lI = 0; lI < 3; lI++){ b.beginPath(); b.ellipse(bx + 12 + rnd() * 16, 84 + rnd() * 60, 10, 3.6, 0.7, 0, 7); b.fill(); } }
+  }
+  if(ar.name === "Ember Shrine"){ /* torii silhouette centre-back */
+    b.fillStyle = "#2c1220";
+    b.fillRect(W/2 - 118, GROUND - 218, 236, 15); b.fillRect(W/2 - 96, GROUND - 196, 192, 10);
+    b.fillRect(W/2 - 104, GROUND - 218, 15, 140); b.fillRect(W/2 + 89, GROUND - 218, 15, 140);
+    b.fillStyle = "rgba(255,150,80,0.13)"; b.fillRect(W/2 - 96, GROUND - 192, 192, 114);
+  }
+  /* mid pillars / wall band */
+  b.fillStyle = ar.mid;
+  for(let i = 0; i < 9; i++){ const bx = i*120 + 8; b.fillRect(bx, GROUND-84-(i%2)*20, 15, 84+(i%2)*20); }
+  b.fillRect(0, GROUND-16, W, 16);
+  if(ar.name === "Moonlit Dojo" || ar.skin === "shadow"){ /* shoji panels with warm lamplight */
+    for(let i = 0; i < 5; i++){ const px = 56 + i * (W / 5.1), py = GROUND - 138;
+      b.fillStyle = ar.skin === "shadow" ? "rgba(150,60,80,0.16)" : "rgba(255,214,150,0.14)"; b.fillRect(px, py, 62, 62);
+      b.strokeStyle = ar.trim; b.lineWidth = 2; b.strokeRect(px, py, 62, 62);
+      b.lineWidth = 1; b.beginPath(); b.moveTo(px + 31, py); b.lineTo(px + 31, py + 62); b.moveTo(px, py + 31); b.lineTo(px + 62, py + 31); b.stroke(); }
+    b.fillStyle = ar.trim; b.fillRect(W/2 - 34, GROUND - 158, 68, 34);
+    b.fillStyle = "rgba(255,240,210,0.75)"; b.font = "900 19px system-ui"; b.textAlign = "center"; b.fillText("忍", W/2, GROUND - 133);
+  }
+  if(ar.name === "Ember Shrine" || ar.skin === "shadow"){ /* lantern posts (glow is drawn live) */
+    b.fillStyle = "#241222";
+    [W*0.12, W*0.88].forEach(lx => { b.fillRect(lx - 3, GROUND - 64, 6, 64); b.fillRect(lx - 11, GROUND - 70, 22, 7); });
+  }
+  /* floor: base, plank/tile texture, grain, sheen */
+  b.fillStyle = ar.floor; b.fillRect(0, GROUND, W, H - GROUND);
+  const stone = ar.name === "Ember Shrine" || ar.name === "Neon Rooftop";
+  b.strokeStyle = "rgba(0,0,0,0.20)"; b.lineWidth = 1.4;
+  for(let y = GROUND + 11; y < H; y += 13){ b.beginPath(); b.moveTo(0, y); b.lineTo(W, y); b.stroke(); }
+  b.strokeStyle = ar.trim; b.lineWidth = 2;
+  for(let i = 0; i < 12; i++){ b.beginPath(); b.moveTo(i*86, GROUND+4); b.lineTo(i*86+40, H-6); b.stroke(); }
+  if(stone){ b.strokeStyle = "rgba(255,255,255,0.06)"; b.lineWidth = 1.2;
+    for(let x = 30; x < W; x += 74){ b.beginPath(); b.moveTo(x, GROUND + 3); b.lineTo(x - 12, H - 4); b.stroke(); } }
+  else { /* wood grain streaks + knots */
+    b.strokeStyle = "rgba(0,0,0,0.10)"; b.lineWidth = 1.1;
+    for(let i = 0; i < 34; i++){ const gy = GROUND + 5 + rnd() * (H - GROUND - 10), gx = rnd() * W, gl = 26 + rnd() * 70;
+      b.beginPath(); b.moveTo(gx, gy); b.quadraticCurveTo(gx + gl / 2, gy + 1.6, gx + gl, gy); b.stroke(); }
+    b.strokeStyle = "rgba(0,0,0,0.16)";
+    for(let i = 0; i < 9; i++){ const kx = rnd() * W, ky = GROUND + 8 + rnd() * (H - GROUND - 14);
+      b.beginPath(); b.ellipse(kx, ky, 4.4, 2.2, 0.3, 0, 7); b.stroke(); }
+  }
+  const fg = b.createLinearGradient(0, GROUND, 0, H);
+  fg.addColorStop(0, "rgba(255,255,255,0.07)"); fg.addColorStop(0.4, "rgba(255,255,255,0)");
+  b.fillStyle = fg; b.fillRect(0, GROUND, W, H - GROUND);
+  b.fillStyle = "rgba(0,0,0,0.25)"; b.fillRect(0, GROUND, W, 4);
+  /* vignette for depth */
+  const vg = b.createRadialGradient(W/2, H*0.44, H*0.34, W/2, H*0.52, W*0.72);
+  vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,0.30)");
+  b.fillStyle = vg; b.fillRect(0, 0, W, H);
+  return cv2;
+}
 function drawArena(t){
   const ar = activeArena();
-  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, ar.sky[0]); g.addColorStop(1, ar.sky[1]);
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  const moon = ar.skin === "shadow" ? "255,93,108" : "255,244,200";
-  ctx.fillStyle = "rgba(" + moon + ",0.9)"; ctx.beginPath(); ctx.arc(W*0.78, 74, ar.skin === "shadow" ? 36 : 30, 0, 7); ctx.fill();
-  ctx.fillStyle = "rgba(" + moon + ",0.16)"; ctx.beginPath(); ctx.arc(W*0.78, 74, 52, 0, 7); ctx.fill();
-  ctx.fillStyle = ar.far;
-  const off = Math.sin(t/9000)*6;
-  for(let i=0;i<6;i++){ const bx = i*180 + off - 20; ctx.fillRect(bx, GROUND-150-(i%3)*26, 26, 150+(i%3)*26); ctx.beginPath(); ctx.moveTo(bx-8, GROUND-150-(i%3)*26); ctx.lineTo(bx+13, GROUND-182-(i%3)*26); ctx.lineTo(bx+34, GROUND-150-(i%3)*26); ctx.fill(); }
-  if(ar.skin === "blossom"){ /* blossom tree canopies over the far rooftops */
-    ctx.fillStyle = "rgba(247,168,196,0.5)";
-    for(let i=0;i<6;i++){ const bx = i*180 + off + 60, by = GROUND - 168 - (i%3)*26;
-      ctx.beginPath(); ctx.arc(bx, by, 30, 0, 7); ctx.arc(bx+24, by+8, 22, 0, 7); ctx.arc(bx-24, by+9, 20, 0, 7); ctx.fill(); }
-    ctx.fillStyle = "rgba(255,205,225,0.65)";
-    for(let i=0;i<6;i++){ const bx = i*180 + off + 52, by = GROUND - 176 - (i%3)*26;
-      ctx.beginPath(); ctx.arc(bx, by, 16, 0, 7); ctx.arc(bx+30, by+12, 11, 0, 7); ctx.fill(); }
+  const key = (ar.skin || ar.name) + "|" + W;
+  if(!_arenaCache || _arenaCache.key !== key) _arenaCache = { key, cv: buildArenaCache(ar) };
+  ctx.drawImage(_arenaCache.cv, 0, 0, W, H);
+  /* ---- live ambient layer (deterministic, capped counts) ---- */
+  if(ar.name === "Ember Shrine" || ar.skin === "shadow"){ /* torch / lantern flicker */
+    [W*0.12, W*0.88].forEach((lx, li) => {
+      const fl = 24 + Math.sin(t/90 + li*2.4)*4 + Math.sin(t/37 + li)*2.4;
+      const rg = ctx.createRadialGradient(lx, GROUND - 76, 2, lx, GROUND - 76, fl + 16);
+      rg.addColorStop(0, "rgba(255,176,84,0.34)"); rg.addColorStop(1, "rgba(255,120,50,0)");
+      ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(lx, GROUND - 76, fl + 16, 0, 7); ctx.fill();
+      ctx.fillStyle = "#ffb054"; ctx.beginPath(); ctx.ellipse(lx, GROUND - 76, 4.4, 7 + Math.sin(t/80 + li)*1.4, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = "#ffe9a8"; ctx.beginPath(); ctx.ellipse(lx, GROUND - 74, 2.1, 3.6, 0, 0, 7); ctx.fill();
+    });
   }
-  ctx.fillStyle = ar.mid;
-  for(let i=0;i<9;i++){ const bx = i*120 - off*1.6; ctx.fillRect(bx, GROUND-84-(i%2)*20, 15, 84+(i%2)*20); }
-  ctx.fillRect(0, GROUND-16, W, 16);
-  ctx.fillStyle = ar.floor; ctx.fillRect(0, GROUND, W, H-GROUND);
-  ctx.strokeStyle = ar.trim; ctx.lineWidth = 2;
-  for(let i=0;i<12;i++){ ctx.beginPath(); ctx.moveTo(i*86, GROUND+4); ctx.lineTo(i*86+40, H-6); ctx.stroke(); }
-  ctx.fillStyle = "rgba(0,0,0,0.25)"; ctx.fillRect(0, GROUND, W, 4);
-  if(ar.skin === "shadow"){ /* drifting mist bands */
+  if(ar.skin === "shadow"){
     ctx.fillStyle = "rgba(190,190,255,0.055)";
-    for(let i=0;i<3;i++){ const my = GROUND - 26 - i*34 + Math.sin(t/1400 + i*2)*4, mx = Math.sin(t/2600 + i*1.7)*36;
+    for(let i = 0; i < 3; i++){ const my = GROUND - 26 - i*34 + Math.sin(t/1400 + i*2)*4, mx = Math.sin(t/2600 + i*1.7)*36;
       ctx.beginPath(); ctx.ellipse(W/2 + mx, my, W*0.62, 13, 0, 0, 7); ctx.fill(); }
   }
-  if(ar.skin === "blossom"){ /* petals on the wind — deterministic drift */
+  if(ar.skin === "blossom"){
     ctx.fillStyle = "rgba(247,168,196,0.85)";
-    for(let i=0;i<16;i++){
+    for(let i = 0; i < 16; i++){
       const px = ((i*173 + t*0.028*(1 + (i%3)*0.4)) % (W + 48)) - 24;
       const py = ((i*97 + t*0.045*(1 + (i%4)*0.25)) % (GROUND + 30)) - 8 + Math.sin(t/500 + i)*5;
       ctx.save(); ctx.translate(px, py); ctx.rotate(t/700 + i);
       ctx.beginPath(); ctx.ellipse(0, 0, 4.6, 2.4, 0, 0, 7); ctx.fill(); ctx.restore();
     }
+  }
+  if(ar.name === "Ember Shrine"){ /* rising embers */
+    ctx.fillStyle = "rgba(255,150,70,0.75)";
+    for(let i = 0; i < 13; i++){
+      const ex = ((i*211 + Math.sin(t/900 + i)*22) % W + W) % W;
+      const ey = GROUND + 26 - ((t*0.03*(1 + (i%3)*0.35) + i*47) % (GROUND - 60));
+      ctx.globalAlpha = 0.25 + (i % 4) * 0.14;
+      ctx.beginPath(); ctx.arc(ex, ey, 1.9 + (i % 3) * 0.7, 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  } else if(ar.name === "Bamboo Grove"){ /* drifting pollen motes */
+    ctx.fillStyle = "rgba(200,255,190,0.6)";
+    for(let i = 0; i < 12; i++){
+      const px = ((i*149 + t*0.016*(1 + (i%3)*0.3)) % (W + 30)) - 15;
+      const py = 90 + ((i*83) % 320) + Math.sin(t/620 + i*1.7)*13;
+      ctx.globalAlpha = 0.14 + (i % 3) * 0.10;
+      ctx.beginPath(); ctx.arc(px, py, 2, 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  } else { /* dojo / rooftop / shadow: slow dust in the light */
+    ctx.fillStyle = "rgba(255,240,210,0.5)";
+    for(let i = 0; i < 14; i++){
+      const px = ((i*167 + t*0.011*(1 + (i%4)*0.22)) % (W + 26)) - 13;
+      const py = 70 + ((i*97) % 330) + Math.sin(t/760 + i*2.1)*10;
+      ctx.globalAlpha = 0.05 + (i % 4) * 0.028;
+      ctx.beginPath(); ctx.arc(px, py, 1.7, 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
   }
 }
 function drawKit(t){
@@ -3174,6 +3402,7 @@ $("endMenuBtn").addEventListener("click", ()=>{ phase = "menu"; fighters = []; o
 function syncSwitches(){
   $("swSfx").classList.toggle("on", save.sound.sfx);
   $("swMusic").classList.toggle("on", save.sound.music);
+  if($("swAmb")) $("swAmb").classList.toggle("on", save.sound.amb !== false);
   $("swScheme").classList.toggle("on", save.scheme === "traditional");
   $("schemeDs").textContent = save.scheme === "traditional"
     ? "Traditional — motion inputs at full power; the SPECIAL button hits at 80%."
@@ -3182,6 +3411,7 @@ function syncSwitches(){
 $("swScheme").addEventListener("click", ()=>{ save.scheme = save.scheme === "traditional" ? "swift" : "traditional"; persist(); syncSwitches(); SFX.ui(); });
 $("swSfx").addEventListener("click", ()=>{ save.sound.sfx = !save.sound.sfx; persist(); syncSwitches(); if(save.sound.sfx) SFX.ui(); });
 $("swMusic").addEventListener("click", ()=>{ save.sound.music = !save.sound.music; persist(); syncSwitches(); if(save.sound.music) startMusic(); else stopMusic(); });
+$("swAmb").addEventListener("click", ()=>{ save.sound.amb = save.sound.amb === false ? true : false; persist(); syncSwitches(); SFX.ui(); });
 /* ---- Wardrobe & Arenas: earn cosmetics with Honor + equip picker ---- */
 function wardRow(it){
   const owned = cosOwned(it.id);
@@ -3328,7 +3558,7 @@ function loop(now){
   if(chromaT > 0) chromaT = Math.max(0, chromaT - raw);
   if(finZoom > 0) finZoom = Math.max(0, finZoom - raw * 0.00016);
   if(!paused) update(dt);
-  syncChrome();
+  syncChrome(); syncAmbience();
   render(now);
 }
 renderHonor(); syncSwitches(); syncTimerUI();
