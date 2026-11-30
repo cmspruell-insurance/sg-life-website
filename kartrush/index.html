@@ -1227,29 +1227,48 @@ document.addEventListener('keydown',function(e){
 document.addEventListener('keyup',function(e){ keys[e.key.toLowerCase()]=false; keys[e.key]=false; });
 function key(name){ return !!keys[name]; }
 /* ---------- steering accuracy (Christopher's phone-test feedback) ----------
-   The raw wheel value was linear (ang/2.4), which made the kart twitchy
-   around centre — a small thumb roll produced a big heading change. Every
-   steering source now runs through shapeSteer():
-   - a near-zero dead zone of 0.022 of lock (≈3° of wheel travel), so a
-     resting thumb never drifts the kart;
-   - a progressive power curve steer = sign(x)·|x|^1.3 — fine, precise
-     control near centre (10% of lock → ~5% of the full turn rate, 50% →
-     ~41%), with full lock still reached at the wheel's extremes so
-     hairpins stay makeable;
-   - the wheel path also passes a ~30ms one-pole smoothing filter
-     (steerSm) that kills pointer jitter while still responding on the
-     same frame — no heavy lerp, no added lag.
+   Every steering source runs through shapeSteer():
+   - a dead zone of 0.045 of lock, so a resting thumb never drifts the
+     kart; the curve is renormalised past the dead zone so full input
+     still means full lock;
+   - a near-linear power curve steer = sign(x)·|x|^1.1 (flattened from
+     1.3 in the CONSISTENCY FIX below — the old mid-range was touchy:
+     50% of lock gave only ~41% of the turn, so small thumb changes
+     swung the kart more than players expected);
+   - the wheel path also passes a ~12ms one-pole smoothing filter
+     (steerSm) — under one frame of lag, just enough to kill pointer
+     jitter (it was 30ms; see the CONSISTENCY FIX).
    Keyboard steering gets the same curve over a slightly finer ramp, so
-   taps nudge and holds sweep, exactly like the wheel. Heading integration
-   in updateKart() is unchanged: turn rate scales linearly with the shaped
-   steer value, so the curve IS the turn-rate curve. */
-var STEER_DZ=0.022, STEER_EXP=1.3, steerSm=0;
+   taps nudge and holds sweep, exactly like the wheel.
+
+   ---------- CONSISTENCY FIX (2026-11-30, Christopher: "Kart rush
+   steering is really off, I can't make consistent turns easily") ------
+   Measured on the shipped build (real input()->updateKart() path, wheel
+   held, speed pinned): the same wheel angle produced turn rates from
+   1.50 rad/s at top speed to 2.33 rad/s at vf 230 — a 43% spread, worst
+   exactly where auto-accelerate keeps changing the speed mid-corner.
+   Three stacked speed couplings caused it: spdF (turn ∝ vf/230), the
+   /(1+vf/1150) divisor in maxTurn, and input()'s spdGain (steer ×0.78
+   at top speed). The player's turn rate is now NORMALISED in
+   updateKart(): above a low-speed floor the speed terms divide out, so
+   a given wheel angle yields the same turn rate anywhere in the racing
+   band (harness-verified flat, ~1.90 rad/s at full lock with the
+   starter kart). The AI keeps the classic speed-coupled model, so pack
+   behaviour and balance are untouched. Also fixed here: full lock now
+   arrives at 85% of wheel travel (WHEEL_LOCK 2.04 rad of the old 2.4)
+   and the wheel angle clamps AT lock, so full lock is easy to hit and
+   hold and unwinding has no dead band. Grabbing the wheel never snaps:
+   pointer deltas accumulate into wheel.ang (verified — a grab at any
+   angle changes steer by exactly 0). */
+var STEER_DZ=0.045, STEER_EXP=1.1, steerSm=0;
+var WHEEL_LOCK=2.04; /* rad of wheel travel for full lock (was 2.4) */
 function shapeSteer(x){
   var ax=Math.abs(x);
   if(ax<=STEER_DZ) return 0;
-  var s=Math.pow(ax,STEER_EXP);
+  var s=Math.pow((ax-STEER_DZ)/(1-STEER_DZ),STEER_EXP);
   return x<0? -s : s;
 }
+function wheelSteerFromAng(){ return Math.max(-1,Math.min(1, wheel.ang/WHEEL_LOCK)); }
 function autoAccelOn(){ return !save.meta.settings || save.meta.settings.autoAccel!==false; }
 function input(dt){
   var target=(key('arrowright')||key('d')?1:0)-(key('arrowleft')||key('a')?1:0);
@@ -1258,24 +1277,19 @@ function input(dt){
   var steer;
   if(wheel.held || Math.abs(wheel.steer)>STEER_DZ){
     var shaped=shapeSteer(wheel.steer);
-    var blend=1-Math.exp(-(dt||0.016)/0.03); /* ~30ms time constant: same-frame response, no jitter */
+    var blend=1-Math.exp(-(dt||0.016)/0.012); /* CONSISTENCY FIX: ~12ms time constant — under one frame of lag (was ~30ms); jitter is already low from the wheel's delta tracking */
     steerSm+=(shaped-steerSm)*blend;
     steer=steerSm;
   } else {
     steer=shapeSteer(kbSteer);
     steerSm=steer; /* park the filter on the live value — a source switch never jumps */
   }
-  /* FEEL PASS: speed-sensitive lock. At top speed the same wheel angle
-     commands ~22% less steer, so straights feel planted instead of
-     twitchy, while low-speed hairpins keep full lock. The shaped curve
-     itself is unchanged — this is a gentle gain on top of it, applied
-     to the player only (input() is player-only; AI uses aiInput()).
-     Measured at vf=500 with this gain (0.833x): turn rates 10% lock
-     0.088 rad/s, 50% 0.713, 100% 1.756 — same proportions, calmer top. */
-  if(G.player && (G.state==='race'||G.state==='countdown')){
-    var spdGain=1-0.22*Math.min(1, Math.abs(G.player.vf)/TOPW);
-    steer*=spdGain;
-  }
+  /* CONSISTENCY FIX: the old FEEL PASS spdGain (steer ×(1−0.22·vf/TOPW))
+     is GONE. It was one of three stacked speed couplings that made the
+     same wheel angle turn up to 43% harder at some speeds than others.
+     Speed normalisation now lives in updateKart() for the player only,
+     where the other two couplings (spdF, maxTurn divisor) can be
+     divided out exactly. */
   return {
     steer: Math.max(-1,Math.min(1,steer)),
     /* FUN PASS: auto-accelerate during the race (research §6.1, Mario Kart
@@ -1310,8 +1324,8 @@ wheelEl.addEventListener('pointermove',function(e){
   var mdx=e.clientX-wheel.cx, mdy=e.clientY-wheel.cy;
   if(mdx*mdx+mdy*mdy<14*14) return; /* under the hub cap: the angle is noise there — skip the sample, keep the last good one */
   var a=Math.atan2(mdy,mdx);
-  wheel.ang=Math.max(-2.4,Math.min(2.4, wheel.ang+angDiff(a,wheel.last)));
-  wheel.last=a; wheel.steer=wheel.ang/2.4;
+  wheel.ang=Math.max(-WHEEL_LOCK,Math.min(WHEEL_LOCK, wheel.ang+angDiff(a,wheel.last))); /* CONSISTENCY FIX: clamp AT lock (was ±2.4) — no dead band past full lock when unwinding */
+  wheel.last=a; wheel.steer=wheelSteerFromAng();
   /* FEEL PASS: the graphic no longer snaps to the raw angle — frame()
      paints it from wheel.disp, a spring-damper that lags and settles
      against fast yanks, so the wheel feels like it has weight. */
@@ -1442,6 +1456,24 @@ function updateKart(k,dt,inp){
   /* steering: progressive, speed-sensitive, quicker while drifting */
   var spdF=Math.max(-1,Math.min(1,k.vf/230));
   var maxTurn=2.75*(0.7+0.4*Math.min(1.15,gripF))/(1+Math.max(0,k.vf)/1150);
+  if(k.isPlayer){
+    /* CONSISTENCY FIX (2026-11-30): the PLAYER's turn rate is normalised
+       across speed. The classic model above stacks two speed terms —
+       spdF (turn ∝ vf/230) and the /(1+vf/1150) divisor — which,
+       measured through the real input path, swung the turn rate for a
+       held wheel angle by 43% across the racing band (peak at vf 230,
+       weakest at top speed), changing mid-corner as auto-accelerate
+       worked. For the player both terms are replaced: spdF keeps only a
+       low-speed floor (full authority by vf 170, so a stationary kart
+       still can't spin in place) and maxTurn uses the constant divisor
+       1.592 — the old formula's value at vf≈680 — so a given wheel
+       angle yields ~1.90 rad/s per unit steer (starter kart) at ANY
+       racing speed. Some speed feel remains below vf 170 (paddock
+       speeds); in the band the response is flat by construction.
+       AI karts keep the classic model — pack behaviour unchanged. */
+    spdF=Math.max(-1,Math.min(1,k.vf/170));
+    maxTurn=2.75*(0.7+0.4*Math.min(1.15,gripF))/1.592;
+  }
   if(k.drift) maxTurn*=1.4;
   if(k.spin<=0 && k.stall<=0) k.heading+=steer*maxTurn*spdF*dt*(k.vf<0?-1:1);
   /* throttle / brake along the heading */
@@ -1634,7 +1666,7 @@ function stepRace(dt){
   if(G.track.pads) G.track.pads.forEach(function(p){ if(p.cool>0) p.cool-=dt; });
   stepParts(dt);
   /* wheel spring-back when released (the graphic follows via wheel.disp) */
-  if(!wheel.held && wheel.ang!==0){ wheel.ang*=Math.pow(0.0018,dt); if(Math.abs(wheel.ang)<0.02) wheel.ang=0; wheel.steer=wheel.ang/2.4; }
+  if(!wheel.held && wheel.ang!==0){ wheel.ang*=Math.pow(0.0018,dt); if(Math.abs(wheel.ang)<0.02) wheel.ang=0; wheel.steer=wheelSteerFromAng(); }
   /* subtle rubber band: keeps the pack honest without visible cheating */
   if(G.mode!=='trial'){
     G.karts.forEach(function(k){ if(k.isPlayer) return; var gap=k.prog-G.player.prog; if(gap>900) k.vf*= (1-0.05*dt); else if(gap<-900) k.vf*= (1+0.045*dt); });
