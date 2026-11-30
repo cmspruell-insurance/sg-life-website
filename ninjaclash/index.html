@@ -948,6 +948,7 @@ let fighters = [], projectiles = [], particles = [], arcs = [], shards = [];
 let comicBursts = [], shockwaves = [], cracks = [], inkSplashes = [];
 let hitStopT = 0, comicIdx = 0;
 const COMIC_WORDS = ["POW!","BAM!","WHAM!","BIFF!","THWACK!"];
+/* PASS3: comic words per attack type — KRAKOOM! / THOOM! / ZWIP! / SPLAT! / BONK! join the pool */
 const COMIC_BY_MOVE = { punch:["POW!","BAM!","BIFF!"], kick:["WHAM!","THWACK!","BONK!"], sword:["ZWIP!","THWACK!","SPLAT!"],
   comboA:["POW!","BIFF!","ZWIP!"], comboB:["BONK!","THOOM!","WHAM!"], signature:["KRAKOOM!","THOOM!","BONK!"],
   break:["KRAKOOM!","THOOM!","SPLAT!"], special:["THOOM!","SPLAT!","KRAKOOM!"], rising:["ZWIP!","WHAM!"],
@@ -1353,9 +1354,13 @@ function applyHit(att, def, moveKey){
       if(moveKey==="sword"||moveKey==="comboB"||moveKey==="signature"||moveKey==="break") SFX.clang(); else if(moveKey==="kick"||moveKey==="comboA") SFX.kick(); else SFX.punch();
       spawnHitSparks(hx, hy, att.def.color, dmg);
       { const heavyHit = dmg >= 10 || moveKey==="break" || moveKey==="signature" || moveKey==="comboB";
-        att.flashT = heavyHit ? 110 : 70; att.flashColor = heavyHit ? att.def.color : "#ffffff";
+        att.flashT = heavyHit ? 110 : 70; att.flashColor = heavyHit ? att.def.color : "#ffffff"; /* PASS3: attacker silhouette flash on the impact frame */
         spawnSpeedLines(hx, hy, att.def.color, heavyHit ? 14 : 8);
-        if(heavyHit){ spawnComicBurst(hx, hy, { color: att.def.color, word: comicWordFor(moveKey) }); triggerHitStop(moveKey==="break"||moveKey==="signature" ? 85 : 60, moveKey==="break" ? 10 : 8); if(moveKey==="break") spawnInkSplash(hx, hy, att.def.color, att.face); spawnDustRing(def.x); zoomPunchT = 90; chromaT = 130; }
+        if(heavyHit){ spawnComicBurst(hx, hy, { color: att.def.color, word: comicWordFor(moveKey) }); triggerHitStop(moveKey==="break"||moveKey==="signature" ? 85 : 60, moveKey==="break" ? 10 : 8); if(moveKey==="break") spawnInkSplash(hx, hy, att.def.color, att.face); spawnDustRing(def.x); zoomPunchT = 90; chromaT = 130;
+          /* PASS3: debris shards scaled by damage on heavy hits */
+          const _shards = Math.min(16, 6 + Math.round(dmg * 1.1));
+          for(let _si=0; _si<_shards; _si++){ const _sa = Math.random()*Math.PI*2, _ssp = 80+Math.random()*260;
+            pushP({ kind: _si%3 ? "spark" : "star", x:hx, y:hy, vx:Math.cos(_sa)*_ssp, vy:Math.sin(_sa)*_ssp-120, t:0, ttl:380+Math.random()*300, color: _si%4 ? "#cbbfa8" : att.def.color, size:3+Math.random()*4 }); } }
         else if(dmg >= 7) triggerHitStop(50, 3); }
       arcs.push({ x:att.x + att.face*55, y:def.y-84, face:att.face, t:0, ttl:170, kind:moveKey, color:att.def.color });
       arcs.push({ x:att.x + att.face*55, y:def.y-84, face:att.face, t:-40, ttl:190, kind:moveKey, color:att.def.color, rOff:12, alphaMul:0.5 });
@@ -2232,7 +2237,7 @@ function render(t){
     if(banner.sub){ ctx.fillStyle = "#f2ecdf"; ctx.font = "700 15px system-ui"; ctx.fillText(banner.sub, 0, 24); }
     ctx.restore();
   }
-  if(announce && announce.text==="K.O.!"){
+  if(announce && announce.text==="K.O.!"){ /* PASS3: halftone burst backdrop behind the K.O.! text */
     const ka = (announce.t > announce.ttl-300 ? Math.max(0, (announce.ttl-announce.t)/300) : Math.min(1, announce.t/150)) * 0.55;
     const kr = 150 + Math.min(1, announce.t/300)*90;
     ctx.save(); ctx.globalAlpha = ka; ctx.translate(W/2, H/2 - 60); ctx.beginPath();
