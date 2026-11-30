@@ -29,6 +29,9 @@ button{touch-action:manipulation}
 @media(pointer:coarse){.touchbtns{display:flex}}
 #shopPacks button,#boostItems button{background:#ffd166;color:#231a04}
 .meter{height:10px;background:#2c3050;border-radius:99px;overflow:hidden;min-width:120px;flex:1}
+#storyBar{padding:7px 12px;background:linear-gradient(180deg,#3a2c10,#241a08);color:#ffd166;font-weight:700;font-size:.92rem;text-align:center;z-index:5;box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+#storyEndModal button,#storyBriefModal button{width:100%}
+#storyList button{width:100%;text-align:left}
 .meter i{display:block;height:100%;background:linear-gradient(90deg,#e8a33d,#ffd166,#fff0b3);box-shadow:0 0 8px rgba(255,209,102,.55)}
 </style>
 <style>
@@ -71,6 +74,7 @@ body.pc-playing:not(.pc-paused) #pcZoom{display:block}
     <button id="btnPause" type="button">⏸ Pause</button>
     <button id="btnMute" type="button">🔊 Sound</button>
   </div>
+  <div id="storyBar" hidden><span id="storyObj"></span></div>
   <canvas id="cv"></canvas>
   <div class="bar">
     <span style="font-size:.85rem">Breath</span><div class="meter"><i id="breathBar" style="width:100%"></i></div>
@@ -113,6 +117,8 @@ body.pc-playing:not(.pc-paused) #pcZoom{display:block}
       <p style="font-size:.85rem;margin-top:8px">Volume <input type="range" id="volSlider" min="0" max="100" value="80" style="vertical-align:middle"> · Armory &amp; 🏦 Bank live in the 🛒 Store panel (bottom-right).</p>
     </div>
     <button class="primary" id="btnStart" type="button">▶ START</button>
+    <button id="btnStory" type="button" style="width:100%;margin-top:12px">📖 Story Mode — The Barlowe Syndicate</button>
+    <p style="font-size:.85rem;opacity:.85;margin-top:6px">A six-chapter campaign: you're Jack "Longshot" Mercer, Ada Ruiz works the radio, and a syndicate is taking Miller's Creek apart. Hit only the men Ada names — civilians are no-shoot.</p>
     <p style="font-size:.88rem;opacity:.85;margin-top:10px">Move mouse / drag to aim · Click or Space fires · Shift = breath · R reloads · Z or wheel = zoom · P/Esc pauses · Satellite mode: tap/click to designate a strike — it lands 0.5s later, so lead your target!</p>
   </div>
 </div>
@@ -129,6 +135,28 @@ body.pc-playing:not(.pc-paused) #pcZoom{display:block}
 <div class="modal" id="endModal" hidden>
   <div class="card"><h2 id="endTitle">Match over</h2><p id="endText"></p>
     <button class="primary" id="btnAgain" type="button">▶ Play again</button></div>
+</div>
+<div class="modal" id="storyModal" hidden>
+  <div class="card"><h2>📖 The Barlowe Syndicate</h2>
+    <p style="font-size:.92rem">Miller's Creek is being taken over one business at a time. You're Jack "Longshot" Mercer. Ada Ruiz works the radio. Clear the chapters in order — any chapter you've finished can be replayed.</p>
+    <div id="storyList" style="text-align:left;margin:12px 0;display:flex;flex-direction:column;gap:8px"></div>
+    <button class="primary" id="btnStoryClose" type="button">Close</button></div>
+</div>
+<div class="modal" id="storyBriefModal" hidden>
+  <div class="card"><h2 id="storyBriefTitle"></h2>
+    <p id="storyBriefText" style="text-align:left"></p>
+    <p id="storyBriefIntel" style="text-align:left;margin-top:10px"></p>
+    <p id="storyBriefCond" style="font-size:.88rem;opacity:.9;margin-top:8px"></p>
+    <button class="primary" id="btnStoryBegin" type="button">▶ Begin Chapter</button>
+    <button id="btnStoryBack" type="button" style="margin-top:8px">← Chapter List</button></div>
+</div>
+<div class="modal" id="storyEndModal" hidden>
+  <div class="card"><h2 id="storyEndTitle"></h2>
+    <p id="storyEndText" style="text-align:left"></p>
+    <p id="storyEndReward" style="margin-top:8px;color:#ffd166;font-weight:700"></p>
+    <button class="primary" id="btnStoryNext" type="button">Next Chapter ▶</button>
+    <button id="btnStoryRetry" type="button" style="margin-top:8px">↻ Replay Chapter</button>
+    <button id="btnStoryList2" type="button" style="margin-top:8px">📖 Chapter List</button></div>
 </div>
 <script>
 /* ============================================================================
@@ -528,7 +556,7 @@ function rifleById(id){ return RIFLES[id]||RIFLES.scout; }
 function canBuyRifle(saveObj,rifle){ if(!rifle||!saveObj) return {ok:false,reason:'unknown'}; if(saveObj.meta.rifles&&saveObj.meta.rifles[rifle.id]) return {ok:false,reason:'owned'}; if(rifle.grade && gradeRank(playerGrade(saveObj))<gradeRank(rifle.grade)) return {ok:false,reason:'grade',need:rifle.grade}; return {ok:true}; }
 function buyRifle(saveObj,rifle,currency){ var chk=canBuyRifle(saveObj,rifle); if(!chk.ok) return chk; if(currency==='gold'){ if((saveObj.meta.gold|0)<rifle.gold) return {ok:false,reason:'gold'}; saveObj.meta.gold-=rifle.gold; } else { if((saveObj.meta.bank|0)<rifle.marks) return {ok:false,reason:'marks'}; saveObj.meta.bank-=rifle.marks; } saveObj.meta.rifles[rifle.id]=true; saveObj.meta.rifle=rifle.id; return {ok:true}; }
 function convertMarks(saveObj,amount){ /* amount in Marks; bank-only, never lifetime */ if(!saveObj) return {ok:false,reason:'nosave'}; if(amount!=='max' && (!amount||amount<100||amount%100!==0)) return {ok:false,reason:'amount'}; var amt = amount==='max' ? Math.floor((saveObj.meta.bank|0)/100)*100 : amount; if(amt<100||(saveObj.meta.bank|0)<amt) return {ok:false,reason:'funds'}; saveObj.meta.bank-=amt; var g=amt/100; saveObj.meta.gold=(saveObj.meta.gold|0)+g; saveObj.meta.goldFromConvert=(saveObj.meta.goldFromConvert|0)+g; return {ok:true,gold:g,converted:amt}; }
-function migrateSave(sv){ if(!sv||typeof sv!=='object') sv={}; if(typeof sv.best!=='number') sv.best=0; if(!sv.meta||typeof sv.meta!=='object') sv.meta={}; if(typeof sv.meta.bank!=='number') sv.meta.bank=0; if(typeof sv.meta.lifetime!=='number') sv.meta.lifetime=0; if(!sv.meta.owned||typeof sv.meta.owned!=='object') sv.meta.owned={}; if(typeof sv.meta.gold!=='number') sv.meta.gold=0; if(typeof sv.meta.goldFromConvert!=='number') sv.meta.goldFromConvert=0; if(!sv.meta.rifles||typeof sv.meta.rifles!=='object') sv.meta.rifles={}; if(!sv.meta.rifles.scout) sv.meta.rifles.scout=true; if(!sv.meta.rifle||!RIFLES[sv.meta.rifle]) sv.meta.rifle='scout'; if(!sv.settings||typeof sv.settings!=='object') sv.settings={}; if(['standard','warzone','night','satellite'].indexOf(sv.settings.mode)<0) sv.settings.mode='standard'; if(typeof sv.settings.muted!=='boolean') sv.settings.muted=false; if(typeof sv.settings.volume!=='number') sv.settings.volume=0.8; return sv; }
+function migrateSave(sv){ if(!sv||typeof sv!=='object') sv={}; if(typeof sv.best!=='number') sv.best=0; if(!sv.meta||typeof sv.meta!=='object') sv.meta={}; if(typeof sv.meta.bank!=='number') sv.meta.bank=0; if(typeof sv.meta.lifetime!=='number') sv.meta.lifetime=0; if(!sv.meta.owned||typeof sv.meta.owned!=='object') sv.meta.owned={}; if(typeof sv.meta.gold!=='number') sv.meta.gold=0; if(typeof sv.meta.goldFromConvert!=='number') sv.meta.goldFromConvert=0; if(!sv.meta.rifles||typeof sv.meta.rifles!=='object') sv.meta.rifles={}; if(!sv.meta.rifles.scout) sv.meta.rifles.scout=true; if(!sv.meta.rifle||!RIFLES[sv.meta.rifle]) sv.meta.rifle='scout'; if(!sv.settings||typeof sv.settings!=='object') sv.settings={}; if(['standard','warzone','night','satellite'].indexOf(sv.settings.mode)<0) sv.settings.mode='standard'; if(typeof sv.settings.muted!=='boolean') sv.settings.muted=false; if(typeof sv.settings.volume!=='number') sv.settings.volume=0.8; if(!sv.story||typeof sv.story!=='object') sv.story={done:{}}; if(!sv.story.done||typeof sv.story.done!=='object') sv.story.done={}; return sv; }
 function satelliteUnlocked(saveObj){ return gradeRank(playerGrade(saveObj))>=gradeRank('Expert') || !!(saveObj&&saveObj.meta&&saveObj.meta.rifles&&saveObj.meta.rifles.longbow); }
 var SAT_DELAY=0.5;
 function makePendingStrike(x,y,nowS){ return {x:x,y:y,at:nowS+SAT_DELAY,designatedAt:nowS}; }
@@ -552,6 +580,7 @@ var aimX=0.5, aimY=0.5, zoom=2, wind=0, windTimer=0, spawnT=0, lastT=0;
 var targets=[], particles=[], popups=[], tracer=null, impacts=[];
 var gustT=6, gustActive=0, gustWind=0, vehicles=[], satPending=[], satZones=[], satBuildings=[], satStrikes=8, satDrift=0, heartT=0, wasHolding=false, satSpawnT=0;
 var teach=false, teachActive=false, teachStage=0, teachHits=0, kickT=0, slowT=0, roundRamp=1;
+var storyActive=false, storyChapter=-1, storyDown=0, storyEnded=false;
 /* FUN PASS tuning constants (research spec S11): breath hold window BREATH_HOLD_S = 3.5s (band 3-4s, scales with meter so Big Lungs keeps the same window); sway floor while holding = SWAY_BREATH_FLOOR (band 10-20%); refill full in BREATH_REFILL_S = 2.5s (band ~2-3s); impact markers live IMPACT_LIFE_S (must be >=1s). */
 var BREATH_HOLD_S=3.5, BREATH_REFILL_S=2.5, SWAY_BREATH_FLOOR=0.15, IMPACT_LIFE_S=3;
 function hitPad(){ return round<=1?1.3 : round===2?1.18 : 1.1; } /* generous early hitboxes: a graze ring beyond the visual plate still counts */
@@ -664,7 +693,7 @@ function spawnTeachTarget(stage){
 function swayAmp(){ var a = 6+2.5*zoom; a*=curRifle().sway; if(owned('steadyGrip')) a*=0.75; if(holdingBreath&&!exhausted) a*=SWAY_BREATH_FLOOR; if(exhausted) a*=1.6; if(teachActive) a*=(teachStage===0?0.12:0.55); return a; }
 function swayAt(t){ var a=swayAmp(); var sx=Math.sin(t*1.3)*a + Math.sin(t*0.7+2)*a*0.4; var sy=Math.sin(t*1.7+1)*a*0.7; if(zoom>=4) { sx+=Math.sin(t*7)*1.6; sy+=Math.cos(t*7)*1.2; } return {x:sx,y:sy}; } /* heartbeat pulse at high zoom */
 
-function startMatch(){ save=loadSave(); Snd.init(); if(curMode()==='satellite' && !satelliteUnlocked(save)){ save.settings.mode='standard'; persist(); refreshModeUI(); popup('Satellite locked — needs Expert grade or the Longbow', W/2, H*0.3, '#ff5d5d', 20); } score=0; round=1; combo=0; shots=0; teach = (save.best===0 && (save.meta.lifetime|0)===0 && curMode()==='standard'); teachActive=false; teachStage=0; teachHits=0; slowT=0; kickT=0; startRound(); document.getElementById('startModal').hidden=true; document.getElementById('endModal').hidden=true; state='play'; paused=false; }
+function startMatch(){ save=loadSave(); storyActive=false; storyChapter=-1; hideStoryUI(); Snd.init(); if(curMode()==='satellite' && !satelliteUnlocked(save)){ save.settings.mode='standard'; persist(); refreshModeUI(); popup('Satellite locked — needs Expert grade or the Longbow', W/2, H*0.3, '#ff5d5d', 20); } score=0; round=1; combo=0; shots=0; teach = (save.best===0 && (save.meta.lifetime|0)===0 && curMode()==='standard'); teachActive=false; teachStage=0; teachHits=0; slowT=0; kickT=0; startRound(); document.getElementById('startModal').hidden=true; document.getElementById('endModal').hidden=true; state='play'; paused=false; }
 function startRound(){ timeLeft=60; ammo=5; boltT=0; reloadT=0; breath=100; exhausted=false; targets=[]; impacts=[]; spawnT=0; gustT=5+Math.random()*5; gustActive=0; satPending=[]; var baseWind = curMode()==='warzone' ? 8 : 6; wind=Math.round((Math.random()*baseWind-baseWind/2))*(1+round*0.5); wind=Math.max(-9,Math.min(9,wind)); if(wind===0) wind=2; windTimer=8;
   teachActive = (teach && round===1); if(teachActive){ teachStage=0; teachHits=0; wind=0; }
   if(curMode()==='satellite'){ satStrikes=8; ammo=satStrikes; satBuildings=[]; var nb=6+round; for(var bi=0;bi<nb;bi++) satBuildings.push({x:0.08+Math.random()*0.8,y:0.12+Math.random()*0.7,w:0.09+Math.random()*0.1,h:0.08+Math.random()*0.1}); satZones=[]; for(var zi=0;zi<2;zi++) satZones.push({x:0.15+Math.random()*0.7,y:0.2+Math.random()*0.6,r:0.055,label:'NO-STRIKE'}); for(var si=0;si<4+round;si++) newSatTarget(); }
@@ -686,7 +715,7 @@ function popup(txt,x,y,c,sz){ popups.push({txt:txt,x:x,y:y,c:c||'#fff',sz:sz||22
 function reload(){ if(curMode()==='satellite') return; if(reloadT>0||ammo===5) return; reloadT=1.6; Snd.reloadSnd(); }
 function fire(now){
   if(state!=='play'||paused) return;
-  if(curMode()==='satellite'){ designateStrike(aimX,aimY,now/1000); return; }
+  if(curMode()==='satellite' && !storyActive){ designateStrike(aimX,aimY,now/1000); return; }
   if(boltT>0||reloadT>0) return;
   if(ammo<=0){ reload(); return; }
   ammo--; shots++; var rf=curRifle(); boltT = rf.bolt * (owned('fastBolt')?0.65/0.9:1); Snd.bolt();
@@ -698,7 +727,7 @@ function fire(now){
      against RAW world coords and ignored aim entirely, so a target visually centred under the reticle
      still missed - only targets spawning near raw centre could ever be hit. Wind pushes the BULLET:
      the impact lands downwind of the crosshair, so you aim INTO the wind, as the tutorial teaches. */
-  var sc=zoom/2, shx=(0.5-aimX)*W*0.5, shy=(0.5-aimY)*H*0.5;
+  var sc=zoom/2, shx=(0.5-aimX)*W, shy=(0.5-aimY)*H; /* full-field pan (rescue): the old half-shift capped the view centre to the middle half of the field, so targets spawning in the outer quarters could never be centred at all */
   /* nearest target within its padded radius wins; CEASE FIRE boards keep their exact visual radius. Also track the nearest miss for near/far classification. */
   var hit=null, hitNorm=1e9, nearNorm=1e9, nearDx=0, nearDy=0, pad=hitPad(), nearIx=cx, hitIx=cx;
   targets.forEach(function(t){
@@ -724,6 +753,7 @@ function fire(now){
     else { Snd.thud(); popup('MISS',cx,cy-30,'#ccc',20); }
     return; }
   targets.splice(targets.indexOf(hit),1);
+  if(storyActive){ storyResolve(hit); return; }
   if(hit.type==='noshoot'){ score=Math.max(0,score-150); combo=0; Snd.buzz(); popup('\u26d4 CEASE FIRE \u2014 NO-SHOOT! \u2212150',cx,cy-34,'#ff5d5d',26); return; }
   var graze = hitNorm>1.0;
   var rs=ringScore(Math.min(hitNorm,1.0));
@@ -776,11 +806,11 @@ function drawSatellite(now){
 function drawRifleSilhouette(cx,cy,R){ var rf=curRifle(); var bx=cx+R*0.52, by=cy+R*0.78, bl=R*(0.24+rf.zooms[rf.zooms.length-1]*0.02); ctx.save(); ctx.globalAlpha=0.9; ctx.fillStyle=rf.body; ctx.fillRect(bx,by,bl,R*0.045); ctx.fillRect(bx+bl*0.25,by+R*0.04,R*0.1,R*0.05); ctx.fillStyle=rf.scope; ctx.fillRect(bx+bl*0.35,by-R*0.045,bl*0.34,R*0.035); ctx.beginPath(); ctx.arc(bx+bl*0.52,by-R*0.028,R*0.026,0,7); ctx.fill(); var boltP = boltT>0 ? Math.sin(Math.min(1,boltT/Math.max(0.05,rf.bolt))*Math.PI) : 0; ctx.fillStyle='#ffd166'; ctx.beginPath(); ctx.arc(bx+bl*0.3+boltP*bl*0.16, by-R*0.012, R*0.02, 0, 7); ctx.fill(); /* bolt handle cycles while boltT runs */
   ctx.fillStyle='#ffd166'; ctx.font='bold '+(10*devicePixelRatio)+'px sans-serif'; ctx.textAlign='left'; ctx.fillText(rf.name,bx,by+R*0.13); ctx.restore(); }
 function draw(now){
-  if(curMode()==='satellite' && (state==='play'||state==='over')){ drawSatellite(now); return; }
+  if(curMode()==='satellite' && !storyActive && (state==='play'||state==='over')){ drawSatellite(now); return; }
   var t=now/1000;
   ctx.clearRect(0,0,W,H);
   /* hillside range (unscoped backdrop) */
-  var mode=curMode();
+  var mode=storyActive?'standard':curMode();
   var g=ctx.createLinearGradient(0,0,0,H);
   if(mode==='warzone'){ g.addColorStop(0,'#e8c98a'); g.addColorStop(0.45,'#c9a35f'); g.addColorStop(1,'#9a7a3f'); }
   else if(mode==='night'){ g.addColorStop(0,'#060a06'); g.addColorStop(0.45,'#0c140c'); g.addColorStop(1,'#101a10'); }
@@ -801,17 +831,27 @@ function draw(now){
   ctx.save(); ctx.beginPath(); ctx.arc(cx,cy,R,0,7); ctx.clip();
   ctx.translate(cx,cy); ctx.scale(zoom/2,zoom/2); ctx.translate(-cx,-cy);
   /* shift world by aim */
-  ctx.save(); ctx.translate((0.5-aimX)*W*0.5,(0.5-aimY)*H*0.5);
+  ctx.save(); ctx.translate((0.5-aimX)*W,(0.5-aimY)*H); /* full-field pan - must match fire()'s shift exactly */
   /* textured terrain inside the glass + atmospheric haze + heat shimmer */
   ctx.drawImage(LYR.ground,0,0);
   ctx.fillStyle=mode==='night'?'rgba(120,255,160,.05)':'rgba(255,255,255,.10)'; ctx.fillRect(0,H*0.34,W,H*0.10);
   ctx.save(); ctx.globalAlpha=0.05; ctx.fillStyle='#fff'; for(var shb=0;shb<3;shb++){ var shy2=H*(0.55+shb*0.13)+Math.sin(t*2.2+shb*2)*3*devicePixelRatio; ctx.fillRect(0,shy2,W,5*devicePixelRatio); } ctx.restore();
   var aimedTg=null, aimedD=1e18;
-  targets.forEach(function(tg){ var sx2=cx+(zoom/2)*((tg.x*W)+(0.5-aimX)*W*0.5-cx), sy2=cy+(zoom/2)*((tg.y*H)+(0.5-aimY)*H*0.5-cy); var dd=Math.hypot(sx2-cx,sy2-cy); if(dd<aimedD){ aimedD=dd; aimedTg=tg; } });
+  targets.forEach(function(tg){ var sx2=cx+(zoom/2)*((tg.x*W)+(0.5-aimX)*W-cx), sy2=cy+(zoom/2)*((tg.y*H)+(0.5-aimY)*H-cy); var dd=Math.hypot(sx2-cx,sy2-cy); if(dd<aimedD){ aimedD=dd; aimedTg=tg; } });
   targets.forEach(function(tg){
     var tx=tg.x*W, ty=tg.y*H, tr=tg.r*devicePixelRatio;
-    ctx.fillStyle='#8a6d3b'; ctx.fillRect(tx-3,ty,tr*0+6, H*0.1); /* post */
-    if(mode==='night' && tg.type!=='noshoot'){
+    if(tg.type!=='bad'&&tg.type!=='civ'){ ctx.fillStyle='#8a6d3b'; ctx.fillRect(tx-3,ty,tr*0+6, H*0.1); /* post */ }
+    if(tg.type==='bad'||tg.type==='civ'){
+      /* story person: identified by clothing colour and hat, exactly as Ada briefed - never pre-marked as a target */
+      var pw=tr*0.52, ph=tr*1.05;
+      ctx.fillStyle='rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(tx,ty+ph*0.98,pw*1.15,tr*0.12,0,0,7); ctx.fill(); /* ground shadow */
+      ctx.fillStyle=tg.pants||'#2e2a26'; ctx.fillRect(tx-pw*0.62,ty+ph*0.25,pw*0.5,ph*0.72); ctx.fillRect(tx+pw*0.12,ty+ph*0.25,pw*0.5,ph*0.72); /* legs */
+      ctx.fillStyle=tg.color; ctx.beginPath(); ctx.moveTo(tx-pw,ty+ph*0.32); ctx.lineTo(tx-pw*0.82,ty-ph*0.42); ctx.quadraticCurveTo(tx,ty-ph*0.58,tx+pw*0.82,ty-ph*0.42); ctx.lineTo(tx+pw,ty+ph*0.32); ctx.closePath(); ctx.fill(); /* coat */
+      ctx.fillStyle='rgba(255,255,255,.16)'; ctx.fillRect(tx-1,ty-ph*0.4,2,ph*0.68); /* coat opening */
+      ctx.fillStyle=tg.skin||'#d9a066'; ctx.beginPath(); ctx.arc(tx,ty-ph*0.68,tr*0.21,0,7); ctx.fill(); /* head */
+      if(tg.hat==='cap'){ ctx.fillStyle=tg.color; ctx.beginPath(); ctx.arc(tx,ty-ph*0.74,tr*0.21,Math.PI,0); ctx.fill(); ctx.fillRect(tx,ty-ph*0.74,tr*0.3,tr*0.05); }
+      else if(tg.hat==='brim'){ ctx.fillStyle='#241f1a'; ctx.fillRect(tx-tr*0.3,ty-ph*0.78,tr*0.6,tr*0.06); ctx.fillRect(tx-tr*0.17,ty-ph*0.97,tr*0.34,tr*0.2); }
+    } else if(mode==='night' && tg.type!=='noshoot'){
       var hg2=ctx.createRadialGradient(tx,ty,1,tx,ty,tr*1.15); hg2.addColorStop(0,'rgba(255,255,245,.98)'); hg2.addColorStop(0.5, tg.type==='gold'?'rgba(255,215,0,.95)':'rgba(255,150,50,.92)'); hg2.addColorStop(1,'rgba(255,70,0,0)'); ctx.fillStyle=hg2; ctx.beginPath(); ctx.arc(tx,ty,tr*1.15,0,7); ctx.fill();
       ctx.fillStyle='rgba(10,10,10,.85)'; ctx.beginPath(); ctx.arc(tx,ty,tr*0.14,0,7); ctx.fill();
     } else if(tg.type==='vehicle'){
@@ -868,17 +908,17 @@ function draw(now){
 }
 function syncHud(){
   document.getElementById('hScore').textContent=score;
-  document.getElementById('hRound').textContent=(round||'–')+'/3';
+  document.getElementById('hRound').textContent=storyActive?('📖 '+(storyChapter+1)+'/6'):((round||'–')+'/3');
   document.getElementById('hTime').textContent=Math.ceil(timeLeft);
   document.getElementById('hCombo').textContent='×'+comboMult(combo).toFixed(2).replace(/\.?0+$/,'');
   document.getElementById('hAmmo').textContent=ammo+'/5';
   document.getElementById('hWind').textContent=(wind>0?'→ ':wind<0?'← ':'')+Math.abs(wind);
   document.getElementById('hBank').textContent=save.meta.bank;
   document.getElementById('hGold').textContent=save.meta.gold|0;
-  document.getElementById('hMode').textContent={standard:'Standard',warzone:'War Zone',night:'Night Ops',satellite:'Satellite'}[curMode()]||'Standard';
+  document.getElementById('hMode').textContent=storyActive?'Story':({standard:'Standard',warzone:'War Zone',night:'Night Ops',satellite:'Satellite'}[curMode()]||'Standard');
   document.getElementById('hRifle').textContent=curRifle().name;
   document.getElementById('btnMute').textContent=save.settings.muted?'🔇 Muted':'🔊 Sound';
-  if(curMode()==='satellite') document.getElementById('hAmmo').textContent=satStrikes+' strikes';
+  if(curMode()==='satellite' && !storyActive) document.getElementById('hAmmo').textContent=satStrikes+' strikes';
   document.getElementById('hLevel').textContent=levelFor(save.meta.lifetime);
   document.getElementById('hBest').textContent=save.best;
   document.getElementById('breathBar').style.width=Math.max(0,breath)+'%';
@@ -890,7 +930,7 @@ function loop(now){
   kickT=Math.max(0,kickT-dt*6);
   roundRamp=0.7+0.3*Math.max(0,Math.min(1,1-timeLeft/60)); /* sawtooth: every round opens at ~70% difficulty (breather after the last peak) and peaks at its end */
   if(state==='play'&&!paused){
-    timeLeft-=dt; if(timeLeft<=0){ endRound(); }
+    timeLeft-=dt; if(timeLeft<=0){ if(storyActive) storyFail('time'); else endRound(); }
     boltT=Math.max(0,boltT-dt); reloadT=Math.max(0,reloadT-dt); if(reloadT>0&&reloadT-dt<=0) {}
     if(reloadT===0&&window._wasReloading){ ammo=5; window._wasReloading=false; }
     if(reloadT>0) window._wasReloading=true;
@@ -899,17 +939,17 @@ function loop(now){
     else { breath+=(maxB/BREATH_REFILL_S)*dt; if(breath>maxB) breath=maxB; if(exhausted&&breath>40) exhausted=false; }
     breath=Math.min(breath,maxB);
     var wMax = curMode()==='warzone'?9:6;
-    windTimer-=dt; if(windTimer<=0){ windTimer=8; if(!teachActive){ wind=Math.max(-wMax,Math.min(wMax, wind+Math.round(Math.random()*(curMode()==='warzone'?6:4)-(curMode()==='warzone'?3:2)))); if(!wind) wind=1; } }
+    windTimer-=dt; if(windTimer<=0){ windTimer=8; if(!teachActive && !storyActive){ wind=Math.max(-wMax,Math.min(wMax, wind+Math.round(Math.random()*(curMode()==='warzone'?6:4)-(curMode()==='warzone'?3:2)))); if(!wind) wind=1; } }
     if(curMode()==='warzone'){ gustT-=dt; if(gustT<=0 && gustActive<=0){ gustActive=1.6; gustWind=(Math.random()<0.5?-1:1)*(3+Math.round(Math.random()*3)); gustT=6+Math.random()*7; popup('💨 DUST GUST — flag snap!', W/2, H*0.22, '#a34d12', 22); Snd.windLevel(effWind()); } if(gustActive>0) gustActive-=dt; }
     Snd.windLevel(effWind());
     if(holdingBreath&&!wasHolding) Snd.breath(true); if(!holdingBreath&&wasHolding) Snd.breath(false); wasHolding=holdingBreath;
     if(zoom>=4 && curMode()!=='satellite'){ heartT-=dt; if(heartT<=0){ heartT=0.85; Snd.heart(); } }
-    if(curMode()==='satellite'){
+    if(curMode()==='satellite' && !storyActive){
       resolveSatPending(now/1000);
       satSpawnT-=dt; if(satSpawnT<=0){ satSpawnT=2.6; if(targets.length<5+round) newSatTarget(); }
       targets.forEach(function(tg){ tg.life-=dt; var dx=tg.wx-tg.x, dy=tg.wy-tg.y, dd=Math.hypot(dx,dy); if(dd<0.01){ tg.wx=0.1+Math.random()*0.8; tg.wy=0.15+Math.random()*0.65; } else { tg.x+=dx/dd*tg.speed*dt; tg.y+=dy/dd*tg.speed*dt; } });
     } else {
-    spawnT-=dt; if(spawnT<=0){ spawnT=Math.max(0.7,(1.8-round*0.3)/roundRamp); if(teachActive){ if(targets.length===0) spawnTeachTarget(teachStage); } else if(targets.length<5+round) newTarget(); }
+    if(!storyActive){ spawnT-=dt; if(spawnT<=0){ spawnT=Math.max(0.7,(1.8-round*0.3)/roundRamp); if(teachActive){ if(targets.length===0) spawnTeachTarget(teachStage); } else if(targets.length<5+round) newTarget(); } }
     targets.forEach(function(tg){ tg.life-=dt; tg.x+=tg.vx*dt; if(tg.x<0.06||tg.x>0.94) tg.vx*=-1; });
     }
     targets=targets.filter(function(tg){ return tg.life>0; });
@@ -974,6 +1014,189 @@ document.getElementById('btnMute').addEventListener('click',function(){ save.set
 document.getElementById('volSlider').addEventListener('input',function(){ save.settings.volume=this.value/100; if(save.settings.volume>0) save.settings.muted=false; persist(); Snd.setVol(); syncHud(); });
 setInterval(function(){ if(state!=='play'){ var fresh=loadSave(); if(fresh.meta.bank!==save.meta.bank||fresh.meta.gold!==save.meta.gold||fresh.meta.rifle!==save.meta.rifle||fresh.best!==save.best){ save=fresh; refreshModeUI(); } } },1200);
 resize(); syncHud(); refreshModeUI(); requestAnimationFrame(loop);
+
+/* ================= STORY MODE — The Barlowe Syndicate =================
+   A six-chapter campaign on the range engine. You are Jack "Longshot" Mercer;
+   Ada Ruiz works the radio. Precision rules, same soul as CEASE FIRE: only the
+   men Ada names count. A civilian hit fails the chapter. Rewards are EARNED
+   Marks through the same bank free play uses (Gold finale bonus on first clear).
+   Nothing is sold; the campaign rides inside the existing unlock. */
+var STORY_CHAPTERS=[
+ { title:'Chapter 1 — The Red Jacket',
+   brief:'The Barlowe syndicate has been squeezing every shop on Main Street, and tonight their enforcer collects in person at the old lumber warehouse. Ada has eyes on the yard.',
+   intel:'TARGET: Ray Delgado, the enforcer — RED jacket, cap, standing by the warehouse door. Everyone else in the yard is a working civilian. They are NO-SHOOT.',
+   cond:'120m · no wind · 75 seconds', dist:120, wind:0, time:75, marks:150, gold:0,
+   radio:'Ada: "That\'s him in the red jacket, Jack. Clean shot. Nobody else."',
+   persons:[
+     {kind:'bad', desc:'the man in the RED jacket', color:'#c1272d', hat:'cap', x:0.62, y:0.55, r:34, vx:0},
+     {kind:'civ', desc:'a dockworker', color:'#5b6b7a', hat:'cap', x:0.30, y:0.58, r:32, vx:0},
+     {kind:'civ', desc:'a woman in a tan coat', color:'#b09a72', hat:null, x:0.45, y:0.50, r:32, vx:0.012},
+     {kind:'civ', desc:'an old man in gray', color:'#7a7a7a', hat:'brim', x:0.80, y:0.60, r:32, vx:0}],
+   outro:'Delgado folds. The yard goes quiet, and for the first time in months the warehouse crew finishes a shift without paying for the privilege. Ada: "One down. They\'ll notice he\'s missing by morning."' },
+ { title:'Chapter 2 — The Card Room',
+   brief:'Delgado\'s pockets held a take sheet from the Silver Dollar\'s back-room card game. The syndicate\'s gambling money moves through one man, and tonight he counts it on the patio where everyone can see him — because nobody in Miller\'s Creek dares look.',
+   intel:'TARGET: Frankie Bloom, the bookie — GREEN vest, bare head, counting money at the patio rail. The staff and players around him are civilians. NO-SHOOT.',
+   cond:'180m · light wind 2 · 75 seconds', dist:180, wind:2, time:75, marks:200, gold:0,
+   radio:'Ada: "Green vest, patio rail, counting like he owns the town. He kind of does, Jack. End that."',
+   persons:[
+     {kind:'bad', desc:'the bookie in the GREEN vest', color:'#2e7d32', hat:null, x:0.35, y:0.54, r:30, vx:0},
+     {kind:'civ', desc:'a man in a brown coat', color:'#8a6d4f', hat:null, x:0.18, y:0.60, r:30, vx:0},
+     {kind:'civ', desc:'a waiter in a white shirt', color:'#cfd4d6', hat:null, x:0.55, y:0.52, r:30, vx:0.015},
+     {kind:'civ', desc:'a woman in a blue-gray dress', color:'#4f5b73', hat:null, x:0.72, y:0.58, r:30, vx:0},
+     {kind:'civ', desc:'a man in a plum coat', color:'#6e5a7a', hat:'brim', x:0.86, y:0.52, r:30, vx:0}],
+   outro:'Bloom\'s count stops mid-stack. In his ledger: a single word next to Friday\'s money — SILO. Ada: "I know that place. My uncle lost his farm\'s whole harvest money there. Be ready for two of them."' },
+ { title:'Chapter 3 — Two at the Grain Silo',
+   brief:'Every Friday the card money and the Main Street money meet at the grain silo and leave town in one truck. Two bagmen make the handoff. If the truck rolls, the trail goes cold for a month.',
+   intel:'TARGETS: the bagman in the BLUE coat, standing at the silo door — and the bagman in the GRAY suit and hat, walking the truck. The drivers and hands are civilians. NO-SHOOT.',
+   cond:'240m · wind 3 · 90 seconds', dist:240, wind:3, time:90, marks:250, gold:0,
+   radio:'Ada: "Blue coat at the door, gray suit on the move. Both of them, Jack — the truck cannot roll."',
+   persons:[
+     {kind:'bad', desc:'the bagman in the BLUE coat', color:'#2456a6', hat:null, x:0.30, y:0.52, r:27, vx:0},
+     {kind:'bad', desc:'the bagman in the GRAY suit and hat', color:'#55565c', hat:'brim', x:0.66, y:0.58, r:27, vx:0.025},
+     {kind:'civ', desc:'a truck driver in overalls', color:'#6b7c59', hat:'cap', x:0.48, y:0.60, r:27, vx:0},
+     {kind:'civ', desc:'a woman in a rust coat', color:'#9a5a3c', hat:null, x:0.82, y:0.52, r:27, vx:-0.012},
+     {kind:'civ', desc:'a hand in a canvas jacket', color:'#a08b62', hat:'cap', x:0.14, y:0.56, r:27, vx:0}],
+   outro:'The truck never rolls. In the gray suit\'s pocket: a toll ledger — every trucker in the valley paying the syndicate to cross their own bridge. Ada: "That bridge was built by my grandfather\'s crew. Take it back, Jack."' },
+ { title:'Chapter 4 — The Bridge Toll',
+   brief:'The bridge toll is the syndicate\'s meanest tax: pay to cross, or your load "falls in the river." Tonight the collector works the toll line in person, and he brought family.',
+   intel:'TARGETS: the collector in the BLACK coat, walking the toll line — and the younger Delgado brother in the RED jacket, standing at the booth. Same red jacket as Chapter 1; family habit. Truckers in line are civilians. NO-SHOOT.',
+   cond:'300m · wind −4 · 90 seconds', dist:300, wind:-4, time:90, marks:300, gold:0,
+   radio:'Ada: "Black coat walking, red jacket at the booth. Mind the wind off the river, Jack — it pushes everything sideways."',
+   persons:[
+     {kind:'bad', desc:'the collector in the BLACK coat (walking)', color:'#23232a', hat:null, x:0.45, y:0.55, r:24, vx:0.035},
+     {kind:'bad', desc:'the brother in the RED jacket', color:'#c1272d', hat:'cap', x:0.78, y:0.50, r:25, vx:0},
+     {kind:'civ', desc:'a trucker in a denim jacket', color:'#4a6a8a', hat:'cap', x:0.22, y:0.58, r:24, vx:0.02},
+     {kind:'civ', desc:'a woman in a cream coat', color:'#d8cfb8', hat:null, x:0.60, y:0.60, r:24, vx:-0.018},
+     {kind:'civ', desc:'an old man in a brown coat', color:'#7a5c40', hat:'brim', x:0.12, y:0.52, r:24, vx:0},
+     {kind:'civ', desc:'a driver in a green work shirt', color:'#5f7a4a', hat:'cap', x:0.90, y:0.58, r:24, vx:0}],
+   outro:'The toll line cheers as the booth goes dark. And the collector\'s radio, still crackling, gives up a name Ada has waited two years to hear: Vincent Crowe, the lieutenant. Ada: "He runs everything under Barlowe. Everything, Jack."' },
+ { title:'Chapter 5 — The Lieutenant',
+   brief:'Vincent Crowe meets his crew at the overlook above the valley — close enough to watch the bridge, the silo, and Main Street all at once. He picked the spot to feel untouchable. It is also, Ada notes, a very long way from any cover.',
+   intel:'TARGETS: Vincent Crowe himself in the WHITE suit, standing centre — plus his two guards, GREEN vest walking left, BLUE coat walking right. The overlook staff are civilians. NO-SHOOT.',
+   cond:'320m · wind 5 · 100 seconds', dist:320, wind:5, time:100, marks:400, gold:0,
+   radio:'Ada: "White suit, centre, like he\'s posing for a portrait. Guards both sides. Long shot, Jack — the longest yet. Breathe."',
+   persons:[
+     {kind:'bad', desc:'Vincent Crowe in the WHITE suit', color:'#e6e1d5', hat:null, x:0.50, y:0.52, r:23, vx:0},
+     {kind:'bad', desc:'the guard in the GREEN vest (walking)', color:'#2e7d32', hat:'cap', x:0.24, y:0.58, r:23, vx:0.03},
+     {kind:'bad', desc:'the guard in the BLUE coat (walking)', color:'#2456a6', hat:null, x:0.76, y:0.60, r:23, vx:-0.04},
+     {kind:'civ', desc:'a waiter in a black apron', color:'#3a3f45', hat:null, x:0.38, y:0.62, r:23, vx:0.014},
+     {kind:'civ', desc:'a woman in a rose coat', color:'#b07a8a', hat:null, x:0.64, y:0.50, r:23, vx:0},
+     {kind:'civ', desc:'a man in a khaki jacket', color:'#a89a72', hat:'cap', x:0.10, y:0.55, r:23, vx:0},
+     {kind:'civ', desc:'a girl in a yellow coat', color:'#c9a83c', hat:null, x:0.90, y:0.55, r:23, vx:-0.012}],
+   outro:'Crowe talks before the ambulance comes — fear makes honest men of worse ones. At dawn, Silas Barlowe himself will be at the dam with two guards and the last of the money, settling accounts in person. Ada: "One more morning, Jack. Then we get our town back."' },
+ { title:'Chapter 6 — Silas at the Dam',
+   brief:'Dawn at the dam. Silas Barlowe, who built an empire out of other people\'s fear, is moving the last of the money himself — and he has brought two of the town\'s own people along as insurance. This is the shot the whole valley has been waiting for.',
+   intel:'TARGETS: Silas Barlowe in the long BLACK coat and hat, centre — and his two guards, RED jacket walking left, GRAY suit walking right. The two townspeople near him and the dam keeper are hostages and civilians. NO-SHOOT — this one has to be perfect.',
+   cond:'400m · wind 6 · 110 seconds', dist:400, wind:6, time:110, marks:600, gold:5,
+   radio:'Ada: "Four hundred metres, Jack. Wind\'s up. He\'s the one in black, hat, centre. Take your time. Take the town back."',
+   persons:[
+     {kind:'bad', desc:'Silas Barlowe in the BLACK coat and hat', color:'#1d1d22', hat:'brim', x:0.55, y:0.50, r:21, vx:0},
+     {kind:'bad', desc:'the guard in the RED jacket (walking)', color:'#c1272d', hat:'cap', x:0.30, y:0.58, r:22, vx:0.03},
+     {kind:'bad', desc:'the guard in the GRAY suit (walking)', color:'#55565c', hat:'brim', x:0.80, y:0.58, r:22, vx:-0.03},
+     {kind:'civ', desc:'a hostage in a tan coat', color:'#b09a72', hat:null, x:0.47, y:0.57, r:22, vx:0},
+     {kind:'civ', desc:'a hostage in a blue-gray coat', color:'#4f5b73', hat:null, x:0.64, y:0.57, r:22, vx:0},
+     {kind:'civ', desc:'the dam keeper in overalls', color:'#6b7c59', hat:'cap', x:0.15, y:0.55, r:22, vx:0}],
+   outro:'Barlowe goes down with the money cases at his feet, and the two townspeople run — free. By noon the toll booth is firewood, the card room is a bakery again, and somebody has painted over the syndicate\'s sign on the silo. Ada, one last time: "Miller\'s Creek is quiet again, Jack. Come down off that ridge. Breakfast is on the town." THE END.' }
+];
+function storyDoneCount(){ var n=0; if(save.story&&save.story.done) for(var k in save.story.done) if(save.story.done[k]) n++; return n; }
+function storyUnlocked(i){ return i===0 || !!(save.story&&save.story.done[i]) || !!(save.story&&save.story.done[i-1]); }
+function hideStoryUI(){ var sb=document.getElementById('storyBar'); if(sb) sb.hidden=true; }
+function renderStoryList(){
+  var el=document.getElementById('storyList'); if(!el) return;
+  var html='';
+  STORY_CHAPTERS.forEach(function(ch,i){
+    var done=!!(save.story&&save.story.done[i]); var un=storyUnlocked(i);
+    html+='<button type="button" data-story-ch="'+i+'"'+(un?'':' disabled style="opacity:.5"')+'>'+(done?'✅ ':un?'▶ ':'🔒 ')+ch.title+(done?' — cleared':'')+'</button>';
+  });
+  html+='<p style="font-size:.85rem;opacity:.85">Progress: '+storyDoneCount()+' of '+STORY_CHAPTERS.length+' chapters cleared. Every chapter pays Marks; the finale adds a Gold bonus. Earned by playing — never sold.</p>';
+  el.innerHTML=html;
+  el.querySelectorAll('[data-story-ch]').forEach(function(b){ b.addEventListener('click',function(){ openBrief(parseInt(this.getAttribute('data-story-ch'),10)); }); });
+}
+function openStory(){ save=loadSave(); renderStoryList(); document.getElementById('startModal').hidden=true; document.getElementById('storyEndModal').hidden=true; document.getElementById('storyModal').hidden=false; }
+var storyPending=-1;
+function openBrief(i){
+  storyPending=i; var ch=STORY_CHAPTERS[i];
+  document.getElementById('storyBriefTitle').textContent=ch.title;
+  document.getElementById('storyBriefText').textContent=ch.brief;
+  document.getElementById('storyBriefIntel').innerHTML='<b>Intel:</b> '+ch.intel;
+  document.getElementById('storyBriefCond').textContent='Conditions: '+ch.cond+' · Reward: '+ch.marks+' Marks'+(ch.gold?' + '+ch.gold+' Gold (first clear)':'')+' · A civilian hit fails the chapter.';
+  document.getElementById('storyModal').hidden=true;
+  document.getElementById('storyEndModal').hidden=true;
+  document.getElementById('storyBriefModal').hidden=false;
+}
+function updateStoryBar(){
+  if(!storyActive) return;
+  var left=targets.filter(function(t){return t.type==='bad';});
+  var sb=document.getElementById('storyBar'); if(sb) sb.hidden=false;
+  var obj=document.getElementById('storyObj');
+  if(obj) obj.textContent='📖 '+STORY_CHAPTERS[storyChapter].title+' — Target'+(left.length>1?'s':'')+': '+left.map(function(t){return t.desc;}).join(' · ')+' — civilians are NO-SHOOT';
+}
+function startStoryChapter(i){
+  save=loadSave(); Snd.init();
+  var ch=STORY_CHAPTERS[i];
+  storyActive=true; storyChapter=i; storyDown=0; storyEnded=false;
+  teach=false; teachActive=false;
+  score=0; combo=0; shots=0; round=1;
+  timeLeft=ch.time; ammo=5; boltT=0; reloadT=0; breath=100; exhausted=false; holdingBreath=false;
+  targets=[]; impacts=[]; particles=[]; popups=[]; satPending=[];
+  wind=ch.wind; windTimer=9999;
+  ch.persons.forEach(function(p){ targets.push({type:p.kind, desc:p.desc, color:p.color, hat:p.hat||null, pants:'#2e2a26', skin:'#d9a066', dist:ch.dist, x:p.x, y:p.y, r:p.r, vx:p.vx||0, life:9999, maxLife:9999, cardT:0, value:0}); });
+  document.getElementById('storyBriefModal').hidden=true;
+  document.getElementById('storyModal').hidden=true;
+  document.getElementById('storyEndModal').hidden=true;
+  document.getElementById('startModal').hidden=true;
+  document.getElementById('endModal').hidden=true;
+  state='play'; paused=false;
+  syncHud(); updateStoryBar();
+  popups.push({txt:ch.radio, x:W/2, y:H*0.2, c:'#aef', sz:19, life:3.4});
+}
+function storyResolve(hit){
+  if(hit.type==='civ'){ storyFail('civ'); return; }
+  storyDown++; Snd.ping(1900);
+  var left=targets.filter(function(t){return t.type==='bad';});
+  popup('TARGET DOWN ✓', W/2, H*0.34, '#7CFC98', 26);
+  if(left.length<=0){ storyComplete(); return; }
+  popups.push({txt:'Ada: "Confirmed. Still up: '+left.map(function(t){return t.desc;}).join(' · ')+'."', x:W/2, y:H*0.2, c:'#aef', sz:18, life:2.6});
+  updateStoryBar();
+}
+function storyComplete(){
+  if(storyEnded) return; storyEnded=true;
+  var ch=STORY_CHAPTERS[storyChapter];
+  var first=!save.story.done[storyChapter];
+  save.story.done[storyChapter]=true;
+  var marks=ch.marks; if(owned('goldenEye')) marks=Math.floor(marks*1.25);
+  var gold=(first&&ch.gold)?ch.gold:0;
+  save.meta.bank+=marks; save.meta.lifetime+=marks; if(gold) save.meta.gold=(save.meta.gold|0)+gold;
+  persist();
+  state='over'; storyActive=false; hideStoryUI();
+  document.getElementById('storyEndTitle').textContent='✅ '+ch.title+' — Cleared';
+  document.getElementById('storyEndText').textContent=ch.outro;
+  document.getElementById('storyEndReward').textContent='Reward banked: +'+marks+' Marks'+(gold?' + '+gold+' Gold finale bonus.':(ch.gold?' (Gold bonus pays on first clear only).':''));
+  document.getElementById('btnStoryNext').hidden=!(storyChapter<STORY_CHAPTERS.length-1);
+  document.getElementById('btnStoryRetry').textContent='↻ Replay Chapter';
+  document.getElementById('storyEndModal').hidden=false;
+  syncHud(); Snd.gradeSnd();
+}
+function storyFail(reason){
+  if(storyEnded) return; storyEnded=true;
+  state='over'; storyActive=false; hideStoryUI();
+  document.getElementById('storyEndTitle').textContent='✖ Chapter Failed';
+  document.getElementById('storyEndText').textContent= reason==='civ'
+    ? 'That was a civilian. The radio goes very quiet. Ada: "Jack… we do this clean or we don\'t do it. Reset, and read the intel again — clothing, position, exactly who I named."'
+    : 'The light is gone and he has slipped away. Ada: "He\'ll resurface, Jack. We run it again — same intel, steadier hand."';
+  document.getElementById('storyEndReward').textContent='No reward. The chapter is ready when you are.';
+  document.getElementById('btnStoryNext').hidden=true;
+  document.getElementById('btnStoryRetry').textContent='↻ Retry Chapter';
+  document.getElementById('storyEndModal').hidden=false;
+  syncHud(); Snd.buzz();
+}
+document.getElementById('btnStory').addEventListener('click',openStory);
+document.getElementById('btnStoryClose').addEventListener('click',function(){ document.getElementById('storyModal').hidden=true; document.getElementById('startModal').hidden=false; });
+document.getElementById('btnStoryBack').addEventListener('click',function(){ document.getElementById('storyBriefModal').hidden=true; renderStoryList(); document.getElementById('storyModal').hidden=false; });
+document.getElementById('btnStoryBegin').addEventListener('click',function(){ if(storyPending>=0) startStoryChapter(storyPending); });
+document.getElementById('btnStoryNext').addEventListener('click',function(){ document.getElementById('storyEndModal').hidden=true; if(storyChapter<STORY_CHAPTERS.length-1) openBrief(storyChapter+1); });
+document.getElementById('btnStoryRetry').addEventListener('click',function(){ document.getElementById('storyEndModal').hidden=true; startStoryChapter(storyChapter); });
+document.getElementById('btnStoryList2').addEventListener('click',function(){ document.getElementById('storyEndModal').hidden=true; renderStoryList(); document.getElementById('storyModal').hidden=false; });
 
 </script>
 <div id="pcStick" aria-label="Aim stick"><div id="pcStickKnob"></div></div>
