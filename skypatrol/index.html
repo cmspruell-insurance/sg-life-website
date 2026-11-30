@@ -233,6 +233,11 @@
   <div class="panel" id="shopPanel" hidden>
     <h3>🛠️ The Hangar — spend your Stars</h3>
     <p>Permanent upgrades last forever. Your bank: <b><span id="shopBank">0</span> Stars</b></p>
+    <p>Your items and progress save automatically.</p>
+    <div id="shopStarsPrompt" hidden style="margin:10px 0;padding:12px;border:1px solid var(--accent);border-radius:12px;">
+      <p id="shopStarsPromptText" style="margin:0 0 8px;"><b>Short on Stars?</b> You can always keep earning them by playing — or get them right away. Buying is only a shortcut, never a requirement.</p>
+      <button type="button" class="btn primary" id="shopGetStarsBtn">Get Stars now</button>
+    </div>
     <div id="shopItems"></div>
     <button type="button" class="btn" id="shopClose" style="margin-top:12px;">Close hangar</button>
   </div>
@@ -925,6 +930,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var amt = parseInt(params.get('pack'), 10);
     if (!amt || !PACK_LINKS[amt]) return;
     meta.bank += amt;
+    /* AUTO-SAVE: credited Stars are written into the saved state
+       immediately, before anything else runs — a purchased pack can
+       never be lost by closing the page after returning from checkout. */
     persist();
     try { history.replaceState(null, '', location.pathname); } catch(e){}
     say('⚡ Boost credited: +' + amt + ' ' + THEME.currency + ' added to your bank. Thank you!');
@@ -1114,6 +1122,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function saveRun(){
     if (runMode === 'daily') return; /* daily seeds stay pure — no resume for daily runs */
     if (!player || !running || dying > 0) return;
+    /* AUTO-SAVE: every run save also writes the main save (bank, Stars,
+       Hangar inventory, bests) so nothing earned is only in memory. */
+    persist();
     try {
       var data = {
         mode: runMode, seed: runSeed, target: challengeTarget,
@@ -1525,7 +1536,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     }
     ebullets = [];
     say('💣 Bomb away!');
-    persist(); updateHud();
+    persist(); saveRun(); updateHud();
   }
 
   function update(dt){
@@ -1828,6 +1839,10 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     }
     else if (u.kind === 'shield'){ player.shield = true; sfx('power'); say('Shield on!'); }
     else if (u.kind === 'bomb'){ bombs++; sfx('power'); say('Bomb loaded!'); }
+    /* AUTO-SAVE as it changes: bank/Stars/gun tier hit localStorage NOW,
+       and the mid-run state is written in the same moment. */
+    persist();
+    saveRun();
     updateHud();
   }
   function updateParticles(dt){
@@ -2370,8 +2385,14 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       verdict +
       topScoresHTML() +
       '<button type="button" class="btn primary" id="againBtn">▶ Fly Again</button>' +
-      '<button type="button" class="btn" id="ovShareBtn">📤 Share result</button>';
+      '<button type="button" class="btn" id="ovShareBtn">📤 Share result</button>' +
+      '<p style="margin-top:12px;"><b>Want a head start on your next run?</b> Stars are earned by playing — or get them now and spend them in the Hangar right away. Buying is only a shortcut, never a requirement.</p>' +
+      '<button type="button" class="btn" id="ovGetStarsBtn">Get Stars now</button>';
     overlayEl.hidden = false;
+    document.getElementById('ovGetStarsBtn').addEventListener('click', function(){
+      overlayEl.hidden = true;
+      openBoostPanel();
+    });
     document.getElementById('againBtn').addEventListener('click', function(){
       overlayEl.hidden = true;
       if (runMode === 'challenge') startRun('challenge', runSeed, challengeTarget);
@@ -2445,24 +2466,42 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       btn.className = 'btn buy' + (owned ? '' : ' primary');
       if (owned){ btn.textContent = 'Owned ✓'; btn.disabled = true; }
       else if (item.requires && !meta.owned[item.requires]){ var req = shopItem(item.requires); btn.textContent = 'Unlock ' + (req ? req.name : 'previous tier') + ' first'; btn.disabled = true; }
-      else if (meta.bank < price){ btn.textContent = 'Need ' + (price - meta.bank) + ' more'; btn.disabled = true; }
+      else if (meta.bank < price){ btn.textContent = 'Need ' + (price - meta.bank) + ' more'; btn.disabled = false; }
       else btn.textContent = (item.repeat ? 'Rank up — ' : 'Buy — ') + price + ' ' + THEME.currency;
       btn.addEventListener('click', function(){
         var res = buyUpgrade(meta, item.id);
         if (res.ok){ persist(); updateHud(); renderShop(); say(item.name + ' — fitted and yours!'); }
-        else renderShop();
+        else { if (res.reason === 'funds') showShopStarsPrompt(res.need); renderShop(); }
       });
       row.appendChild(info); row.appendChild(btn);
       wrap.appendChild(row);
     });
     document.getElementById('shopBank').textContent = meta.bank;
   }
+  /* ---- contextual Stars prompt: ONE in-flow surface, shown only at
+     natural breaks (Hangar open, an upgrade you can't yet afford, or the
+     run-over card). Never during a run, never a pop-up. ---- */
+  function openBoostPanel(){
+    hidePanels('boostPanel');
+    document.getElementById('boostPanel').hidden = false;
+    renderBoosts();
+  }
+  function showShopStarsPrompt(need){
+    var box = document.getElementById('shopStarsPrompt');
+    if (!box) return;
+    if (need){
+      document.getElementById('shopStarsPromptText').innerHTML =
+        '<b>Need ' + need + ' more Stars for that one?</b> You can always keep earning them by playing — or get them right away. Buying is only a shortcut, never a requirement.';
+    }
+    box.hidden = false;
+  }
+  document.getElementById('shopGetStarsBtn').addEventListener('click', openBoostPanel);
   document.getElementById('shopBtn').addEventListener('click', function(){
     var p = document.getElementById('shopPanel');
     var opening = p.hidden;
     hidePanels('shopPanel');
     p.hidden = !opening;
-    if (opening) renderShop();
+    if (opening){ renderShop(); showShopStarsPrompt(); }
   });
   document.getElementById('shopClose').addEventListener('click', function(){
     document.getElementById('shopPanel').hidden = true;
