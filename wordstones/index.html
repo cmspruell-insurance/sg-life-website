@@ -292,6 +292,36 @@
     clip-path:polygon(50% 0%, 59% 32%, 88% 12%, 68% 41%, 100% 50%, 68% 59%, 88% 88%, 59% 68%, 50% 100%, 41% 68%, 12% 88%, 32% 59%, 0% 50%, 32% 41%, 12% 12%, 41% 32%);
     animation:burstSpin .9s ease-out both; }
 </style>
+/* PLAYCHROME */
+<style>
+
+#pcPauseBtn{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);right:12px;z-index:6000;width:56px;height:56px;border-radius:50%;border:2px solid rgba(255,255,255,.65);background:rgba(20,16,8,.82);color:#fff;font-size:24px;line-height:1;display:none;align-items:center;justify-content:center;cursor:pointer;touch-action:manipulation;box-shadow:0 4px 14px rgba(0,0,0,.45);}
+body.pc-playing #pcPauseBtn{display:flex;}
+#pcMenu{position:fixed;inset:0;z-index:6500;background:rgba(8,6,3,.72);display:flex;align-items:center;justify-content:center;padding:18px;}
+#pcMenu[hidden]{display:none;}
+.pc-menu-card{background:#1d1830;color:#f5efe2;border-radius:18px;padding:20px;width:min(430px,94vw);max-height:88vh;overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,.55);}
+.pc-menu-card h2{margin:0 0 12px;font-size:1.3rem;text-align:center;}
+.pc-menu-btn{display:block;width:100%;min-height:56px;margin:8px 0;padding:12px 16px;font-size:1.05rem;font-weight:700;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:#2e2850;color:#f5efe2;cursor:pointer;text-align:center;}
+.pc-menu-btn.pc-resume{background:#ffd166;color:#231a04;border-color:#ffd166;font-size:1.2rem;min-height:64px;}
+#startBtn{min-height:84px !important;font-size:1.6rem !important;padding:20px 30px !important;width:100% !important;font-weight:900 !important;letter-spacing:.02em;border-radius:18px !important;box-shadow:0 10px 28px rgba(0,0,0,.4) !important;}
+body.pc-playing footer,body.pc-playing .workshop,body.pc-playing .sg-storebtn{display:none !important;}
+body.pc-playing header{display:none !important;}
+body.pc-playing .pitch{display:none !important;}
+body.pc-playing .profile-row{display:none !important;}
+body.pc-playing .hud{pointer-events:none !important;}
+body.pc-playing .level-row{pointer-events:none !important;}
+
+body.pc-playing .controls{display:none !important;}
+body.pc-playing .modes,body.pc-playing #modeNote{display:none !important;}
+body.pc-playing .topbar{padding:2px 0 !important;margin:0 !important;}
+body.pc-playing .hud{gap:4px !important;}
+body.pc-playing .hud .stat{padding:2px 8px !important;font-size:.85rem !important;}
+body.pc-playing #goalLine,body.pc-playing #runBanner,body.pc-playing #vowelBanner,body.pc-playing #board,body.pc-playing #msg,body.pc-playing #countdown,body.pc-playing .board-cap{pointer-events:none !important;}
+body.pc-playing .stage,body.pc-playing #keyboard{touch-action:none;}
+body.pc-playing #keyboard{position:relative;z-index:50;}
+body.pc-playing #keyboard button{touch-action:none;pointer-events:auto;}
+
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -1367,7 +1397,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var game = currentGame();
     var gate = document.getElementById('startGate');
     var qh = document.getElementById('quickHelp');
-    return game && game.status === 'playing' && !revealing && overlayEl.hidden && gameStarted && !helpPaused && (!gate || gate.hidden) && (!qh || qh.hidden);
+    return game && game.status === 'playing' && !revealing && overlayEl.hidden && gameStarted && !helpPaused && !window.__pcHold && (!gate || gate.hidden) && (!qh || qh.hidden);
   }
   /* Auto-save the in-progress row as it is typed, so today's daily progress
      survives a reload mid-guess (guesses already save on submit). */
@@ -2501,7 +2531,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
 
   /* ---- countdown to the next daily word ---- */
   function tickCountdown(){
-    if (typeof helpPaused !== 'undefined' && helpPaused) return; /* paused while quick-help pop-up is open */
+    if (typeof helpPaused !== 'undefined' && helpPaused) return; if (window.__pcHold) return; /* PLAYCHROME hold */ /* paused while quick-help pop-up is open */
     var now = new Date();
     var mid = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0);
     var secs = Math.max(0, Math.floor((mid - now) / 1000));
@@ -2694,6 +2724,85 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   else if (save.mode === 'daily' && save.dailyGame.status === 'lost')
     say('Today’s word got away. New word at midnight — Practice is open.');
 }
+</script>
+
+<!-- PLAYCHROME -->
+<script>
+
+(function(){
+  'use strict';
+  window.__pcHold = false;
+  var MOVED = [["dailyBtn", "Daily"], ["practiceBtn", "Practice"], ["hardBtn", "Hard Words"], ["newPracticeBtn", "New Word"], ["hintBtn", "Hint"], ["secondBtn", "Second Chance"], ["shopBtn", "Upgrades"], ["proBtn", "Go further"], ["themeBtn", "Themes"], ["shareBtn", "Share"], ["boostBtn", "Boosts"], ["soundBtn", "Sound"], ["helpBtn", "How to Play"], ["profileChip", "Profile"]];
+  var menuOpen = false;
+  var pauseBtn = document.createElement('button');
+  pauseBtn.type = 'button'; pauseBtn.id = 'pcPauseBtn'; pauseBtn.textContent = '\u23F8';
+  pauseBtn.setAttribute('aria-label','Pause and options');
+  document.body.appendChild(pauseBtn);
+  var menu = document.createElement('div');
+  menu.id = 'pcMenu'; menu.hidden = true; menu.setAttribute('role','dialog'); menu.setAttribute('aria-label','Paused \u2014 options');
+  var card = document.createElement('div'); card.className = 'pc-menu-card';
+  var h = document.createElement('h2'); h.textContent = '\u23F8 Paused'; card.appendChild(h);
+  var resume = document.createElement('button');
+  resume.type = 'button'; resume.id = 'pcResume'; resume.className = 'pc-menu-btn pc-resume';
+  resume.textContent = '\u25B6 Resume / Close'; card.appendChild(resume);
+  MOVED.forEach(function(pair){
+    var orig = document.getElementById(pair[0]);
+    if (!orig) return;
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'pc-menu-btn'; b.setAttribute('data-pc-proxy', pair[0]);
+    b.textContent = (orig.textContent || '').trim() || pair[1];
+    b.addEventListener('click', function(){
+      closeMenu();
+      var o = document.getElementById(pair[0]);
+      if (o) o.click();
+      refreshHold();
+    });
+    card.appendChild(b);
+  });
+  var storeB = document.createElement('button');
+  storeB.type = 'button'; storeB.className = 'pc-menu-btn'; storeB.id = 'pcStoreProxy';
+  storeB.textContent = '\uD83D\uDED2 Store';
+  storeB.addEventListener('click', function(){
+    closeMenu();
+    var sb = document.querySelector('.sg-storebtn');
+    if (sb) sb.click();
+    refreshHold();
+  });
+  card.appendChild(storeB);
+  menu.appendChild(card);
+  document.body.appendChild(menu);
+  
+  function anyPanelOpen(){
+    var els = document.querySelectorAll('.panel:not([hidden]), #quickHelp:not([hidden]), #howtoPop:not([hidden])');
+    return els.length > 0;
+  }
+  function refreshHold(){
+    window.__pcHold = !!(menuOpen || anyPanelOpen());
+  }
+  function openMenu(){
+    menuOpen = true; menu.hidden = false; refreshHold();
+    
+  }
+  function closeMenu(){
+    menuOpen = false; menu.hidden = true; refreshHold();
+    
+  }
+  pauseBtn.addEventListener('click', function(){ if (menuOpen) closeMenu(); else openMenu(); });
+  resume.addEventListener('click', function(){ closeMenu();  });
+  menu.addEventListener('pointerdown', function(ev){ if (ev.target === menu) closeMenu(); });
+  setInterval(refreshHold, 250);
+  
+  var gate = document.getElementById('startGate');
+  function syncPlaying(){
+    var playing = !!(gate && gate.hidden);
+    document.body.classList.toggle('pc-playing', playing);
+  }
+  if (gate && window.MutationObserver) new MutationObserver(syncPlaying).observe(gate, {attributes:true, attributeFilter:['hidden','style','class']});
+  setInterval(syncPlaying, 300); syncPlaying();
+
+  window.__pcOpenMenu = openMenu; window.__pcCloseMenu = closeMenu;
+})();
+
 </script>
 </body>
 </html>

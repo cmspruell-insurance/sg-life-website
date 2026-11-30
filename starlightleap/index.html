@@ -68,6 +68,21 @@
   footer{text-align:center;color:var(--muted);font-size:13.5px;padding:8px 0 18px;}
   footer a{color:var(--accent);font-weight:700;text-decoration:none;}
 </style>
+<style>
+/* PLAYCHROME */
+#ovStart,#ovGo{min-height:76px!important;font-size:1.5rem!important;padding:18px 44px!important;min-width:min(300px,82vw)}
+body.pc-playing .controls{display:none!important}
+body.pc-playing header .logo{display:none!important}
+body.pc-playing footer,body.pc-playing .workshop{display:none!important}
+body.pc-playing .sg-storebtn{display:none!important}
+body.pc-playing header .hud,body.pc-playing .level-row{pointer-events:none!important}
+body.pc-playing #touch{touch-action:none}
+#pcPauseBtn{position:fixed;top:calc(8px + env(safe-area-inset-top));right:10px;z-index:6000;width:56px;height:56px;border-radius:50%;border:2px solid var(--line,#3a3f63);background:var(--panel,#171a2e);color:var(--ink,#f2ead8);font-size:22px;display:none;cursor:pointer;touch-action:manipulation}
+body.pc-playing #pcPauseBtn{display:block}
+#pcProxies{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}
+#pcProxies .btn{margin:0}
+#overlay{z-index:6500}
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -1918,6 +1933,59 @@ persist();               /* create the save on first visit so progress & grandfa
 loadLevel(0, 0);         /* menu backdrop */
 showMenu();
 requestAnimationFrame(frame);
+</script>
+<button type="button" id="pcPauseBtn" aria-label="Pause game">⏸</button>
+<script>
+/* PLAYCHROME */
+(function(){
+  var $=function(id){return document.getElementById(id);};
+  var pauseBtn=$('pauseBtn'), overlay=$('overlay'), overlayCard=$('overlayCard');
+  var pcPause=$('pcPauseBtn');
+  if(pcPause && pauseBtn) pcPause.addEventListener('click',function(){ pauseBtn.click(); });
+  /* --- play-state chrome poll --- */
+  function curState(){
+    if(typeof window.state==='string') return window.state;
+    return null;
+  }
+  setInterval(function(){
+    var st=curState();
+    var playing;
+    if(st!==null) playing=(st==='play'||st==='pause');
+    else playing = overlay && overlay.hidden;
+    document.body.classList.toggle('pc-playing', !!playing);
+  },200);
+  /* --- pause-overlay proxies: appended whenever showOverlay rebuilds the pause card --- */
+  var PANEL_IDS=['howBtn','shopBtn','boostBtn'];
+  var PROX=['howBtn','shopBtn','boostBtn','mapBtn','muteBtn','restartBtn'];
+  function attachProxies(){
+    if(!overlayCard || overlayCard.querySelector('#pcProxies')) return;
+    if(!overlayCard.querySelector('#ovResume')) return;
+    var box=document.createElement('div'); box.id='pcProxies';
+    PROX.forEach(function(id){
+      var orig=$(id); if(!orig) return;
+      var b=document.createElement('button'); b.type='button'; b.className='btn';
+      b.textContent=orig.textContent; b.setAttribute('data-pc-target',id);
+      b.addEventListener('click',function(){
+        var o=$(id); if(!o) return;
+        if(PANEL_IDS.indexOf(id)>=0 && curState()==='pause'){
+          /* resume first so the panel's own auto-pause (panelPause) owns the pause;
+             closing the panel then resumes the game cleanly */
+          if(typeof window.setPause==='function') window.setPause(false);
+          else if(pauseBtn) pauseBtn.click();
+        }
+        o.click();
+        if(id==='muteBtn') b.textContent=o.textContent;
+      });
+      box.appendChild(b);
+    });
+    overlayCard.appendChild(box);
+  }
+  if(overlayCard && typeof MutationObserver!=='undefined'){
+    var mo=new MutationObserver(attachProxies);
+    mo.observe(overlayCard,{childList:true,subtree:false});
+  }
+  attachProxies();
+})();
 </script>
 </body>
 </html>

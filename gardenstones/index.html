@@ -263,6 +263,33 @@
   #board{width:min(100%,calc(100dvh - 232px),500px);margin:0 auto;}
   #msg{margin:2px 0;}
 </style>
+
+<style>/* PLAYCHROME */
+#startBtn{min-height:76px !important;font-size:1.5rem !important;padding:22px 30px !important;width:100% !important;display:block !important;}
+#pcPauseBtn{position:fixed;top:calc(8px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));z-index:6000;width:56px;height:56px;border-radius:50%;border:2px solid rgba(255,255,255,.65);background:rgba(20,22,34,.88);color:#fff;font-size:24px;line-height:1;cursor:pointer;display:none;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,.4);touch-action:manipulation;}
+body.pc-playing #pcPauseBtn{display:flex;}
+#pcMenu{position:fixed;inset:0;z-index:6500;background:rgba(6,8,16,.9);display:none;align-items:flex-start;justify-content:center;padding:calc(18px + env(safe-area-inset-top)) 16px 24px;overflow-y:auto;}
+#pcMenu.pc-open{display:flex;}
+#pcMenu .pc-sheet{width:100%;max-width:420px;display:flex;flex-direction:column;gap:10px;}
+#pcMenu .pc-title{color:#fff;font-size:1.25rem;font-weight:800;text-align:center;margin:4px 0 6px;font-family:inherit;}
+#pcMenu button{min-height:56px;border-radius:14px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.1);color:#fff;font-size:1.05rem;font-weight:700;cursor:pointer;padding:12px 16px;font-family:inherit;text-align:left;touch-action:manipulation;}
+#pcMenu button.pc-resume{background:#ffd166;color:#231a04;text-align:center;font-size:1.15rem;border:none;}
+body.pc-playing .topbar .tb-main{display:none !important;}
+body.pc-playing footer{display:none !important;}
+body.pc-playing .pitch{display:none !important;}
+body.pc-playing .workshop{display:none !important;}
+body.pc-playing .tb-sub{padding:1px 0 2px !important;}
+body.pc-playing .sg-storebtn{display:none !important;}
+body.pc-playing .controls #newBtn,body.pc-playing .controls #shopBtn,body.pc-playing .controls #dailyBtn,body.pc-playing .controls #shareBtn,body.pc-playing .controls #boostBtn,body.pc-playing .controls #soundBtn,body.pc-playing .controls #helpBtn,body.pc-playing .controls #profileChip,body.pc-playing #profileChip{display:none !important;}
+body.pc-playing .profile-row{display:none !important;}
+body.pc-playing .controls{gap:14px !important;padding-left:calc(12px + env(safe-area-inset-left)) !important;padding-right:calc(64px + env(safe-area-inset-right)) !important;}
+body.pc-playing .controls #undoBtn,body.pc-playing .controls #rerollBtn,body.pc-playing .controls #bombBtn{min-height:60px !important;height:60px;padding:12px 20px !important;font-size:1rem !important;flex:0 0 auto !important;}
+body.pc-playing .stage,body.pc-playing #board,body.pc-playing #tray{touch-action:none !important;}
+body.pc-playing .tb-sub,body.pc-playing .tb-sub *,body.pc-playing #runBanner,body.pc-playing .level-row,body.pc-playing .level-row *,body.pc-playing .hud,body.pc-playing .hud *{pointer-events:none !important;}
+body.pc-playing .stage > *:not(#board):not(#tray){pointer-events:none !important;}
+#pcShield{position:fixed;inset:0;z-index:6400;background:transparent;display:none;touch-action:none;}
+#pcShield.pc-on{display:block;}
+</style>
 </head>
 <body>
 <div id="fireflies" hidden></div>
@@ -2373,6 +2400,60 @@ if (typeof module !== 'undefined' && module.exports){
     loadSound: loadSound, storeSound: storeSound, SOUND_KEY: SOUND_KEY
   };
 }
+</script>
+
+<!-- PLAYCHROME -->
+<button type="button" id="pcPauseBtn" aria-label="Pause and open menu">⏸</button>
+<div id="pcShield" aria-hidden="true"></div>
+<div id="pcMenu" role="dialog" aria-modal="true" aria-label="Pause menu">
+  <div class="pc-sheet">
+    <div class="pc-title">⏸ Paused</div>
+    <button type="button" class="pc-resume" id="pcResumeBtn">▶ Resume / Close</button>
+    <button type="button" data-target="newBtn">↻ New Round</button>
+    <button type="button" data-target="shopBtn">⬆ Garden Shop</button>
+    <button type="button" data-target="dailyBtn">🗓️ Daily</button>
+    <button type="button" data-target="shareBtn">📤 Share</button>
+    <button type="button" data-target="boostBtn">⚡ Boosts</button>
+    <button type="button" data-target="soundBtn">🔊 Sound</button>
+    <button type="button" data-target="helpBtn">? How to Play</button>
+    <button type="button" data-target="profileChip">👤 Profile</button>
+    <button type="button" data-target="sg-storebtn" data-pc-store="1">🛒 Store</button>
+  </div>
+</div>
+<script>/* PLAYCHROME */
+(function(){
+  var gate=document.getElementById('startGate');
+  var menu=document.getElementById('pcMenu');
+  var shield=document.getElementById('pcShield');
+  var pauseBtn=document.getElementById('pcPauseBtn');
+  window.__pcHold=false;
+  function sync(){
+    var playing=!!(gate&&gate.hidden);
+    document.body.classList.toggle('pc-playing',playing);
+    if(!playing){ menu.classList.remove('pc-open'); shield.classList.remove('pc-on'); window.__pcHold=false; }
+  }
+  function openMenu(){ window.__pcHold=true; shield.classList.add('pc-on'); menu.classList.add('pc-open'); }
+  function closeMenu(){ window.__pcHold=false; shield.classList.remove('pc-on'); menu.classList.remove('pc-open'); }
+  pauseBtn.addEventListener('click',openMenu);
+  document.getElementById('pcResumeBtn').addEventListener('click',closeMenu);
+  menu.addEventListener('click',function(e){ if(e.target===menu) closeMenu(); });
+  menu.querySelectorAll('button[data-target]').forEach(function(b){
+    b.addEventListener('click',function(){
+      var t=b.getAttribute('data-target'); closeMenu();
+      var el=null;
+      if(b.hasAttribute('data-pc-store')){ el=document.querySelector('.sg-storebtn'); }
+      else { el=document.getElementById(t); }
+      if(el) el.click();
+    });
+  });
+  /* Per-pointer capture hardening: board/tray keep their own pointers; stray pointers elsewhere never reach game handlers. */
+  ['board','tray'].forEach(function(id){
+    var el=document.getElementById(id); if(!el) return;
+    el.addEventListener('pointerdown',function(e){ try{ el.setPointerCapture(e.pointerId); }catch(_){} },true);
+  });
+  if(gate){ new MutationObserver(sync).observe(gate,{attributes:true,attributeFilter:['hidden']}); }
+  sync();
+})();
 </script>
 </body>
 </html>

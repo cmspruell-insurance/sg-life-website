@@ -26,6 +26,29 @@ button.primary{background:#ffd166;color:#231a04;font-size:1.25rem;padding:16px 4
 .meter{height:10px;background:#2c3050;border-radius:99px;overflow:hidden;min-width:120px;flex:1}
 .meter i{display:block;height:100%;background:#ffd166}
 </style>
+<style>
+/* PLAYCHROME */
+#btnStart{min-height:76px!important;font-size:1.5rem!important;padding:18px 44px!important;width:100%}
+body.pc-playing #shopPacks{display:none!important}
+body.pc-playing .pc-hubbar{display:none!important}
+body.pc-playing #hud>span:first-child{display:none!important}
+body.pc-playing #btnHow,body.pc-playing #btnMute{display:none!important}
+body.pc-playing .sg-storebtn{display:none!important}
+body.pc-playing #hud span{pointer-events:none!important}
+body.pc-playing #cv{touch-action:none}
+#pcMenu{position:fixed;inset:0;background:rgba(5,8,5,.86);display:none;align-items:center;justify-content:center;z-index:6500;padding:16px}
+#pcMenu.pc-open{display:flex}
+#pcMenu .pc-card{background:#17251a;border:1px solid #3a5a3c;border-radius:18px;max-width:480px;width:100%;padding:24px;text-align:center;line-height:1.55;max-height:92vh;overflow:auto}
+#pcMenu .pc-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+#pcMenu .pc-grid button,#pcMenu #pcResume{width:100%}
+#pcMenu #pcResume{background:#ffd166;color:#231a04;font-size:1.15rem;min-height:56px}
+#pcPackNote{color:#ffd166;font-weight:700;min-height:1.2em}
+#pcStick{position:fixed;left:14px;bottom:calc(76px + env(safe-area-inset-bottom));width:124px;height:124px;border-radius:50%;background:rgba(23,37,26,.35);border:2px solid rgba(238,243,228,.4);z-index:6000;display:none;touch-action:none;box-sizing:border-box}
+body.pc-playing:not(.pc-paused) #pcStick{display:block}
+#pcStickKnob{position:absolute;left:50%;top:50%;width:56px;height:56px;border-radius:50%;background:rgba(255,209,102,.85);transform:translate(-50%,-50%);pointer-events:none}
+#pcZoom{position:fixed;right:14px;bottom:calc(88px + env(safe-area-inset-bottom));width:64px;height:64px;border-radius:50%;background:#2c4630;color:#eef3e4;border:2px solid rgba(238,243,228,.4);font-weight:800;font-size:12px;z-index:6000;display:none;touch-action:none;cursor:pointer}
+body.pc-playing:not(.pc-paused) #pcZoom{display:block}
+</style>
 </head>
 <body>
 <div id="wrap">
@@ -810,6 +833,105 @@ document.getElementById('volSlider').addEventListener('input',function(){ save.s
 setInterval(function(){ if(state!=='play'){ var fresh=loadSave(); if(fresh.meta.bank!==save.meta.bank||fresh.meta.gold!==save.meta.gold||fresh.meta.rifle!==save.meta.rifle||fresh.best!==save.best){ save=fresh; refreshModeUI(); } } },1200);
 resize(); syncHud(); refreshModeUI(); requestAnimationFrame(loop);
 
+</script>
+<div id="pcStick" aria-label="Aim stick"><div id="pcStickKnob"></div></div>
+<button type="button" id="pcZoom" aria-label="Cycle zoom">🔍 ZOOM</button>
+<div id="pcMenu" role="dialog" aria-label="Pause menu">
+  <div class="pc-card">
+    <h2>⏸ Paused</h2>
+    <p>Everything lives here while you play — the range stays full-screen.</p>
+    <p id="pcPackNote"></p>
+    <button type="button" id="pcResume">▶ Resume</button>
+    <div class="pc-grid" id="pcProxies"></div>
+  </div>
+</div>
+<script>
+/* PLAYCHROME */
+(function(){
+  var $=function(id){return document.getElementById(id);};
+  var cv=$('cv'), menu=$('pcMenu'), startModal=$('startModal'), howModal=$('howModal');
+  /* tag the Best / hub-links bar so it can hide during play */
+  var bars=document.querySelectorAll('#wrap .bar');
+  for(var i=0;i<bars.length;i++){ if(bars[i].querySelector('a[href*="/apps/"]')) bars[i].classList.add('pc-hubbar'); }
+  /* --- pause-menu proxies --- */
+  var grid=$('pcProxies');
+  function addProxy(label,fn){
+    var b=document.createElement('button'); b.type='button'; b.textContent=label;
+    b.addEventListener('click',fn); grid.appendChild(b); return b;
+  }
+  if($('btnHow')) addProxy('How to play',function(){ $('btnHow').click(); }).setAttribute('data-pc-target','btnHow');
+  if($('btnMute')) addProxy('🔊 Sound on/off',function(){ $('btnMute').click(); }).setAttribute('data-pc-target','btnMute');
+  addProxy('🎯 Mode / start screen',function(){ if(startModal) startModal.hidden=false; }).setAttribute('data-pc-target','startModal');
+  addProxy('🛒 Store (Armory & Bank)',function(){ var b=document.querySelector('.sg-storebtn'); if(b) b.click(); }).setAttribute('data-pc-target','sgStore');
+  var packBtns=document.querySelectorAll('[data-boost-pack]');
+  packBtns.forEach(function(pb){
+    var b=addProxy(pb.textContent,function(){
+      pb.click();
+      setTimeout(function(){ var n=$('packNote'), out=$('pcPackNote'); if(n&&out) out.textContent=n.textContent; },30);
+    });
+    b.setAttribute('data-pc-target','pack:'+pb.getAttribute('data-boost-pack'));
+  });
+  var resume=$('pcResume');
+  if(resume) resume.addEventListener('click',function(){
+    if(typeof window.setPause==='function') window.setPause(false);
+    else { var pb=$('btnPause'); if(pb) pb.click(); }
+  });
+  /* --- play-state + pause-menu poll --- */
+  setInterval(function(){
+    var st=(typeof window.state==='string')?window.state:null;
+    var playing=(st==='play');
+    document.body.classList.toggle('pc-playing', playing);
+    var paused=!!window.paused;
+    document.body.classList.toggle('pc-paused', playing && paused);
+    var storeOpen=false;
+    var sp=document.querySelector('.sg-panel'); if(sp && !sp.hidden) storeOpen=true;
+    var open = playing && paused && howModal && howModal.hidden && startModal && startModal.hidden && !storeOpen;
+    if(menu) menu.classList.toggle('pc-open', !!open);
+  },200);
+  /* --- ZOOM button --- */
+  var zoomBtn=$('pcZoom');
+  if(zoomBtn) zoomBtn.addEventListener('click',function(){
+    if(typeof window.toggleZoom==='function') window.toggleZoom();
+    else document.dispatchEvent(new KeyboardEvent('keydown',{key:'z',bubbles:true}));
+  });
+  /* --- AIM stick: drags the game's aim point via synthesized canvas mousemove --- */
+  var stick=$('pcStick'), knob=$('pcStickKnob');
+  var sPid=null, sDx=0, sDy=0, baseX=0.5, baseY=0.5, rafId=null;
+  function aimNow(){ return { x:(typeof window.aimX==='number'?window.aimX:0.5), y:(typeof window.aimY==='number'?window.aimY:0.5) }; }
+  function dispatchAim(){
+    var r=cv.getBoundingClientRect();
+    if(!r || !r.width) r={left:0,top:0,width:window.innerWidth||800,height:window.innerHeight||600};
+    var nx=Math.max(0,Math.min(1, baseX + sDx*0.35));
+    var ny=Math.max(0,Math.min(1, baseY + sDy*0.35));
+    var ev=new MouseEvent('mousemove',{clientX:r.left+nx*r.width, clientY:r.top+ny*r.height, bubbles:true});
+    cv.dispatchEvent(ev);
+  }
+  function aimLoop(){ if(sPid!==null){ dispatchAim(); rafId=requestAnimationFrame(aimLoop); } }
+  function updStick(e){
+    var r=stick.getBoundingClientRect(); if(!r.width) return;
+    sDx=(e.clientX-(r.left+r.width/2))/(r.width/2); sDy=(e.clientY-(r.top+r.height/2))/(r.height/2);
+    sDx=Math.max(-1,Math.min(1,sDx)); sDy=Math.max(-1,Math.min(1,sDy));
+    knob.style.transform='translate(calc(-50% + '+(sDx*32)+'px), calc(-50% + '+(sDy*32)+'px))';
+  }
+  if(stick && cv){
+    stick.addEventListener('pointerdown',function(e){
+      if(sPid!==null) return;
+      sPid=(e.pointerId!=null?e.pointerId:1);
+      try{ stick.setPointerCapture(sPid); }catch(_){}
+      var a=aimNow(); baseX=a.x; baseY=a.y;
+      updStick(e); dispatchAim(); rafId=requestAnimationFrame(aimLoop);
+      e.preventDefault();
+    });
+    stick.addEventListener('pointermove',function(e){ if(sPid!==null && (e.pointerId==null || e.pointerId===sPid)) updStick(e); });
+    function endStick(e){
+      if(sPid===null || (e.pointerId!=null && e.pointerId!==sPid)) return;
+      sPid=null; sDx=0; sDy=0; knob.style.transform='translate(-50%,-50%)';
+      if(rafId) cancelAnimationFrame(rafId);
+    }
+    stick.addEventListener('pointerup',endStick);
+    stick.addEventListener('pointercancel',endStick);
+  }
+})();
 </script>
 </body>
 </html>
