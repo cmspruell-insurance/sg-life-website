@@ -249,9 +249,11 @@ footer a{color:var(--accent);font-weight:700;text-decoration:none}
 <div class="overlay" id="garageOverlay" hidden>
   <div class="card" style="max-width:560px">
     <h2>🏎️ Garage</h2>
-    <p>13 vehicles, five classes — each with its own speed, grip, boost and engine sound. Premium vehicles cost <b>Gold or Bolts</b> (150 Bolts per Gold) — or win their home cup to unlock them free.</p>
+    <p>13 vehicles, five classes — each with its own speed, grip, boost and engine sound. Premium vehicles cost <b>Gold or Bolts</b> (150 Bolts per Gold) — or win their home cup to unlock them free. Owned vehicles can be <b>⬆️ upgraded to Lv 3</b>, and <b>Garage Kits</b> boost the whole fleet at once.</p>
     <p>🔩 <b id="garBolts">0</b> · 🪙 <b id="garGold">0</b></p>
     <div class="vehgrid" id="vehGrid"></div>
+    <h3 style="margin-top:14px;text-align:left">🧰 Garage Kits — permanent, every vehicle you own</h3>
+    <div id="kitBox" style="text-align:left;font-size:13.5px"></div>
     <h3 style="margin-top:14px;text-align:left">🏅 Vehicle Mastery</h3>
     <div id="masteryBox" style="text-align:left;font-size:13.5px;color:var(--muted)"></div>
     <button type="button" class="btn primary" id="garageClose">Done</button>
@@ -298,14 +300,19 @@ footer a{color:var(--accent);font-weight:700;text-decoration:none}
     { id:'luckyBox', name:'Lucky Box', price:'3.99', desc:'Better item-box odds — more Seekers and Comet Coats when you need them.', effects:[{ owned:'luckyBox' }] },
     { id:'featherFrame', name:'Feather Frame', price:'2.99', desc:'A lighter frame: noticeably faster acceleration off the line and out of corners.', effects:[{ owned:'featherFrame' }] },
     { id:'secondShield', name:'Second Shield', price:'2.99', desc:'Your Bubble Shield can stack — it blocks two hits instead of one.', effects:[{ owned:'secondShield' }] },
-    { id:'goldWrench', name:'Golden Wrench', price:'1.99', desc:'+25% Bolts earned from every race, lap, boost and item hit, forever.', effects:[{ owned:'goldWrench' }] }
+    { id:'goldWrench', name:'Golden Wrench', price:'1.99', desc:'+25% Bolts earned from every race, lap, boost and item hit, forever.', effects:[{ owned:'goldWrench' }] },
+    { id:'kitEngine', name:'Engine Kit', price:'3.99', gold:25, goldEarn:true, desc:'Garage Kit — permanent +4% top speed on EVERY vehicle you own. Also earnable in the Garage for 25 Gold.', effects:[{ owned:'kitEngine' }] },
+    { id:'kitGrip', name:'Grip Kit', price:'3.99', gold:25, goldEarn:true, desc:'Garage Kit — permanent +5% grip and handling on EVERY vehicle you own. Also earnable in the Garage for 25 Gold.', effects:[{ owned:'kitGrip' }] },
+    { id:'kitTurbo', name:'Turbo Kit', price:'3.99', gold:25, goldEarn:true, desc:'Garage Kit — permanent +8% boost power on EVERY vehicle you own. Also earnable in the Garage for 25 Gold.', effects:[{ owned:'kitTurbo' }] },
+    { id:'kitArmor', name:'Armor Kit', price:'3.99', gold:25, goldEarn:true, desc:'Garage Kit — permanent bump armor on EVERY vehicle you own: spins are shorter and hits cost you less speed. Also earnable in the Garage for 25 Gold.', effects:[{ owned:'kitArmor' }] },
+    { id:'kitBundle', name:'Full Garage Bundle', price:'9.99', gold:80, goldEarn:true, tag:'Best value', desc:'All four Garage Kits at once — Engine, Grip, Turbo and Armor on every vehicle you own, forever. Also earnable in the Garage for 80 Gold.', effects:[{ owned:'kitEngine' },{ owned:'kitGrip' },{ owned:'kitTurbo' },{ owned:'kitArmor' },{ owned:'kitBundle' }] }
     ]
   };
   var STORE_LINKS = {
     /* UNLOCK_LINK: the $6.99 full-game unlock — Stripe link whose redirect returns ?unlock=1 */
     unlock: 'https://buy.stripe.com/7sY4gB4JK9sxdNweQ5dnW1N', /* UNLOCK_LINK */
     /* ITEM LINKS: one Stripe link per item id — each redirect returns ?item=<id> */
-    items: { gripTires: '', bigTank: '', luckyBox: '', featherFrame: '', secondShield: '', goldWrench: '' }, /* UNLOCK_LINK */
+    items: { gripTires: 'https://buy.stripe.com/8x26oJ4JKdAF7p84brdnW2s', bigTank: 'https://buy.stripe.com/28E6oJ4JK9kp24O7nDdnW2t', luckyBox: 'https://buy.stripe.com/fZu3cxa440NT9xgbDTdnW2u', featherFrame: 'https://buy.stripe.com/bJe7sN6RS68d10K23jdnW2v', secondShield: 'https://buy.stripe.com/6oU7sNfoodAFaBkdM1dnW2w', goldWrench: 'https://buy.stripe.com/00w7sN6RS2W1cJsgYddnW2x', kitEngine: 'https://buy.stripe.com/28E9AVfoofIN6l47nDdnW2I', kitGrip: 'https://buy.stripe.com/9B6dRb1xy7chbFocHXdnW2K', kitTurbo: 'https://buy.stripe.com/8x25kFa449kp4cWcHXdnW2M', kitArmor: 'https://buy.stripe.com/28E7sNfoo9kp38SdM1dnW2N', kitBundle: 'https://buy.stripe.com/9B67sN7VW68d38S0ZfdnW2O' }, /* UNLOCK_LINK */
     packs: { '150':'https://buy.stripe.com/00w8wR6RS1RXdNw8rHdnW1U', '900':'https://buy.stripe.com/00w7sNdggdAF4cWdM1dnW1V', '2000':'https://buy.stripe.com/cNi7sNdggcwB8tcdM1dnW1W', '4600':'https://buy.stripe.com/28E4gB4JKfIN24O7nDdnW1X' } /* UNLOCK_LINK */
   };
   var LS = null;
@@ -348,6 +355,14 @@ footer a{color:var(--accent);font-weight:700;text-decoration:none}
   var M = parseObj(get(MARKER_KEY), {});
   var D = parseObj(get(PENDING_KEY), {});
   var hadMarker = !!get(MARKER_KEY);
+
+  /* Garage Kit return aliases: the kits' Stripe redirects return
+     ?app=kartrush&item=kit-engine (etc.); map those hyphenated ids to the
+     canonical item ids so kit purchases credit through the exact same
+     resolve/receipt path as every other item — exactly once. */
+  var ITEM_ALIASES = { 'kit-engine':'kitEngine', 'kit-grip':'kitGrip', 'kit-turbo':'kitTurbo', 'kit-armor':'kitArmor', 'kit-bundle':'kitBundle' };
+  if (P.item && ITEM_ALIASES[P.item]) P.item = ITEM_ALIASES[P.item];
+  if (M.item && ITEM_ALIASES[M.item]) M.item = ITEM_ALIASES[M.item];
 
   var saveObj = null, dirty = false;
   function loadSaveObj(){
@@ -549,11 +564,15 @@ footer a{color:var(--accent);font-weight:700;text-decoration:none}
       CFG.items.forEach(function(it){
         var owned = false, label = '';
         if (it.rankOf){ var n = ownedCount(it.rankOf); label = n ? ('Rank ' + n + ' owned') : ''; }
-        else if (it.effects.length === 1 && it.effects[0].owned && !it.effects[0].rank){ owned = ownedCount(it.effects[0].owned) > 0; }
+        else if (it.effects.length >= 1 && it.effects.every(function(e){ return e.owned && !e.rank; })){ owned = it.effects.every(function(e){ return ownedCount(e.owned) > 0; }); }
         else if (it.effects.length === 1 && it.effects[0].meta){ label = 'You have ' + metaCount(it.effects[0].meta); }
+        /* Garage Kits: until a kit's checkout link is wired, show NO Buy
+           button for it — it is earned with Gold in the Garage instead. */
+        var kitUnwired = it.goldEarn && !STORE_LINKS.items[it.id];
         html += '<div class="sg-item"><div><div class="nm">' + it.name + (it.tag ? ' <span style="color:#ffd166">· ' + it.tag + '</span>' : '') + '</div>' +
           '<div class="ds">' + it.desc + (it.repeatable ? ' <i>Repeatable — buy as many times as you want.</i>' : '') + (label ? '<br><b>' + label + '</b>' : '') + '</div></div>' +
           (owned ? '<button type="button" class="sg-owned" disabled>Owned ✓</button>'
+                 : kitUnwired ? '<span class="sg-owned" style="cursor:default">Earn in Garage — ' + it.gold + ' Gold</span>'
                  : '<button type="button" class="sg-buy" data-sg-item="' + it.id + '">Buy — $' + it.price + '</button>') + '</div>';
       });
       html += '<p class="sg-note" id="sgStoreNote"></p><button type="button" class="sg-close" id="sgStoreClose">Close</button>';
@@ -629,6 +648,7 @@ function migrateSave(sv){
   if(typeof m.goldFromConvert!=='number') m.goldFromConvert=0;
   if(!m.vehiclesOwned||typeof m.vehiclesOwned!=='object') m.vehiclesOwned={};
   if(!m.vehiclesOwned.sprocket) m.vehiclesOwned.sprocket=true;
+  if(!m.upgrades||typeof m.upgrades!=='object') m.upgrades={}; /* per-vehicle Upgrade Levels 0..3; absent = level 0, base stats unchanged */
   if(typeof m.vehicle!=='string'||!VEH_BY_ID[m.vehicle]) m.vehicle='sprocket';
   if(!m.stars||typeof m.stars!=='object') m.stars={};
   if(!m.starPaid||typeof m.starPaid!=='object') m.starPaid={};
@@ -678,6 +698,73 @@ function buyVehicle(m, v, currency){
   if(!m.vehiclesOwned) m.vehiclesOwned={};
   m.vehiclesOwned[v.id]=true; return true;
 }
+/* ---------- vehicle Upgrade Levels + Garage Kits ----------
+   Every owned vehicle carries an Upgrade Level 0..3, bought per vehicle
+   with Bolts, or with Gold at the vehicle Gold rate (Bolts price / 150).
+   Gains are cumulative fractions over base stats: a balanced ladder for
+   every class plus a class-weighted extra — Supercars lean top speed,
+   Flying Cars and Spaceships lean boost (Spaceships also a little top),
+   Dino Riders gain launch and real bump armor, Karts stay balanced with
+   a touch of armor at the top. Level 0 with no kits is EXACTLY the base
+   vehicle — long-time players' balance is untouched until they upgrade.
+   Garage Kits are permanent boosts on ALL owned vehicles, bought with
+   Gold here in the Garage or with cash through the Store (same flags). */
+var UPG_BASE=[{top:0,acc:0,grip:0,boost:0},{top:.02,acc:.02,grip:.02,boost:.03},{top:.04,acc:.04,grip:.04,boost:.06},{top:.06,acc:.07,grip:.06,boost:.10}];
+var UPG_CLASS={
+  kart:[{},{},{},{armor:.04}],
+  super:[{},{top:.01},{top:.02},{top:.03,armor:.04}],
+  fly:[{},{boost:.02},{boost:.04},{boost:.07,armor:.04}],
+  ship:[{},{boost:.03},{boost:.06,top:.01},{boost:.10,top:.02,armor:.04}],
+  dino:[{},{acc:.01,armor:.06},{acc:.02,armor:.12},{acc:.03,armor:.20}]
+};
+var UPG_COST=[0,400,900,1800];    /* Bolts to step INTO level 1 / 2 / 3 */
+var UPG_COST_GOLD=[0,3,6,12];     /* Gold alternative for the same steps */
+var KIT_DEFS=[
+  {id:'kitEngine',name:'Engine Kit',gold:25,desc:'+4% top speed — every vehicle you own'},
+  {id:'kitGrip',name:'Grip Kit',gold:25,desc:'+5% grip & handling — every vehicle you own'},
+  {id:'kitTurbo',name:'Turbo Kit',gold:25,desc:'+8% boost power — every vehicle you own'},
+  {id:'kitArmor',name:'Armor Kit',gold:25,desc:'Bump armor — shorter spins, hits cost less speed'}
+];
+var KIT_BUNDLE_GOLD=80;
+function vehUpgLevel(m, vehId){ return Math.max(0, Math.min(3, (m.upgrades && m.upgrades[vehId])|0)); }
+function effVeh(m, v, lvOverride){
+  var e={}; for(var key in v) e[key]=v[key];
+  var lv=(typeof lvOverride==='number')? Math.max(0,Math.min(3,lvOverride)) : vehUpgLevel(m, v.id);
+  var b=UPG_BASE[lv], c=(UPG_CLASS[v.cls]||[])[lv]||{};
+  var top=b.top+(c.top||0), acc=b.acc+(c.acc||0), grip=b.grip+(c.grip||0), boost=b.boost+(c.boost||0), armor=c.armor||0;
+  var ow=m.owned||{};
+  if(ow.kitEngine) top+=.04;
+  if(ow.kitGrip) grip+=.05;
+  if(ow.kitTurbo) boost+=.08;
+  if(ow.kitArmor) armor+=.15;
+  e.top=v.top*(1+top); e.acc=v.acc*(1+acc); e.grip=v.grip*(1+grip); e.boost=v.boost*(1+boost);
+  e.armor=Math.min(.45, armor); e.upgLevel=lv;
+  return e;
+}
+function buyUpgrade(m, v, currency){
+  if(!v||!vehicleOwned(m,v)) return false;
+  var lv=vehUpgLevel(m, v.id); if(lv>=3) return false;
+  if(currency==='gold'){ if((m.gold|0)<UPG_COST_GOLD[lv+1]) return false; m.gold-=UPG_COST_GOLD[lv+1]; }
+  else if(currency==='bolts'){ if((m.bank|0)<UPG_COST[lv+1]) return false; m.bank-=UPG_COST[lv+1]; }
+  else return false;
+  if(!m.upgrades) m.upgrades={};
+  m.upgrades[v.id]=lv+1; return true;
+}
+function kitOwned(m, id){ return !!(m.owned && m.owned[id]); }
+function buyKit(m, kitId){
+  if(!m.owned) m.owned={};
+  if(kitId==='kitBundle'){
+    if(KIT_DEFS.every(function(k){ return !!m.owned[k.id]; }) && m.owned.kitBundle) return false;
+    if((m.gold|0)<KIT_BUNDLE_GOLD) return false;
+    m.gold-=KIT_BUNDLE_GOLD;
+    KIT_DEFS.forEach(function(k){ m.owned[k.id]=true; });
+    m.owned.kitBundle=true; return true;
+  }
+  var def=null; KIT_DEFS.forEach(function(k){ if(k.id===kitId) def=k; });
+  if(!def||m.owned[kitId]) return false;
+  if((m.gold|0)<def.gold) return false;
+  m.gold-=def.gold; m.owned[kitId]=true; return true;
+}
 function starForPos(pos){ return pos===1?3:(pos===2?2:(pos===3?1:0)); }
 function recordStar(m, trackIdx, pos){
   var st=starForPos(pos), key=String(trackIdx), prev=(m.stars&&m.stars[key])|0, bonus=0;
@@ -716,30 +803,30 @@ refreshChips();
    counts when the kart actually drives the whole circuit in order. */
 var WORLD_SCALE=30, TOPW=660, KART_R=24;
 var TRACKS=[
- { name:'Sunny Meadows', ground:'#58b368', groundAlt:'#4da75e', road:'#6b6f78', roadAlt:'#646873', lane:'#f5f5f5', edge:'#ffffff', edgeAlt:'#e23b3b', night:false, halfW:118,
+ { name:'Sunny Meadows', ground:'#58b368', groundAlt:'#4da75e', road:'#6b6f78', roadAlt:'#646873', lane:'#f5f5f5', edge:'#ffffff', edgeAlt:'#e23b3b', night:false, halfW:177,
    pts:[[50,6],[74,10],[90,26],[88,48],[74,64],[50,70],[26,64],[12,48],[10,26],[26,10]] },
- { name:'Harbor Hairpins', ground:'#c2b280', groundAlt:'#b3a273', road:'#5d616b', roadAlt:'#565a64', lane:'#ffe9a8', edge:'#ffffff', edgeAlt:'#2b6cb0', night:false, halfW:104,
+ { name:'Harbor Hairpins', ground:'#c2b280', groundAlt:'#b3a273', road:'#5d616b', roadAlt:'#565a64', lane:'#ffe9a8', edge:'#ffffff', edgeAlt:'#2b6cb0', night:false, halfW:156,
    pts:[[16,62],[16,20],[34,14],[40,34],[52,12],[66,16],[62,38],[82,34],[88,54],[72,66],[56,52],[42,68],[28,56]] },
- { name:'Canyon Dash', ground:'#c97b4a', groundAlt:'#bd7142', road:'#7a6a5f', roadAlt:'#726357', lane:'#ffe9c9', edge:'#f4e1c1', edgeAlt:'#8d3b1f', night:false, halfW:112,
+ { name:'Canyon Dash', ground:'#c97b4a', groundAlt:'#bd7142', road:'#7a6a5f', roadAlt:'#726357', lane:'#ffe9c9', edge:'#f4e1c1', edgeAlt:'#8d3b1f', night:false, halfW:168,
    pts:[[8,38],[26,16],[52,10],[78,14],[92,30],[84,50],[94,64],[70,70],[46,62],[30,70],[12,58]] },
- { name:'Neon Night Circuit', ground:'#1c2140', groundAlt:'#181d38', road:'#333850', roadAlt:'#2f344a', lane:'#7df9ff', edge:'#ff5da2', edgeAlt:'#7df9ff', night:true, halfW:110,
+ { name:'Neon Night Circuit', ground:'#1c2140', groundAlt:'#181d38', road:'#333850', roadAlt:'#2f344a', lane:'#7df9ff', edge:'#ff5da2', edgeAlt:'#7df9ff', night:true, halfW:165,
    pts:[[50,6],[80,12],[90,34],[76,44],[88,62],[62,70],[44,56],[24,68],[10,50],[24,36],[12,16],[32,10]] },
- { name:'Mall Dash', ground:'#9aa0b5', groundAlt:'#8f95ab', road:'#7d8199', roadAlt:'#757990', lane:'#ffe9a8', edge:'#ffd166', edgeAlt:'#ff5da2', night:false, theme:'mall', gripMul:0.82, halfW:100,
+ { name:'Mall Dash', ground:'#9aa0b5', groundAlt:'#8f95ab', road:'#7d8199', roadAlt:'#757990', lane:'#ffe9a8', edge:'#ffd166', edgeAlt:'#ff5da2', night:false, theme:'mall', gripMul:0.82, halfW:150,
    props:['store','escalator','pillar'],
    pts:[[18,14],[82,14],[82,34],[58,34],[58,52],[82,52],[82,66],[18,66],[18,46],[40,46],[40,28],[18,28]] },
- { name:'Aqua Tube', ground:'#0e5a7d', groundAlt:'#0c5172', road:'#3d6e8f', roadAlt:'#38667f', lane:'#bffcff', edge:'#7df9ff', edgeAlt:'#ffd166', night:false, theme:'aqua', water:true, gripMul:0.92, halfW:112,
+ { name:'Aqua Tube', ground:'#0e5a7d', groundAlt:'#0c5172', road:'#3d6e8f', roadAlt:'#38667f', lane:'#bffcff', edge:'#7df9ff', edgeAlt:'#ffd166', night:false, theme:'aqua', water:true, gripMul:0.92, halfW:168,
    props:['fish','bubble','coral'],
    pts:[[50,8],[76,14],[90,32],[78,46],[88,62],[64,68],[46,56],[26,68],[10,54],[22,38],[12,18],[30,10]] },
- { name:'Cloudway', ground:'#bfe9ff', groundAlt:'#aeddf7', road:'#dfe9f2', roadAlt:'#d3dfea', lane:'#ffffff', edge:'#ffd166', edgeAlt:'#ff8c42', night:false, theme:'cloud', glide:true, halfW:120,
+ { name:'Cloudway', ground:'#bfe9ff', groundAlt:'#aeddf7', road:'#dfe9f2', roadAlt:'#d3dfea', lane:'#ffffff', edge:'#ffd166', edgeAlt:'#ff8c42', night:false, theme:'cloud', glide:true, halfW:180,
    props:['cloud','island','cloud'],
    pts:[[50,6],[78,12],[92,32],[82,54],[58,69],[32,66],[12,50],[10,26],[26,10]] },
- { name:'Volcano Vale', ground:'#4a3226', groundAlt:'#423025', road:'#6b5546', roadAlt:'#63503f', lane:'#ffd9a8', edge:'#ffb347', edgeAlt:'#e23b3b', night:false, theme:'volcano', halfW:108,
+ { name:'Volcano Vale', ground:'#4a3226', groundAlt:'#423025', road:'#6b5546', roadAlt:'#63503f', lane:'#ffd9a8', edge:'#ffb347', edgeAlt:'#e23b3b', night:false, theme:'volcano', halfW:162,
    props:['fern','lava','dino'],
    pts:[[30,10],[58,6],[84,16],[90,38],[74,48],[86,64],[60,70],[38,60],[14,66],[8,42],[18,24]] },
- { name:'Downtown Neon GP', ground:'#232842', groundAlt:'#1f243c', road:'#3a3f5c', roadAlt:'#343950', lane:'#ffe66d', edge:'#ff5da2', edgeAlt:'#7df9ff', night:true, theme:'downtown', halfW:102,
+ { name:'Downtown Neon GP', ground:'#232842', groundAlt:'#1f243c', road:'#3a3f5c', roadAlt:'#343950', lane:'#ffe66d', edge:'#ff5da2', edgeAlt:'#7df9ff', night:true, theme:'downtown', halfW:153,
    props:['billboard','light','billboard'],
    pts:[[14,12],[86,12],[86,30],[64,30],[64,48],[86,48],[86,66],[14,66],[14,48],[36,48],[36,30],[14,30]] },
- { name:'Orbit Ring', ground:'#10142a', groundAlt:'#0d1124', road:'#2c3352', roadAlt:'#272e4a', lane:'#7df9ff', edge:'#7df9ff', edgeAlt:'#c77dff', night:true, theme:'orbit', lowgrav:true, gripMul:0.85, halfW:116,
+ { name:'Orbit Ring', ground:'#10142a', groundAlt:'#0d1124', road:'#2c3352', roadAlt:'#272e4a', lane:'#7df9ff', edge:'#7df9ff', edgeAlt:'#c77dff', night:true, theme:'orbit', lowgrav:true, gripMul:0.85, halfW:174,
    props:['panel','dish','panel'],
    pts:[[50,5],[76,10],[91,28],[89,50],[74,66],[50,71],[26,66],[11,50],[9,28],[24,10],[38,16],[44,28],[50,18]] }
 ];
@@ -847,7 +934,7 @@ function aiPool(){
   return ['meadow','velocity','skimmer','trike','harbor','cometpod','sprocket'];
 }
 function assignVehicles(){
-  var pv=playerVeh(); G.player.vehObj=pv; G.player.color=pv.color;
+  var pv=playerVeh(); G.player.vehObj=effVeh(save.meta, pv); G.player.color=pv.color;
   var pool=aiPool();
   for(var i=1;i<G.karts.length;i++){ G.karts[i].vehObj=VEH_BY_ID[pool[(i-1)%pool.length]]||VEHICLES[0]; }
 }
@@ -926,7 +1013,8 @@ function hitKart(k,byComet){
   if(k.comet>0) return;
   if(k.shield>0){ k.shield=0; k.shieldHits--; if(k.shieldHits>0) k.shield=8; popup(k.isPlayer?'Shield blocked it!':'Shield block!','#7df9ff'); if(k.isPlayer) spawnKartParts(k,'#7df9ff',14); return; }
   if(k.spin>0 || k.spinGrace>0) return; /* FUN PASS: 1s invulnerability after a spin (research §6.5) */
-  k.spin=1.1; k.vf*=0.25; k.vx*=0.25; k.vy*=0.25;
+  var arm=(k.vehObj&&k.vehObj.armor)||0; /* Garage armor: shorter spin, more speed kept. At armor 0 this is exactly the old math. */
+  k.spin=1.1*(1-arm); var keep=0.25+0.45*arm; k.vf*=keep; k.vx*=keep; k.vy*=keep;
   if(k.isPlayer){ popup('SPIN OUT!','#ef476f'); }
   spawnKartParts(k,'#ffd166',16);
 }
@@ -958,11 +1046,44 @@ document.addEventListener('keydown',function(e){
 });
 document.addEventListener('keyup',function(e){ keys[e.key.toLowerCase()]=false; keys[e.key]=false; });
 function key(name){ return !!keys[name]; }
+/* ---------- steering accuracy (Christopher's phone-test feedback) ----------
+   The raw wheel value was linear (ang/2.4), which made the kart twitchy
+   around centre — a small thumb roll produced a big heading change. Every
+   steering source now runs through shapeSteer():
+   - a near-zero dead zone of 0.022 of lock (≈3° of wheel travel), so a
+     resting thumb never drifts the kart;
+   - a progressive power curve steer = sign(x)·|x|^1.3 — fine, precise
+     control near centre (10% of lock → ~5% of the full turn rate, 50% →
+     ~41%), with full lock still reached at the wheel's extremes so
+     hairpins stay makeable;
+   - the wheel path also passes a ~30ms one-pole smoothing filter
+     (steerSm) that kills pointer jitter while still responding on the
+     same frame — no heavy lerp, no added lag.
+   Keyboard steering gets the same curve over a slightly finer ramp, so
+   taps nudge and holds sweep, exactly like the wheel. Heading integration
+   in updateKart() is unchanged: turn rate scales linearly with the shaped
+   steer value, so the curve IS the turn-rate curve. */
+var STEER_DZ=0.022, STEER_EXP=1.3, steerSm=0;
+function shapeSteer(x){
+  var ax=Math.abs(x);
+  if(ax<=STEER_DZ) return 0;
+  var s=Math.pow(ax,STEER_EXP);
+  return x<0? -s : s;
+}
 function input(dt){
   var target=(key('arrowright')||key('d')?1:0)-(key('arrowleft')||key('a')?1:0);
-  var rate=5*(dt||0.016);
+  var rate=4.5*(dt||0.016);
   if(kbSteer<target) kbSteer=Math.min(target,kbSteer+rate); else if(kbSteer>target) kbSteer=Math.max(target,kbSteer-rate);
-  var steer=wheel.held||Math.abs(wheel.steer)>0.02 ? wheel.steer : kbSteer;
+  var steer;
+  if(wheel.held || Math.abs(wheel.steer)>STEER_DZ){
+    var shaped=shapeSteer(wheel.steer);
+    var blend=1-Math.exp(-(dt||0.016)/0.03); /* ~30ms time constant: same-frame response, no jitter */
+    steerSm+=(shaped-steerSm)*blend;
+    steer=steerSm;
+  } else {
+    steer=shapeSteer(kbSteer);
+    steerSm=steer; /* park the filter on the live value — a source switch never jumps */
+  }
   return {
     steer: Math.max(-1,Math.min(1,steer)),
     up: key('arrowup')||key('w')||touch.gas, down: key('arrowdown')||key('s')||touch.brake,
@@ -985,7 +1106,9 @@ wheelEl.addEventListener('pointerdown',function(e){
 wheelEl.addEventListener('pointermove',function(e){
   if(!wheel.held||e.pointerId!==wheel.pid) return;
   e.preventDefault();
-  var a=Math.atan2(e.clientY-wheel.cy, e.clientX-wheel.cx);
+  var mdx=e.clientX-wheel.cx, mdy=e.clientY-wheel.cy;
+  if(mdx*mdx+mdy*mdy<14*14) return; /* under the hub cap: the angle is noise there — skip the sample, keep the last good one */
+  var a=Math.atan2(mdy,mdx);
   wheel.ang=Math.max(-2.4,Math.min(2.4, wheel.ang+angDiff(a,wheel.last)));
   wheel.last=a; wheel.steer=wheel.ang/2.4;
   wheelEl.style.transform='rotate('+(wheel.ang*57.2958)+'deg)';
@@ -1150,7 +1273,8 @@ function kartCollisions(dt){
       var d=Math.sqrt(d2), push=(min-d)/2, ux=dx/d, uy=dy/d;
       a.x-=ux*push; a.y-=uy*push; b.x+=ux*push; b.y+=uy*push;
       if(a.comet>0) hitKart(b,true); else if(b.comet>0) hitKart(a,true);
-      else { var rel=(b.vf-a.vf); a.vf*=0.985; b.vf*=0.985; if(Math.abs(rel)>260){ var slower=rel>0?a:b; slower.vf*=0.82; spawnKartParts(slower,'#ffd166',5); } }
+      else { var rel=(b.vf-a.vf); a.vf*=0.985; b.vf*=0.985; var slower=rel>0?a:b; var sArm=(slower.vehObj&&slower.vehObj.armor)||0;
+        if(Math.abs(rel)>260+160*sArm){ slower.vf*=(0.82+0.30*sArm); spawnKartParts(slower,'#ffd166',5); } } /* armor raises the scrub threshold and softens it; armor 0 = old math */
     }
   }
 }
@@ -1630,6 +1754,7 @@ document.getElementById('shopPacks').addEventListener('click',function(e){ var b
 
 /* debug / harness surface */
 window.__KR={ G:G, touch:touch, wheel:wheel, keys:keys, startRace:startRace, stepRace:stepRace, beginFromMenu:beginFromMenu,
+  input:input, shapeSteer:shapeSteer, effVeh:effVeh, buyUpgrade:buyUpgrade, buyKit:buyKit, vehUpgLevel:vehUpgLevel, hitKart:hitKart,
   seekerThreat:seekerThreat, updateSeekers:updateSeekers, SEEKER_TURN:SEEKER_TURN,
   beginLadderSeries:beginLadderSeries, medalFor:medalFor, trackAt:trackAt,
   getSave:function(){ return save; },
@@ -1691,14 +1816,34 @@ function renderGarage(){
   var html='';
   VEHICLES.forEach(function(v){
     var ownV=vehicleOwned(save.meta,v), sel=save.meta.vehicle===v.id;
-    html+='<div class="vehcard'+(sel?' sel':'')+'"><div class="vn">'+v.emoji+' '+v.name+'</div><div class="vc">'+CLASS_NAMES[v.cls]+(ownV?' · Owned':' · Locked')+(v.hover?' · Hovers over peels':'')+(v.stomp?' · Stomps peels':'')+(v.slippery?' · Zero-g drift':'')+'</div><p style="font-size:12px;color:var(--muted);margin:4px 0">'+v.blurb+'</p>'
-      + statBar('Top speed',v.top,1.30)+statBar('Accel',v.acc,1.30)+statBar('Grip',v.grip,1.10)+statBar('Boost',v.boost,1.50);
+    var sv=ownV? effVeh(save.meta,v) : v; /* owned vehicles show their real, upgraded stats */
+    var lv=vehUpgLevel(save.meta, v.id);
+    html+='<div class="vehcard'+(sel?' sel':'')+'"><div class="vn">'+v.emoji+' '+v.name+'</div><div class="vc">'+CLASS_NAMES[v.cls]+(ownV?' · Owned':' · Locked')+(ownV&&lv>0?' · ⬆️ Upgrade Lv '+lv:'')+(v.hover?' · Hovers over peels':'')+(v.stomp?' · Stomps peels':'')+(v.slippery?' · Zero-g drift':'')+'</div><p style="font-size:12px;color:var(--muted);margin:4px 0">'+v.blurb+'</p>'
+      + statBar('Top speed',sv.top,1.45)+statBar('Accel',sv.acc,1.45)+statBar('Grip',sv.grip,1.20)+statBar('Boost',sv.boost,1.85);
+    if(ownV && sv.armor>0) html+='<div style="font-size:12px;color:var(--accent)">🛡️ Armor '+Math.round(sv.armor*100)+'% — shorter spins, hits cost less speed</div>';
     if(sel) html+='<button type="button" class="btn" disabled>Selected</button>';
     else if(ownV) html+='<button type="button" class="btn primary" data-select-veh="'+v.id+'">Select</button>';
     else { html+='<button type="button" class="btn" data-buy-veh="'+v.id+'" data-cur="gold">Buy — Gold '+v.gold+'</button><button type="button" class="btn" data-buy-veh="'+v.id+'" data-cur="bolts">Buy — Bolts '+v.bolts+'</button>'; if(v.careerLabel) html+='<div style="font-size:11.5px;color:var(--accent)">or free: '+v.careerLabel+'</div>'; }
+    if(ownV){
+      if(lv>=3) html+='<div style="font-size:12.5px;color:#37d67a;margin-top:4px">⬆️ Upgrades MAX ⭐</div>';
+      else {
+        var nv=effVeh(save.meta, v, lv+1);
+        html+='<div style="font-size:11.5px;color:var(--muted);margin-top:4px">⬆️ Lv '+(lv+1)+' → Top '+nv.top.toFixed(2)+'x · Acc '+nv.acc.toFixed(2)+'x · Grip '+nv.grip.toFixed(2)+'x · Boost '+nv.boost.toFixed(2)+'x'+(nv.armor>sv.armor?' · 🛡️ Armor '+Math.round(nv.armor*100)+'%':'')+'</div>'
+          +'<button type="button" class="btn" data-upg-veh="'+v.id+'" data-cur="bolts">Upgrade — '+UPG_COST[lv+1]+' Bolts</button><button type="button" class="btn" data-upg-veh="'+v.id+'" data-cur="gold">⬆ '+UPG_COST_GOLD[lv+1]+' Gold</button>';
+      }
+    }
     html+='</div>';
   });
   document.getElementById('vehGrid').innerHTML=html;
+  var kb='';
+  KIT_DEFS.forEach(function(k){
+    var ownK=kitOwned(save.meta,k.id);
+    kb+='<div style="margin:5px 0">'+(ownK?'✅':'🧰')+' <b>'+k.name+'</b> — '+k.desc+' · '+(ownK?'<b style="color:#37d67a">Owned</b>':'<button type="button" class="btn" data-buy-kit="'+k.id+'" style="display:inline-block;width:auto;padding:4px 12px;min-height:34px">Buy — '+k.gold+' Gold</button>')+'</div>';
+  });
+  var allKits=KIT_DEFS.every(function(k){ return kitOwned(save.meta,k.id); });
+  kb+='<div style="margin:6px 0">📦 <b>Full Garage Bundle</b> — all four kits · '+((allKits&&kitOwned(save.meta,'kitBundle'))?'<b style="color:#37d67a">Owned</b>': allKits? '<b style="color:#37d67a">All four owned ✓</b>' : '<button type="button" class="btn" data-buy-kit="kitBundle" style="display:inline-block;width:auto;padding:4px 12px;min-height:34px">Buy — '+KIT_BUNDLE_GOLD+' Gold</button>')+'</div>';
+  kb+='<div style="font-size:11.5px;color:var(--muted)">Kits are permanent and also sell for cash in the 🛒 Store — Gold is the earn-it route: convert Bolts in the Bank (100 Bolts = 1 Gold).</div>';
+  document.getElementById('kitBox').innerHTML=kb;
   var m='';
   ['kart','super','fly','ship','dino'].forEach(function(c){ var w=(save.meta.classWins[c]|0); m+='<div>'+(w?'Done':'To do')+' — Win a race in a '+CLASS_NAMES[c]+': '+(w? (w+' win'+(w>1?'s':'')+' · +300 Bolts first-win bonus paid') : 'not yet · pays +300 Bolts')+'</div>'; });
   var vw=VEHICLES.filter(function(v){ return save.meta.vehicleWins[v.id]; }).length;
@@ -1717,6 +1862,15 @@ document.getElementById('vehGrid').addEventListener('click',function(e){
   if(buy){ var v2=VEH_BY_ID[buy.getAttribute('data-buy-veh')], cur=buy.getAttribute('data-cur');
     if(buyVehicle(save.meta,v2,cur)){ save.meta.vehicle=v2.id; persist(); renderGarage(); refreshChips(); Snd.init(); Snd.fanfare(); }
     else buy.textContent= cur==='gold'? 'Not enough Gold — convert Bolts in the Bank' : 'Not enough Bolts — keep racing'; }
+  var upg=e.target.closest('[data-upg-veh]');
+  if(upg){ var v3=VEH_BY_ID[upg.getAttribute('data-upg-veh')], cur3=upg.getAttribute('data-cur');
+    if(buyUpgrade(save.meta,v3,cur3)){ persist(); renderGarage(); refreshChips(); Snd.init(); Snd.blip(1180,0.12,'sine',0.22); }
+    else upg.textContent= cur3==='gold'? 'Not enough Gold' : 'Not enough Bolts'; }
+});
+document.getElementById('kitBox').addEventListener('click',function(e){
+  var b=e.target.closest('[data-buy-kit]'); if(!b) return;
+  if(buyKit(save.meta, b.getAttribute('data-buy-kit'))){ persist(); renderGarage(); refreshChips(); Snd.init(); Snd.fanfare(); }
+  else b.textContent='Not enough Gold — convert Bolts in the Bank';
 });
 
 /* ================= cup summary + sound settings ================= */
