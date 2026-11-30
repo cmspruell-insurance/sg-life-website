@@ -321,6 +321,36 @@ body:has(#overlay:not([hidden])) #pcPauseBtn,body:has(.panel:not([hidden])) #pcP
 
 #pcShield.pc-on{display:block;}
 </style>
+<style>
+/* ===== GRAPHICS+SOUND UPGRADE (2026-11-30): textured stones, tray, depth, ambience ===== */
+body{background-image:radial-gradient(1100px 640px at 50% -12%,rgba(255,255,255,.07),transparent 62%),radial-gradient(880px 560px at 88% 112%,rgba(255,255,255,.045),transparent 60%);}
+#board{background-image:repeating-linear-gradient(0deg,rgba(255,255,255,.028) 0 2px,transparent 2px 7px),repeating-linear-gradient(90deg,rgba(0,0,0,.055) 0 3px,transparent 3px 11px),radial-gradient(ellipse at 50% 36%,rgba(255,255,255,.055),transparent 72%);border:1px solid rgba(255,255,255,.09);box-shadow:0 18px 38px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.10),inset 0 -12px 26px rgba(0,0,0,.30);}
+.cell{background-image:radial-gradient(circle at 50% 50%,rgba(255,255,255,.035),transparent 72%),repeating-linear-gradient(45deg,rgba(0,0,0,.045) 0 2px,transparent 2px 6px);box-shadow:inset 0 1px 3px rgba(0,0,0,.30),inset 0 -1px 0 rgba(255,255,255,.05);}
+.cell.filled::after{font-size:17px;color:rgba(255,255,255,.92);opacity:.94;text-shadow:0 -1px 1px rgba(0,0,0,.68),0 1px 1px rgba(255,255,255,.30),0 0 7px rgba(255,255,255,.38);}
+.pgl{font-size:10px;color:rgba(255,255,255,.94);text-shadow:0 -1px 1px rgba(0,0,0,.62),0 1px 1px rgba(255,255,255,.26),0 0 5px rgba(255,255,255,.32);}
+.piece{background-image:linear-gradient(180deg,rgba(255,255,255,.055),rgba(0,0,0,.13));box-shadow:0 7px 16px rgba(0,0,0,.30),inset 0 1px 0 rgba(255,255,255,.09);}
+.piece .pcell.on{box-shadow:inset 0 -3px 0 rgba(0,0,0,.30),inset 0 2px 0 rgba(255,255,255,.36),inset 2px 0 0 rgba(255,255,255,.13),inset -2px 0 0 rgba(0,0,0,.17),0 2px 4px rgba(0,0,0,.32);}
+#ghost .gcell{box-shadow:inset 0 -3px 0 rgba(0,0,0,.28),inset 0 2px 0 rgba(255,255,255,.34),0 2px 5px rgba(0,0,0,.30);}
+.btn{box-shadow:0 4px 12px rgba(0,0,0,.26),inset 0 1px 0 rgba(255,255,255,.08);}
+.panel{background-image:linear-gradient(180deg,rgba(255,255,255,.045),rgba(0,0,0,.09));border:1px solid rgba(255,255,255,.06);box-shadow:0 12px 32px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.06);}
+.hud .stat{box-shadow:0 3px 9px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.07);}
+.theme-btn .sw{box-shadow:inset 0 -3px 0 rgba(0,0,0,.30),inset 0 2px 0 rgba(255,255,255,.38),inset 1px 0 0 rgba(255,255,255,.16),0 2px 4px rgba(0,0,0,.32);}
+.overlay-card{animation:gsCardIn .48s cubic-bezier(.2,1.35,.3,1) both;}
+@keyframes gsCardIn{from{opacity:0;transform:translateY(16px) scale(.955);}to{opacity:1;transform:none;}}
+#ambLayer{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:22;}
+.amb-p{position:absolute;border-radius:50%;opacity:0;pointer-events:none;}
+@media (prefers-reduced-motion: reduce){#ambLayer{display:none;}.overlay-card{animation:none;}}
+
+/* Tumble Stones art direction: Monument Valley discipline — confident geometry, deliberate palette, elegant serif display type, nothing decorative without a job. */
+.logo,.panel h3,.overlay-card h2,.start-card h2,.workshop h2{font-family:Georgia,'Iowan Old Style','Times New Roman',serif;font-weight:700;letter-spacing:.6px;}
+#board{border-radius:10px;}
+.cell{border-radius:13%;}
+.piece{border-radius:10px;}
+.piece .pcell.on{border-radius:4px;}
+#ghost .gcell{border-radius:13%;}
+.amb-p{width:6px;height:6px;background:radial-gradient(circle,rgba(255,216,150,.95),rgba(255,170,60,0) 70%);box-shadow:0 0 9px 2px rgba(255,180,80,.35);animation:gsEmber 9s linear infinite;}
+@keyframes gsEmber{0%{transform:translate(0,14px);opacity:0;}14%{opacity:.85;}55%{opacity:.55;}100%{transform:translate(12px,-52px);opacity:0;}}
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -484,6 +514,7 @@ body:has(#overlay:not([hidden])) #pcPauseBtn,body:has(.panel:not([hidden])) #pcP
     <h3>🔊 Sound</h3>
     <p>Want your own music? Start it in Apple Music or Spotify, then play — our sounds won't stop it. Turn Sound Effects off for music only.</p>
     <label class="sound-opt"><input type="checkbox" id="sfxToggle"> Sound Effects</label>
+    <label class="sound-opt"><input type="checkbox" id="ambToggle"> Ambient sounds (very quiet)</label>
     <p style="margin-top:10px;"><b>Built-in music</b> — gentle loops the game makes itself, no downloads. It starts <b>Off</b> by default, so your own music is never overridden.</p>
     <label class="sound-opt"><input type="radio" name="musicOpt" value="0"> Off</label>
     <label class="sound-opt"><input type="radio" name="musicOpt" value="1"> Track 1 — Deep Calm</label>
@@ -1038,7 +1069,7 @@ function storeProfile(p){
 /* ================= Sound settings (device-local) ================= */
 var SOUND_KEY = THEME.saveKey.replace('-save-', '-sound-');
 function loadSound(){
-  var s = { sfx: true, music: 0 };
+  var s = { sfx: true, music: 0, ambient: true };
   try {
     var raw = null;
     if (typeof localStorage !== 'undefined') raw = localStorage.getItem(SOUND_KEY);
@@ -1046,6 +1077,7 @@ function loadSound(){
     var d = JSON.parse(raw);
     if (d && typeof d === 'object'){
       if (typeof d.sfx === 'boolean') s.sfx = d.sfx;
+      if (typeof d.ambient === 'boolean') s.ambient = d.ambient;
       if (typeof d.music === 'number' && d.music >= 0 && d.music <= 3) s.music = d.music|0;
     }
   } catch(e){}
@@ -1729,6 +1761,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       if (el){ el.classList.add('hint-pulse'); hintCells.push(rr + ',' + cc); }
     });
     if (trayEl.children[h.slot]) trayEl.children[h.slot].classList.add('hint-piece');
+    sfx('hint');
   }
   setInterval(function(){
     if (!started || game.over || game.pendingSecond) return;
@@ -1800,7 +1833,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
           d.appendChild(du);
         }
       }
-      else if (v !== 0){ d.classList.add('filled'); d.dataset.col = v; d.style.background = THEME.palette[v - 1]; }
+      else if (v !== 0){ d.classList.add('filled'); d.dataset.col = v; d.style.background = THEME.palette[v - 1]; var gsF = gsFaceBg(v); if (gsF){ d.style.backgroundImage = gsF; d.style.backgroundSize = 'cover'; } }
       boardEl.appendChild(d);
     }
     if (flashMap && fx && fx >= 2) boardEl.classList.add(fx >= 3 ? 'thud-big' : 'thud');
@@ -1810,7 +1843,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     for (var r = 0; r < piece.shape.h; r++) for (var c = 0; c < piece.shape.w; c++){
       var on = piece.shape.cells.some(function(cell){ return cell[0] === r && cell[1] === c; });
       var style = 'width:' + cellPx + 'px;height:' + cellPx + 'px;';
-      if (on) style += 'background:' + (piece.bomb ? THEME.bombColor : THEME.palette[piece.color - 1]) + ';';
+      if (on){ style += 'background:' + (piece.bomb ? THEME.bombColor : THEME.palette[piece.color - 1]) + ';'; if (!piece.bomb){ var gsPF = gsFaceBg(piece.color); if (gsPF) style += 'background-image:' + gsPF + ';background-size:cover;'; } }
       html += '<div class="pcell ' + (on ? 'on' : 'off') + '" style="' + style + '">' +
               (piece.bomb && on ? '<span style="font-size:' + (cellPx - 3) + 'px;line-height:1;">💣</span>' : (on ? '<span class="pgl">' + GLYPHS[(piece.color - 1 + GLYPHS.length) % GLYPHS.length] + '</span>' : '')) + '</div>';
     }
@@ -1886,7 +1919,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (!res.ok){ invalidFeedback(slot); say('That spot doesn’t fit — try another.'); return; }
     selected = -1;
     runLines += (res.lines || 0);
-    sfx(res.lines > 0 ? 'clear' : (res.bomb ? 'boom' : 'place'), res.lines || 0);
+    sfx(res.lines >= 3 ? 'bigclear' : res.lines > 0 ? 'clear' : (res.bomb ? 'boom' : 'place'), res.lines || 0);
     if (game.lastDealReshuffled) trayReshuffleFx();
     persist();
     if (res.clearedCells && res.clearedCells.length){
@@ -2064,7 +2097,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function applyTheme(id){
     var t = themeById(id);
     ACTIVE_THEME = t;
-    THEME.palette = t.palette.slice();
+    THEME.palette = t.palette.slice(); GS_FACE_CACHE = {};
     THEME.bombColor = t.bombColor;
     var root = document.documentElement.style;
     Object.keys(t.vars).forEach(function(k){ root.setProperty(k, t.vars[k]); });
@@ -2489,22 +2522,133 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     o.connect(g); g.connect(dest);
     o.start(t0); o.stop(t0 + dur + 0.05);
   }
+  function noiseBurst(t0, dur, vol, freq){
+    try {
+      var len = Math.max(1, Math.floor(audioCtx.sampleRate * dur));
+      var buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      var d = buf.getChannelData(0);
+      for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      var src = audioCtx.createBufferSource(); src.buffer = buf;
+      var f = audioCtx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = freq || 900;
+      var g = audioCtx.createGain(); g.gain.value = vol;
+      src.connect(f); f.connect(g); g.connect(sfxBus); src.start(t0);
+    } catch(e){}
+  }
   function sfx(kind, step){
     if (!soundSettings.sfx || !audioCtx) return;
     var t = audioCtx.currentTime;
     var jit = 0.95 + Math.random() * 0.10;                    /* +/-5% pitch variation on repeats */
     var rise = 1 + 0.07 * Math.min(4, Math.max(0, step || 0)); /* pitch rises per combo step */
-    if (kind === 'place') tone(sfxBus, 330 * jit, t, 0.12, 'sine', 0.25);
-    else if (kind === 'pick') tone(sfxBus, 660 * jit, t, 0.07, 'sine', 0.12);
-    else if (kind === 'spin'){ tone(sfxBus, 740 * jit, t, 0.05, 'square', 0.07); tone(sfxBus, 988 * jit, t + 0.045, 0.06, 'square', 0.07); }
-    else if (kind === 'invalid'){ tone(sfxBus, 138 * jit, t, 0.1, 'square', 0.12); tone(sfxBus, 104 * jit, t + 0.05, 0.12, 'square', 0.1); }
-    else if (kind === 'clear'){ tone(sfxBus, 523.25 * jit * rise, t, 0.18, 'sine', 0.25); tone(sfxBus, 783.99 * jit * rise, t + 0.07, 0.22, 'sine', 0.22); }
-    else if (kind === 'boom'){ tone(sfxBus, 130 * jit, t, 0.3, 'triangle', 0.4); tone(sfxBus, 65 * jit, t, 0.35, 'sine', 0.35); }
+    if (kind === 'place'){ tone(sfxBus, 196 * jit, t, 0.14, 'sine', 0.30); tone(sfxBus, 392 * jit, t, 0.07, 'triangle', 0.12); noiseBurst(t, 0.06, 0.10, 700); }
+    else if (kind === 'pick'){ tone(sfxBus, 587.33 * jit, t, 0.06, 'sine', 0.10); tone(sfxBus, 880 * jit, t + 0.04, 0.07, 'sine', 0.08); }
+    else if (kind === 'spin'){ tone(sfxBus, 740 * jit, t, 0.05, 'square', 0.07); tone(sfxBus, 988 * jit, t + 0.045, 0.06, 'square', 0.07); tone(sfxBus, 1318.5 * jit, t + 0.09, 0.05, 'square', 0.05); }
+    else if (kind === 'invalid'){ tone(sfxBus, 138 * jit, t, 0.1, 'square', 0.12); tone(sfxBus, 104 * jit, t + 0.05, 0.12, 'square', 0.1); tone(sfxBus, 92 * jit, t + 0.02, 0.1, 'sine', 0.10); }
+    else if (kind === 'clear'){ tone(sfxBus, 523.25 * jit * rise, t, 0.18, 'sine', 0.25); tone(sfxBus, 783.99 * jit * rise, t + 0.07, 0.22, 'sine', 0.22); if ((step || 0) >= 2) tone(sfxBus, 1046.5 * jit * rise, t + 0.14, 0.26, 'sine', 0.18); }
+    else if (kind === 'bigclear'){ [523.25, 659.25, 783.99, 1046.5].forEach(function(fr, i){ tone(sfxBus, fr * jit * rise, t + i * 0.07, 0.3, 'sine', 0.22); }); noiseBurst(t, 0.18, 0.07, 2400); }
+    else if (kind === 'boom'){ tone(sfxBus, 130 * jit, t, 0.3, 'triangle', 0.4); tone(sfxBus, 65 * jit, t, 0.35, 'sine', 0.35); noiseBurst(t, 0.28, 0.20, 480); }
     else if (kind === 'win'){ [523.25, 659.25, 783.99, 1046.5].forEach(function(f, i){ tone(sfxBus, f * jit, t + i * 0.09, 0.25, 'sine', 0.22); }); }
+    else if (kind === 'stars'){ gsStarChime(step || 1); }
+    else if (kind === 'hint'){ tone(sfxBus, 1567.98 * jit, t, 0.18, 'sine', 0.05); tone(sfxBus, 2093 * jit, t + 0.09, 0.22, 'sine', 0.035); }
+    else if (kind === 'ui'){ tone(sfxBus, 520 * jit, t, 0.045, 'triangle', 0.05); }
     else if (kind === 'lose'){ tone(sfxBus, 220 * jit, t, 0.3, 'sine', 0.2); tone(sfxBus, 174.61 * jit, t + 0.15, 0.4, 'sine', 0.18); }
     else if (kind === 'guess'){ tone(sfxBus, 440 * jit, t, 0.08, 'sine', 0.15); }
     else if (kind === 'end'){ tone(sfxBus, 392 * jit, t, 0.25, 'sine', 0.2); tone(sfxBus, 523.25 * jit, t + 0.12, 0.35, 'sine', 0.18); }
   }
+
+  /* ===== GRAPHICS+SOUND UPGRADE (2026-11-30): pre-rendered carved stone faces (cached per theme+colour, 60fps) ===== */
+  var GS_FACE_CACHE = {};
+  function gsShade(hex, amt){
+    var n = parseInt(String(hex).replace('#', ''), 16);
+    if (isNaN(n)) return hex;
+    var r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    if (amt >= 0){ r += Math.round((255 - r) * amt / 100); g += Math.round((255 - g) * amt / 100); b += Math.round((255 - b) * amt / 100); }
+    else { r = Math.round(r * (100 + amt) / 100); g = Math.round(g * (100 + amt) / 100); b = Math.round(b * (100 + amt) / 100); }
+    return 'rgb(' + r + ',' + g + ',' + b + ')';
+  }
+  function gsFace(colorIdx){
+    var key = ACTIVE_THEME.id + '|' + colorIdx + '|' + (ACTIVE_THEME.finish || '');
+    if (GS_FACE_CACHE[key]) return GS_FACE_CACHE[key];
+    var base = THEME.palette[colorIdx - 1];
+    if (!base) return null;
+    try {
+      var S = 96, cv = document.createElement('canvas'); cv.width = S; cv.height = S;
+      var x = cv.getContext('2d'); if (!x) return null;
+      var g = x.createLinearGradient(0, 0, 0, S);
+      g.addColorStop(0, gsShade(base, 40)); g.addColorStop(0.45, base); g.addColorStop(1, gsShade(base, -50));
+      x.fillStyle = g; x.fillRect(0, 0, S, S);
+      var rg = x.createRadialGradient(S * 0.5, S * 0.36, 6, S * 0.5, S * 0.5, S * 0.78);
+      rg.addColorStop(0, 'rgba(255,255,255,0.20)'); rg.addColorStop(1, 'rgba(0,0,0,0.16)');
+      x.fillStyle = rg; x.fillRect(0, 0, S, S);
+      var seed = (colorIdx * 2654435761) >>> 0;
+      function rnd(){ seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+      for (var i = 0; i < 110; i++){
+        x.fillStyle = rnd() > 0.5 ? 'rgba(255,255,255,' + (0.03 + rnd() * 0.06).toFixed(3) + ')' : 'rgba(0,0,0,' + (0.04 + rnd() * 0.07).toFixed(3) + ')';
+        x.beginPath(); x.arc(rnd() * S, rnd() * S, 0.6 + rnd() * 1.7, 0, 6.283); x.fill();
+      }
+      x.strokeStyle = 'rgba(0,0,0,0.07)'; x.lineWidth = 1;
+      for (var j = 0; j < 5; j++){ x.beginPath(); var yy = rnd() * S; x.moveTo(0, yy); x.bezierCurveTo(S * 0.3, yy + 6 - rnd() * 12, S * 0.7, yy + 6 - rnd() * 12, S, yy); x.stroke(); }
+      x.lineWidth = 5; x.strokeStyle = 'rgba(255,255,255,0.34)';
+      x.beginPath(); x.moveTo(4, S - 6); x.lineTo(4, 10); x.quadraticCurveTo(4, 4, 10, 4); x.lineTo(S - 6, 4); x.stroke();
+      x.strokeStyle = 'rgba(0,0,0,0.38)';
+      x.beginPath(); x.moveTo(S - 4, 6); x.lineTo(S - 4, S - 10); x.quadraticCurveTo(S - 4, S - 4, S - 10, S - 4); x.lineTo(6, S - 4); x.stroke();
+      x.lineWidth = 2; x.strokeStyle = 'rgba(0,0,0,0.20)'; x.strokeRect(1, 1, S - 2, S - 2);
+      if (ACTIVE_THEME.finish === 'glass'){
+        var sg = x.createLinearGradient(0, 0, S, S);
+        sg.addColorStop(0, 'rgba(255,255,255,0.38)'); sg.addColorStop(0.35, 'rgba(255,255,255,0.05)'); sg.addColorStop(0.6, 'rgba(255,255,255,0)');
+        x.fillStyle = sg; x.fillRect(0, 0, S, S);
+      }
+      if (ACTIVE_THEME.finish === 'glow'){
+        x.shadowColor = 'rgba(255,200,90,0.85)'; x.shadowBlur = 14;
+        x.lineWidth = 3; x.strokeStyle = 'rgba(255,210,110,0.55)'; x.strokeRect(3, 3, S - 6, S - 6); x.shadowBlur = 0;
+      }
+      var gl = GLYPHS[(colorIdx - 1 + GLYPHS.length) % GLYPHS.length];
+      x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 46px Georgia, serif';
+      x.fillStyle = 'rgba(0,0,0,0.42)'; x.fillText(gl, S / 2, S / 2 + 3);
+      x.fillStyle = 'rgba(255,255,255,0.30)'; x.fillText(gl, S / 2, S / 2 - 2);
+      x.fillStyle = 'rgba(255,255,255,0.88)'; x.fillText(gl, S / 2, S / 2);
+      var url = cv.toDataURL('image/png'); GS_FACE_CACHE[key] = url; return url;
+    } catch(e){ return null; }
+  }
+  function gsFaceBg(colorIdx){ var u = gsFace(colorIdx); return u ? 'url("' + u + '")' : null; }
+  /* ambient particles: 14 capped, CSS-animated, off under reduced-motion */
+  (function gsAmbientLayer(){
+    try {
+      var stage = document.querySelector('.stage'); if (!stage) return;
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      var layer = document.createElement('div'); layer.id = 'ambLayer'; layer.setAttribute('aria-hidden', 'true');
+      for (var i = 0; i < 14; i++){
+        var s = document.createElement('span'); s.className = 'amb-p';
+        s.style.left = ((i * 67) % 94 + 2) + '%'; s.style.top = (8 + ((i * 37) % 76)) + '%';
+        s.style.animationDuration = (7 + ((i * 13) % 6)) + 's'; s.style.animationDelay = (-((i * 17) % 90) / 10) + 's';
+        layer.appendChild(s);
+      }
+      stage.appendChild(layer);
+    } catch(e){}
+  })();
+  /* star chime: 1/2/3 ascending notes, one per star earned */
+  function gsStarChime(n){
+    if (!soundSettings.sfx || !audioCtx) return;
+    var t = audioCtx.currentTime, jit = 0.98 + Math.random() * 0.04;
+    var notes = [1046.5, 1318.5, 1567.98];
+    for (var i = 0; i < Math.min(3, Math.max(1, n || 1)); i++) tone(sfxBus, notes[i] * jit, t + i * 0.13, 0.32, 'sine', 0.15);
+  }
+  /* very quiet ambient bed: sparse, gated by SFX + the Ambient toggle, never autoplays (starts only after the first tap wakes audio) */
+  var GS_AMB_TIMER = null;
+  function gsAmbientStart(){
+    if (GS_AMB_TIMER || !audioCtx) return;
+    var tick = function(){
+      GS_AMB_TIMER = setTimeout(tick, 7000 + Math.random() * 8000);
+      if (!audioCtx || !soundSettings.sfx || soundSettings.ambient === false) return;
+      var t = audioCtx.currentTime, jit = 0.97 + Math.random() * 0.06;
+      tone(sfxBus, 1250 * jit, t, 0.07, 'sine', 0.014); tone(sfxBus, 880 * jit, t + 0.07, 0.10, 'sine', 0.010);
+      if (Math.random() < 0.4) tone(sfxBus, 1180 * jit, t + 0.55, 0.06, 'sine', 0.009); /* cavern drip, sparse */
+    };
+    GS_AMB_TIMER = setTimeout(tick, 4500 + Math.random() * 4000);
+  }
+  document.addEventListener('pointerdown', function(ev){
+    if (!audioCtx) return;
+    if (ev.target && ev.target.closest && ev.target.closest('.btn')) sfx('ui');
+  });
   function midiHz(m){ return 440 * Math.pow(2, (m - 69) / 12); }
   function scheduleBar(){
     if (!audioCtx || !musicTrack) return;
@@ -2533,6 +2677,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function stopMusic(){ if (musicTimer){ clearTimeout(musicTimer); musicTimer = null; } }
   function renderSoundPanel(){
     document.getElementById('sfxToggle').checked = soundSettings.sfx;
+    var ambT = document.getElementById('ambToggle'); if (ambT) ambT.checked = soundSettings.ambient !== false;
     var opts = document.getElementsByName('musicOpt');
     for (var i = 0; i < opts.length; i++) opts[i].checked = (+opts[i].value === soundSettings.music);
   }
@@ -2546,6 +2691,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   document.getElementById('soundClose').addEventListener('click', function(){
     document.getElementById('soundPanel').hidden = true;
   });
+  document.getElementById('ambToggle').addEventListener('change', function(ev){ soundSettings.ambient = !!ev.target.checked; storeSound(soundSettings); });
   document.getElementById('sfxToggle').addEventListener('change', function(ev){
     soundSettings.sfx = !!ev.target.checked;
     storeSound(soundSettings);
@@ -2567,6 +2713,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   document.addEventListener('pointerdown', function(){
     if (!soundSettings.sfx && soundSettings.music === 0) return;
     if (ensureAudio() && soundSettings.music > 0 && !musicTimer) startMusic();
+    gsAmbientStart();
   });
 
   function renderShop(){
@@ -2718,7 +2865,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       if (!save.stars) save.stars = {};
       var prevBest = save.stars[beaten]|0;
       if (earned > prevBest) save.stars[beaten] = earned;
-      save.lvl = beaten + 1; persist(); sfx('win');
+      save.lvl = beaten + 1; persist(); sfx('win'); sfx('stars', earned);
       crumbleBoard(function(){
         overlayCard.innerHTML =
           '<h2>💥 Level ' + beaten + ' complete!</h2>' +
