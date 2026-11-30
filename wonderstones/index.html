@@ -50,6 +50,18 @@
     touch-action:none;user-select:none;
   }
   .cell{aspect-ratio:1;border-radius:22%;background:var(--cell);position:relative;}
+  /* ===== PASS 4: Grand Board, mode picker, themes ===== */
+  #board.finish-glass .cell.filled{box-shadow:inset 0 -3px 0 rgba(0,0,0,.18),inset 0 4px 0 rgba(255,255,255,.55),inset 3px 0 0 rgba(255,255,255,.35),inset -3px 0 0 rgba(0,0,0,.08),0 3px 6px rgba(0,0,0,.25);}
+  #board.finish-glow .cell.filled{box-shadow:inset 0 -4px 0 rgba(0,0,0,.30),inset 0 2px 0 rgba(255,255,255,.40),0 0 12px 2px rgba(255,190,90,.45),0 3px 6px rgba(0,0,0,.35);}
+  .mode-pick{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0 2px;}
+  .mode-pick .btn{min-height:44px;padding:9px 14px;font-size:14px;}
+  .mode-pick .btn.active{background:var(--accent);color:var(--on-accent);}
+  .mode-desc{font-size:13.5px;color:var(--muted);text-align:center;min-height:20px;margin:2px 0 4px;}
+  .theme-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0;}
+  .theme-btn{background:var(--cell);color:var(--ink);border:3px solid transparent;border-radius:14px;padding:10px;cursor:pointer;font-family:inherit;text-align:left;touch-action:manipulation;}
+  .theme-btn.active{border-color:var(--accent);}
+  .theme-btn .tn{font-weight:800;font-size:15px;display:block;margin-bottom:6px;}
+  .theme-btn .sw{display:inline-block;width:18px;height:18px;border-radius:5px;margin-right:4px;box-shadow:inset 0 -2px 0 rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.3);}
   .cell.filled{box-shadow:inset 0 -4px 0 rgba(0,0,0,.30),inset 0 2px 0 rgba(255,255,255,.42),inset 2px 0 0 rgba(255,255,255,.18),inset -2px 0 0 rgba(0,0,0,.12),0 3px 6px rgba(10,4,30,.5),0 0 7px rgba(255,255,255,.07);}
   .cell.preview-ok{outline:3px solid var(--ok);outline-offset:-3px;}
   .cell.preview-bad{outline:3px solid var(--bad);outline-offset:-3px;}
@@ -290,9 +302,14 @@
   <div class="start-card">
     <div class="start-emoji">💎🪨💎</div>
     <h2>Wonder Stones</h2>
-    <p class="start-line">🖐️ Tap a piece below, then tap the 8×8 board to place it. Drag works too!</p>
+    <p class="start-line">🖐️ Tap a piece below, then tap the board to place it. Drag works too!</p>
     <p class="start-line">✨ Fill a whole row or column to melt it clear — clear 2 or 3 lines at once for combo points!</p>
     <p class="start-line">💛 Every clear earns Wonder that never goes away. Spend it on upgrades!</p>
+    <div class="mode-pick" role="group" aria-label="Board size">
+      <button type="button" class="btn" id="modeClassicBtn">Classic 8×8</button>
+      <button type="button" class="btn" id="modeGrandBtn">👑 Grand 10×10</button>
+    </div>
+    <p class="mode-desc" id="modeDesc"></p>
     <button type="button" id="startBtn">Start playing</button>
   </div>
 </div>
@@ -309,7 +326,8 @@
     <button type="button" class="btn" id="rerollBtn">🔀 Reroll</button>
     <button type="button" class="btn primary" id="shopBtn">⬆ Upgrades</button>
     <button type="button" class="btn" id="helpBtn">? How to Play</button>
-    <button type="button" class="btn" id="proBtn">⭐ Pro</button>
+    <button type="button" class="btn" id="proBtn">⭐ Go further</button>
+    <button type="button" class="btn" id="themeBtn">🎨 Themes</button>
     <button type="button" class="btn" id="dailyBtn">🗓️ Daily</button>
     <button type="button" class="btn" id="shareBtn">📤 Share</button>
     <button type="button" class="btn" id="boostBtn">⚡ Boosts</button>
@@ -334,7 +352,15 @@
     <p>🗓️ <b>Daily Challenge</b> — a brand-new board every day, the same stones for everyone. Finish it to build your daily streak.</p>
     <p>⬆ <b>The Upgrade Shop</b> — a bigger tray, bomb stones, charms and more, bought with the Wonder you earn as you play. Every upgrade lasts forever.</p>
     <p>🛒 <b>Packs &amp; the shelf</b> — in a hurry? Wonder packs and direct-buy upgrades are on the store shelf.</p>
+    <p>👑 <b>Grand Board</b> — a bigger 10×10 board, chosen on the start screen. In Grand mode the Extra Tray Slot and Bomb Stones are included from the start, and every Wonder you earn pays <b>double</b>.</p>
+    <p>🎨 <b>Themes</b> — six full looks for your board and stones, from Deep Jewel to Frosted Glass. Pick yours in the 🎨 Themes panel — it stays saved.</p>
     <p>Everything above is in the game right now. Packs and shelf upgrades are shortcuts — everything here can also be earned by playing.</p>
+  </div>
+  <div class="panel" id="themePanel" hidden>
+    <h3>🎨 Themes — board &amp; stones</h3>
+    <p>Six full looks. Each one restyles the board, the frame and every stone — pick the one that feels like yours. Your choice saves on this device.</p>
+    <div class="theme-grid" id="themeGrid"></div>
+    <button type="button" class="btn" id="themeClose" style="margin-top:4px;">Close</button>
   </div>
   <div class="panel" id="shopPanel" hidden>
     <h3>⬆ Upgrade Shop — spend your Wonder</h3>
@@ -737,7 +763,7 @@ function shopItem(id){ for (var i=0;i<SHOP.length;i++) if (SHOP[i].id===id) retu
 /* ================= Meta (persistent bank & upgrades) ================= */
 function newMeta(){ return { bank:0, lifetime:0, owned:{}, undoTokens:0 }; }
 function loadSave(){
-  var fallback = { best:0, meta:newMeta(), lvl:1, daily:{ lastKey:null, streak:0, results:{} }, run:null };
+  var fallback = { best:0, meta:newMeta(), lvl:1, daily:{ lastKey:null, streak:0, results:{} }, run:null, prefs:{ boardMode:'classic', theme:'default' } };
   try {
     var raw = null;
     if (typeof localStorage !== 'undefined') raw = localStorage.getItem(THEME.saveKey);
@@ -756,7 +782,12 @@ function loadSave(){
       if (data.daily.results && typeof data.daily.results === 'object') daily.results = data.daily.results;
     }
     var run = (data.run && typeof data.run === 'object') ? data.run : null;
-    return { best: data.best|0, meta: meta, lvl: Math.max(1, data.lvl|0), daily: daily, run: run };
+    var prefs = { boardMode:'classic', theme:'default' };
+    if (data.prefs && typeof data.prefs === 'object'){
+      if (data.prefs.boardMode === 'grand') prefs.boardMode = 'grand';
+      if (typeof data.prefs.theme === 'string' && data.prefs.theme) prefs.theme = data.prefs.theme;
+    }
+    return { best: data.best|0, meta: meta, lvl: Math.max(1, data.lvl|0), daily: daily, run: run, prefs: prefs };
   } catch(e){ return fallback; }
 }
 function persistSave(save){
@@ -852,29 +883,32 @@ function rerollCost(meta){ return meta.owned.rerollCharm ? 20 : 40; }
 function rerollFreeAllowance(meta){ return meta.owned.rerollCharm ? 3 : 1; }
 
 /* ================= Game state & engine ================= */
-function emptyBoard(){
+function emptyBoard(n){
+  n = (n === 10) ? 10 : 8;
   var b = [];
-  for (var r = 0; r < 8; r++){ b.push([0,0,0,0,0,0,0,0]); }
+  for (var r = 0; r < n; r++){ var row = []; for (var c = 0; c < n; c++) row.push(0); b.push(row); }
   return b;
 }
-function randomPiece(rng, meta){
-  if (meta.owned.bomb && rng() < 0.12)
+function randomPiece(rng, meta, grand){
+  if ((meta.owned.bomb || grand) && rng() < 0.12)
     return { shape: BOMB_PIECE, color: 0, bomb: true };
   var shape = SHAPES[Math.floor(rng() * SHAPES.length)];
   var color = 1 + Math.floor(rng() * THEME.palette.length);
   return { shape: shape, color: color, bomb: false };
 }
-function traySize(meta){ return meta.owned.tray ? 4 : 3; }
+function traySize(meta, grand){ return (meta.owned.tray || grand) ? 4 : 3; }
 function dealTray(game, meta, rng){
-  var n = traySize(meta), tray = [];
-  for (var i = 0; i < n; i++) tray.push({ piece: randomPiece(rng, meta), used: false });
+  var grand = game.boardMode === 'grand';
+  var n = traySize(meta, grand), tray = [];
+  for (var i = 0; i < n; i++) tray.push({ piece: randomPiece(rng, meta, grand), used: false });
   game.tray = tray;
   game.dealId++;
 }
-function createGame(meta, rng){
+function createGame(meta, rng, boardMode){
   rng = rng || Math.random;
+  var bm = boardMode === 'grand' ? 'grand' : 'classic';
   var game = {
-    board: emptyBoard(), tray: [], score: 0, roundPoints: 0,
+    board: emptyBoard(bm === 'grand' ? 10 : 8), boardMode: bm, tray: [], score: 0, roundPoints: 0,
     rerollsUsed: 0, secondUsed: false, over: false, pendingSecond: false,
     dealId: 0, lastMove: null, selected: -1
   };
@@ -884,7 +918,7 @@ function createGame(meta, rng){
 function canPlace(board, shape, r, c){
   for (var i = 0; i < shape.cells.length; i++){
     var rr = r + shape.cells[i][0], cc = c + shape.cells[i][1];
-    if (rr < 0 || rr > 7 || cc < 0 || cc > 7) return false;
+    if (rr < 0 || rr >= board.length || cc < 0 || cc >= board.length) return false;
     if (board[rr][cc] !== 0) return false;
   }
   return true;
@@ -896,8 +930,8 @@ function rotateShape(shape){
 function pieceFitsAnywhere(board, piece){
   var shape = piece.shape;
   for (var k = 0; k < 4; k++){
-    for (var r = 0; r < 8; r++)
-      for (var c = 0; c < 8; c++)
+    for (var r = 0; r < board.length; r++)
+      for (var c = 0; c < board.length; c++)
         if (canPlace(board, shape, r, c)) return true;
     shape = rotateShape(shape);
   }
@@ -910,8 +944,8 @@ function anyMoves(game){
 }
 function findLines(board){
   var rows = [], cols = [], r, c, full;
-  for (r = 0; r < 8; r++){ full = true; for (c = 0; c < 8; c++) if (!board[r][c]) { full = false; break; } if (full) rows.push(r); }
-  for (c = 0; c < 8; c++){ full = true; for (r = 0; r < 8; r++) if (!board[r][c]) { full = false; break; } if (full) cols.push(c); }
+  for (r = 0; r < board.length; r++){ full = true; for (c = 0; c < board.length; c++) if (!board[r][c]) { full = false; break; } if (full) rows.push(r); }
+  for (c = 0; c < board.length; c++){ full = true; for (r = 0; r < board.length; r++) if (!board[r][c]) { full = false; break; } if (full) cols.push(c); }
   return { rows: rows, cols: cols, count: rows.length + cols.length };
 }
 function awardPoints(game, meta, pts){
@@ -934,17 +968,19 @@ function place(game, meta, slot, r, c, rng){
     var removed = 0;
     for (var dr = -1; dr <= 1; dr++) for (var dc = -1; dc <= 1; dc++){
       rr = r + dr; cc = c + dc;
-      if (rr >= 0 && rr < 8 && cc >= 0 && cc < 8 && game.board[rr][cc] !== 0){
+      if (rr >= 0 && rr < game.board.length && cc >= 0 && cc < game.board.length && game.board[rr][cc] !== 0){
         game.board[rr][cc] = 0; removed++; placedCells.push([rr, cc]);
       }
     }
+    var bombPts = removed * 2;
+    if (game.boardMode === 'grand') bombPts *= 2;   /* Grand Board pays double Wonder */
     game.score += removed;
-    awardPoints(game, meta, removed * 2);
+    awardPoints(game, meta, bombPts);
     entry.used = true;
     game.lastMove = null;
     if (game.tray.every(function(t){ return t.used; })) dealTray(game, meta, rng);
     afterMove(game);
-    return { ok:true, bomb:true, removed:removed, clearedCells:placedCells, lines:0, scoreGain:removed, pointsGain:removed * 2 };
+    return { ok:true, bomb:true, removed:removed, clearedCells:placedCells, lines:0, scoreGain:removed, pointsGain:bombPts };
   }
 
   for (i = 0; i < piece.shape.cells.length; i++){
@@ -957,8 +993,8 @@ function place(game, meta, slot, r, c, rng){
   var clearedCells = [];
   if (lines.count > 0){
     var seen = {};
-    lines.rows.forEach(function(row){ for (var k = 0; k < 8; k++){ seen[row + ',' + k] = true; } });
-    lines.cols.forEach(function(col){ for (var k = 0; k < 8; k++){ seen[k + ',' + col] = true; } });
+    lines.rows.forEach(function(row){ for (var k = 0; k < game.board.length; k++){ seen[row + ',' + k] = true; } });
+    lines.cols.forEach(function(col){ for (var k = 0; k < game.board.length; k++){ seen[k + ',' + col] = true; } });
     Object.keys(seen).forEach(function(key){
       var p = key.split(','); game.board[+p[0]][+p[1]] = 0; clearedCells.push([+p[0], +p[1]]);
     });
@@ -967,6 +1003,7 @@ function place(game, meta, slot, r, c, rng){
     if (lines.count >= 2 && meta.owned.comboCharm) linePoints = Math.round(linePoints * 1.5);
     pointsGain += linePoints;
   }
+  if (game.boardMode === 'grand') pointsGain *= 2;   /* Grand Board pays double Wonder */
   game.score += scoreGain;
   awardPoints(game, meta, pointsGain);
   entry.used = true;
@@ -986,7 +1023,7 @@ function useReroll(game, meta, rng){
   if (!anyUnused) return { ok:false, reason:'no-piece' };
   meta.bank -= cost;
   game.rerollsUsed++;
-  game.tray.forEach(function(t){ if (!t.used) t.piece = randomPiece(rng, meta); });
+  game.tray.forEach(function(t){ if (!t.used) t.piece = randomPiece(rng, meta, game.boardMode === 'grand'); });
   game.selected = -1; game.lastMove = null;
   afterMove(game);
   return { ok:true, cost: cost };
@@ -1011,7 +1048,8 @@ function useSecondChance(game, meta){
   meta.bank -= cost;
   game.secondUsed = true;
   game.pendingSecond = false;
-  for (var c = 0; c < 8; c++) game.board[7][c] = 0;
+  var lastRow = game.board.length - 1;
+  for (var c = 0; c < game.board.length; c++) game.board[lastRow][c] = 0;
   game.lastMove = null;
   if (!anyMoves(game)) game.over = true;
   return { ok:true, cost: cost };
@@ -1044,12 +1082,13 @@ function serializeRun(game, ctx){
 function deserializeRun(data){
   try {
     if (!data || typeof data !== 'object') return null;
-    if (!Array.isArray(data.board) || data.board.length !== 8) return null;
+    if (!Array.isArray(data.board) || (data.board.length !== 8 && data.board.length !== 10)) return null;
+    var N = data.board.length;
     var board = [];
-    for (var r = 0; r < 8; r++){
-      if (!Array.isArray(data.board[r]) || data.board[r].length !== 8) return null;
+    for (var r = 0; r < N; r++){
+      if (!Array.isArray(data.board[r]) || data.board[r].length !== N) return null;
       var row = [];
-      for (var c = 0; c < 8; c++){
+      for (var c = 0; c < N; c++){
         var v = data.board[r][c]|0;
         if (v < 0 || v > THEME.palette.length) return null;
         row.push(v);
@@ -1076,7 +1115,7 @@ function deserializeRun(data){
              cells: data.lastMove.cells.map(function(cl){ return [cl[0]|0, cl[1]|0]; }) };
     }
     return {
-      board: board, tray: tray, score: data.score|0, roundPoints: data.roundPoints|0,
+      board: board, boardMode: N === 10 ? 'grand' : 'classic', tray: tray, score: data.score|0, roundPoints: data.roundPoints|0,
       rerollsUsed: data.rerollsUsed|0, secondUsed: !!data.secondUsed, over: false,
       pendingSecond: !!data.pendingSecond, dealId: data.dealId|0, lastMove: lm, selected: -1
     };
@@ -1087,8 +1126,10 @@ function deserializeRun(data){
 if (typeof document !== 'undefined' && document.getElementById && document.getElementById('board')){
   var save = loadSave();
   var meta = save.meta;
+  var prefs = save.prefs || { boardMode:'classic', theme:'default' };
   var rngForRun = Math.random;
-  var game = createGame(meta, rngForRun);
+  var game = createGame(meta, rngForRun, prefs.boardMode);
+  function boardN(){ return game && game.board ? game.board.length : 8; }
   var selected = -1;
   var boardEl = document.getElementById('board');
   var trayEl = document.getElementById('tray');
@@ -1112,6 +1153,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function persist(){
     if (game.score > save.best) save.best = game.score;
     save.meta = meta;
+    save.prefs = prefs;
     save.run = serializeRun(game, { mode: runMode, seed: runSeed, target: challengeTarget,
       runLines: runLines, selected: selected, dateKey: dateKeyLocal(new Date()) });
     persistSave(save);
@@ -1150,7 +1192,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   var fxParts = [], fxRings = [], fxSweeps = [], fxRunning = false;
   function fxGeom(){
     var lr = fxLayer.getBoundingClientRect(), br = boardEl.getBoundingClientRect();
-    var cw = (br.width - 16 - 21) / 8;
+    var cw = (br.width - 16 - 3 * (boardN() - 1)) / boardN();
     return { ox: br.left - lr.left, oy: br.top - lr.top, bw: br.width, bh: br.height, cw: cw, lw: lr.width, lh: lr.height };
   }
   function fxCellXY(g, r, c){ return { x: g.ox + 8 + c * (g.cw + 3) + g.cw / 2, y: g.oy + 8 + r * (g.cw + 3) + g.cw / 2 }; }
@@ -1296,7 +1338,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       var sc = 1 + 0.15 * Math.sin(p2 * Math.PI), half = g.cw * sc / 2;
       fxCtx.save(); fxCtx.globalAlpha = 0.85 * (1 - p2); fxCtx.strokeStyle = '#ffffff'; fxCtx.lineWidth = 2;
       fxCtx.strokeRect(xy.x - half, xy.y - half, half * 2, half * 2); fxCtx.restore();
-      var el = boardEl.children[pp.r * 8 + pp.c];
+      var el = boardEl.children[pp.r * boardN() + pp.c];
       if (el && !el.classList.contains('fx3-pop')) el.classList.add('fx3-pop');
     });
     /* hue-rotating rainbow sweep across the whole board (combo >= x3) */
@@ -1368,7 +1410,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     boardEl.classList.remove('wobble', 'wobble-big');
     var cellCount = flashMap ? Object.keys(flashMap).length : 0;
     var per = cellCount ? Math.max(4, Math.min(9, Math.floor(90 / cellCount))) : 0;
-    for (var r = 0; r < 8; r++) for (var c = 0; c < 8; c++){
+    boardEl.style.gridTemplateColumns = 'repeat(' + boardN() + ', 1fr)';
+    for (var r = 0; r < boardN(); r++) for (var c = 0; c < boardN(); c++){
       var d = document.createElement('div');
       var v = game.board[r][c];
       var key = r + ',' + c;
@@ -1450,7 +1493,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function clearPreview(){
     previewKeys.forEach(function(key){
       var p = key.split(',');
-      var el = boardEl.children[(+p[0]) * 8 + (+p[1])];
+      var el = boardEl.children[(+p[0]) * boardN() + (+p[1])];
       if (el) el.classList.remove('preview-ok', 'preview-bad');
     });
     previewKeys = [];
@@ -1460,8 +1503,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var ok = canPlace(game.board, piece.shape, r, c);
     piece.shape.cells.forEach(function(cell){
       var rr = r + cell[0], cc = c + cell[1];
-      if (rr < 0 || rr > 7 || cc < 0 || cc > 7) return;
-      var el = boardEl.children[rr * 8 + cc];
+      if (rr < 0 || rr >= boardN() || cc < 0 || cc >= boardN()) return;
+      var el = boardEl.children[rr * boardN() + cc];
       if (el){ el.classList.add(ok ? 'preview-ok' : 'preview-bad'); previewKeys.push(rr + ',' + cc); }
     });
   }
@@ -1469,13 +1512,13 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var rect = boardEl.getBoundingClientRect();
     var x = ev.clientX - rect.left, y = ev.clientY - rect.top;
     if (x < 0 || y < 0 || x >= rect.width || y >= rect.height) return null;
-    return { r: Math.floor(y / (rect.height / 8)), c: Math.floor(x / (rect.width / 8)) };
+    return { r: Math.floor(y / (rect.height / boardN())), c: Math.floor(x / (rect.width / boardN())) };
   }
   /* ---- clear juice + surprises (presentation only) ---- */
   function popPlacedCells(entry, r, c){
     if (!entry || !entry.piece || !entry.piece.shape) return;
     entry.piece.shape.cells.forEach(function(cell){
-      var el = boardEl.children[(r + cell[0]) * 8 + (c + cell[1])];
+      var el = boardEl.children[(r + cell[0]) * boardN() + (c + cell[1])];
       if (!el) return;
       el.classList.add('pop-in');
       var ring = document.createElement('span'); ring.className = 'place-ring'; el.appendChild(ring);
@@ -1556,7 +1599,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       var piece = game.tray[drag.idx].piece;
       var g = document.createElement('div');
       g.id = 'ghost';
-      var cellPx = Math.round(boardEl.getBoundingClientRect().width / 8) - 3;
+      var cellPx = Math.round(boardEl.getBoundingClientRect().width / boardN()) - 3;
       drag.cellPx = cellPx;
       g.style.gridTemplateColumns = 'repeat(' + piece.shape.w + ', ' + cellPx + 'px)';
       g.innerHTML = pieceGridHTML(piece, cellPx).replace(/pcell/g, 'gcell');
@@ -1629,6 +1672,105 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     document.getElementById('proPanel').hidden = true;
     openHowTo();
   });
+  /* ================= PASS 4: themes + Grand Board mode ================= */
+  var THEME_LIST = [
+    { id:'default', name:'Deep Jewel', finish:'',
+      palette:['#d90429','#0a9396','#4361ee','#ffb703','#8338ec','#2ec4b6','#ff5d8f','#fb8500'], bombColor:'#212529',
+      vars:{ '--bg':'#120e24','--ink':'#ece7f7','--muted':'#a99bc7','--accent':'#f4b942','--on-accent':'#1a1405','--panel':'#1e1836','--board':'#171130','--cell':'#2c2450','--flash':'#ffe66d' } },
+    { id:'moonlit', name:'Moonlit Garden', finish:'',
+      palette:['#a8dadc','#cdb4db','#ffc8dd','#bde0fe','#a2d2ff','#caffbf','#ffd6a5','#ffadad'], bombColor:'#2b2d42',
+      vars:{ '--bg':'#101828','--ink':'#eaf2ff','--muted':'#9db4d0','--accent':'#cdb4db','--on-accent':'#241233','--panel':'#1a2438','--board':'#141f31','--cell':'#24344d','--flash':'#e0e7ff' } },
+    { id:'ember', name:'Ember Hollow', finish:'glow',
+      palette:['#ffba08','#f48c06','#e85d04','#dc2f02','#d00000','#9d0208','#6a040f','#faa307'], bombColor:'#03071e',
+      vars:{ '--bg':'#170806','--ink':'#ffe8d6','--muted':'#c98d64','--accent':'#f48c06','--on-accent':'#2b1200','--panel':'#2b1006','--board':'#200b04','--cell':'#3d1a08','--flash':'#ffba08' } },
+    { id:'frost', name:'Frosted Glass', finish:'glass',
+      palette:['#64dfdf','#56cfe1','#5e60ce','#6930c3','#5390d9','#48bfe3','#80ffdb','#ffd166'], bombColor:'#3a506b',
+      vars:{ '--bg':'#e3edf5','--ink':'#173042','--muted':'#5d7a90','--accent':'#4361ee','--on-accent':'#ffffff','--panel':'#ffffff','--board':'#ccdcea','--cell':'#f2f7fb','--flash':'#fff3b0' } },
+    { id:'ocean', name:'Ocean Depths', finish:'',
+      palette:['#0077b6','#00b4d8','#48cae4','#90e0ef','#06d6a0','#ffd60a','#ff8500','#03045e'], bombColor:'#01020f',
+      vars:{ '--bg':'#020617','--ink':'#e0f2fe','--muted':'#7fb3c8','--accent':'#00b4d8','--on-accent':'#012a3a','--panel':'#06283d','--board':'#041e30','--cell':'#0a3550','--flash':'#caf0f8' } },
+    { id:'gold', name:'Royal Gold', finish:'glow',
+      palette:['#ffd700','#f4b942','#fb8500','#d90429','#0a9396','#fff3b0','#e0a458','#8338ec'], bombColor:'#241a06',
+      vars:{ '--bg':'#151003','--ink':'#fdf3d8','--muted':'#c2ab72','--accent':'#ffd700','--on-accent':'#2b1e00','--panel':'#251a06','--board':'#1d1404','--cell':'#352809','--flash':'#fff3b0' } }
+  ];
+  var ACTIVE_THEME = THEME_LIST[0];
+  function themeById(id){ for (var i = 0; i < THEME_LIST.length; i++) if (THEME_LIST[i].id === id) return THEME_LIST[i]; return THEME_LIST[0]; }
+  function isOwner(){
+    try {
+      var raw = localStorage.getItem(THEME.saveKey + ':unlock-v1');
+      if (!raw) return false;
+      var rec = JSON.parse(raw);
+      return !!rec && rec.state === 'unlocked';
+    } catch(e){ return false; }
+  }
+  function applyTheme(id){
+    var t = themeById(id);
+    ACTIVE_THEME = t;
+    THEME.palette = t.palette.slice();
+    THEME.bombColor = t.bombColor;
+    var root = document.documentElement.style;
+    Object.keys(t.vars).forEach(function(k){ root.setProperty(k, t.vars[k]); });
+    boardEl.classList.remove('finish-glass', 'finish-glow');
+    if (t.finish) boardEl.classList.add('finish-' + t.finish);
+    prefs.theme = t.id;
+    var grid = document.getElementById('themeGrid');
+    if (grid) Array.prototype.forEach.call(grid.children, function(b, i){ b.classList.toggle('active', THEME_LIST[i].id === t.id); });
+  }
+  function renderThemeGrid(){
+    var grid = document.getElementById('themeGrid');
+    if (!grid) return;
+    grid.innerHTML = '';
+    THEME_LIST.forEach(function(t){
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'theme-btn' + (ACTIVE_THEME.id === t.id ? ' active' : '');
+      var sw = '';
+      for (var i = 0; i < 4; i++) sw += '<span class="sw" style="background:' + t.palette[i] + '"></span>';
+      b.innerHTML = '<span class="tn">' + t.name + '</span>' + sw;
+      b.addEventListener('click', function(){
+        if (!isOwner()){ say('🎨 Themes come with the full game — tap ⭐ Go further to unlock.'); return; }
+        applyTheme(t.id); persist(); renderAll();
+        say('🎨 Theme: ' + t.name);
+      });
+      grid.appendChild(b);
+    });
+  }
+  document.getElementById('themeBtn').addEventListener('click', function(){
+    var p = document.getElementById('themePanel');
+    var opening = p.hidden;
+    hidePanels('themePanel');
+    p.hidden = !opening;
+    if (opening) renderThemeGrid();
+  });
+  document.getElementById('themeClose').addEventListener('click', function(){
+    document.getElementById('themePanel').hidden = true;
+  });
+  /* ---- Grand Board mode picker (start screen) ---- */
+  var chosenMode = prefs.boardMode === 'grand' ? 'grand' : 'classic';
+  function savedRunMatchesMode(){
+    if (!save.run || !Array.isArray(save.run.board)) return true;
+    return (save.run.board.length === 10) === (chosenMode === 'grand');
+  }
+  function syncModeButtons(){
+    var c = document.getElementById('modeClassicBtn'), g = document.getElementById('modeGrandBtn'), d = document.getElementById('modeDesc');
+    if (c) c.classList.toggle('active', chosenMode === 'classic');
+    if (g) g.classList.toggle('active', chosenMode === 'grand');
+    if (d) d.textContent = chosenMode === 'grand'
+      ? '👑 Grand 10×10 — bigger board, Extra Tray + Bomb Stones included from the start, and double Wonder on everything you earn.'
+      : 'Classic 8×8 — the original board. Upgrades come from the shop, one at a time.';
+  }
+  function pickMode(m){
+    chosenMode = m;
+    prefs.boardMode = m;
+    persist();
+    syncModeButtons();
+  }
+  var mcb = document.getElementById('modeClassicBtn'), mgb = document.getElementById('modeGrandBtn');
+  if (mcb) mcb.addEventListener('click', function(){ pickMode('classic'); });
+  if (mgb) mgb.addEventListener('click', function(){
+    if (!isOwner()){ say('👑 Grand Board comes with the full game — tap ⭐ Go further to unlock.'); return; }
+    pickMode('grand');
+  });
+
   document.getElementById('proBtn').addEventListener('click', function(){
     var p = document.getElementById('proPanel');
     p.hidden = !p.hidden;
@@ -1690,7 +1832,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     document.getElementById('profileStats').innerHTML = '<b>Best score:</b> ' + save.best + ' · <b>Circle Level:</b> ' + levelInfo(meta.lifetime).level + '<br><b>Lifetime ' + THEME.currency + ':</b> ' + meta.lifetime + ' · <b>Bank:</b> ' + meta.bank + '<br><b>Daily streak:</b> ' + save.daily.streak + (save.daily.streak === 1 ? ' day' : ' days');
   }
   function hidePanels(except){
-    ['helpPanel','shopPanel','proPanel','sharePanel','profilePanel','soundPanel','boostPanel','boostSoonPanel','shortfallPanel'].forEach(function(id){
+    ['helpPanel','shopPanel','proPanel','themePanel','sharePanel','profilePanel','soundPanel','boostPanel','boostSoonPanel','shortfallPanel'].forEach(function(id){
       if (id === except) return;
       var el = document.getElementById(id);
       if (el) el.hidden = true;
@@ -1836,7 +1978,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function startRun(mode, seed, target){
     runMode = mode; runSeed = seed; challengeTarget = target || 0; runLines = 0;
     rngForRun = mulberry32(seed >>> 0);
-    game = createGame(meta, rngForRun);
+    game = createGame(meta, rngForRun, mode === 'normal' ? chosenMode : 'classic');
     if (mode === 'normal') settleStones();
     selected = -1;
     overlayEl.hidden = true;
@@ -1855,6 +1997,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     } else if (runMode === 'daily'){
       b.hidden = false;
       b.textContent = '🗓️ Today\'s Daily board — the same stones for everyone today. Finish it to build your daily streak!';
+    } else if (game && game.boardMode === 'grand'){
+      b.hidden = false;
+      b.textContent = '👑 Grand Board — 10×10, tray + bombs included, double ' + THEME.currency + ' on everything you earn!';
     } else b.hidden = true;
   }
   function recordDaily(){
@@ -2198,11 +2343,12 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function settleStones(){
     var want = lvlSettled(save.lvl || 1), placedN = 0, guard = 0;
     while (placedN < want && guard++ < 300){
-      var r = Math.floor(rngForRun() * 8), c = Math.floor(rngForRun() * 8);
+      var N = game.board.length;
+      var r = Math.floor(rngForRun() * N), c = Math.floor(rngForRun() * N);
       if (game.board[r][c]) continue;
       var rowN = 0, colN = 0, i;
-      for (i = 0; i < 8; i++){ if (game.board[r][i]) rowN++; if (game.board[i][c]) colN++; }
-      if (rowN >= 7 || colN >= 7) continue;
+      for (i = 0; i < N; i++){ if (game.board[r][i]) rowN++; if (game.board[i][c]) colN++; }
+      if (rowN >= N - 1 || colN >= N - 1) continue;
       game.board[r][c] = 1 + Math.floor(rngForRun() * THEME.palette.length);
       placedN++;
     }
@@ -2238,7 +2384,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function rebuildBoard(){
     boardEl.classList.add('rebuilding');
     for (var ti = 0; ti < 14; ti++){
-      var cellEl = boardEl.children[Math.floor(Math.random() * 64)];
+      var cellEl = boardEl.children[Math.floor(Math.random() * boardN() * boardN())];
       if (!cellEl) continue;
       var ts = document.createElement('span'); ts.className = 'trail-spark';
       ts.style.animationDelay = (Math.random() * 0.3).toFixed(2) + 's';
@@ -2370,12 +2516,14 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   window.addEventListener('pagehide', function(){ persist(); });
   window.addEventListener('beforeunload', function(){ persist(); });
   document.addEventListener('visibilitychange', function(){ if (document.hidden) persist(); });
+  applyTheme(prefs.theme);
+  syncModeButtons();
   renderAll(); updateLvlHud();
   if (startBtnEl) startBtnEl.addEventListener('click', function(){
     if (started){ closeStartOverlay(); return; }
     started = true;
     closeStartOverlay();
-    if (pendingRun.mode === 'normal' && restoreSavedRun()){ startAmbientFx(); return; }
+    if (pendingRun.mode === 'normal' && savedRunMatchesMode() && restoreSavedRun()){ startAmbientFx(); return; }
     if (pendingRun.mode === 'daily') startDailyRun();
     else if (pendingRun.mode === 'challenge') startRun('challenge', pendingRun.seed, pendingRun.target);
     else startRun('normal', newSeed());
