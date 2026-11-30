@@ -166,6 +166,8 @@ body{background:linear-gradient(180deg,#0b1020 0%,#101736 55%,#0b1020 100%)}
   <div class="card">
     <div style="font-size:2.6rem">🏎️💨</div>
     <h2>Kart Rush</h2>
+    <p>Race 7 rivals, drift for boosts, bank Bolts that never reset — <b>free to play</b>.</p>
+    <details class="more-fold"><summary>More — track, mode, sound &amp; tips</summary>
     <p>Race 7 rivals over <b>4 laps</b> (3 on the longest tracks). Drift corners to charge a boost, grab <b>🎁 item boxes</b>, and watch out for peel traps. Finish high to bank <b>🔩 Bolts</b> — they never reset.</p>
     <p><b>Worked example:</b> Hold <b>DRIFT</b> through the long bend until the sparks turn <b>orange</b>, then let go for a super boost.</p>
     <p><b>Rocket start:</b> tap and hold the throttle right as the last light is about to go green — too early and you stall!</p>
@@ -201,9 +203,10 @@ body{background:linear-gradient(180deg,#0b1020 0%,#101736 55%,#0b1020 100%)}
     <p style="text-align:left">🏎️ Vehicle: <b id="curVehName">Sprocket Kart</b> <button type="button" class="btn" id="garageBtn2" style="display:inline-block;width:auto;padding:6px 12px;min-height:38px">Open Garage</button></p>
     <div id="cupStarsSummary" style="text-align:left;font-size:13px;color:var(--muted)"></div>
     <p id="modeInfo" style="text-align:left"></p>
+    <p style="text-align:left;font-size:13px">🔊 Sound: <label><input type="checkbox" id="sndMute"> Mute</label> · Volume <input type="range" id="sndVol" min="0" max="100" value="70" style="vertical-align:middle"></p>
+    </details>
     <p id="dailySpot" style="text-align:left;font-size:13.5px"></p>
     <button type="button" class="btn" id="dailySpotBtn">☀️ Race today's Daily Spotlight</button>
-    <p style="text-align:left;font-size:13px">🔊 Sound: <label><input type="checkbox" id="sndMute"> Mute</label> · Volume <input type="range" id="sndVol" min="0" max="100" value="70" style="vertical-align:middle"></p>
     <button type="button" class="btn primary start-big" id="bigStart">🏁 START RACE</button>
     <button type="button" class="btn" id="howBtn">How to play</button>
   </div>
@@ -1397,6 +1400,24 @@ function updateKart(k,dt,inp){
   var topW=TOPW*(veh.top||1)*(k.isPlayer?1:k.aiSkill);
   if(k.comet>0){ k.comet-=dt; topW*=1.22; }
   if(k.boostT>0){ k.boostT-=dt; topW*=1.3; if(Math.random()<0.8) spawn(k.x-Math.cos(k.heading)*26, k.y-Math.sin(k.heading)*26, Math.random()*30-15, Math.random()*30-15, .28, '#ffd166', 7); }
+  /* SUBSTANCE (rescue pass) — SLIPSTREAM: ride in a rival's wake (just behind
+     them, roughly lined up, at speed) for ~0.8s and the draft slingshots you
+     with a short boost. Player only; 2.5s re-arm after each grant so it is a
+     passing tool, not a permanent tow. */
+  if(k.isPlayer && k.spin<=0 && k.stall<=0){
+    if(k.slipCd>0) k.slipCd-=dt;
+    var inWake=false;
+    if(k.vf>topW*0.45 && !(k.slipCd>0)){
+      var fx=Math.cos(k.heading), fy=Math.sin(k.heading);
+      for(var si=0; si<G.karts.length; si++){
+        var o=G.karts[si]; if(o===k || o.finished) continue;
+        var rx=o.x-k.x, ry=o.y-k.y, ahead=rx*fx+ry*fy, side=Math.abs(rx*(-fy)+ry*fx);
+        if(ahead>24 && ahead<120 && side<42){ inWake=true; break; }
+      }
+    }
+    if(inWake){ k.slipT=(k.slipT||0)+dt; if(k.slipT>=0.8){ k.slipT=0; k.slipCd=2.5; k.boostT=Math.max(k.boostT,0.45); popup('SLIPSTREAM! 💨','#7ee8fa'); if(typeof Snd!=='undefined' && Snd.whoosh) Snd.whoosh(1); } }
+    else k.slipT=Math.max(0,(k.slipT||0)-dt*2);
+  }
   /* drift: brake (or drift key) + hard steer at speed */
   var wantDrift=(inp.drift||brake) && Math.abs(steer)>0.38 && k.vf>topW*0.45 && k.spin<=0;
   if(wantDrift){
