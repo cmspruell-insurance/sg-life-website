@@ -250,6 +250,17 @@
   @keyframes dailyPop{0%{transform:scale(.8);opacity:.3;box-shadow:0 0 0 0 rgba(244,185,66,0)}55%{transform:scale(1.07);opacity:1;box-shadow:0 0 30px 6px rgba(244,185,66,.6)}100%{transform:scale(1);box-shadow:0 0 12px 2px rgba(10,147,150,.35)}}
   .streak-fire{animation:streakShimmer .9s ease both;display:inline-block;}
   @keyframes streakShimmer{0%{transform:scale(1);text-shadow:none}30%{transform:scale(1.45) rotate(-4deg);text-shadow:0 0 14px #ff9f1c,0 0 26px #f4b942}60%{transform:scale(1.2) rotate(3deg);text-shadow:0 0 18px #ff6b35,0 0 30px #ffe66d}100%{transform:scale(1);text-shadow:0 0 8px rgba(244,185,66,.5)}}
+  /* ===== START GATE + QUICK HELP (start state only — no logic change) ===== */
+  #startGate,#quickHelp{position:fixed;inset:0;background:rgba(4,8,18,.78);display:flex;align-items:center;justify-content:center;z-index:130;padding:18px;}
+  #startGate[hidden],#quickHelp[hidden]{display:none;}
+  .gate-card{background:var(--panel);border:2px solid var(--accent);border-radius:20px;padding:24px 20px;max-width:400px;width:100%;text-align:center;box-shadow:0 0 34px rgba(244,185,66,.35),0 14px 44px rgba(0,0,0,.5);animation:defGlowIn .55s cubic-bezier(.2,1.6,.4,1) both;}
+  .gate-card h2{font-size:26px;margin-bottom:8px;}
+  .gate-card p{font-size:15.5px;margin-bottom:7px;color:var(--ink);}
+  .gate-card .ex-row{justify-content:center;}
+  .gate-start{display:block;width:100%;margin-top:14px;background:var(--accent);color:var(--on-accent);border:none;border-radius:999px;padding:17px 22px;font-size:21px;font-weight:900;cursor:pointer;font-family:inherit;min-height:60px;box-shadow:0 6px 22px rgba(244,185,66,.5);animation:gatePulse 1.6s ease-in-out infinite;}
+  @keyframes gatePulse{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}
+  .gate-start:active{transform:scale(.97);}
+  .gate-full{margin-top:10px;background:none;border:none;color:var(--muted);font-size:13.5px;text-decoration:underline;cursor:pointer;font-family:inherit;}
   .tile.hint-glow{animation:hintGlow .65s ease both;}
   @keyframes hintGlow{0%{box-shadow:0 0 0 0 rgba(167,139,250,0)}40%{box-shadow:0 0 0 6px rgba(167,139,250,.45),0 0 24px 6px rgba(244,185,66,.6)}100%{box-shadow:0 0 12px 2px rgba(167,139,250,.35)}}
 </style>
@@ -411,6 +422,31 @@
 </section>
 
   <footer>Word Stones — a daily word that keeps what you earn.<br>Made in Las Vegas.</footer>
+</div>
+
+<div id="startGate">
+  <div class="gate-card">
+    <h2>🔤 Word<span style="color:var(--accent);">Stones</span></h2>
+    <p>Guess the hidden <b>5-letter word</b> in <b>6 tries</b>.</p>
+    <p><b>Gold</b> = right spot · <b>Teal</b> = in the word, wrong spot · <b>Gray</b> = not in it.</p>
+    <p>Win to bank <b>Runes</b> — they never reset, and they buy hints and extra guesses.</p>
+    <div class="ex-row"><span class="tile gray">C</span><span class="tile gray">R</span><span class="tile teal">A</span><span class="tile gray">N</span><span class="tile gold">E</span></div>
+    <p style="font-size:13.5px;color:var(--muted);">Example: the word is <b>APPLE</b>, you guessed <b>CRANE</b> — keep the <b>E</b> at the end, move the <b>A</b>, drop C, R and N.</p>
+    <button type="button" class="gate-start" id="startBtn">▶ Start playing</button>
+  </div>
+</div>
+
+<div id="quickHelp" hidden>
+  <div class="gate-card">
+    <h2>How to play</h2>
+    <p>Guess the hidden <b>5-letter word</b> in <b>6 tries</b>.</p>
+    <p><b>Gold</b> = right spot · <b>Teal</b> = in the word, wrong spot · <b>Gray</b> = not in it.</p>
+    <p>Win to bank <b>Runes</b> — they never reset, and they buy hints and extra guesses.</p>
+    <div class="ex-row"><span class="tile gray">C</span><span class="tile gray">R</span><span class="tile teal">A</span><span class="tile gray">N</span><span class="tile gold">E</span></div>
+    <p style="font-size:13.5px;color:var(--muted);">Example: the word is <b>APPLE</b>, you guessed <b>CRANE</b> — keep the <b>E</b> at the end, move the <b>A</b>, drop C, R and N.</p>
+    <button type="button" class="gate-start" id="quickHelpClose">Back to the game</button>
+    <button type="button" class="gate-full" id="quickHelpFull">Full rules &amp; details</button>
+  </div>
 </div>
 
 <div id="overlay" hidden>
@@ -947,9 +983,13 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function renderAll(){ renderHud(); renderBoard(); renderKeyboard(); }
 
   /* ---- input ---- */
+  var gameStarted = false;
+  var helpPaused = false;
   function inputOpen(){
     var game = currentGame();
-    return game && game.status === 'playing' && !revealing && overlayEl.hidden;
+    var gate = document.getElementById('startGate');
+    var qh = document.getElementById('quickHelp');
+    return game && game.status === 'playing' && !revealing && overlayEl.hidden && gameStarted && !helpPaused && (!gate || gate.hidden) && (!qh || qh.hidden);
   }
   function onLetter(ch){
     if (!inputOpen()) return;
@@ -1377,10 +1417,28 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     say('Fresh practice word dealt.');
   });
   document.getElementById('helpBtn').addEventListener('click', function(){
-    var p = document.getElementById('helpPanel');
-    p.hidden = !p.hidden;
-    document.getElementById('shopPanel').hidden = true;
-    document.getElementById('proPanel').hidden = true;
+    openQuickHelp();
+  });
+  function openQuickHelp(){
+    helpPaused = true;
+    hidePanels(null);
+    document.getElementById('quickHelp').hidden = false;
+  }
+  function closeQuickHelp(){
+    document.getElementById('quickHelp').hidden = true;
+    helpPaused = false;
+  }
+  document.getElementById('quickHelpClose').addEventListener('click', closeQuickHelp);
+  document.getElementById('quickHelpFull').addEventListener('click', function(){
+    closeQuickHelp();
+    document.getElementById('helpPanel').hidden = false;
+  });
+  document.getElementById('startBtn').addEventListener('click', function(){
+    document.getElementById('startGate').hidden = true;
+    gameStarted = true;
+    var g = currentGame();
+    if (g && g.status === 'lost-pending') showLossOverlay(g);
+    else say(save.mode === 'daily' ? 'Today’s Daily word — good luck!' : '');
   });
   document.getElementById('proBtn').addEventListener('click', function(){
     var p = document.getElementById('proPanel');
@@ -1858,6 +1916,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
 
   /* ---- countdown to the next daily word ---- */
   function tickCountdown(){
+    if (typeof helpPaused !== 'undefined' && helpPaused) return; /* paused while quick-help pop-up is open */
     var now = new Date();
     var mid = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0);
     var secs = Math.max(0, Math.floor((mid - now) / 1000));
@@ -2008,13 +2067,14 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   applyPackCredit();
   initChallengeFromUrl();
   (function(){ if (document.querySelector){ var tm = document.querySelector('.tb-main'); if (tm && !document.getElementById('lvlChip')){ var sp = document.createElement('span'); sp.id = 'lvlChip'; sp.textContent = 'Lv ' + (save.lvl ? save.lvl.n : 1); tm.appendChild(sp); } var ts = document.querySelector('.tb-sub'); if (ts && !document.getElementById('lvlGoal')){ var dv = document.createElement('div'); dv.id = 'lvlGoal'; dv.textContent = 'Solve ' + lvlSolvesNeeded(save.lvl ? save.lvl.n : 1) + ' words to level up'; ts.appendChild(dv); } } })();
-  try { if (!localStorage.getItem('wordstones-howto-v1')){ localStorage.setItem('wordstones-howto-v1', '1'); document.getElementById('helpPanel').hidden = false; } } catch(e){}
+  try { localStorage.setItem('wordstones-howto-v1', '1'); } catch(e){} /* Start gate replaces the old auto-open help panel */
   buildKeyboard();
   renderAll();
   tickCountdown();
   setInterval(tickCountdown, 1000);
   var startGame = currentGame();
-  if (startGame && startGame.status === 'lost-pending') showLossOverlay(startGame);
+  /* Start gate first: a pending loss overlay waits until "Start playing" is tapped (handler above re-opens it). */
+  if (false && startGame && startGame.status === 'lost-pending') showLossOverlay(startGame);
   else if (save.mode === 'daily' && save.dailyGame.status === 'won')
     say('Today’s word is carved. New word at midnight — Practice is open.');
   else if (save.mode === 'daily' && save.dailyGame.status === 'lost')
