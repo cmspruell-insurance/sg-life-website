@@ -309,6 +309,11 @@
       <span class="w-desc">A free personalized birthday video for your pet, every year, automatically.</span>
     </a>
     </div>
+    <div style="margin:0 0 14px;padding:12px;border:1px solid var(--border);border-radius:12px;">
+      <p style="margin:0 0 6px;"><b>👑 Boss Rush</b> — the three bosses, back to back, each one meaner than the last. No warm-up waves.</p>
+      <p style="margin:0 0 8px;">Boss Rush best: <b id="rushBest">0</b></p>
+      <button type="button" class="btn primary" id="rushBtn">▶ Start Boss Rush</button>
+    </div>
     <p class="workshop-main">More from the workshop: <a href="https://www.sglifeinsurance.com">sglifeinsurance.com</a></p>
     <button type="button" class="btn primary" id="moreClose" style="margin-top:12px;">Back to the sky</button>
   </section>
@@ -473,7 +478,7 @@ function magnetRadius(meta){ return meta.owned.magnet ? 118 : 36; }
 
 /* ================= Save ================= */
 function loadSave(){
-  var fallback = { best:0, bestWave:0, meta:newMeta(), daily:{ lastKey:null, streak:0, results:{} }, scores:[] };
+  var fallback = { best:0, bestWave:0, rushBest:0, meta:newMeta(), daily:{ lastKey:null, streak:0, results:{} }, scores:[] };
   try {
     var raw = null;
     if (typeof localStorage !== 'undefined') raw = localStorage.getItem(THEME.saveKey);
@@ -498,7 +503,7 @@ function loadSave(){
         if (sc && typeof sc === 'object') scores.push({ score: sc.score|0, wave: sc.wave|0, date: String(sc.date || ''), name: String(sc.name || 'Player').slice(0, 24) });
       }
     }
-    return { best: data.best|0, bestWave: data.bestWave|0, meta: meta, daily: daily, scores: scores };
+    return { best: data.best|0, bestWave: data.bestWave|0, rushBest: data.rushBest|0, meta: meta, daily: daily, scores: scores };
   } catch(e){ return fallback; }
 }
 function persistSave(save){
@@ -718,6 +723,11 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var opening = p.hidden;
     hidePanels('morePanel');
     p.hidden = !opening;
+    if (opening){ var rb = document.getElementById('rushBest'); if (rb) rb.textContent = save.rushBest || 0; }
+  });
+  document.getElementById('rushBtn').addEventListener('click', function(){
+    document.getElementById('morePanel').hidden = true;
+    startRun('rush', newSeed());
   });
   document.getElementById('moreClose').addEventListener('click', function(){
     document.getElementById('morePanel').hidden = true;
@@ -1156,6 +1166,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     persist(); updateHud(); renderBanner();
     if (mode === 'challenge') say('Challenge sky dealt — the exact waves your friend flew. Good luck!');
     else if (mode === 'daily') say('Daily sky dealt — everyone flies these same waves today.');
+    else if (mode === 'rush') say('👑 BOSS RUSH! Three bosses, back to back — good luck, pilot!');
     else say('Drag to fly — your guns fire on their own!');
     startLoop();
   }
@@ -1546,6 +1557,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       waveT -= dt;
       if (waveT <= 0){
         wave++;
+        if (runMode === 'rush') wave = Math.max(10, Math.ceil(wave / 10) * 10);
         spawnQueue = buildWave(wave, rngRun);
         if (wave % 10 !== 0){
           var threatNow = runPower + (player ? Math.max(0, player.gun - 5) * 0.6 : 0);
@@ -2208,6 +2220,10 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
           : '<p>🎯 The challenge was <b>' + challengeTarget + '</b> — you finished ' + (challengeTarget - score) + ' short. Fly Again deals the same sky for another run at it.</p>';
     } else if (runMode === 'daily'){
       verdict = '<p>🗓️ <b>Daily run complete!</b> Waves cleared: ' + Math.max(0, wave - 1) + ' · Daily streak: <b>' + save.daily.streak + '</b> 🔥</p>';
+    } else if (runMode === 'rush'){
+      if (score > (save.rushBest || 0)) save.rushBest = score;
+      persist();
+      verdict = '<p>👑 <b>Boss Rush!</b> Bosses downed: <b>' + Math.max(0, wave / 10 - 1) + '</b> · Your Boss Rush best is <b>' + save.rushBest + '</b>.</p>';
     }
     overlayCard.innerHTML =
       '<h2>Run over — your Stars stay banked</h2>' +
@@ -2225,6 +2241,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       overlayEl.hidden = true;
       if (runMode === 'challenge') startRun('challenge', runSeed, challengeTarget);
       else if (runMode === 'daily') startDailyRun();
+      else if (runMode === 'rush') startRun('rush', newSeed());
       else startRun('normal', newSeed());
     });
     document.getElementById('ovShareBtn').addEventListener('click', function(){
