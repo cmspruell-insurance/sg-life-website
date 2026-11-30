@@ -101,7 +101,6 @@
   .fastpath{border:2px solid var(--accent);border-radius:12px;padding:12px 14px;margin:12px 0;}
   .fastpath h4{font-size:16px;margin-bottom:6px;}
   .fastpath p{font-size:13.5px;}
-  .packs-pending{font-size:13.5px;color:var(--muted);font-weight:700;padding:10px 0 2px;}
   #shortfallPanel .btn, #boostPanel .btn{display:inline-block;margin:4px 4px 4px 0;}
   #overlay{
     position:fixed;inset:0;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;
@@ -1514,27 +1513,22 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   }
 
   /* ---- boosts: paid Wonder packs (shortcut only — everything is earnable) ---- */
-  /* STRIPE LINKS PENDING — parent supplies: drop each tier's Stripe Payment Link
-     URL into PACK_LINKS in place of null. Keys are the pack amounts; each Stripe
-     link must redirect back to this page with ?pack=<amount> appended
-     (e.g. ?pack=900) so the credit lands on return. While a slot is null the
-     packs area shows an honest "Packs open soon" note instead of a buy button,
-     and applyPackCredit safely no-ops for that amount. */
-  var PACK_LINKS = { 150: null, 900: null, 2000: null, 4600: null };
+  /* PAYMENT LINKS: each tier's Stripe Payment Link URL lives in PACK_LINKS.
+     Keys are the pack amounts; each Stripe link redirects back to this page
+     with ?pack=<amount> appended (e.g. ?pack=900) so the credit lands on return.
+     A tier with an empty link shows the honest "opens when payments go live" panel. */
+  var PACK_LINKS = {
+    150: 'https://buy.stripe.com/3cIaEZ0tudAFeRA8rHdnW0C',
+    900: 'https://buy.stripe.com/dRm00l1xyfIN8tceQ5dnW0D',
+    2000: 'https://buy.stripe.com/bJecN70tu54924OdM1dnW0E',
+    4600: 'https://buy.stripe.com/cNi5kFdgg4057p89vLdnW0F'
+  };
   var BOOST_PACKS = [
     { id:'boost-099',  price:'0.99',  amount:150 },
     { id:'boost-499',  price:'4.99',  amount:900 },
     { id:'boost-999',  price:'9.99',  amount:2000, tag:'Best Value' },
     { id:'boost-1999', price:'19.99', amount:4600 }
   ];
-  function packsPendingNote(wrap){
-    var anyLive = BOOST_PACKS.some(function(pack){ return !!PACK_LINKS[pack.amount]; });
-    if (anyLive) return;
-    var note = document.createElement('p');
-    note.className = 'packs-pending';
-    note.textContent = 'Packs open soon — payments aren\'t live yet. Everything here can be earned by playing in the meantime.';
-    wrap.appendChild(note);
-  }
   function renderBoosts(){
     var wrap = document.getElementById('boostItems');
     if (!wrap) return;
@@ -1546,18 +1540,14 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       info.className = 'info';
       info.innerHTML = '<div class="nm">' + pack.amount + ' ' + THEME.currency + (pack.tag ? ' <span style="color:var(--accent);">· ' + pack.tag + '</span>' : '') + '</div>' +
         '<div class="ds">Goes straight into your bank and spends exactly like earned ' + THEME.currency + '. $' + pack.price + '</div>';
-      row.appendChild(info);
-      if (PACK_LINKS[pack.amount]){
-        var btn = document.createElement('button');
-        btn.type = 'button'; btn.className = 'btn buy primary';
-        btn.textContent = 'Buy — $' + pack.price;
-        btn.setAttribute('data-boost-pack', pack.id);
-        btn.addEventListener('click', function(){ boostCheckout(pack); });
-        row.appendChild(btn);
-      }
+      var btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'btn buy primary';
+      btn.textContent = 'Buy — $' + pack.price;
+      btn.setAttribute('data-boost-pack', pack.id);
+      btn.addEventListener('click', function(){ boostCheckout(pack); });
+      row.appendChild(info); row.appendChild(btn);
       wrap.appendChild(row);
     });
-    packsPendingNote(wrap);
   }
   function renderShopPacks(){
     var wrap = document.getElementById('shopPacks');
@@ -1570,17 +1560,13 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       info.className = 'info';
       info.innerHTML = '<div class="nm">' + pack.amount + ' ' + THEME.currency + (pack.tag ? ' <span style="color:var(--accent);">· ' + pack.tag + '</span>' : '') + '</div>' +
         '<div class="ds">Straight into your bank, saved the moment it lands. $' + pack.price + '</div>';
-      row.appendChild(info);
-      if (PACK_LINKS[pack.amount]){
-        var btn = document.createElement('button');
-        btn.type = 'button'; btn.className = 'btn buy primary';
-        btn.textContent = 'Get Wonder — $' + pack.price;
-        btn.addEventListener('click', function(){ boostCheckout(pack); });
-        row.appendChild(btn);
-      }
+      var btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'btn buy primary';
+      btn.textContent = 'Get Wonder — $' + pack.price;
+      btn.addEventListener('click', function(){ boostCheckout(pack); });
+      row.appendChild(info); row.appendChild(btn);
       wrap.appendChild(row);
     });
-    packsPendingNote(wrap);
   }
   function boostCheckout(pack){
     var link = PACK_LINKS[pack.amount];
@@ -1633,13 +1619,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     shortfallPack = smallestPackCovering(need);
     var txt = 'You need <b>' + need + ' more ' + THEME.currency + '</b> for <b>' + item.name + '</b> (' + item.price + ' ' + THEME.currency + ' — you have ' + meta.bank + ').';
     var buyBtn = document.getElementById('shortfallBuyBtn');
-    if (shortfallPack && PACK_LINKS[shortfallPack.amount]){
+    if (shortfallPack){
       txt += ' The smallest pack that covers it is <b>' + shortfallPack.amount + ' ' + THEME.currency + ' for $' + shortfallPack.price + '</b> — the fast path. Or keep playing to earn it: every line clear pays ' + THEME.currency + '.';
       buyBtn.textContent = '💛 Get ' + shortfallPack.amount + ' ' + THEME.currency + ' now — $' + shortfallPack.price;
-      buyBtn.disabled = false;
-    } else if (shortfallPack){
-      txt += ' Wonder packs open soon — payments aren\'t live yet. Or keep playing to earn it: every line clear pays ' + THEME.currency + '.';
-      buyBtn.textContent = 'Packs open soon';
       buyBtn.disabled = false;
     } else {
       txt += ' Or keep playing to earn it: every line clear pays ' + THEME.currency + '.';
@@ -1656,8 +1638,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     renderBoosts();
   }
   function packBtnLabel(){
-    var anyLive = BOOST_PACKS.some(function(pack){ return !!PACK_LINKS[pack.amount]; });
-    return anyLive ? '💛 Get Wonder now — packs from $0.99' : '💛 Wonder packs — opening soon';
+    return '💛 Get Wonder now — packs from $0.99';
   }
   document.getElementById('shortfallBuyBtn').addEventListener('click', function(){
     if (shortfallPack) boostCheckout(shortfallPack);
