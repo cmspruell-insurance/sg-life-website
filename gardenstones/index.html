@@ -152,7 +152,32 @@
   @media (min-width:560px){.workshop-grid{display:grid;grid-template-columns:1fr 1fr;}}
   footer{text-align:center;padding:30px 16px 40px;font-size:14px;color:var(--muted);}
 
-  /* ===== Full-screen layout pass (2026-11-29): slim bars, the game fills the screen ===== */
+  /* ===== Garden juice, seasons & levels ===== */
+#board{ position:relative; }
+.cell.matched{ animation:gemPop .3s ease-out; position:relative; z-index:2; }
+.cell.matched::after{ content:''; position:absolute; inset:-4px; border-radius:50%;
+  border:3px solid rgba(255,255,255,.85); animation:ringFlash .32s ease-out both; pointer-events:none; }
+@keyframes gemPop{ 0%{ transform:scale(1) rotate(0deg); } 45%{ transform:scale(1.28) rotate(16deg); } 100%{ transform:scale(.4) rotate(38deg); opacity:.25; } }
+@keyframes ringFlash{ from{ transform:scale(.55); opacity:1; } to{ transform:scale(1.5); opacity:0; } }
+#chainPop{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+  pointer-events:none; z-index:6; }
+#chainPop span{ font-weight:900; color:#fff; text-shadow:0 2px 14px var(--accent), 0 0 26px var(--accent);
+  animation:chainZoom .9s ease-out both; }
+@keyframes chainZoom{ 0%{ transform:scale(.4) rotate(-5deg); opacity:0; } 25%{ transform:scale(1.18) rotate(2deg); opacity:1; } 70%{ transform:scale(1); opacity:1; } 100%{ transform:scale(1.05) translateY(-14px); opacity:0; } }
+#board.glow{ box-shadow:0 0 34px 6px var(--accent); transition:box-shadow .25s; }
+#board.crumbling .cell{ transition:transform .55s cubic-bezier(.55,-.05,.8,.4), opacity .5s;
+  transform:translate(var(--cx,0px),72px) rotate(var(--cr,0deg)) scale(.55); opacity:0; }
+#board.rebuilding .cell{ animation:lvlRise .45s ease-out both; }
+@keyframes lvlRise{ from{ transform:translateY(26px) scale(.7); opacity:0; } to{ transform:none; opacity:1; } }
+#lvlChip{ font-size:12px; font-weight:800; padding:3px 9px; border-radius:999px; background:var(--accent); color:#241a05; white-space:nowrap; }
+#lvlGoal{ font-size:12px; color:var(--muted); white-space:nowrap; }
+#gardenStrip[data-season="Spring"]{ background:linear-gradient(180deg, rgba(255,182,213,.14), transparent); }
+#gardenStrip[data-season="Summer"]{ background:linear-gradient(180deg, rgba(120,220,120,.16), transparent); }
+#gardenStrip[data-season="Autumn"]{ background:linear-gradient(180deg, rgba(230,150,60,.18), transparent); }
+#gardenStrip[data-season="Winter"]{ background:linear-gradient(180deg, rgba(170,200,255,.16), transparent); }
+#gardenStrip[data-season="Winter"] #gardenFlowers span{ text-shadow:0 0 6px #ffd94d, 0 0 3px #fff; }
+#gardenFlowers .moon{ text-shadow:0 0 10px #cfe4ff, 0 0 4px #fff; }
+/* ===== Full-screen layout pass (2026-11-29): slim bars, the game fills the screen ===== */
   .wrap{padding:0 10px 8px;}
   .screen{height:100vh;height:100dvh;display:flex;flex-direction:column;}
   .topbar{padding-top:env(safe-area-inset-top);}
@@ -427,7 +452,7 @@ function roundMoves(meta){ return BASE_MOVES + (meta.owned.extraMoves ? 5 : 0); 
 
 /* ================= Save (bank, garden, daily — all device-local) ================= */
 function loadSave(){
-  var fallback = { best:0, meta:newMeta(), garden:[], golden:0, daily:{ lastKey:null, streak:0, results:{} } };
+  var fallback = { best:0, meta:newMeta(), garden:[], golden:0, lvl:1, daily:{ lastKey:null, streak:0, results:{} } };
   try {
     var raw = null;
     if (typeof localStorage !== 'undefined') raw = localStorage.getItem(THEME.saveKey);
@@ -442,14 +467,14 @@ function loadSave(){
     }
     var garden = [];
     if (Array.isArray(data.garden))
-      garden = data.garden.filter(function(f){ return typeof f === 'number' && (f === -1 || (f >= 0 && f < STONE_TYPES)); }).slice(0, 2000);
+      garden = data.garden.filter(function(f){ return typeof f === 'number' && (f === -1 || f === -2 || (f >= 0 && f < STONE_TYPES)); }).slice(0, 2000);
     var daily = { lastKey:null, streak:0, results:{} };
     if (data.daily){
       daily.lastKey = data.daily.lastKey || null;
       daily.streak = data.daily.streak|0;
       if (data.daily.results && typeof data.daily.results === 'object') daily.results = data.daily.results;
     }
-    return { best: data.best|0, meta: meta, garden: garden, golden: data.golden|0, daily: daily };
+    return { best: data.best|0, meta: meta, garden: garden, golden: data.golden|0, lvl: Math.max(1, data.lvl|0), daily: daily };
   } catch(e){ return fallback; }
 }
 function persistSave(save){
@@ -691,7 +716,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function say(text){ msgEl.textContent = text; }
 
   /* ---- garden (persists between sessions — flowers stay planted) ---- */
+  function seasonInfo(){ var m = new Date().getMonth(); if (m >= 2 && m <= 4) return { n:'Spring', e:'🌸' }; if (m >= 5 && m <= 7) return { n:'Summer', e:'☀️' }; if (m >= 8 && m <= 10) return { n:'Autumn', e:'🍂' }; return { n:'Winter', e:'❄️' }; }
   function renderGarden(){
+    var strip = document.getElementById('gardenStrip'); var si = seasonInfo(); if (strip) strip.dataset.season = si.n;
     var wrap = document.getElementById('gardenFlowers');
     var show = save.garden.slice(-48);
     if (!show.length){
@@ -699,13 +726,14 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     } else {
       wrap.innerHTML = show.map(function(f){
         if (f === -1) return '<span class="golden" title="Rare golden bloom">' + GOLDEN_FLOWER + '</span>';
+        if (f === -2) return '<span class="moon" title="Moon Bloom — it only opens at dusk">🌙</span>';
         return '<span>' + FLOWER_EMOJI[f] + '</span>';
       }).join('');
     }
     var nm = nextMilestone(save.garden.length);
     document.getElementById('gardenMeta').textContent =
       save.garden.length + (save.garden.length === 1 ? ' flower' : ' flowers') + ' · ' + gardenName(save.garden.length) +
-      (nm ? ' · ' + (nm - save.garden.length) + ' to next milestone' : ' · fully grown!');
+      (nm ? ' · ' + (nm - save.garden.length) + ' to next milestone' : ' · fully grown!') + ' · ' + si.e + ' ' + si.n + ' in your garden';
   }
   function plantFlowers(types, golden){
     var before = save.garden.length;
@@ -726,6 +754,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function renderHud(){
     document.getElementById('score').textContent = round.score;
     document.getElementById('moves').textContent = round.movesLeft;
+    updateLvlHud();
     document.getElementById('best').textContent = Math.max(save.best, round.score);
     document.getElementById('bank').textContent = meta.bank;
     var li = levelInfo(meta.lifetime);
@@ -1193,6 +1222,10 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     meta.bank += petals; meta.lifetime += petals;
     var types = m.groups.map(function(g){ return g.type - 1; });
     plantFlowers(types, golden);
+    if (isDuskHour(new Date().getHours()) && rngForRun() < 0.03 && save.garden.indexOf(-2) === -1){
+      save.garden.push(-2); renderGarden(); sfx('golden');
+      say('🌙 A Moon Bloom opened in your garden! It only blooms at dusk — after 6 PM.');
+    }
   }
   function stepResolve(chain){
     var m = findMatches(round.board);
@@ -1201,7 +1234,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var golden = rngForRun() < RARE_BLOOM_CHANCE;
     var set = {};
     m.cells.forEach(function(cell){ set[cell[0] + ',' + cell[1]] = true; });
-    renderBoard(set, golden);
+    renderBoard(set, golden); showChainPop(chain);
     m.groups.forEach(function(g){ spawnPetals(g.cells, g.type - 1, golden); });
     if (golden){ sfx('golden'); say('🌟 RARE BLOOM! A golden flower joins your garden — +' + RARE_BLOOM_BONUS + ' bonus Petals!'); }
     else if (chain >= 4){ chimeArpeggio(chain); say('🎐 Cascade ×' + chain + ' — hear the wind chimes!'); }
@@ -1210,14 +1243,18 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     setTimeout(function(){
       awardCascade(m, chain, golden);
       m.cells.forEach(function(cell){ round.board[cell[0]][cell[1]] = 0; });
+      var preFall = round.board.map(function(row){ return row.slice(); });
       collapseBoard(round.board, rngForRun);
+      lastFall = { pre: preFall, post: round.board.map(function(row){ return row.slice(); }) };
       persist(); renderAll();
+      animateFalls();
       stepResolve(chain);
     }, 300);
   }
   function finishResolution(){
     busy = false;
     renderAll();
+    if (lastFall){ animateFalls(); lastFall = null; }
     if (!hasAnyMove(round.board)){
       round.board = fillBoard(rngForRun);
       renderAll();
@@ -1384,7 +1421,88 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   }
 
   /* ---- round-over overlay (result card) ---- */
+
+  /* ---- match juice: chain callouts + gravity falls ---- */
+  var lastFall = null;
+  function showChainPop(chain){
+    if (chain < 2) return;
+    var pop = document.getElementById('chainPop');
+    if (!pop){ pop = document.createElement('div'); pop.id = 'chainPop'; boardEl.appendChild(pop); }
+    pop.innerHTML = '<span style="font-size:' + Math.min(44, 20 + chain * 5) + 'px">Chain ×' + chain + '!</span>';
+    boardEl.classList.add('glow');
+    setTimeout(function(){ boardEl.classList.remove('glow'); }, 450);
+    setTimeout(function(){ if (pop.parentNode) pop.innerHTML = ''; }, 950);
+  }
+  function dropEl(el, dy, rot){
+    if (!el || dy <= 0) return;
+    el.style.transition = 'none';
+    el.style.transform = 'translateY(' + (-dy) + 'px) rotate(' + rot + 'deg)';
+    requestAnimationFrame(function(){ requestAnimationFrame(function(){
+      el.style.transition = 'transform .38s cubic-bezier(.25,.9,.35,1.18)';
+      el.style.transform = '';
+    }); });
+  }
+  function animateFalls(){
+    if (!lastFall || !boardEl.children.length) return;
+    var pre = lastFall.pre;
+    var cellH = boardEl.children[0].getBoundingClientRect().height;
+    if (!cellH) return;
+    for (var c = 0; c < 8; c++){
+      var surv = [];
+      for (var r = 0; r < 8; r++) if (pre[r][c] !== 0) surv.push(r);
+      var k = surv.length, i, newR;
+      for (i = 0; i < k; i++){
+        newR = 8 - k + i;
+        dropEl(boardEl.children[newR * 8 + c], (newR - surv[i]) * cellH, i % 2 ? 5 : -5);
+      }
+      for (var r2 = 0; r2 < 8 - k; r2++)
+        dropEl(boardEl.children[r2 * 8 + c], (r2 + 1) * cellH, r2 % 2 ? -6 : 6);
+    }
+  }
+
+  /* ---- levels: score goal inside the 30 moves ---- */
+  function lvlTarget(n){ return 500 + 250 * (n - 1); }
+  function updateLvlHud(){
+    var chip = document.getElementById('lvlChip'), goal = document.getElementById('lvlGoal');
+    var n = save.lvl || 1;
+    if (chip) chip.textContent = 'Lv ' + n;
+    if (goal) goal.textContent = runMode === 'normal' ? '🎯 Level ' + n + ' goal: score ' + lvlTarget(n) + ' before your moves run out' : '';
+  }
+  function crumbleBoard(done){
+    boardEl.classList.add('crumbling');
+    boardEl.querySelectorAll('.cell').forEach(function(el){
+      el.style.setProperty('--cx', (Math.random() * 46 - 23).toFixed(0) + 'px');
+      el.style.setProperty('--cr', (Math.random() * 50 - 25).toFixed(0) + 'deg');
+      el.style.transitionDelay = (Math.random() * 0.22).toFixed(2) + 's';
+    });
+    setTimeout(function(){ boardEl.classList.remove('crumbling'); if (done) done(); }, 880);
+  }
+  function rebuildBoard(){
+    boardEl.classList.add('rebuilding');
+    setTimeout(function(){ boardEl.classList.remove('rebuilding'); }, 720);
+  }
   function showGameOver(){
+    if (runMode === 'normal' && round.score >= lvlTarget(save.lvl || 1)){
+      var beaten = save.lvl || 1;
+      save.lvl = beaten + 1; persist(); sfx('win');
+      crumbleBoard(function(){
+        overlayCard.innerHTML =
+          '<h2>💥 Level ' + beaten + ' complete!</h2>' +
+          '<p>You scored <b>' + round.score + '</b> — past the goal of ' + lvlTarget(beaten) + '. The whole garden board crumbled away… and rebuilt itself for the next level!</p>' +
+          '<p><b>Level ' + save.lvl + ' — new challenge:</b> reach <b>' + lvlTarget(save.lvl) + '</b> in your 30 moves. Chains pay ×chain — you will need them!</p>' +
+          '<button type="button" class="btn primary" id="lvlNextBtn">▶ Start Level ' + save.lvl + '</button>';
+        overlayEl.hidden = false;
+        document.getElementById('lvlNextBtn').addEventListener('click', function(){
+          overlayEl.hidden = true; startRun('normal', newSeed()); rebuildBoard();
+          say('Level ' + save.lvl + ' — reach ' + lvlTarget(save.lvl) + '!');
+        });
+      });
+      return;
+    }
+    showGameOverCard();
+  }
+  function showGameOverCard(){
+
     persist();
     if (runMode === 'daily') recordDaily();
     sfx('end');
@@ -1465,6 +1583,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   document.addEventListener('dblclick', function(ev){ ev.preventDefault(); }, { passive:false });
 
   /* ---- init: boost credit, then challenge link / daily link / fresh board ---- */
+  (function(){ if (!document.querySelector) return; var tm = document.querySelector('.tb-main'); if (tm && !document.getElementById('lvlChip')){ var sp = document.createElement('span'); sp.id = 'lvlChip'; sp.textContent = 'Lv 1'; tm.appendChild(sp); } var ts = document.querySelector('.tb-sub'); if (ts && !document.getElementById('lvlGoal')){ var dv = document.createElement('div'); dv.id = 'lvlGoal'; ts.appendChild(dv); } })();
   applyPackCredit();
   renderAll();
   var initParams = null;
