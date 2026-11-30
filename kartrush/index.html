@@ -159,7 +159,7 @@ body{background:linear-gradient(180deg,#0b1020 0%,#101736 55%,#0b1020 100%)}
   <button type="button" class="btn" id="modeBtn">Mode: Single Race</button>
   <button type="button" class="btn" id="boostBtn">⚡ Bolts Packs</button>
   <button type="button" class="btn" id="garageBtn">🏎️ Garage</button>
-  <span style="font-size:11.5px;color:var(--muted);white-space:nowrap">Auto-accelerates — you steer, drift &amp; use items · Wheel + BRAKE on touch · Arrows/WASD drive · E item · P pause</span>
+  <span style="font-size:11.5px;color:var(--muted);white-space:nowrap">Auto-accelerate ON by default (switch in ⏸ pause) · Wheel + pedals on touch · Arrows/WASD drive · E item · P pause</span>
 </div>
 
 <div class="overlay" id="startOverlay">
@@ -205,7 +205,7 @@ body{background:linear-gradient(180deg,#0b1020 0%,#101736 55%,#0b1020 100%)}
 <div class="overlay" id="helpOverlay" hidden>
   <div class="card">
     <h2>How to play</h2>
-    <p><b>Drive (bird's-eye view):</b> your kart <b>accelerates on its own</b> — your jobs are steering, drifting and items. On touch screens, turn the <b>steering wheel</b> (bottom left) and use the <b>BRAKE</b> pedal (bottom right) only when you need to slow down, reverse or drift; <b>GAS</b> is only for the rocket start at the lights. On a keyboard: ↓/S brake &amp; reverse · ←→/AD steer (↑/W still works if you like holding it). The wheel and pedals own their corners of the screen; everything else is in the ⏸ pause menu.</p>
+    <p><b>Drive (bird's-eye view):</b> by default your kart <b>accelerates on its own</b> — your jobs are steering, drifting and items. Prefer to drive it yourself? Open the ⏸ pause menu and turn <b>Auto-accelerate OFF</b> — then the kart only moves while you hold <b>GAS</b> (or ↑/W) and coasts when you let go; your choice is remembered. On touch screens, turn the <b>steering wheel</b> (bottom left) and use the <b>BRAKE</b> pedal (bottom right) when you need to slow down, reverse or drift; holding <b>GAS</b> at the lights times the rocket start. On a keyboard: ↓/S brake &amp; reverse · ←→/AD steer. The wheel and pedals own their corners of the screen; everything else is in the ⏸ pause menu.</p>
     <p><b>Drift:</b> hold <b>BRAKE</b> while steering hard at speed (or hold <b>Shift/Space</b> on a keyboard). Blue sparks = mini-turbo, orange sparks = super-turbo — straighten up to release the boost. Follow the gold dots through each sector — a lap only counts when you drive the whole circuit.</p>
     <p><b>Items:</b> drive through a 🎁 box, then press <b>E or Enter</b>: Turbo Berry (boost), Peel Trap (drop behind), Bubble Shield (blocks one hit), Comet Coat (invincible + fast), Seeker Acorn (homes in on the kart ahead).</p>
     <p><b>Example:</b> Hold <b>DRIFT</b> through the long bend until the sparks turn orange, then let go for a super boost.</p>
@@ -226,6 +226,7 @@ body{background:linear-gradient(180deg,#0b1020 0%,#101736 55%,#0b1020 100%)}
     <button type="button" class="btn" id="pausePacksBtn">⚡ Bolts Packs &amp; 🏦 Bank</button>
     <button type="button" class="btn" id="pauseLadderBtn">🏆 Championship standings</button>
     <button type="button" class="btn" id="pauseHelpBtn">? How to play</button>
+    <button type="button" class="btn" id="pauseAutoAccelBtn">🚗 Auto-accelerate: ON</button>
     <p style="text-align:left;font-size:13px">🔊 Sound: <label><input type="checkbox" id="pSndMute"> Mute</label> · Volume <input type="range" id="pSndVol" min="0" max="100" value="70" style="vertical-align:middle"></p>
     <button type="button" class="btn" id="quitBtn">Quit to menu</button>
     <p style="font-size:12.5px"><a href="https://www.sglifeinsurance.com/apps/" style="color:var(--accent);font-weight:700;text-decoration:none">More Life Apps</a> · <a href="https://www.sglifeinsurance.com/games/" style="color:var(--accent);font-weight:700;text-decoration:none">Play Games</a></p>
@@ -678,6 +679,7 @@ function migrateSave(sv){
   if(!m.settings||typeof m.settings!=='object') m.settings={ muted:false, vol:0.7 };
   if(typeof m.settings.muted!=='boolean') m.settings.muted=false;
   if(typeof m.settings.vol!=='number') m.settings.vol=0.7;
+  if(typeof m.settings.autoAccel!=='boolean') m.settings.autoAccel=true; /* auto-accelerate: default ON (the shipped behaviour); the pause menu can switch it OFF for hold-GAS driving */
   if(!m.ladder||typeof m.ladder!=='object') m.ladder={ tier:0, points:0, aiPoints:[0,0,0,0,0,0,0], raceIdx:0, races:0, seriesWins:0, promotions:0, champion:false, seriesDone:true, history:[] };
   var ld=m.ladder;
   if(typeof ld.tier!=='number') ld.tier=0;
@@ -1087,6 +1089,7 @@ function shapeSteer(x){
   var s=Math.pow(ax,STEER_EXP);
   return x<0? -s : s;
 }
+function autoAccelOn(){ return !save.meta.settings || save.meta.settings.autoAccel!==false; }
 function input(dt){
   var target=(key('arrowright')||key('d')?1:0)-(key('arrowleft')||key('a')?1:0);
   var rate=11*(dt||0.016); /* FUN PASS: full keyboard lock in ~91ms (<100ms, research §6.2) */
@@ -1103,12 +1106,16 @@ function input(dt){
   }
   return {
     steer: Math.max(-1,Math.min(1,steer)),
-    /* FUN PASS: auto-accelerate ON during the race (research §6.1, Mario Kart
+    /* FUN PASS: auto-accelerate during the race (research §6.1, Mario Kart
        Tour model) — the player's jobs are steer, drift and items. Holding
        BRAKE (pedal or ↓/S) cancels auto-accelerate so braking, reversing and
        brake-drift still work exactly as before. During the countdown auto
-       stays OFF, so the rocket-start throttle timing is unchanged. */
-    up: key('arrowup')||key('w')||touch.gas || (G.state==='race' && !(key('arrowdown')||key('s')||touch.brake)), down: key('arrowdown')||key('s')||touch.brake,
+       stays OFF, so the rocket-start throttle timing is unchanged.
+       PLAYER OPTION (pause menu, persisted as settings.autoAccel, default
+       ON): OFF restores hold-GAS driving — the kart accelerates only while
+       GAS (pedal or ↑/W) is held and coasts when released. GAS stays live in
+       both modes (in ON mode it is simply redundant, never dead). */
+    up: key('arrowup')||key('w')||touch.gas || (autoAccelOn() && G.state==='race' && !(key('arrowdown')||key('s')||touch.brake)), down: key('arrowdown')||key('s')||touch.brake,
     drift: key('shift')||key(' '),
     accelMul: owned('featherFrame')?1.35:1
   };
@@ -1781,7 +1788,7 @@ requestAnimationFrame(frame);
    steering wheel, the pedals, the item control and the ⏸ pause button.
    Everything else — Garage, Bank & packs, standings, sound, help —
    lives in the pause menu (or on the start screen). */
-function togglePause(){ if(G.state!=='race'&&G.state!=='countdown') return; G.paused=!G.paused; document.getElementById('pauseOverlay').hidden=!G.paused; if(G.paused) syncPauseSound(); }
+function togglePause(){ if(G.state!=='race'&&G.state!=='countdown') return; G.paused=!G.paused; document.getElementById('pauseOverlay').hidden=!G.paused; if(G.paused){ syncPauseSound(); syncAutoAccelBtn(); } }
 document.getElementById('pauseBtn').addEventListener('click',togglePause);
 document.getElementById('resumeBtn').addEventListener('click',togglePause);
 document.getElementById('restartBtn').addEventListener('click',function(){
@@ -1802,6 +1809,14 @@ function syncPauseSound(){
 (function(){ var mu=document.getElementById('pSndMute'), vo=document.getElementById('pSndVol'); if(!mu||!vo) return;
   mu.addEventListener('change',function(){ save.meta.settings.muted=mu.checked; persist(); Snd.init(); Snd.applyVol(); var m2=document.getElementById('sndMute'); if(m2) m2.checked=mu.checked; });
   vo.addEventListener('input',function(){ save.meta.settings.vol=vo.value/100; persist(); Snd.init(); Snd.applyVol(); var v2=document.getElementById('sndVol'); if(v2) v2.value=vo.value; });
+})();
+function syncAutoAccelBtn(){
+  var b=document.getElementById('pauseAutoAccelBtn'); if(!b) return;
+  b.textContent='🚗 Auto-accelerate: '+(autoAccelOn()?'ON':'OFF');
+}
+(function(){ var b=document.getElementById('pauseAutoAccelBtn'); if(!b) return;
+  b.addEventListener('click',function(){ save.meta.settings.autoAccel=!autoAccelOn(); persist(); syncAutoAccelBtn(); });
+  syncAutoAccelBtn();
 })();
 function openHelp(){ if((G.state==='race'||G.state==='countdown') && !G.paused) togglePause(); document.getElementById('helpOverlay').hidden=false; }
 document.getElementById('helpBtn').addEventListener('click',openHelp);
