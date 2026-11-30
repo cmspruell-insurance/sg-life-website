@@ -80,6 +80,7 @@
     <div class="stat"><small>Level</small><span id="lvl">1</span></div>
     <div class="stat"><small>Lives</small><span id="lives">●●●</span></div>
     <div class="stat"><small>Munch bank</small><span id="bank">0</span></div>
+    <div class="stat"><small>Gold</small><span id="gold">0</span></div>
   </div>
   <div class="level-row"><span id="levelLabel">Muncher Level 1</span><div class="level-bar"><div class="level-fill" id="levelFill" style="width:0%"></div></div></div>
 
@@ -103,13 +104,17 @@
     <button type="button" class="btn" id="pauseBtn">⏸ Pause</button>
     <button type="button" class="btn" id="howBtn">❓ How to play</button>
     <button type="button" class="btn" id="shopBtn">⬆ Shop</button>
+    <button type="button" class="btn" id="frenzyBtn">🔥 Frenzy</button>
+    <button type="button" class="btn" id="achBtn">🏆 Awards</button>
+    <button type="button" class="btn" id="muteBtn">🔊 Sound</button>
   </div>
 
   <div class="panel" id="howPanel" hidden>
     <h3>❓ How to play</h3>
     <p>🟡 <b>Munch every dot</b> in the maze to clear the level. Arrow keys, WASD, swipe, or the on-screen pad all steer — tap a direction early and you'll turn the moment you can.</p>
-    <p>👻 <b>Four Gloomies</b> hunt you, each its own way: Rascal chases you head-on, Rosie cuts you off, Bolt swings wide off Rascal, and Shylo backs off when he gets close.</p>
+    <p>👻 <b>Four Gloomies</b> hunt you, each its own way: Rascal chases you head-on, Rosie cuts you off, Ditto flips between chasing you and chasing your mirror image across the maze, and Shylo backs off when he gets close.</p>
     <p class="example">⭐ <b>Worked example:</b> eat a glowing power pellet, then chase the blue Gloomie before it flashes back — blue Gloomies are worth 200, then 400, 800, 1600 in a row!</p>
+    <p>🔥 <b>Frenzy mode</b> (button below): one endless maze that swaps every 90 seconds while the speed keeps rising — chase your own Frenzy best. Watch <b>Ditto</b>: he flips between chasing you and chasing your mirror image, and pulses just before he switches.</p>
     <p>🍓 A <b>Star Berry</b> pops up mid-maze after 70 and 160 munches — grab it fast for bonus points. Every point you score is also <b>Munch</b> in your bank, and your bank <b>never resets</b>.</p>
     <button type="button" class="btn" id="howClose">Close</button>
   </div>
@@ -118,12 +123,34 @@
     <h3>⬆ Upgrade Shop — spend your Munch</h3>
     <p>Permanent upgrades last forever. Your bank: <b><span id="shopBank">0</span> Munch</b></p>
     <p class="save-note">💾 Your items and progress save automatically.</p>
+    <h3 style="margin-top:14px;">🏦 Bank — Munch → Gold</h3>
+    <p>Bank: <b><span id="bankMunch">0</span> Munch</b> · <b><span id="bankGold">0</span> Gold</b><br>Rate: <b>100 Munch = 1 Gold</b>. Conversion spends banked Munch only — your lifetime total and Muncher Level never drop.</p>
+    <p><b>Gold is earned by converting Munch you earn — Gold is never sold for cash.</b></p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px;">
+      <button type="button" class="btn" id="conv100">Convert 100</button>
+      <button type="button" class="btn" id="conv1000">Convert 1,000</button>
+      <button type="button" class="btn" id="convMax">Convert Max</button>
+    </div>
+    <p class="save-note" id="convNote"></p>
+    <h3 style="margin-top:14px;">✨ Gold shelf</h3>
+    <p>Premium charms — pay in Gold, or take the slow Munch route (150 Munch per Gold). Both routes are always available.</p>
+    <div id="goldItems"></div>
+    <h3 style="margin-top:14px;">🔊 Sound</h3>
+    <p><label>Volume <input type="range" id="volRange" min="0" max="100" value="50" style="vertical-align:middle;"></label>
+    <button type="button" class="btn" id="muteBtn2">🔊 Sound on</button></p>
     <div id="shopItems"></div>
     <h3 style="margin-top:16px;">⚡ Munch packs</h3>
     <p>Short on Munch? Packs top up your bank with the same Munch you earn by playing. <b>Buying is only a shortcut, never a requirement</b> — everything here can be earned by playing. Bought Munch spends like earned Munch but does <b>not</b> raise your Muncher Level.</p>
     <div id="shopPacks"></div>
     <p class="save-note" id="packNote"></p>
     <button type="button" class="btn" id="shopClose" style="margin-top:12px;">Close shop</button>
+  </div>
+
+  <div class="panel" id="achPanel" hidden>
+    <h3>🏆 Achievements</h3>
+    <p>One-time Munch rewards, paid the moment you earn them. Earned awards stay earned.</p>
+    <div id="achList"></div>
+    <button type="button" class="btn" id="achClose" style="margin-top:12px;">Close</button>
   </div>
 
   <section class="workshop">
@@ -152,7 +179,7 @@
     saveKey: 'mazemuncher-save-v1',
     altKeys: [],
     perks: ['The whole game — every level, every maze, all four Gloomies', 'Unlimited play, forever — no energy, no timers', 'Your Munch bank, items and purchases save automatically', 'Yours forever on this device — one payment, no subscription'],
-    defaultSave: function(){ return { best:0, meta:{ bank:0, lifetime:0, owned:{} }, game:null }; },
+    defaultSave: function(){ return { best:0, frenzyBest:0, meta:{ bank:0, lifetime:0, gold:0, goldFromConvert:0, owned:{}, achievements:{}, fruitsEaten:0, dotsEaten:0, settings:{ muted:false, volume:0.5 } }, game:null }; },
     items: [
     { id:'berryMagnet', name:'Berry Magnet', price:'1.99', desc:'The Star Berry slowly drifts toward you while it is on the maze.', effects:[{ owned:'berryMagnet' }] },
     { id:'longFright', name:'Long Fright', price:'2.99', desc:'Power pellets keep the Gloomies frightened 2 seconds longer.', effects:[{ owned:'longFright' }] },
@@ -164,11 +191,11 @@
   };
   var STORE_LINKS = {
     /* UNLOCK_LINK: the $6.99 full-game unlock — Stripe link whose redirect returns ?unlock=1 */
-    unlock: '', /* UNLOCK_LINK */
+    unlock: 'https://buy.stripe.com/eVq5kF6RSdAFgZI37ndnW1M', /* UNLOCK_LINK */
     /* ITEM LINKS: one Stripe link per item id — each redirect returns ?item=<id> */
     items: { berryMagnet: '', longFright: '', speedBoots: '', magnetSnacks: '', goldenGut: '', extraLife: '' },
     /* PACK LINKS: one Stripe link per pack amount — each redirect returns ?pack=<amount> */
-    packs: {} /* PACK_LINKS */
+    packs: { 150: 'https://buy.stripe.com/cNibJ35N02W12405fvdnW1Q', 900: 'https://buy.stripe.com/4gM28t6RSaotgZIeQ5dnW1R', 2000: 'https://buy.stripe.com/aFafZjgss8gl5h0azPdnW1S', 4600: 'https://buy.stripe.com/dRm4gB4JKaot24023jdnW1T' } /* PACK_LINKS */
   };
   var LS = null;
   try { LS = window.localStorage; } catch(e){}
@@ -402,8 +429,8 @@
    Currency: Munch — every point scored is banked AND counted in lifetime.
    Bank NEVER resets. Muncher Level comes from lifetime earned only. */
 
-/* PURE-LOGIC-START — maze data + Gloomie targeting (node-testable, no DOM) */
-var MAZE_ROWS = [
+/* PURE-LOGIC-START — maze data + Gloomie targeting + economy/awards (node-testable, no DOM) */
+var MAZE_A = [
   '###################',
   '#........#........#',
   '#o##.###.#.###.##o#',
@@ -426,13 +453,173 @@ var MAZE_ROWS = [
   '#.................#',
   '###################'
 ];
+/* Layout B — "Moon Melon": open loops, offset pillars (BFS-verified: every dot reachable) */
+var MAZE_B = [
+  '###################',
+  '#....#.......#....#',
+  '#o##.#.#####.#.##o#',
+  '#.................#',
+  '#.####.#...#.####.#',
+  '#......#...#......#',
+  '#.##.#######.##.#.#',
+  '#..#.#.......#.#..#',
+  '####.#.##-##.#.####',
+  '       #GGG#       ',
+  '####.#.#####.#.####',
+  '#....#.......#....#',
+  '#.##.###.#.###.##.#',
+  '#..#.....#.....#..#',
+  '##.#.###.#.###.#.##',
+  '#o...#...P...#...o#',
+  '#.####.#####.####.#',
+  '#......#...#......#',
+  '#.####.#...#.####.#',
+  '#.................#',
+  '###################'
+];
+/* Layout C — "Comet Cherry": staggered teeth, wide bottom bowl (BFS-verified) */
+var MAZE_C = [
+  '###################',
+  '#........#........#',
+  '#o.##....#....##.o#',
+  '##....##.....##...#',
+  '#..##....#....##..#',
+  '#.####.#####.####.#',
+  '#......#...#......#',
+  '####.#.......#.####',
+  '####.#.##-##.#.####',
+  '       #GGG#       ',
+  '####.#.#####.#.####',
+  '#....#.......#....#',
+  '#.##.#.#####.#.##.#',
+  '#....#...#...#....#',
+  '#.######.#.######.#',
+  '#o.....#.P.#.....o#',
+  '##.###.#...#.###.##',
+  '#....#..#.#..#....#',
+  '#....#.......#....#',
+  '#........#........#',
+  '###################'
+];
+var MAZES = [MAZE_A, MAZE_B, MAZE_C];
+var FRUITS = [
+  { name: 'Star Berry', color: '#ff5d8f', accent: '#ffd166' },
+  { name: 'Moon Melon', color: '#7ee081', accent: '#eaffea' },
+  { name: 'Comet Cherry', color: '#ff3b3b', accent: '#ffb3b3' }
+];
+var MAZE_ROWS = MAZE_A;
 var MW = 19, MH = 21;
 var DOOR = { x: 9, y: 8 };
 var HOUSE = { x: 9, y: 9 };
 var PLAYER_START = { x: 9, y: 15 };
 var BERRY_TILE = { x: 9, y: 11 };
+function layoutIndexForLevel(level){ return ((level - 1) % 3 + 3) % 3; }
+function layoutForLevel(level){ return MAZES[layoutIndexForLevel(level)]; }
+function fruitForLevel(level){ return FRUITS[layoutIndexForLevel(level)]; }
+function setLayout(idx){ MAZE_ROWS = MAZES[((idx % 3) + 3) % 3]; }
 function mazeChar(x, y){ if (x < 0 || x >= MW || y < 0 || y >= MH) return ' '; return MAZE_ROWS[y].charAt(x); }
+function mazeCharIn(rows, x, y){ if (x < 0 || x >= MW || y < 0 || y >= MH) return ' '; return rows[y].charAt(x); }
 function isWallTile(x, y){ return mazeChar(x, y) === '#'; }
+/* BFS reachability for a layout: every dot/pellet, the fruit tile and the
+   house-exit approach must be reachable from the player start on
+   player-walkable tiles (tunnel wraps on row 9). */
+function mazeReachable(rows){
+  function walk(x, y){
+    if (y < 0 || y >= MH) return false;
+    if (x < 0 || x >= MW) return y === 9;
+    var c = mazeCharIn(rows, x, y);
+    return c !== '#' && c !== '-' && c !== 'G';
+  }
+  var seen = {}, q = [[PLAYER_START.x, PLAYER_START.y]];
+  seen[PLAYER_START.x + ',' + PLAYER_START.y] = 1;
+  while (q.length){
+    var cur = q.shift(), x = cur[0], y = cur[1];
+    var dirs = [[0,-1],[0,1],[-1,0],[1,0]];
+    for (var i = 0; i < 4; i++){
+      var nx = x + dirs[i][0], ny = y + dirs[i][1];
+      if (nx < 0) nx = MW - 1; if (nx >= MW) nx = 0;
+      var k = nx + ',' + ny;
+      if (!seen[k] && walk(nx, ny)){ seen[k] = 1; q.push([nx, ny]); }
+    }
+  }
+  var dotsTotal = 0, dotsOk = 0;
+  for (var yy = 0; yy < MH; yy++) for (var xx = 0; xx < MW; xx++){
+    var c2 = mazeCharIn(rows, xx, yy);
+    if (c2 === '.' || c2 === 'o'){ dotsTotal++; if (seen[xx + ',' + yy]) dotsOk++; }
+  }
+  return { dotsTotal: dotsTotal, dotsOk: dotsOk, allDots: dotsOk === dotsTotal,
+    fruitOk: !!seen[BERRY_TILE.x + ',' + BERRY_TILE.y], exitOk: !!seen[DOOR.x + ',' + (DOOR.y - 1)] };
+}
+/* ---------- level themes: 5-level bands, then cycle ---------- */
+var THEMES = [
+  { name: 'Classic', bg: '#05060f', wall: '#1b2450', stroke: '#3d5af1', dot: '#ffe9a8' },
+  { name: 'Neon',    bg: '#0d0218', wall: '#2a0a3a', stroke: '#e040fb', dot: '#aefcff' },
+  { name: 'Gold',    bg: '#120c02', wall: '#3a2c08', stroke: '#ffb300', dot: '#fff3b0' },
+  { name: 'Frost',   bg: '#02141c', wall: '#0d3242', stroke: '#4dd0e1', dot: '#e0f7fa' },
+  { name: 'Classic', bg: '#05060f', wall: '#1b2450', stroke: '#3d5af1', dot: '#ffe9a8' }
+];
+function themeForLevel(level){ return THEMES[Math.floor((level - 1) / 5) % THEMES.length]; }
+/* ---------- Gold conversion: 100 bank Munch = 1 Gold, bank only ---------- */
+var GOLD_RATE = 100, GOLD_MUNCH_ALT = 150;
+function convertMunch(bank, spend){
+  spend = Math.floor(spend / GOLD_RATE) * GOLD_RATE;
+  if (spend <= 0 || bank < spend) return { ok: false, bankAfter: bank, goldGained: 0, spent: 0 };
+  return { ok: true, bankAfter: bank - spend, goldGained: spend / GOLD_RATE, spent: spend };
+}
+/* ---------- streaks & perfect levels ---------- */
+function streakMilestoneFor(count){ return Math.floor(count / 25); }
+function streakBonusFor(milestone){ return milestone > 0 ? 150 : 0; }
+function perfectBonusFor(deathsThisLevel){ return deathsThisLevel === 0 ? 1000 : 0; }
+/* ---------- Ditto split-patrol: player tile or its mirror across the centre ---------- */
+function dittoTarget(playerTile, mirrored){
+  if (!mirrored) return { x: playerTile.x, y: playerTile.y };
+  return { x: MW - 1 - playerTile.x, y: MH - 1 - playerTile.y };
+}
+/* ---------- achievements: one-time Munch rewards ---------- */
+var ACHIEVEMENTS = [
+  { id: 'firstPerfect', name: 'Flawless Run', desc: 'Clear a level without dying.', reward: 500 },
+  { id: 'quadChain', name: 'Full Sweep', desc: 'Eat all 4 Gloomies on one power pellet.', reward: 800 },
+  { id: 'streak50', name: 'Hot Streak', desc: 'Reach a 50-dot streak (dots within 2s of each other).', reward: 600 },
+  { id: 'level10', name: 'Deep Maze', desc: 'Clear your way to level 10.', reward: 1000 },
+  { id: 'frenzy5000', name: 'Frenzy Star', desc: 'Score over 5,000 in a single Frenzy run.', reward: 750 },
+  { id: 'firstGold', name: 'Golden Touch', desc: 'Convert Munch into Gold for the first time.', reward: 300 },
+  { id: 'gold10', name: 'Gold Hoarder', desc: 'Convert 10 Gold in total.', reward: 600 },
+  { id: 'fruits100', name: 'Fruit Collector', desc: 'Eat 100 bonus fruits over your lifetime.', reward: 900 },
+  { id: 'dots1000', name: 'Thousand Munches', desc: 'Eat 1,000 dots over your lifetime.', reward: 400 },
+  { id: 'score25000', name: 'High Roller', desc: 'Score 25,000 in a single game.', reward: 800 }
+];
+function achById(id){ for (var i = 0; i < ACHIEVEMENTS.length; i++) if (ACHIEVEMENTS[i].id === id) return ACHIEVEMENTS[i]; return null; }
+/* Pays the reward exactly once; returns the reward paid (0 if already earned/unknown). */
+function tryUnlockAch(metaLike, id){
+  var a = achById(id); if (!a) return 0;
+  if (!metaLike.achievements || typeof metaLike.achievements !== 'object') metaLike.achievements = {};
+  if (metaLike.achievements[id]) return 0;
+  metaLike.achievements[id] = 1;
+  metaLike.bank = (metaLike.bank | 0) + a.reward;
+  metaLike.lifetime = (metaLike.lifetime | 0) + a.reward;
+  return a.reward;
+}
+/* ---------- save migration: new fields, old saves untouched otherwise ---------- */
+function migrateSave(s){
+  if (!s || typeof s !== 'object') s = {};
+  if (typeof s.best !== 'number') s.best = 0;
+  if (typeof s.frenzyBest !== 'number') s.frenzyBest = 0;
+  if (!s.meta || typeof s.meta !== 'object') s.meta = {};
+  var m = s.meta;
+  if (typeof m.bank !== 'number') m.bank = 0;
+  if (typeof m.lifetime !== 'number') m.lifetime = 0;
+  if (typeof m.gold !== 'number') m.gold = 0;
+  if (typeof m.goldFromConvert !== 'number') m.goldFromConvert = 0;
+  if (!m.owned || typeof m.owned !== 'object') m.owned = {};
+  if (!m.achievements || typeof m.achievements !== 'object') m.achievements = {};
+  if (typeof m.fruitsEaten !== 'number') m.fruitsEaten = 0;
+  if (typeof m.dotsEaten !== 'number') m.dotsEaten = 0;
+  if (!m.settings || typeof m.settings !== 'object') m.settings = { muted: false, volume: 0.5 };
+  if (typeof m.settings.muted !== 'boolean') m.settings.muted = false;
+  if (typeof m.settings.volume !== 'number') m.settings.volume = 0.5;
+  if (!('game' in s)) s.game = null;
+  return s;
+}
 /* (1) direct chaser — targets the player's tile */
 function targetChaser(player){ return { x: player.tx, y: player.ty }; }
 /* (2) ambusher — targets 4 tiles ahead of the player's direction */
@@ -464,6 +651,11 @@ var SHOP_ITEMS = [
   { id: 'goldenGut', name: 'Golden Gut', cost: 1200, price: '3.99', desc: 'Eaten Gloomies are worth double points.' },
   { id: 'extraLife', name: 'Extra Life Charm', cost: 1500, price: '4.99', desc: 'Start every game with 4 lives instead of 3.' }
 ];
+var GOLD_ITEMS = [
+  { id: 'goldenMaze', name: 'Golden Maze', gold: 5, desc: 'Permanent golden palette — walls, dots and glow turn gold in every maze and theme.' },
+  { id: 'secondWind', name: 'Second Wind', gold: 8, desc: 'Once per game, losing your last life instead revives you with 1 life and a fresh start.' },
+  { id: 'platinumPellets', name: 'Platinum Pellets', gold: 6, desc: 'Every power pellet you eat also pays +250 bonus points.' }
+];
 /* PACK_LINKS: Stripe links land here per amount — empty = payments not live yet */
 var PACK_LINKS = {};
 var BOOST_PACKS = [
@@ -477,14 +669,7 @@ var BOOST_PACKS = [
 function loadSave(){
   var s = null;
   try { s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) {}
-  if (!s || typeof s !== 'object') s = { best: 0, meta: { bank: 0, lifetime: 0, owned: {} }, game: null };
-  if (typeof s.best !== 'number') s.best = 0;
-  if (!s.meta || typeof s.meta !== 'object') s.meta = { bank: 0, lifetime: 0, owned: {} };
-  if (typeof s.meta.bank !== 'number') s.meta.bank = 0;
-  if (typeof s.meta.lifetime !== 'number') s.meta.lifetime = 0;
-  if (!s.meta.owned || typeof s.meta.owned !== 'object') s.meta.owned = {};
-  if (!('game' in s)) s.game = null;
-  return s;
+  return migrateSave(s && typeof s === 'object' ? s : { best: 0, meta: { bank: 0, lifetime: 0, owned: {} }, game: null });
 }
 var save = loadSave();
 var meta = save.meta;
@@ -529,7 +714,7 @@ function mkPlayer(){
 var GHOST_DEFS = [
   { name: 'Rascal', color: '#ef476f', corner: { x: 17, y: 1 }, kind: 'chaser', homeX: 9.5, release: 0 },
   { name: 'Rosie', color: '#ff70a6', corner: { x: 1, y: 1 }, kind: 'ambusher', homeX: 8.5, release: 0.6 },
-  { name: 'Bolt', color: '#00c2d1', corner: { x: 17, y: 19 }, kind: 'flanker', homeX: 10.5, release: 4 },
+  { name: 'Ditto', color: '#00c2d1', corner: { x: 17, y: 19 }, kind: 'ditto', homeX: 10.5, release: 4 },
   { name: 'Shylo', color: '#ff9f1c', corner: { x: 1, y: 19 }, kind: 'shy', homeX: 9.5, release: 9 }
 ];
 function mkGhost(def, idx){
@@ -545,6 +730,11 @@ var score = 0, lives = 3, level = 1, extraLifeGiven = false;
 var frightTimer = 0, ghostChain = 0, modeIdx = 0, modeTimer = 0, houseTimer = 0;
 var berry = null, berrySpawned = [false, false];
 var deathTimer = 0, clearTimer = 0, readyTimer = 0, dotStreak = 0;
+var gameMode = 'normal'; /* normal | frenzy */
+var gameTime = 0, lastDotAt = -99, streakCount = 0, streakPaid = {};
+var levelDeaths = 0, secondWindUsed = false;
+var dittoMirror = false, dittoTimer = 0, frenzyTimer = 0, frenzySwap = 0, frenzyRamp = 0, frenzyRampStep = 0;
+var curLayoutIdx = 0;
 var MODES = [ ['scatter', 7], ['chase', 20], ['scatter', 7], ['chase', 20], ['scatter', 5], ['chase', 20], ['scatter', 5], ['chase', Infinity] ];
 function curMode(){ return MODES[Math.min(modeIdx, MODES.length - 1)][0]; }
 function frightDuration(){ return Math.max(1.4, 6.5 - (level - 1) * 0.7) + (owned('longFright') ? 2 : 0); }
@@ -567,9 +757,22 @@ function flashMsg(t){ if (!flashEl) return; flashEl.textContent = t; flashEl.sty
 function addScore(n, x, y){
   score += n;
   meta.bank += n; meta.lifetime += n;
-  if (!extraLifeGiven && score >= 10000){ extraLifeGiven = true; lives++; popup(player.x, player.y - 1, 'EXTRA LIFE!', '#37d67a'); flashMsg('EXTRA LIFE!'); }
+  if (!extraLifeGiven && score >= 10000){ extraLifeGiven = true; lives++; popup(player.x, player.y - 1, 'EXTRA LIFE!', '#37d67a'); flashMsg('EXTRA LIFE!'); if (window.SFX) SFX.extraLife(); }
   if (score > save.best){ save.best = score; }
   persist(); refreshHud();
+}
+
+/* Bonus Munch: bank + lifetime only (score stays pure points) */
+function bonusMunch(n, label){
+  if (!n) return;
+  meta.bank += n; meta.lifetime += n; persist(); refreshHud();
+  if (label) flashMsg(label);
+}
+function unlockAch(id){
+  save = loadSave(); meta = save.meta;
+  var paid = tryUnlockAch(meta, id);
+  if (paid){ persist(); refreshHud(); var a = achById(id); flashMsg('🏆 ' + (a ? a.name : 'Achievement') + ' +' + paid + ' Munch!'); say('🏆 Achievement: ' + (a ? a.name : id) + ' — +' + paid + ' Munch banked!'); if (window.SFX) SFX.jingle(); }
+  return paid;
 }
 
 /* ---------- flow ---------- */
@@ -578,31 +781,57 @@ function resetPositions(){
   ghosts = GHOST_DEFS.map(mkGhost);
   frightTimer = 0; ghostChain = 0; houseTimer = 0; berry = null;
 }
-function startGame(){
+function applyLayoutForLevel(){
+  curLayoutIdx = gameMode === 'frenzy' ? frenzySwap % 3 : layoutIndexForLevel(level);
+  setLayout(curLayoutIdx);
+}
+function startGame(mode){
   save = loadSave(); meta = save.meta;
+  gameMode = mode === 'frenzy' ? 'frenzy' : 'normal';
+  if (window.SFX) SFX.init();
   score = 0; level = 1; extraLifeGiven = false;
   lives = owned('extraLife') ? 4 : 3;
-  buildMaze(); resetPositions();
+  gameTime = 0; streakCount = 0; lastDotAt = -99; streakPaid = {};
+  levelDeaths = 0; secondWindUsed = false;
+  dittoMirror = false; dittoTimer = 0; frenzyTimer = 0; frenzySwap = 0; frenzyRamp = 0; frenzyRampStep = 0;
+  applyLayoutForLevel(); buildMaze(); resetPositions();
   modeIdx = 0; modeTimer = 0;
   berrySpawned = [false, false];
   state = 'playing'; readyTimer = 1.1;
-  hideOverlay(); refreshHud(); say('Go! Munch every dot — watch out for the Gloomies!');
+  hideOverlay(); refreshHud();
+  say(gameMode === 'frenzy' ? '🔥 FRENZY! Endless maze, rising speed — beat your best of ' + save.frenzyBest + '!' : 'Go! Munch every dot — watch out for the Gloomies!');
 }
+function startFrenzy(){ startGame('frenzy'); }
 function nextLevel(){
-  level++; buildMaze(); resetPositions();
+  level++;
+  if (level >= 10) unlockAch('level10');
+  applyLayoutForLevel(); buildMaze(); resetPositions();
+  levelDeaths = 0;
   modeIdx = 0; modeTimer = 0; berrySpawned = [false, false];
   state = 'playing'; readyTimer = 1.1; refreshHud();
   say('Level ' + level + ' — faster Gloomies, shorter fright. Go!');
 }
 function die(){
-  state = 'dying'; deathTimer = 1.5;
+  state = 'dying'; deathTimer = 1.5; levelDeaths++;
+  if (window.SFX) SFX.death();
   spawnParticles(player.x, player.y, '#ffd166', 26, 4);
 }
 function afterDeath(){
   lives--; refreshHud();
+  if (lives <= 0 && owned('secondWind') && !secondWindUsed){
+    secondWindUsed = true; lives = 1;
+    resetPositions(); modeIdx = 0; modeTimer = 0;
+    state = 'playing'; readyTimer = 1.1; refreshHud();
+    flashMsg('💨 SECOND WIND!');
+    say('💨 Second Wind! One more life — make it count!');
+    return;
+  }
   if (lives <= 0){
     state = 'gameover';
     if (score > save.best) save.best = score;
+    if (gameMode === 'frenzy' && score > save.frenzyBest){ save.frenzyBest = score; }
+    if (gameMode === 'frenzy' && save.frenzyBest > 5000) unlockAch('frenzy5000');
+    if (score >= 25000) unlockAch('score25000');
     persist();
     showOverlay(gameOverHtml());
     say('Game over — final score ' + score + '.');
@@ -652,6 +881,7 @@ function ghostTarget(g){
   if (g.def.kind === 'chaser') return targetChaser(pd);
   if (g.def.kind === 'ambusher') return targetAmbusher(pd);
   if (g.def.kind === 'flanker'){ var c = tileOf(ghosts[0]); return targetFlanker(pd, { tx: c.tx, ty: c.ty }); }
+  if (g.def.kind === 'ditto') return dittoTarget(pt, dittoMirror);
   var gt = tileOf(g);
   return targetShy({ tx: gt.tx, ty: gt.ty }, pd, g.def.corner);
 }
@@ -688,7 +918,7 @@ function ghostDecide(g, tx, ty){
 function ghostSpeed(g){
   var t = tileOf(g);
   var inTunnel = t.ty === 9 && (t.tx < 5 || t.tx > 13);
-  var base = 6.9 + (level - 1) * 0.3;
+  var base = 6.9 + (level - 1) * 0.3 + (gameMode === 'frenzy' ? frenzyRamp : 0);
   if (g.state === 'eyes') return base * 1.7;
   if (g.state === 'entering' || g.state === 'leaving') return base * 1.15;
   if (frightTimer > 0) return base * 0.55;
@@ -696,7 +926,7 @@ function ghostSpeed(g){
   return Math.min(base, playerSpeed() * 0.97);
 }
 function playerSpeed(){
-  var s = 7.4 + (level - 1) * 0.3;
+  var s = 7.4 + (level - 1) * 0.3 + (gameMode === 'frenzy' ? frenzyRamp * 0.9 : 0);
   if (frightTimer > 0) s *= 1.04;
   if (owned('speedBoots')) s *= 1.08;
   return s;
@@ -708,12 +938,28 @@ function eatAt(tx, ty){
   var v = dots[ty][tx];
   if (!v) return;
   dots[ty][tx] = 0; dotsLeft--; dotsEaten++; dotStreak++;
+  meta.dotsEaten = (meta.dotsEaten | 0) + 1;
+  if (meta.dotsEaten >= 1000) unlockAch('dots1000');
   if (v === 1){
     addScore(10);
+    if (window.SFX) SFX.munch();
+    /* dot streak: dots within a rolling 2s window; every 25 pays once per milestone per run */
+    if (gameTime - lastDotAt > 2){ streakCount = 0; }
+    lastDotAt = gameTime; streakCount++;
+    var ms = streakMilestoneFor(streakCount);
+    if (ms > 0 && !streakPaid[ms]){
+      streakPaid[ms] = 1;
+      bonusMunch(streakBonusFor(ms));
+      popup(tx + 0.5, ty - 0.4, 'STREAK ' + streakCount + '! +' + streakBonusFor(ms), '#37d67a');
+      flashMsg('🔥 ' + streakCount + '-dot streak! +' + streakBonusFor(ms) + ' Munch');
+    }
+    if (streakCount >= 50) unlockAch('streak50');
     spawnParticles(tx + 0.5, ty + 0.5, '#ffe9a8', 2, 1.6);
     if (dotStreak % 15 === 0){ var words = ['CHOMP!', 'MUNCH!', 'YUM!', 'NOM NOM!']; popup(tx + 0.5, ty, words[Math.floor(Math.random() * words.length)]); }
   } else {
     addScore(50);
+    if (owned('platinumPellets')) addScore(250);
+    if (window.SFX) SFX.power();
     frightTimer = frightDuration(); ghostChain = 0;
     ghosts.forEach(function(g){ if (g.state === 'active'){ g.dir = { x: -g.dir.x, y: -g.dir.y }; } });
     spawnParticles(tx + 0.5, ty + 0.5, '#7ee8fa', 14, 3.4);
@@ -721,11 +967,16 @@ function eatAt(tx, ty){
   }
   if (!berrySpawned[0] && dotsEaten >= 70){ berrySpawned[0] = true; spawnBerry(); }
   if (!berrySpawned[1] && dotsEaten >= 160){ berrySpawned[1] = true; spawnBerry(); }
-  if (dotsLeft <= 0){ state = 'levelclear'; clearTimer = 1.8; flashMsg('LEVEL CLEAR!'); }
+  if (dotsLeft <= 0){
+    if (gameMode === 'frenzy'){ applyLayoutForLevel(); buildMaze(); berrySpawned = [false, false]; flashMsg('MAZE REFILLED!'); return; }
+    var pb = perfectBonusFor(levelDeaths);
+    if (pb){ bonusMunch(pb); unlockAch('firstPerfect'); flashMsg('⭐ PERFECT! +' + pb + ' Munch'); popup(player.x, player.y - 1, 'PERFECT!', '#37d67a'); }
+    state = 'levelclear'; clearTimer = 1.8; flashMsg(pb ? '⭐ PERFECT LEVEL!' : 'LEVEL CLEAR!');
+  }
 }
 function spawnBerry(){
   berry = { x: BERRY_TILE.x + 0.5, y: BERRY_TILE.y + 0.5, t: 9.5 };
-  popup(berry.x, berry.y - 0.6, 'STAR BERRY!', '#ff5d8f');
+  popup(berry.x, berry.y - 0.6, fruitForLevel(gameMode === 'frenzy' ? frenzySwap + 1 : level).name.toUpperCase() + '!', fruitForLevel(gameMode === 'frenzy' ? frenzySwap + 1 : level).color);
 }
 function magnetEat(){
   if (!owned('magnetSnacks')) return;
@@ -743,6 +994,18 @@ function update(dt){
   if (state === 'levelclear'){ clearTimer -= dt; if (clearTimer <= 0) nextLevel(); return; }
   if (state !== 'playing') return;
   if (readyTimer > 0){ readyTimer -= dt; return; }
+  gameTime += dt;
+  /* Ditto split-patrol: switch sides every 4s */
+  dittoTimer += dt;
+  if (dittoTimer >= 4){ dittoTimer = 0; dittoMirror = !dittoMirror; }
+  /* Frenzy: layout rotates every 90s, speed ramps continuously */
+  if (gameMode === 'frenzy'){
+    frenzyTimer += dt;
+    var step = Math.floor(gameTime / 10);
+    if (step > frenzyRampStep){ frenzyRampStep = step; frenzyRamp = Math.min(3.2, frenzyRamp + 0.18); if (window.SFX) SFX.whoosh(); flashMsg('🔥 SPEED UP!'); }
+    if (frenzyTimer >= 90){ frenzyTimer = 0; frenzySwap++; applyLayoutForLevel(); buildMaze(); berrySpawned = [false, false]; flashMsg('🌀 NEW MAZE!'); say('🌀 Frenzy maze swapped — ' + fruitForLevel(frenzySwap + 1).name + ' maze, speed still rising!'); }
+  }
+  if (window.SFX) SFX.ambient(frightTimer > 0, ghosts.some(function(g){ return g.state === 'eyes'; }), dt);
 
   /* mode waves */
   if (frightTimer > 0){
@@ -779,6 +1042,9 @@ function update(dt){
       }
       if (Math.abs(berry.x - player.x) < 0.55 && Math.abs(berry.y - player.y) < 0.55){
         var bp = berryPoints();
+        meta.fruitsEaten = (meta.fruitsEaten | 0) + 1;
+        if (meta.fruitsEaten >= 100) unlockAch('fruits100');
+        if (window.SFX) SFX.fruit();
         addScore(bp, berry.x, berry.y);
         popup(berry.x, berry.y - 0.5, '+' + bp, '#ff5d8f');
         spawnParticles(berry.x, berry.y, '#ff5d8f', 14, 3);
@@ -808,6 +1074,8 @@ function update(dt){
         var pts = 200 * Math.pow(2, Math.min(ghostChain, 3));
         if (owned('goldenGut')) pts *= 2;
         ghostChain++;
+        if (window.SFX) SFX.zap(ghostChain);
+        if (ghostChain >= 4) unlockAch('quadChain');
         gh.state = 'eyes';
         addScore(pts);
         popup(gh.x, gh.y - 0.6, pts + '!', '#7ee8fa');
@@ -825,14 +1093,15 @@ var cv = null, ctx = null, T = 24;
 function draw(){
   if (!ctx) return;
   ctx.clearRect(0, 0, cv.width, cv.height);
-  ctx.fillStyle = '#05060f'; ctx.fillRect(0, 0, cv.width, cv.height);
+  var theme = owned('goldenMaze') ? THEMES[2] : themeForLevel(gameMode === 'frenzy' ? frenzySwap + 1 : level);
+  ctx.fillStyle = theme.bg; ctx.fillRect(0, 0, cv.width, cv.height);
   /* walls */
   for (var y = 0; y < MH; y++) for (var x = 0; x < MW; x++){
     if (!isWallTile(x, y)) continue;
     var px = x * T, py = y * T;
-    ctx.fillStyle = '#1b2450';
+    ctx.fillStyle = theme.wall;
     ctx.fillRect(px + 1.5, py + 1.5, T - 3, T - 3);
-    ctx.strokeStyle = '#3d5af1'; ctx.lineWidth = 1.6;
+    ctx.strokeStyle = theme.stroke; ctx.lineWidth = 1.6;
     ctx.strokeRect(px + 3.5, py + 3.5, T - 7, T - 7);
   }
   /* door */
@@ -844,13 +1113,13 @@ function draw(){
     var v = dots[y2] ? dots[y2][x2] : 0;
     if (!v) continue;
     var cx = x2 * T + T / 2, cy = y2 * T + T / 2;
-    if (v === 1){ ctx.fillStyle = '#ffe9a8'; ctx.beginPath(); ctx.arc(cx, cy, 2.6, 0, 6.283); ctx.fill(); }
+    if (v === 1){ ctx.fillStyle = (owned('goldenMaze') ? '#fff3b0' : themeForLevel(gameMode === 'frenzy' ? frenzySwap + 1 : level).dot); ctx.beginPath(); ctx.arc(cx, cy, 2.6, 0, 6.283); ctx.fill(); }
     else { var r = 6.4 + Math.sin(now * 5 + x2) * 1.6; ctx.fillStyle = '#aef3ff'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 6.283); ctx.fill(); ctx.fillStyle = 'rgba(174,243,255,.25)'; ctx.beginPath(); ctx.arc(cx, cy, r + 4, 0, 6.283); ctx.fill(); }
   }
   /* berry — a little star berry, code-drawn */
   if (berry){
     var bx = berry.x * T, by = berry.y * T + Math.sin(now * 4) * 2;
-    ctx.fillStyle = '#ff5d8f';
+    ctx.fillStyle = fruitForLevel(gameMode === 'frenzy' ? frenzySwap + 1 : level).color;
     ctx.beginPath(); ctx.arc(bx, by, 7, 0, 6.283); ctx.fill();
     ctx.fillStyle = '#ffd166';
     ctx.beginPath();
@@ -915,6 +1184,12 @@ function drawDeath(){
   ctx.closePath(); ctx.fill();
 }
 function drawGhost(g, now){
+  if (g.def.kind === 'ditto' && g.state === 'active'){
+    var pulse = dittoTimer > 3.4;
+    ctx.strokeStyle = pulse ? (Math.floor(now * 10) % 2 ? '#ffffff' : g.def.color) : (dittoMirror ? 'rgba(0,194,209,.55)' : 'rgba(255,255,255,.18)');
+    ctx.lineWidth = pulse ? 2.6 : 1.6;
+    ctx.beginPath(); ctx.arc(g.x * T, g.y * T, T * 0.78, 0, 6.283); ctx.stroke();
+  }
   var bobY = g.state === 'inhouse' ? Math.sin(g.bob) * 3 : 0;
   var px = g.x * T, py = g.y * T + bobY, r = T * 0.60;
   var frightened = frightTimer > 0 && g.state === 'active';
@@ -956,6 +1231,57 @@ function loop(ts){
   requestAnimationFrame(loop);
 }
 
+/* ---------- SFX: WebAudio synth kit (no audio files, starts only after Start tap) ---------- */
+var SFX = (function(){
+  var ac = null, alt = false, sirenT = 0, eyesT = 0;
+  function settings(){ return (meta && meta.settings) || { muted: false, volume: 0.5 }; }
+  function init(){
+    if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+    try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = null; }
+  }
+  function tone(freq, dur, type, vol, slideTo, delay){
+    if (!ac || settings().muted) return;
+    var t0 = ac.currentTime + (delay || 0);
+    var o = ac.createOscillator(), g = ac.createGain();
+    var v = Math.max(0.001, (vol || 0.12) * (settings().volume != null ? settings().volume : 0.5) * 2);
+    o.type = type || 'square'; o.frequency.setValueAtTime(freq, t0);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t0 + dur);
+    g.gain.setValueAtTime(v, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+    o.connect(g); g.connect(ac.destination);
+    o.start(t0); o.stop(t0 + dur + 0.02);
+  }
+  return {
+    init: init,
+    munch: function(){ alt = !alt; tone(alt ? 520 : 392, 0.07, 'square', 0.07); },
+    power: function(){ tone(180, 0.3, 'sawtooth', 0.09, 520); },
+    zap: function(chain){ var f = 300 + (chain || 1) * 140; tone(f, 0.22, 'sawtooth', 0.11, f * 2.2); },
+    fruit: function(){ tone(660, 0.09, 'triangle', 0.11); tone(880, 0.09, 'triangle', 0.11, null, 0.09); tone(1320, 0.14, 'triangle', 0.11, null, 0.18); },
+    jingle: function(){ tone(523, 0.1, 'triangle', 0.1); tone(659, 0.1, 'triangle', 0.1, null, 0.1); tone(784, 0.16, 'triangle', 0.1, null, 0.2); },
+    extraLife: function(){ [523, 659, 784, 1046].forEach(function(f, i){ tone(f, 0.12, 'triangle', 0.11, null, i * 0.1); }); },
+    death: function(){ tone(620, 0.9, 'sawtooth', 0.1, 60); },
+    whoosh: function(){ tone(200, 0.35, 'sawtooth', 0.06, 900); },
+    ambient: function(fright, eyes, dt){
+      if (!ac || settings().muted) return;
+      if (fright){ sirenT -= dt; if (sirenT <= 0){ sirenT = 0.42; tone(300 + Math.sin(performance.now() / 300) * 90, 0.4, 'sine', 0.05); } }
+      if (eyes){ eyesT -= dt; if (eyesT <= 0){ eyesT = 0.16; tone(900 + Math.sin(performance.now() / 60) * 250, 0.14, 'sine', 0.045); } }
+    }
+  };
+})();
+window.SFX = SFX;
+function syncSoundUi(){
+  var st = meta.settings || { muted: false, volume: 0.5 };
+  var label = st.muted ? '🔇 Muted' : '🔊 Sound';
+  if ($('muteBtn')) $('muteBtn').textContent = label;
+  if ($('muteBtn2')) $('muteBtn2').textContent = st.muted ? '🔇 Sound off' : '🔊 Sound on';
+  if ($('volRange')) $('volRange').value = Math.round((st.volume != null ? st.volume : 0.5) * 100);
+}
+function toggleMute(){
+  save = loadSave(); meta = save.meta;
+  meta.settings.muted = !meta.settings.muted; persist(); syncSoundUi();
+  say(meta.settings.muted ? 'Sound muted.' : 'Sound on.');
+}
+
 /* ---------- HUD / panels ---------- */
 function $(id){ return document.getElementById(id); }
 function say(t){ var m = $('msg'); if (m) m.textContent = t; }
@@ -965,13 +1291,17 @@ function refreshHud(){
   if ($('lvl')) $('lvl').textContent = level;
   if ($('lives')) $('lives').textContent = lives > 0 ? '●'.repeat(Math.min(lives, 6)) : '—';
   if ($('bank')) $('bank').textContent = meta.bank;
+  if ($('gold')) $('gold').textContent = meta.gold | 0;
+  if ($('bankMunch')) $('bankMunch').textContent = meta.bank;
+  if ($('bankGold')) $('bankGold').textContent = meta.gold | 0;
+  var cb = meta.bank >= 100; ['conv100','conv1000','convMax'].forEach(function(id){ var b = $(id); if (b) b.disabled = !cb; });
   if ($('shopBank')) $('shopBank').textContent = meta.bank;
   var li = levelInfo(meta.lifetime);
   if ($('levelLabel')) $('levelLabel').textContent = 'Muncher Level ' + li.level + ' — ' + li.into + ' / ' + li.need + ' Munch to next';
   if ($('levelFill')) $('levelFill').style.width = Math.min(100, Math.round(li.into / li.need * 100)) + '%';
 }
 function hidePanels(except){
-  ['howPanel', 'shopPanel'].forEach(function(id){ var el = $(id); if (el && id !== except) el.hidden = true; });
+  ['howPanel', 'shopPanel', 'achPanel'].forEach(function(id){ var el = $(id); if (el && id !== except) el.hidden = true; });
 }
 
 /* ---------- overlays ---------- */
@@ -983,18 +1313,23 @@ function startHtml(){
     '<p>Munch every dot to clear the maze. Four Gloomies hunt you — each one thinks differently!</p>' +
     '<p class="example">⭐ Eat a glowing pellet, then chase the blue Gloomie before it flashes back — blue Gloomies pay 200, 400, 800, 1600 in a row.</p>' +
     '<p>Steer with arrows, WASD, swipe, or the pad below. Every point is Munch in a bank that never resets.</p>' +
-    '<button type="button" class="big-start" id="ovStart">▶ START</button>';
+    '<p style="font-size:.9rem;color:var(--muted)">Theme: ' + themeForLevel(level).name + ' · Maze: ' + fruitForLevel(level).name + ' maze · Frenzy best: <b>' + save.frenzyBest + '</b></p>' +
+    '<button type="button" class="big-start" id="ovStart">▶ START</button>' +
+    '<button type="button" class="big-start" id="ovFrenzy" style="background:#ef476f;color:#fff;box-shadow:0 10px 26px rgba(239,71,111,.35);">🔥 FRENZY</button>';
 }
 function gameOverHtml(){
   return '<div style="font-size:2.6rem">👻</div>' +
     '<h2>Game Over!</h2>' +
     '<p>The Gloomies got you. Final score: <b>' + score + '</b><br>Best: <b>' + save.best + '</b> · Level reached: <b>' + level + '</b></p>' +
     '<p>Your Munch bank keeps every point: <b>' + meta.bank + ' Munch</b>. It never resets.</p>' +
+    (gameMode === 'frenzy' ? '<p>🔥 Frenzy best: <b>' + save.frenzyBest + '</b></p>' : '') +
     '<button type="button" class="big-start" id="ovStart">▶ PLAY AGAIN</button>';
 }
 function wireOverlay(){
   var b = $('ovStart');
   if (b) b.addEventListener('click', function(){ startGame(); });
+  var f = $('ovFrenzy');
+  if (f) f.addEventListener('click', function(){ startFrenzy(); });
 }
 
 /* ---------- pause / how-to ---------- */
@@ -1031,6 +1366,42 @@ function renderShop(){
     });
     row.appendChild(info); row.appendChild(btn); wrap.appendChild(row);
   });
+  /* Gold shelf — Gold price or Munch alternative at 150 per Gold */
+  var gw = $('goldItems');
+  if (gw){
+    gw.innerHTML = '';
+    GOLD_ITEMS.forEach(function(it){
+      var munchCost = it.gold * GOLD_MUNCH_ALT;
+      var row = document.createElement('div'); row.className = 'shop-item';
+      var info = document.createElement('div'); info.className = 'info';
+      info.innerHTML = '<div class="nm">✨ ' + it.name + '</div><div class="ds">' + it.desc + '</div>';
+      row.appendChild(info);
+      if (owned(it.id)){
+        var ob = document.createElement('button'); ob.type = 'button'; ob.className = 'btn buy primary'; ob.textContent = 'Owned ✓'; ob.disabled = true; row.appendChild(ob);
+      } else {
+        var bg = document.createElement('button'); bg.type = 'button'; bg.className = 'btn buy' + ((meta.gold | 0) >= it.gold ? ' primary' : '');
+        bg.textContent = 'Buy — ' + it.gold + ' Gold';
+        bg.addEventListener('click', function(){
+          save = loadSave(); meta = save.meta;
+          if ((meta.gold | 0) < it.gold){ say('You need ' + (it.gold - (meta.gold | 0)) + ' more Gold for ' + it.name + ' — convert Munch in the Bank above, or use the Munch price.'); renderShop(); return; }
+          meta.gold -= it.gold; meta.owned[it.id] = true; persist();
+          say('✨ ' + it.name + ' is yours forever!'); renderShop(); refreshHud();
+        });
+        row.appendChild(bg);
+        var bm = document.createElement('button'); bm.type = 'button'; bm.className = 'btn buy' + (meta.bank >= munchCost ? ' primary' : '');
+        bm.textContent = 'Buy — ' + munchCost + ' Munch';
+        bm.addEventListener('click', function(){
+          save = loadSave(); meta = save.meta;
+          if (owned(it.id)) return;
+          if (meta.bank < munchCost){ say('You need ' + (munchCost - meta.bank) + ' more Munch for ' + it.name + '.'); renderShop(); return; }
+          meta.bank -= munchCost; meta.owned[it.id] = true; persist();
+          say('✨ ' + it.name + ' is yours forever!'); renderShop(); refreshHud();
+        });
+        row.appendChild(bm);
+      }
+      gw.appendChild(row);
+    });
+  }
   var pw = $('shopPacks'); if (!pw) return;
   pw.innerHTML = '';
   BOOST_PACKS.forEach(function(pack){
@@ -1050,6 +1421,35 @@ function renderShop(){
   refreshHud();
 }
 
+/* ---------- Bank conversion ---------- */
+function doConvert(spend){
+  save = loadSave(); meta = save.meta;
+  if (spend === 'max') spend = Math.floor(meta.bank / GOLD_RATE) * GOLD_RATE;
+  var r = convertMunch(meta.bank, spend);
+  var note = $('convNote');
+  if (!r.ok){ if (note) note.textContent = 'You need at least 100 banked Munch to convert.'; return; }
+  meta.bank = r.bankAfter; meta.gold = (meta.gold | 0) + r.goldGained; meta.goldFromConvert = (meta.goldFromConvert | 0) + r.goldGained;
+  persist(); refreshHud(); renderShop();
+  if (note) note.textContent = '✅ Converted ' + r.spent + ' Munch → ' + r.goldGained + ' Gold.';
+  say('🏦 Converted ' + r.spent + ' Munch into ' + r.goldGained + ' Gold!');
+  unlockAch('firstGold');
+  if ((meta.goldFromConvert | 0) >= 10) unlockAch('gold10');
+  if (window.SFX) SFX.jingle();
+}
+
+/* ---------- achievements panel ---------- */
+function renderAch(){
+  var wrap = $('achList'); if (!wrap) return;
+  save = loadSave(); meta = save.meta;
+  wrap.innerHTML = '';
+  ACHIEVEMENTS.forEach(function(a){
+    var got = !!meta.achievements[a.id];
+    var row = document.createElement('div'); row.className = 'shop-item';
+    row.innerHTML = '<div class="info"><div class="nm">' + (got ? '✅ ' : '🔒 ') + a.name + '</div><div class="ds">' + a.desc + '</div></div><div class="buy"><b>' + (got ? 'Earned' : '+' + a.reward + ' Munch') + '</b></div>';
+    wrap.appendChild(row);
+  });
+}
+
 /* ---------- input ---------- */
 function setWant(d){ player.want = { x: d.x, y: d.y }; }
 document.addEventListener('keydown', function(ev){
@@ -1059,7 +1459,7 @@ document.addEventListener('keydown', function(ev){
   else if (k === 'ArrowLeft' || k === 'a' || k === 'A'){ setWant(DIRS.left); ev.preventDefault(); }
   else if (k === 'ArrowRight' || k === 'd' || k === 'D'){ setWant(DIRS.right); ev.preventDefault(); }
   else if (k === 'p' || k === 'P' || k === 'Escape'){ if (state === 'playing' || state === 'paused') togglePause(); }
-  else if (k === ' ' || k === 'Enter'){ if (state === 'ready' || state === 'gameover'){ startGame(); ev.preventDefault(); } }
+  else if (k === ' ' || k === 'Enter'){ if (state === 'ready' || state === 'gameover'){ startGame(gameMode); ev.preventDefault(); } }
 });
 document.querySelectorAll('#dpad button[data-dir]').forEach(function(b){
   var d = DIRS[b.getAttribute('data-dir')];
@@ -1090,6 +1490,16 @@ document.addEventListener('DOMContentLoaded', function(){
   $('howClose').addEventListener('click', function(){ $('howPanel').hidden = true; });
   $('shopBtn').addEventListener('click', function(){ save = loadSave(); meta = save.meta; hidePanels('shopPanel'); $('shopPanel').hidden = false; renderShop(); $('shopPanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
   $('shopClose').addEventListener('click', function(){ $('shopPanel').hidden = true; });
+  if ($('frenzyBtn')) $('frenzyBtn').addEventListener('click', function(){ startFrenzy(); });
+  if ($('achBtn')) $('achBtn').addEventListener('click', function(){ hidePanels('achPanel'); $('achPanel').hidden = false; renderAch(); $('achPanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
+  if ($('achClose')) $('achClose').addEventListener('click', function(){ $('achPanel').hidden = true; });
+  if ($('muteBtn')) $('muteBtn').addEventListener('click', toggleMute);
+  if ($('muteBtn2')) $('muteBtn2').addEventListener('click', toggleMute);
+  if ($('volRange')) $('volRange').addEventListener('input', function(){ save = loadSave(); meta = save.meta; meta.settings.volume = this.value / 100; persist(); syncSoundUi(); });
+  if ($('conv100')) $('conv100').addEventListener('click', function(){ doConvert(100); });
+  if ($('conv1000')) $('conv1000').addEventListener('click', function(){ doConvert(1000); });
+  if ($('convMax')) $('convMax').addEventListener('click', function(){ doConvert('max'); });
+  syncSoundUi();
   cv.addEventListener('touchstart', onTouchStart, { passive: true });
   cv.addEventListener('touchend', onTouchEnd, { passive: true });
   requestAnimationFrame(loop);
