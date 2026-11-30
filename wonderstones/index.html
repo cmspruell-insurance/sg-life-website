@@ -240,6 +240,18 @@
   @keyframes trailTwinkle{0%{transform:scale(.4);opacity:0;}35%{transform:scale(1.35);opacity:1;}100%{transform:scale(.3);opacity:0;}}
   .amb-spark{position:absolute;width:9px;height:9px;pointer-events:none;z-index:5;background:#ffe98a;opacity:0;clip-path:polygon(50% 0,63% 37%,100% 50%,63% 63%,50% 100%,37% 63%,0 50%,37% 37%);animation:ambDrift 4.4s ease-in-out forwards;}
   @keyframes ambDrift{0%{opacity:0;transform:translate(0,0) scale(.6);}25%{opacity:.8;}75%{opacity:.65;}100%{opacity:0;transform:translate(var(--ax,10px),var(--ay,-26px)) scale(1.1);}}
+
+  /* ===== Start gate + short how-to pop-up (2026-11-29) ===== */
+  .stage{position:relative;}
+  #startOverlay{position:absolute;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(247,234,217,.96);border-radius:8px;}
+  #startOverlay[hidden]{display:none;}
+  .start-card{background:var(--panel);border:2px solid var(--accent);border-radius:20px;padding:24px 22px;max-width:400px;width:100%;text-align:center;box-shadow:0 12px 34px rgba(0,0,0,.28);}
+  .start-card .start-emoji{font-size:40px;line-height:1.2;}
+  .start-card h2{font-size:26px;margin:4px 0 10px;}
+  .start-card .start-line{font-size:16px;color:var(--ink);margin:7px 0;text-align:left;}
+  #startBtn{display:block;width:100%;margin-top:16px;background:var(--accent);color:var(--on-accent);border:none;border-radius:999px;padding:19px 30px;font-size:23px;font-weight:800;cursor:pointer;font-family:inherit;box-shadow:0 6px 18px rgba(217,148,30,.5);animation:startPulse 1.8s ease-in-out infinite;min-height:64px;}
+  #startBtn:active{transform:scale(.97);}
+  @keyframes startPulse{0%,100%{transform:scale(1);}50%{transform:scale(1.045);}}
 </style>
 </head>
 <body>
@@ -269,6 +281,16 @@
 </div>
 </div>
   <main class="stage">
+<div id="startOverlay">
+  <div class="start-card">
+    <div class="start-emoji">✨🪨✨</div>
+    <h2>Wonder Stones</h2>
+    <p class="start-line">🖐️ Tap a stone piece, then tap the board to place it. Drag works too!</p>
+    <p class="start-line">🌈 Fill a whole row or column to clear it — clear 2 or 3 lines at once for bonus points!</p>
+    <p class="start-line">⭐ Every clear earns Wonder points that never go away. Spend them on upgrades!</p>
+    <button type="button" id="startBtn">Start playing</button>
+  </div>
+</div>
 <div id="runBanner" hidden></div>
 
   <div id="board" aria-label="Game board"></div>
@@ -717,6 +739,16 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   var previewKeys = [];
   var drag = null;
   var lastDragEnd = 0;
+  var started = false;
+  var startOverlayEl = document.getElementById('startOverlay');
+  var startBtnEl = document.getElementById('startBtn');
+  function gamePaused(){ return !started || (startOverlayEl && !startOverlayEl.hidden); }
+  function openHowTo(){
+    if (!startOverlayEl) return;
+    if (started && startBtnEl) startBtnEl.textContent = 'Keep playing';
+    startOverlayEl.hidden = false;
+  }
+  function closeStartOverlay(){ if (startOverlayEl) startOverlayEl.hidden = true; }
 
   function persist(){ if (game.score > save.best) save.best = game.score; save.meta = meta; persistSave(save); }
   function say(text){ msgEl.textContent = text; }
@@ -882,6 +914,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     setTimeout(function(){ w.remove(); }, 2700);
   }
   function attemptPlace(slot, r, c){
+    if (!started) return;
     var entry = game.tray[slot];
     if (!entry) return;
     var color = entry.piece.bomb ? THEME.bombColor : THEME.palette[entry.piece.color - 1];
@@ -912,7 +945,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
 
   /* ---- piece selection + drag ---- */
   function onPiecePointerDown(ev, idx, el){
-    if (game.over || game.pendingSecond) return;
+    if (!started || game.over || game.pendingSecond) return;
     ev.preventDefault();
     selected = (selected === idx) ? -1 : idx;
     renderTray(); renderHud();
@@ -979,6 +1012,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
 
   /* ---- controls ---- */
   function rotateSelected(){
+    if (!started) return;
     if (selected < 0){ say('Pick a piece up first, then tap Rotate to spin it.'); return; }
     var entry = game.tray[selected];
     if (!entry || entry.used) return;
@@ -1002,10 +1036,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     else say('Nothing to reroll.');
   });
   document.getElementById('helpBtn').addEventListener('click', function(){
-    var p = document.getElementById('helpPanel');
-    p.hidden = !p.hidden;
     document.getElementById('shopPanel').hidden = true;
     document.getElementById('proPanel').hidden = true;
+    openHowTo();
   });
   document.getElementById('proBtn').addEventListener('click', function(){
     var p = document.getElementById('proPanel');
@@ -1245,6 +1278,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     persist();
   }
   document.getElementById('dailyBtn').addEventListener('click', function(){
+    if (!started){ openHowTo(); return; }
     startDailyRun();
   });
 
@@ -1500,6 +1534,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function startAmbientFx(){
     setInterval(function(){
       if (typeof document !== 'undefined' && document.hidden) return;
+      if (gamePaused()) return;
       if (!boardEl || boardEl.querySelectorAll('.amb-spark').length >= 3) return;
       var a = document.createElement('span'); a.className = 'amb-spark';
       var side = Math.floor(Math.random() * 4);
@@ -1585,10 +1620,20 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   try { initParams = new URLSearchParams(location.search); } catch(e){}
   var cSeed = initParams ? parseInt(initParams.get('c'), 10) : NaN;
   var cScore = initParams ? parseInt(initParams.get('s'), 10) : NaN;
-  if (initParams && initParams.get('daily') === '1') startDailyRun();
-  else if (cSeed > 0) startRun('challenge', cSeed, cScore > 0 ? cScore : 0);
-  else startRun('normal', newSeed());
-  startAmbientFx();
+  /* ---- Start gate: nothing begins until the player taps "Start playing" ---- */
+  var pendingRun = { mode:'normal', seed:0, target:0 };
+  if (initParams && initParams.get('daily') === '1') pendingRun.mode = 'daily';
+  else if (cSeed > 0){ pendingRun.mode = 'challenge'; pendingRun.seed = cSeed; pendingRun.target = cScore > 0 ? cScore : 0; }
+  renderAll(); updateLvlHud();
+  if (startBtnEl) startBtnEl.addEventListener('click', function(){
+    if (started){ closeStartOverlay(); return; }
+    started = true;
+    closeStartOverlay();
+    if (pendingRun.mode === 'daily') startDailyRun();
+    else if (pendingRun.mode === 'challenge') startRun('challenge', pendingRun.seed, pendingRun.target);
+    else startRun('normal', newSeed());
+    startAmbientFx();
+  });
 }
 
 if (typeof module !== 'undefined' && module.exports){
