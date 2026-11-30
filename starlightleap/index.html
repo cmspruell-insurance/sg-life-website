@@ -216,7 +216,8 @@ body.pc-playing .panel{position:fixed;left:50%;top:50%;transform:translate(-50%,
 
 <script>
 /* ============================================================================
-   STORE MODULE — $6.99 full-game unlock + direct-buy upgrade shelf +
+   STORE MODULE — FREE TO PLAY + $6.99 Full Game unlock (deeper content
+   only) + direct-buy upgrade shelf +
    pending-purchase fallback. Injected before the game's own script so all
    crediting lands in localStorage BEFORE the game loads its save.
    Crediting rules (never double-credit):
@@ -233,7 +234,7 @@ body.pc-playing .panel{position:fixed;left:50%;top:50%;transform:translate(-50%,
     name: 'Starlight Leap',
     saveKey: 'starlightleap-save-v1',
     altKeys: [],
-    perks: ['All 12 hand-built levels across 3 worlds — Meadow, Crystal Cavern and Starlight Summit — with world map, Star Shards, par medals and gate guardians', 'Unlimited play, forever — your Star Coins bank never resets', 'Power-ups, upgrades and level progress save automatically', 'Yours forever on this device — one payment, no subscription'],
+    perks: ['Worlds 2 and 3 — Crystal Cavern and Starlight Summit: 8 more hand-built levels (all 12 in total)', 'The gate guardians in levels 8 and 12, plus their Star Shards and par medals', 'Unlimited play, forever — your Star Coins bank never resets', 'Yours forever on this device — one payment, no subscription'],
     defaultSave: function(){ return { best:0, meta:{ bank:0, lifetime:0, gold:0, goldFromConvert:0, owned:{} }, game:null }; },
     items: [
     { id:'boots', name:'Spring Boots', price:'2.99', desc:'+10% jump height on every jump, forever — reach ledges that used to be just out of reach.', effects:[{ owned:'boots' }] },
@@ -359,6 +360,13 @@ body.pc-playing .panel{position:fixed;left:50%;top:50%;transform:translate(-50%,
   if (hadMarker) del(MARKER_KEY);
   set(UNLOCK_KEY, JSON.stringify(unlockRec));
 
+  /* FREE-TO-PLAY MODEL: the game boots and plays its core loop for
+     everyone. `unlocked` now means the $6.99 Full Game (deeper content)
+     is owned; the game script reads window.SG_FULL_GAME and gates only
+     that deeper content. Existing owners and grandfathered saves keep
+     everything — nobody loses content. */
+  window.SG_FULL_GAME = unlocked;
+
   /* strip the crediting params so the game's own handlers cannot double-credit;
      unrelated params (challenge links etc.) are preserved. */
   if (params && (P.pack || P.item || P.unlock || ownerParam)){
@@ -430,54 +438,6 @@ body.pc-playing .panel{position:fixed;left:50%;top:50%;transform:translate(-50%,
       setTimeout(function(){ if (toast.parentNode) toast.parentNode.removeChild(toast); }, 6000);
     }
 
-    if (!unlocked){
-      var lock = document.createElement('div');
-      lock.className = 'sg-lock';
-      var perks = CFG.perks.map(function(p){ return '<li>' + p + '</li>'; }).join('');
-      lock.innerHTML = '<div class="sg-card">' +
-        '<div style="font-size:2.4rem">🔓</div>' +
-        '<h2>' + CFG.name + '</h2>' +
-        '<div class="sg-price">$6.99</div>' +
-        '<p style="margin:0">Unlock the full game — one payment, yours forever.<br>No subscription, no ads, no timers.</p>' +
-        '<ul>' + perks + '</ul>' +
-        '<button type="button" class="sg-btn" id="sgUnlockBtn">Unlock — $6.99</button>' +
-        '<p class="sg-note" id="sgUnlockNote">Your unlock saves on this device the moment you come back from checkout — even if you close the tab, it is never lost. Everything in the game can also be earned by playing; buying is only a shortcut, never a requirement.</p>' +
-        '<p class="sg-note" style="margin-top:16px"><a href="#" id="sgOwnerLink" style="color:inherit;font-size:.82rem;opacity:.65">Owner test code</a></p>' +
-        '<div id="sgOwnerBox" hidden style="margin-top:6px">' +
-          '<input type="text" id="sgOwnerCode" placeholder="Test code" autocomplete="off" style="padding:10px 12px;border-radius:10px;border:1px solid #3a3f63;background:#10132a;color:#f2ead8;font-size:.95rem;max-width:190px"> ' +
-          '<button type="button" class="sg-close" id="sgOwnerBtn">Unlock testing</button>' +
-          '<p class="sg-note" id="sgOwnerMsg"></p>' +
-        '</div>' +
-        '</div>';
-      document.body.appendChild(lock);
-      document.addEventListener('keydown', function(ev){ ev.stopPropagation(); }, true);
-      document.getElementById('sgUnlockBtn').addEventListener('click', function(){
-        if (STORE_LINKS.unlock){ writePending('unlock', '1'); window.location.href = STORE_LINKS.unlock; }
-        else document.getElementById('sgUnlockNote').textContent = 'Checkout could not open just now — please tap again in a moment.';
-      });
-      /* OWNER TEST UNLOCK — gate code entry: the same unlock as the test
-         link, persisted to the same unlock record, then a reload so the
-         game boots unlocked exactly as it does after a purchase return. */
-      var sgOwnerLink = document.getElementById('sgOwnerLink');
-      var sgOwnerBox = document.getElementById('sgOwnerBox');
-      sgOwnerLink.addEventListener('click', function(ev){
-        ev.preventDefault();
-        sgOwnerBox.hidden = !sgOwnerBox.hidden;
-        if (!sgOwnerBox.hidden){ var sgInp = document.getElementById('sgOwnerCode'); if (sgInp) sgInp.focus(); }
-      });
-      document.getElementById('sgOwnerBtn').addEventListener('click', function(){
-        var sgVal = (document.getElementById('sgOwnerCode').value || '').trim();
-        if (sgVal === 'goldbean'){
-          creditUnlock(); unlockRec.via = 'owner-test';
-          set(UNLOCK_KEY, JSON.stringify(unlockRec));
-          try { sessionStorage.setItem('sg-owner-toast', '1'); } catch(e){}
-          location.reload();
-        } else {
-          document.getElementById('sgOwnerMsg').textContent = "That code doesn't unlock testing";
-        }
-      });
-      return;
-    }
 
     if (!CFG.items.length) return;
     var sbtn = document.createElement('button');
@@ -486,10 +446,28 @@ body.pc-playing .panel{position:fixed;left:50%;top:50%;transform:translate(-50%,
     var panel = null;
     function ownedCount(id){ var s = parseObj(get(SAVE_KEY), null); if (!s || !s.meta || !s.meta.owned) return 0; var v = s.meta.owned[id]; return v === true ? 1 : (v|0); }
     function metaCount(f){ var s = parseObj(get(SAVE_KEY), null); if (!s || !s.meta) return 0; return s.meta[f]|0; }
+
+    /* FREE-TO-PLAY: the Full Game card lives at the top of the store panel.
+       The game itself is free; this unlocks only the deeper content named
+       in CFG.perks. The Stripe link is the original unlock link, unchanged. */
+    function sgFullCard(){
+      if (unlocked) return '<p style="margin:.2em 0 6px;font-size:.95rem"><b>🔓 Full Game — Owned ✓</b> Everything in ' + CFG.name + ' is open to you. Thank you!</p>';
+      var perks = CFG.perks.map(function(p){ return '<li>' + p + '</li>'; }).join('');
+      return '<div style="border:1px solid #ffd166;border-radius:14px;padding:14px;margin:10px 0;text-align:center">' +
+        '<div style="font-size:1.6rem">🔓</div>' +
+        '<div style="font-weight:800;font-size:1.15rem">' + CFG.name + ' — Full Game</div>' +
+        '<div class="sg-price">$6.99</div>' +
+        '<p style="margin:0">' + CFG.name + ' is <b>free to play</b>. The Full Game adds the deeper content:</p>' +
+        '<ul style="text-align:left;margin:12px auto;max-width:370px;line-height:1.6;padding-left:20px">' + perks + '</ul>' +
+        '<button type="button" class="sg-btn" id="sgUnlockBtn">Unlock the Full Game — $6.99</button>' +
+        '<p class="sg-note" id="sgUnlockNote">One payment, yours forever — no subscription, no ads, no timers. Your unlock saves on this device the moment you come back from checkout — even if you close the tab, it is never lost.</p>' +
+        '</div>';
+    }
     function renderPanel(){
       var sheet = panel.querySelector('.sg-sheet');
       var html = '<h3 style="margin:.1em 0 .3em">🛒 ' + CFG.name + ' Store — upgrades, right now</h3>' +
         '<p style="margin:.2em 0 6px;font-size:.92rem;opacity:.9">Buy the actual upgrades with real money — no pack-opening, no waiting. <b>Everything here can also be earned by playing</b>; buying is only a shortcut, never a requirement. Consumables are repeatable — buy as many times as you want. Purchases save automatically and are never lost.</p>';
+      html += sgFullCard();
       CFG.items.forEach(function(it){
         var owned = false, label = '';
         if (it.rankOf){ var n = ownedCount(it.rankOf); label = n ? ('Rank ' + n + ' owned') : ''; }
@@ -500,8 +478,41 @@ body.pc-playing .panel{position:fixed;left:50%;top:50%;transform:translate(-50%,
           (owned ? '<button type="button" class="sg-owned" disabled>Owned ✓</button>'
                  : '<button type="button" class="sg-buy" data-sg-item="' + it.id + '">Buy — $' + it.price + '</button>') + '</div>';
       });
+      if (!unlocked){
+        html += '<p class="sg-note" style="margin-top:14px"><a href="#" id="sgOwnerLink" style="color:inherit;font-size:.82rem;opacity:.65">Owner test code</a></p>' +
+        '<div id="sgOwnerBox" hidden style="margin-top:6px">' +
+          '<input type="text" id="sgOwnerCode" placeholder="Test code" autocomplete="off" style="padding:10px 12px;border-radius:10px;border:1px solid #3a3f63;background:#10132a;color:#f2ead8;font-size:.95rem;max-width:190px"> ' +
+          '<button type="button" class="sg-close" id="sgOwnerBtn">Unlock testing</button>' +
+          '<p class="sg-note" id="sgOwnerMsg"></p>' +
+        '</div>';
+      }
       html += '<p class="sg-note" id="sgStoreNote"></p><button type="button" class="sg-close" id="sgStoreClose">Close</button>';
       sheet.innerHTML = html;
+      var sgUb = sheet.querySelector('#sgUnlockBtn');
+      if (sgUb) sgUb.addEventListener('click', function(){
+        if (STORE_LINKS.unlock){ writePending('unlock', '1'); window.location.href = STORE_LINKS.unlock; }
+        else { var nn = sheet.querySelector('#sgUnlockNote'); if (nn) nn.textContent = 'Checkout could not open just now — please tap again in a moment.'; }
+      });
+      var sgOl = sheet.querySelector('#sgOwnerLink');
+      if (sgOl) sgOl.addEventListener('click', function(ev){
+        ev.preventDefault();
+        var box = sheet.querySelector('#sgOwnerBox');
+        box.hidden = !box.hidden;
+        if (!box.hidden){ var inp = sheet.querySelector('#sgOwnerCode'); if (inp) inp.focus(); }
+      });
+      var sgOb = sheet.querySelector('#sgOwnerBtn');
+      if (sgOb) sgOb.addEventListener('click', function(){
+        var v = (sheet.querySelector('#sgOwnerCode').value || '').trim();
+        if (v === 'goldbean'){
+          creditUnlock(); unlockRec.via = 'owner-test';
+          set(UNLOCK_KEY, JSON.stringify(unlockRec));
+          try { sessionStorage.setItem('sg-owner-toast', '1'); } catch(e){}
+          location.reload();
+        } else {
+          sheet.querySelector('#sgOwnerMsg').textContent = "That code doesn't unlock testing";
+        }
+      });
+
       sheet.querySelector('#sgStoreClose').addEventListener('click', function(){ panel.hidden = true; });
       var buys = sheet.querySelectorAll('[data-sg-item]');
       for (var i = 0; i < buys.length; i++) buys[i].addEventListener('click', function(){
@@ -511,7 +522,7 @@ body.pc-playing .panel{position:fixed;left:50%;top:50%;transform:translate(-50%,
         else sheet.querySelector('#sgStoreNote').textContent = 'That item opens when payments go live — and it can be earned by playing in the meantime.';
       });
     }
-    sbtn.addEventListener('click', function(){
+    function openStore(){
       if (!panel){
         panel = document.createElement('div');
         panel.className = 'sg-panel';
@@ -520,7 +531,9 @@ body.pc-playing .panel{position:fixed;left:50%;top:50%;transform:translate(-50%,
       }
       panel.hidden = false;
       renderPanel();
-    });
+    }
+    sbtn.addEventListener('click', openStore);
+    window.SG_OPEN_STORE = openStore;
   });
 })();
 </script>
@@ -562,6 +575,12 @@ function loadSave(){
 var save = loadSave();
 function persist(){ try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch(e){} }
 function owned(id){ return !!save.meta.owned[id]; }
+
+/* FREE-TO-PLAY SPLIT: free = World 1 (Meadow, levels 1–4). Full Game
+   (window.SG_FULL_GAME, set by the store module) = Worlds 2–3, levels
+   5–12. Star Coins, Gold, the shop and upgrades are unchanged. */
+var SG_FULL = (typeof window !== 'undefined' && window.SG_FULL_GAME === true);
+var FREE_LEVEL_COUNT = 4;
 
 /* ---------- Leap Level: from lifetime earned only (bought coins never count) ---------- */
 var LEVEL_STEPS = [0, 50, 150, 300, 500, 800, 1200, 1700, 2300, 3000, 4000, 5500, 7500, 10000];
@@ -1167,6 +1186,7 @@ function loadLevel(idx, keepForm){
   popups.length = 0;
 }
 function startRun(idx){
+  if (idx >= FREE_LEVEL_COUNT && !SG_FULL){ showMenu(); if (window.SG_OPEN_STORE) window.SG_OPEN_STORE(); return; }
   run = { levelIdx:idx, score:0, coins:0, lives: 3 + (owned('heart') ? 1 : 0) + (owned('heart2') ? 1 : 0) };
   loadLevel(idx, 0);
   showIntro(false);
@@ -1191,6 +1211,7 @@ function levelComplete(){
   persist();
   burst(player.x + player.w / 2, player.y, 30, '#ffd166', 300, 0.9, 4, 400);
   var last = run.levelIdx >= LEVELS.length - 1;
+  var nextFullLocked = !last && !SG_FULL && (run.levelIdx + 1) >= FREE_LEVEL_COUNT;
   showOverlay(
     '<div style="font-size:2.2rem">🎉</div><h2>' + L.name + ' clear!</h2>' +
     '<div class="tally">' +
@@ -1205,10 +1226,11 @@ function levelComplete(){
     (last ? '<p><b>You finished every level — Starlight Champion!</b></p><p>Game completion: <b>' + completionPct() + '%</b></p>' : '') +
     '<p>' + (last
       ? '<button type="button" class="btn primary big" id="ovAgain">▶ Play again</button>'
-      : '<button type="button" class="btn primary big" id="ovNext">▶ Next level</button>') + '</p>' +
+      : '<button type="button" class="btn primary big" id="ovNext">' + (nextFullLocked ? '🌟 World 1 complete — see the Full Game' : '▶ Next level') + '</button>') + '</p>' +
     '<p><button type="button" class="btn" id="ovMenu">Level select</button></p>');
   document.getElementById(last ? 'ovAgain' : 'ovNext').addEventListener('click', function(){
     if (last) startRun(0);
+    else if (nextFullLocked){ showMenu(); if (window.SG_OPEN_STORE) window.SG_OPEN_STORE(); }
     else { run.levelIdx++; loadLevel(run.levelIdx, player.form); showIntro(false); }
   });
   document.getElementById('ovMenu').addEventListener('click', showMenu);
@@ -2205,8 +2227,10 @@ function showMenu(){
   state = 'menu'; SFX.stopAmb();
   var li = levelInfo(save.meta.lifetime);
   var unlocked = Math.min(save.unlocked || 1, LEVELS.length);
+  if (!SG_FULL) unlocked = Math.min(unlocked, FREE_LEVEL_COUNT);
   var html = '<div style="font-size:2.4rem">⭐</div><h2>Starlight Leap — World Map</h2>' +
     '<p>Run, jump and stomp through <b>12 levels in 3 worlds</b> as Nova. Find <b>3 Star Shards</b> per level, beat par for a <b>medal</b>, and stomp the <b>gate guardians</b> in levels 4, 8 and 12.</p>' +
+    (SG_FULL ? '' : '<p>🆓 <b>Free to play:</b> all of World 1 — Meadow, levels 1–4, shards, medals and guardian included. The <b>Full Game</b> (🛒 Store, $6.99) adds Worlds 2 &amp; 3 — 8 more levels.</p>') +
     '<p>Best <b>' + save.best + '</b> · Bank <b>' + save.meta.bank + ' Star Coins</b> · <b>' + save.meta.gold + ' Gold</b> · Leap Level <b>' + li.level + '</b> · Shards <b>' + totalShards() + '/36</b></p>' +
     '<p><b>Game completion: ' + completionPct() + '%</b></p>' +
     '<p><button type="button" class="btn primary big" id="ovStart">▶ START</button></p>';
@@ -2217,7 +2241,10 @@ function showMenu(){
       var L = LEVELS[i], locked = i >= unlocked;
       var sc = shardCountOf(save.progress.shards[i]|0);
       var badges = (save.progress.cleared[i] ? ' ✓' : '') + ' · ⭐' + sc + '/3' + (save.progress.medals[i] ? ' · 🏅' : '');
-      html += locked
+      var fullLocked = !SG_FULL && i >= FREE_LEVEL_COUNT;
+      html += fullLocked
+        ? '<button type="button" class="btn" data-full-lock="1">🔒 Level ' + (i + 1) + ' — ' + L.name + '<br><small>Full Game — Worlds 2 &amp; 3</small></button>'
+        : locked
         ? '<button type="button" class="btn" disabled>🔒 Level ' + (i + 1) + ' — ' + L.name + '</button>'
         : '<button type="button" class="btn" data-lvl="' + i + '">Level ' + (i + 1) + ' — ' + L.name + '<br><small>par ' + fmtTime(L.par) + badges + (L.guardian ? ' · 👹 guardian' : '') + '</small></button>';
     }
@@ -2228,6 +2255,8 @@ function showMenu(){
   document.getElementById('ovStart').addEventListener('click', function(){ SFX.init(); startRun(0); });
   var btns = overlayCard.querySelectorAll('[data-lvl]');
   for (var b = 0; b < btns.length; b++) btns[b].addEventListener('click', function(){ SFX.init(); startRun(parseInt(this.getAttribute('data-lvl'), 10)); });
+  var flbtns = overlayCard.querySelectorAll('[data-full-lock]');
+  for (var f = 0; f < flbtns.length; f++) flbtns[f].addEventListener('click', function(){ if (window.SG_OPEN_STORE) window.SG_OPEN_STORE(); });
   document.getElementById('ovStart').focus();
 }
 function showIntro(respawn){
