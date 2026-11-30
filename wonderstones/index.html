@@ -336,6 +336,7 @@
   <div class="panel" id="shopPanel" hidden>
     <h3>⬆ Upgrade Shop — spend your Wonder</h3>
     <p>Permanent upgrades last forever. Your bank: <b><span id="shopBank">0</span> Wonder</b></p>
+    <p>✨ Your game saves all by itself — your Wonder and items are always kept.</p>
     <div id="shopItems"></div>
     <button type="button" class="btn" id="shopClose" style="margin-top:12px;">Close shop</button>
   </div>
@@ -444,7 +445,7 @@ function shopItem(id){ for (var i=0;i<SHOP.length;i++) if (SHOP[i].id===id) retu
 /* ================= Meta (persistent bank & upgrades) ================= */
 function newMeta(){ return { bank:0, lifetime:0, owned:{}, undoTokens:0 }; }
 function loadSave(){
-  var fallback = { best:0, meta:newMeta(), lvl:1, daily:{ lastKey:null, streak:0, results:{} } };
+  var fallback = { best:0, meta:newMeta(), lvl:1, daily:{ lastKey:null, streak:0, results:{} }, run:null };
   try {
     var raw = null;
     if (typeof localStorage !== 'undefined') raw = localStorage.getItem(THEME.saveKey);
@@ -462,7 +463,8 @@ function loadSave(){
       daily.streak = data.daily.streak|0;
       if (data.daily.results && typeof data.daily.results === 'object') daily.results = data.daily.results;
     }
-    return { best: data.best|0, meta: meta, lvl: Math.max(1, data.lvl|0), daily: daily };
+    var run = (data.run && typeof data.run === 'object') ? data.run : null;
+    return { best: data.best|0, meta: meta, lvl: Math.max(1, data.lvl|0), daily: daily, run: run };
   } catch(e){ return fallback; }
 }
 function persistSave(save){
@@ -724,6 +726,71 @@ function useSecondChance(game, meta){
 }
 function endRound(game){ game.pendingSecond = false; game.over = true; }
 
+/* ================= Mid-round run persistence (auto-save) ================= */
+function serializeRun(game, ctx){
+  if (!game || game.over) return null;
+  ctx = ctx || {};
+  return {
+    board: game.board.map(function(row){ return row.slice(); }),
+    tray: game.tray.map(function(t){
+      return { used: !!t.used, piece: { color: t.piece.color|0, bomb: !!t.piece.bomb,
+        shape: { cells: t.piece.shape.cells.map(function(cl){ return [cl[0]|0, cl[1]|0]; }),
+                 h: t.piece.shape.h|0, w: t.piece.shape.w|0 } } };
+    }),
+    score: game.score|0, roundPoints: game.roundPoints|0,
+    rerollsUsed: game.rerollsUsed|0, secondUsed: !!game.secondUsed,
+    pendingSecond: !!game.pendingSecond, dealId: game.dealId|0,
+    lastMove: game.lastMove ? { slot: game.lastMove.slot|0, hadClear: !!game.lastMove.hadClear,
+      dealId: game.lastMove.dealId|0,
+      cells: game.lastMove.cells.map(function(cl){ return [cl[0]|0, cl[1]|0]; }) } : null,
+    mode: (typeof ctx.mode === 'string') ? ctx.mode : 'normal',
+    seed: ctx.seed|0, target: ctx.target|0, runLines: ctx.runLines|0,
+    selected: (typeof ctx.selected === 'number') ? ctx.selected : -1,
+    dateKey: (typeof ctx.dateKey === 'string') ? ctx.dateKey : null
+  };
+}
+function deserializeRun(data){
+  try {
+    if (!data || typeof data !== 'object') return null;
+    if (!Array.isArray(data.board) || data.board.length !== 8) return null;
+    var board = [];
+    for (var r = 0; r < 8; r++){
+      if (!Array.isArray(data.board[r]) || data.board[r].length !== 8) return null;
+      var row = [];
+      for (var c = 0; c < 8; c++){
+        var v = data.board[r][c]|0;
+        if (v < 0 || v > THEME.palette.length) return null;
+        row.push(v);
+      }
+      board.push(row);
+    }
+    if (!Array.isArray(data.tray) || data.tray.length < 1 || data.tray.length > 4) return null;
+    var tray = [];
+    for (var i = 0; i < data.tray.length; i++){
+      var t = data.tray[i];
+      if (!t || !t.piece || !t.piece.shape || !Array.isArray(t.piece.shape.cells) || !t.piece.shape.cells.length) return null;
+      var cells = [];
+      for (var k = 0; k < t.piece.shape.cells.length; k++){
+        var cl = t.piece.shape.cells[k];
+        if (!Array.isArray(cl)) return null;
+        cells.push([cl[0]|0, cl[1]|0]);
+      }
+      tray.push({ used: !!t.used, piece: { color: t.piece.color|0, bomb: !!t.piece.bomb,
+        shape: { cells: cells, h: t.piece.shape.h|0, w: t.piece.shape.w|0 } } });
+    }
+    var lm = null;
+    if (data.lastMove && Array.isArray(data.lastMove.cells)){
+      lm = { slot: data.lastMove.slot|0, hadClear: !!data.lastMove.hadClear, dealId: data.lastMove.dealId|0,
+             cells: data.lastMove.cells.map(function(cl){ return [cl[0]|0, cl[1]|0]; }) };
+    }
+    return {
+      board: board, tray: tray, score: data.score|0, roundPoints: data.roundPoints|0,
+      rerollsUsed: data.rerollsUsed|0, secondUsed: !!data.secondUsed, over: false,
+      pendingSecond: !!data.pendingSecond, dealId: data.dealId|0, lastMove: lm, selected: -1
+    };
+  } catch(e){ return null; }
+}
+
 /* ================= UI layer (browser only) ================= */
 if (typeof document !== 'undefined' && document.getElementById && document.getElementById('board')){
   var save = loadSave();
@@ -750,7 +817,13 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   }
   function closeStartOverlay(){ if (startOverlayEl) startOverlayEl.hidden = true; }
 
-  function persist(){ if (game.score > save.best) save.best = game.score; save.meta = meta; persistSave(save); }
+  function persist(){
+    if (game.score > save.best) save.best = game.score;
+    save.meta = meta;
+    save.run = serializeRun(game, { mode: runMode, seed: runSeed, target: challengeTarget,
+      runLines: runLines, selected: selected, dateKey: dateKeyLocal(new Date()) });
+    persistSave(save);
+  }
   function say(text){ msgEl.textContent = text; }
 
   function renderHud(){
@@ -1018,6 +1091,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (!entry || entry.used) return;
     if (entry.piece.bomb){ say('The bomb stone is round — no need to spin it.'); return; }
     entry.piece = { shape: rotateShape(entry.piece.shape), color: entry.piece.color, bomb: false };
+    persist();
     clearPreview(); renderTray();
   }
   document.getElementById('rotateBtn').addEventListener('click', rotateSelected);
@@ -1092,7 +1166,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       b.textContent = av;
       b.addEventListener('click', function(){
         pendingAvatar = av; pendingPhoto = '';
-        renderAvatarOpts(); renderProfilePreview();
+        renderAvatarOpts(); renderProfilePreview(); commitPendingProfile();
       });
       wrap.appendChild(b);
     });
@@ -1118,13 +1192,20 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       renderAvatarOpts(); renderProfilePreview(); renderProfileStats();
     }
   });
-  document.getElementById('profileNameInput').addEventListener('input', renderProfilePreview);
+  function commitPendingProfile(){
+    profile.name = document.getElementById('profileNameInput').value.replace(/^\s+|\s+$/g, '').slice(0, 24);
+    profile.avatar = pendingAvatar;
+    if (pendingPhoto !== null) profile.photo = pendingPhoto;
+    storeProfile(profile);
+    renderProfileChip();
+  }
+  document.getElementById('profileNameInput').addEventListener('input', function(){ renderProfilePreview(); commitPendingProfile(); });
   document.getElementById('photoBtn').addEventListener('click', function(){
     document.getElementById('photoInput').click();
   });
   document.getElementById('photoRemoveBtn').addEventListener('click', function(){
     pendingPhoto = '';
-    renderAvatarOpts(); renderProfilePreview();
+    renderAvatarOpts(); renderProfilePreview(); commitPendingProfile();
   });
   document.getElementById('photoInput').addEventListener('change', function(ev){
     var file = ev.target.files && ev.target.files[0];
@@ -1141,7 +1222,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
           var side = Math.min(img.width, img.height);
           ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 96, 96);
           pendingPhoto = cv.toDataURL('image/jpeg', 0.85);
-          renderAvatarOpts(); renderProfilePreview();
+          renderAvatarOpts(); renderProfilePreview(); commitPendingProfile();
           say('Photo ready — tap Save profile to keep it on this device.');
         } catch(e){ say('That photo could not be used — try another.'); }
       };
@@ -1151,11 +1232,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     reader.readAsDataURL(file);
   });
   document.getElementById('profileSave').addEventListener('click', function(){
-    profile.name = document.getElementById('profileNameInput').value.replace(/^\s+|\s+$/g, '').slice(0, 24);
-    profile.avatar = pendingAvatar;
-    if (pendingPhoto !== null) profile.photo = pendingPhoto;
-    storeProfile(profile);
-    renderProfileChip();
+    commitPendingProfile();
     document.getElementById('profilePanel').hidden = true;
     say('Profile saved — it stays on this device.');
   });
@@ -1624,11 +1701,32 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   var pendingRun = { mode:'normal', seed:0, target:0 };
   if (initParams && initParams.get('daily') === '1') pendingRun.mode = 'daily';
   else if (cSeed > 0){ pendingRun.mode = 'challenge'; pendingRun.seed = cSeed; pendingRun.target = cScore > 0 ? cScore : 0; }
+  function restoreSavedRun(){
+    var data = save.run;
+    if (!data) return false;
+    var restored = deserializeRun(data);
+    if (!restored) { save.run = null; persistSave(save); return false; }
+    var mode = (data.mode === 'daily' || data.mode === 'challenge') ? data.mode : 'normal';
+    if (mode === 'daily' && data.dateKey !== dateKeyLocal(new Date())){ save.run = null; persistSave(save); return false; }
+    runMode = mode; runSeed = data.seed|0; challengeTarget = data.target|0; runLines = data.runLines|0;
+    rngForRun = (mode === 'normal') ? Math.random : mulberry32(runSeed >>> 0);
+    game = restored;
+    selected = (typeof data.selected === 'number' && data.selected >= -1 && data.selected < game.tray.length) ? data.selected : -1;
+    overlayEl.hidden = true;
+    renderAll(); renderBanner(); updateLvlHud();
+    say('Welcome back! Your round was saved right where you left it.');
+    if (game.pendingSecond) showSecondChance();
+    return true;
+  }
+  window.addEventListener('pagehide', function(){ persist(); });
+  window.addEventListener('beforeunload', function(){ persist(); });
+  document.addEventListener('visibilitychange', function(){ if (document.hidden) persist(); });
   renderAll(); updateLvlHud();
   if (startBtnEl) startBtnEl.addEventListener('click', function(){
     if (started){ closeStartOverlay(); return; }
     started = true;
     closeStartOverlay();
+    if (pendingRun.mode === 'normal' && restoreSavedRun()){ startAmbientFx(); return; }
     if (pendingRun.mode === 'daily') startDailyRun();
     else if (pendingRun.mode === 'challenge') startRun('challenge', pendingRun.seed, pendingRun.target);
     else startRun('normal', newSeed());
@@ -1646,7 +1744,9 @@ if (typeof module !== 'undefined' && module.exports){
     useReroll: useReroll, useUndo: useUndo, useSecondChance: useSecondChance, endRound: endRound,
     traySize: traySize, emptyBoard: emptyBoard,
     mulberry32: mulberry32, seedFromString: seedFromString, dateKeyLocal: dateKeyLocal,
-    loadSave: loadSave, loadProfile: loadProfile, storeProfile: storeProfile, PROFILE_KEY: PROFILE_KEY,
+    loadSave: loadSave, persistSave: persistSave, serializeRun: serializeRun, deserializeRun: deserializeRun,
+    rotateShape: rotateShape, dealTray: dealTray,
+    loadProfile: loadProfile, storeProfile: storeProfile, PROFILE_KEY: PROFILE_KEY,
     loadSound: loadSound, storeSound: storeSound, SOUND_KEY: SOUND_KEY
   };
 }
