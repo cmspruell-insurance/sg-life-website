@@ -1524,7 +1524,8 @@ function makeFighter(charIdx, side, isCPU, aiMul, mods){
   const maxHp = Math.round(st.maxHp * md.hpMul);
   return { id:FIGHT_SEQ++, charIdx, def:c, stats:st, side, isCPU:!!isCPU,
     x: side===0 ? 250 : 710, y: GROUND, vx:0, vy:0, face: side===0 ? 1 : -1,
-    hp:maxHp, maxHp:maxHp, meter:0, spirit:SPIRIT_MAX, winded:false,
+    hp:maxHp, maxHp:maxHp, ghostHp:maxHp, _ghostSeenHp:maxHp, _ghostHoldUntil:0, _ghostDrainStart:0, _ghostDrainFrom:maxHp, /* GHOST BAR: visual-only recent-damage value, starts full */
+    meter:0, spirit:SPIRIT_MAX, winded:false,
     mods:md, powerIds:md.ids, powerIcons:md.icons, spiritMul:md.spiritMul, brands:md.brands,
     brand:null, brandT:0, brandDotT:0, finPose:null,
     state:"idle", stateT:0, atk:null, atkId:0, atkHitDone:false, atkDmgMul:1, armor:0,
@@ -1830,7 +1831,7 @@ function applyHit(att, def, moveKey){
   att.meter = clampMeter(att.meter + meterGainDealt(dmg));
   def.meter = clampMeter(def.meter + meterGainTaken(dmg));
   const hx = def.x - att.face*20, hy = def.y - 80;
-  if(blocking){ SFX.block(); sparks(hx, hy, "#cfd6ff", 6, 120); spawnHitSparks(hx, hy, "#cfd6ff", 3); def.vx = att.face * 90 * (1 - def.stats.kbResist); }
+  if(blocking){ SFX.block(); sparks(hx, hy, "#cfd6ff", 6, 120); spawnHitSparks(hx, hy, "#cfd6ff", 3); def.vx = att.face * 90 * (1 - def.stats.kbResist); att.vx = -att.face * 40; /* BLOCK PUSHBACK: defender was already pushed (90, kbResist-scaled); attacker now also recoils slightly on a blocked hit, so blocked jabs cannot pin a defender in the corner forever */ }
   else{
     // armor: a Breaking Strike in progress shrugs off one hit
     if(def.state==="attack" && def.atk==="break" && def.armor > 0){
@@ -2797,15 +2798,44 @@ function drawKit(t){
   ctx.restore();
   if(Math.random() < 0.5) particles.push({ kind:"spark", x:kit.x+(Math.random()*24-12), y:kit.y-16, vx:0, vy:-30, t:0, ttl:300, color:"#7dff8a" });
 }
-function drawHealthBar(f, x, y, w, alignRight){
+/* ================= GHOST BAR — Street Fighter-style recent-damage drain =================
+   ghostHp is VISUAL ONLY: nothing in game logic ever reads it. On damage it
+   holds at the pre-hit value for ~250ms, then drains down to hp over ~750ms,
+   so the pale segment between hp and ghostHp shows exactly what a hit just
+   took. Healing snaps ghostHp straight up to hp (no trailing ghost). At 0 HP
+   the ghost freezes with the K.O. treatment. Under prefers-reduced-motion it
+   snaps instantly — no lingering animation. */
+const GHOST_HOLD_MS = 250, GHOST_DRAIN_MS = 750;
+function ghostReducedMotion(){
+  return typeof window !== "undefined" && !!window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+function updateGhostHp(f, nowMs, reduced){
+  if(f.ghostHp === undefined || f.ghostHp === null){ f.ghostHp = f.hp; f._ghostSeenHp = f.hp; f._ghostHoldUntil = 0; f._ghostDrainStart = 0; f._ghostDrainFrom = f.hp; }
+  if(f.hp >= f.ghostHp){ f.ghostHp = f.hp; f._ghostSeenHp = f.hp; f._ghostHoldUntil = 0; f._ghostDrainStart = 0; f._ghostDrainFrom = f.hp; return f.ghostHp; }
+  if(f.hp <= 0) return f.ghostHp; /* K.O.: freeze */
+  if(reduced === undefined) reduced = ghostReducedMotion();
+  if(reduced){ f.ghostHp = f.hp; f._ghostSeenHp = f.hp; f._ghostHoldUntil = 0; f._ghostDrainStart = 0; f._ghostDrainFrom = f.hp; return f.ghostHp; }
+  if(f._ghostSeenHp === undefined) f._ghostSeenHp = f.ghostHp;
+  if(f.hp < f._ghostSeenHp){ f._ghostSeenHp = f.hp; f._ghostHoldUntil = nowMs + GHOST_HOLD_MS; f._ghostDrainStart = 0; f._ghostDrainFrom = f.ghostHp; }
+  if(!f._ghostDrainStart){
+    if(nowMs < (f._ghostHoldUntil || 0)) return f.ghostHp; /* still holding at the pre-hit value */
+    f._ghostDrainStart = nowMs; f._ghostDrainFrom = f.ghostHp;
+  }
+  const p = Math.min(1, Math.max(0, (nowMs - f._ghostDrainStart) / GHOST_DRAIN_MS));
+  f.ghostHp = Math.max(f.hp, f._ghostDrainFrom + (f.hp - f._ghostDrainFrom) * p);
+  if(p >= 1){ f.ghostHp = f.hp; f._ghostDrainStart = 0; f._ghostHoldUntil = 0; f._ghostDrainFrom = f.hp; }
+  return f.ghostHp;
+}
+function drawHealthBar(f, x, y, w, alignRight, t){
   const frac = Math.max(0, f.hp / f.maxHp);
-  f._ghost = f._ghost === undefined ? frac : Math.max(frac, f._ghost - 0.0035);
-  if(f._ghost < frac) f._ghost = frac;
+  updateGhostHp(f, (t === undefined ? performance.now() : t));
+  const gfrac = Math.max(frac, Math.min(1, f.ghostHp / f.maxHp));
+  f._ghost = gfrac; /* legacy fraction mirror */
   ctx.save();
   ctx.fillStyle = "rgba(8,6,24,0.72)"; roundRect(ctx, x-4, y-20, w+8, 66, 10); ctx.fill();
   ctx.fillStyle = "#0f0c28"; roundRect(ctx, x, y, w, 17, 8); ctx.fill();
-  const gw = w * f._ghost, fw = w * frac;
-  ctx.fillStyle = "#e8e3d8"; if(alignRight) roundRect(ctx, x+w-gw, y, gw, 17, 8); else roundRect(ctx, x, y, gw, 17, 8); ctx.fill();
+  const gw = w * gfrac, fw = w * frac;
+  ctx.fillStyle = "#f3ead2"; if(alignRight) roundRect(ctx, x+w-gw, y, gw, 17, 8); else roundRect(ctx, x, y, gw, 17, 8); ctx.fill(); /* pale cream ghost segment, drawn under the real HP fill so only the just-lost stretch shows */
   ctx.fillStyle = frac > 0.3 ? "#58c96b" : "#ff5d6c";
   if(alignRight) roundRect(ctx, x+w-fw, y, fw, 17, 8); else roundRect(ctx, x, y, fw, 17, 8); ctx.fill();
   ctx.fillStyle = "#fff"; ctx.font = "800 13px system-ui"; ctx.textAlign = alignRight ? "right" : "left";
@@ -2922,8 +2952,8 @@ function render(t){
   for(const sp of inkSplashes){ const ip = sp.t/sp.ttl; ctx.save(); ctx.globalAlpha = (1-ip)*0.85; ctx.translate(sp.x, sp.y); ctx.scale(sp.face, 1); ctx.fillStyle = sp.color; ctx.beginPath(); ctx.moveTo(-14, 0); ctx.quadraticCurveTo(40+ip*90, -22-ip*10, 96+ip*130, -4); ctx.quadraticCurveTo(40+ip*90, 10, -14, 6); ctx.closePath(); ctx.fill(); ctx.restore(); }
   for(const cb of comicBursts){ const ct = cb.t/cb.ttl; const over = ct < 0.4 ? 0.35 + (ct/0.4)*1.15 : 1.5 - (ct-0.4)*0.8; const csc = cb.scale * Math.min(1.5, over); ctx.save(); ctx.globalAlpha = ct > 0.75 ? Math.max(0, (1-ct)/0.25) : 1; ctx.translate(cb.x, cb.y); ctx.rotate(cb.rot + ct*0.35); ctx.scale(csc, csc); ctx.beginPath(); const spikes = 18; for(let i=0;i<spikes*2;i++){ const ang = (i/(spikes*2))*Math.PI*2, rad = i%2 ? 30 : 54; const px = Math.cos(ang)*rad, py = Math.sin(ang)*rad*0.82; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); } ctx.closePath(); ctx.fillStyle = cb.color; ctx.fill(); ctx.save(); ctx.clip(); ctx.fillStyle = "rgba(20,16,48,0.20)"; for(let hdx=-56; hdx<=56; hdx+=7) for(let hdy=-46; hdy<=46; hdy+=7){ ctx.beginPath(); ctx.arc(hdx + (((hdy/7)|0)%2 ? 3.5 : 0), hdy, 1.6, 0, 7); ctx.fill(); } ctx.restore(); ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3.5; ctx.stroke(); ctx.fillStyle = "#141130"; ctx.font = "900 19px system-ui"; ctx.textAlign = "center"; ctx.fillText(cb.word, 0, 7); ctx.restore(); }
   if(fighters.length === 2 && phase!=="menu"){
-    drawHealthBar(fighters[0], 18, 26, 380, false);
-    drawHealthBar(fighters[1], W-398, 26, 380, true);
+    drawHealthBar(fighters[0], 18, 26, 380, false, t);
+    drawHealthBar(fighters[1], W-398, 26, 380, true, t);
     ctx.save();
     ctx.fillStyle = "rgba(8,6,24,0.72)"; roundRect(ctx, W/2-36, 58, 72, 44, 10); ctx.fill();
     if(mode==="training"){

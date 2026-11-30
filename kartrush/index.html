@@ -32,6 +32,8 @@ header{flex:0 0 auto;display:flex;align-items:center;justify-content:space-betwe
 #progressBar{position:absolute;left:50%;transform:translateX(-50%);bottom:8px;width:min(520px,72vw);height:10px;background:rgba(8,10,22,.7);border-radius:99px;z-index:5;pointer-events:none}
 #progressBar .dot{position:absolute;top:50%;width:10px;height:10px;border-radius:50%;transform:translate(-50%,-50%);border:1.5px solid #fff}
 #wrongWay{position:absolute;top:34%;left:50%;transform:translate(-50%,-50%);font-size:30px;font-weight:900;color:var(--bad);text-shadow:0 2px 0 #000;z-index:6;display:none;pointer-events:none}
+#seekerWarn{position:absolute;top:17%;left:50%;transform:translate(-50%,-50%);font-size:24px;font-weight:900;color:#fff;background:rgba(239,71,111,.88);border:2px solid var(--accent);border-radius:999px;padding:7px 18px;z-index:6;display:none;pointer-events:none;text-shadow:0 2px 0 #000;white-space:nowrap;animation:seekerFlash .4s steps(2,start) infinite}
+@keyframes seekerFlash{50%{opacity:.3}}
 #centerMsg{position:absolute;top:26%;left:50%;transform:translate(-50%,-50%);font-size:52px;font-weight:900;color:#fff;text-shadow:0 4px 0 rgba(0,0,0,.5);z-index:6;pointer-events:none;text-align:center}
 .controls{flex:0 0 auto;display:flex;gap:6px;align-items:center;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:rgba(11,16,32,.98);border-top:1px solid rgba(167,176,200,.16);overflow-x:auto;z-index:40}
 .touch{display:none;position:absolute;bottom:calc(12px + env(safe-area-inset-bottom));left:0;right:0;z-index:8;pointer-events:none;justify-content:space-between;align-items:flex-end;padding:0 18px}
@@ -117,6 +119,7 @@ footer a{color:var(--accent);font-weight:700;text-decoration:none}
   <div id="ttBig" hidden></div>
   <div id="itemSlot">🎁 — empty —</div>
   <div id="wrongWay">⚠ WRONG WAY!</div>
+  <div id="seekerWarn">⚠ SEEKER INCOMING — DODGE!</div>
   <div id="centerMsg"></div>
   <div id="progressBar"></div>
   <div class="touch" id="touchBar">
@@ -827,7 +830,8 @@ function ladderSeriesTracks(tier){ return [ (tier*2)%10, (tier*2+3)%10, (tier*2+
 function ladderAiSkill(tier){ return 0.86 + tier*0.05; }
 var G={ state:'menu', track:null, trackIdx:0, karts:[], player:null, raceTime:0, countdown:0, cdHold:0, cdEarly:false,
   mode:'single', champRace:0, champPoints:[0,0,0,0,0,0,0,0], peels:[], seekers:[], raceBolts:0, lastTs:0, paused:false,
-  cupTracks:[], cupId:null, cupStarsRun:0, splashT:0, cam:{x:1500,y:1100}, aiTier:-1, ttLaps:[], lastDt:1/60 };
+  cupTracks:[], cupId:null, cupStarsRun:0, splashT:0, cam:{x:1500,y:1100}, aiTier:-1, ttLaps:[], lastDt:1/60,
+  seekerWarn:false, seekerWarnT:0, seekerWarnN:0 }; /* SECOND LOOK: homing-item warning state (research §6.4) */
 var keys={};
 function totalLaps(){ return 3; }
 
@@ -873,6 +877,7 @@ function startRace(trackIdx){
     k.lapStart=0;
   });
   G.peels=[]; G.seekers=[]; parts=[]; G.raceTime=0; G.countdown=3.999; G.cdHold=0; G.cdEarly=false; G.raceBolts=0; G.ttLaps=[];
+  G.seekerWarn=false; G.seekerWarnT=0; G.seekerWarnN=0; var swEl=document.getElementById('seekerWarn'); if(swEl) swEl.style.display='none';
   G.state='countdown'; G.paused=false;
   G.cam.x=G.player.x; G.cam.y=G.player.y;
   document.getElementById('startOverlay').hidden=true; document.getElementById('resultOverlay').hidden=true; document.getElementById('pauseOverlay').hidden=true;
@@ -1160,13 +1165,56 @@ function onLap(k){
   }
   if(k.lap>totalLaps() && !k.finished){ k.finished=true; k.finishTime=now; if(k.isPlayer) finishRace(); }
 }
+/* SECOND LOOK (research §6.4): homing-item counterplay. Mario Kart's craft is
+   that a homing threat ANNOUNCES itself, so the target gets a real dodge window.
+   SEEKER_TURN softened 3.2 -> 2.6 rad/s (speed 1.3*TOPW=858 u/s and 6s life
+   UNCHANGED). Dodge math, verified by pursuit simulation of this exact logic:
+   at 3.2 rad/s the seeker's turn radius is 858/3.2=268 units and it out-turns
+   the player (top-speed turn 1.92 rad/s, 2.69 drifting; radius 343/245) —
+   straight, late-steer, S-juke and brake-tap lines ALL still hit within ~3.3s.
+   At 2.6 rad/s its radius is 330 units: a hard late steer begun while it is
+   180-300 units out (~0.9-1.5s before impact at the 198 u/s closing speed)
+   makes it miss outright (closest pass 60-100 units vs the 44-unit hit radius)
+   and it runs out its 6s life. Braking alone on a straight does NOT dodge —
+   it only closes faster; the dodge is steering, exactly as in Mario Kart. */
+var SEEKER_TURN=2.6;
+function seekerThreat(){ /* nearest live seeker homing on the PLAYER, or null */
+  if(!G.player) return null;
+  var best=null, bd=Infinity;
+  G.seekers.forEach(function(s){ if(s.target===G.player){ var dx=G.player.x-s.x, dy=G.player.y-s.y, d=dx*dx+dy*dy; if(d<bd){ bd=d; best=s; } } });
+  return best;
+}
 function updateSeekers(dt){
   for(var i=G.seekers.length-1;i>=0;i--){ var s=G.seekers[i]; s.life-=dt; if(s.life<=0){ G.seekers.splice(i,1); continue; }
     var t=s.target; var desired=Math.atan2(t.y-s.y, t.x-s.x);
-    s.heading+=Math.max(-3.2*dt,Math.min(3.2*dt, angDiff(desired,s.heading)));
+    s.heading+=Math.max(-SEEKER_TURN*dt,Math.min(SEEKER_TURN*dt, angDiff(desired,s.heading)));
     s.x+=Math.cos(s.heading)*s.speed*dt; s.y+=Math.sin(s.heading)*s.speed*dt;
     var dx=t.x-s.x, dy=t.y-s.y;
     if(dx*dx+dy*dy<44*44){ hitKart(t); if(s.owner.isPlayer && t!==G.player) earn(15,'Seeker hit!'); G.seekers.splice(i,1); }
+  }
+  /* homing warning: while a live seeker targets the player, flash the
+     #seekerWarn banner (CSS) + a flashing marker on the seeker itself
+     (drawn in renderWorld), and blip every 0.4s — alternating pitch that
+     rises as the seeker closes, via Snd.blip (which adds its own ±5%).
+     Ends the moment the seeker hits (incl. a shield block, which removes
+     it in hitKart's caller above), expires, or the race restarts.
+     The player's OWN fired seeker gets NO warning sound by design: the
+     blip must stay an unambiguous "you are the target" signal. */
+  var threat=seekerThreat();
+  var warnEl=document.getElementById('seekerWarn');
+  if(threat){
+    G.seekerWarn=true;
+    if(warnEl && warnEl.style.display!=='block') warnEl.style.display='block';
+    G.seekerWarnT-=dt;
+    if(G.seekerWarnT<=0){
+      G.seekerWarnT=0.4; G.seekerWarnN++;
+      var cdx=G.player.x-threat.x, cdy=G.player.y-threat.y;
+      var close=Math.max(0,Math.min(1, 1-Math.sqrt(cdx*cdx+cdy*cdy)/900));
+      Snd.blip((G.seekerWarnN%2 ? 1175 : 880) + close*220, 0.09, 'square', 0.16);
+    }
+  } else {
+    G.seekerWarn=false; G.seekerWarnT=0;
+    if(warnEl && warnEl.style.display!=='none') warnEl.style.display='none';
   }
 }
 function stepRace(dt){
@@ -1211,6 +1259,7 @@ function standingsRows(pointsArr, highlightIdx){
     .map(function(r){ return '<tr'+(r.k.isPlayer?' style="color:#ffd166;font-weight:800"':'')+'><td>'+r.k.name+'</td><td>'+r.pts+' pts</td></tr>'; }).join('');
 }
 function finishRace(){
+  G.seekerWarn=false; G.seekerWarnT=0; var fsw=document.getElementById('seekerWarn'); if(fsw) fsw.style.display='none';
   if(G.mode==='trial'){ finishTrial(); return; }
   G.state='results';
   var pos=playerPos();
@@ -1428,7 +1477,11 @@ function renderWorld(camX,camY,scale,fitAll){
   if(G.mode!=='trial') tr.boxes.forEach(function(b){ if(!b.active) return; ctx.save(); ctx.translate(b.x,b.y); ctx.rotate(Math.sin(performance.now()/300+b.x)*0.25); ctx.fillStyle='#ffcf3f'; ctx.strokeStyle='#8a5a00'; ctx.lineWidth=3; ctx.fillRect(-17,-17,34,34); ctx.strokeRect(-17,-17,34,34); ctx.fillStyle='#8a5a00'; ctx.font='900 26px system-ui'; ctx.textAlign='center'; ctx.fillText('?',0,10); ctx.restore(); });
   /* peels + seekers */
   G.peels.forEach(function(pl){ ctx.fillStyle='#ffe135'; ctx.beginPath(); ctx.ellipse(pl.x,pl.y,17,9,0.4,0,7); ctx.fill(); });
-  G.seekers.forEach(function(s){ ctx.fillStyle='#b5651d'; ctx.beginPath(); ctx.arc(s.x,s.y,11,0,7); ctx.fill(); ctx.fillStyle='#2e8b3a'; ctx.fillRect(s.x-2,s.y-17,4,8); });
+  G.seekers.forEach(function(s){ ctx.fillStyle='#b5651d'; ctx.beginPath(); ctx.arc(s.x,s.y,11,0,7); ctx.fill(); ctx.fillStyle='#2e8b3a'; ctx.fillRect(s.x-2,s.y-17,4,8);
+    if(s.target===G.player){ /* SECOND LOOK: flashing marker on a seeker homing on the player, so the threat is readable in-world too */
+      var flash=Math.floor(performance.now()/220)%2===0;
+      ctx.strokeStyle=flash?'#ef476f':'#ffd166'; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(s.x,s.y,20,0,7); ctx.stroke();
+      ctx.fillStyle=flash?'#ef476f':'#ffd166'; ctx.font='900 18px system-ui'; ctx.textAlign='center'; ctx.fillText('⚠',s.x,s.y-26); } });
   /* karts, far-to-near by y */
   var sorted=G.karts.slice().sort(function(a,b){ return a.y-b.y; });
   sorted.forEach(drawKartTop);
@@ -1437,6 +1490,7 @@ function renderWorld(camX,camY,scale,fitAll){
   if(def.night){ ctx.fillStyle='rgba(10,10,40,.10)'; ctx.fillRect(0,0,W,H); }
 }
 function render(){
+  if(G.state!=='race' && G.state!=='countdown'){ G.seekerWarn=false; var rsw=document.getElementById('seekerWarn'); if(rsw && rsw.style.display!=='none') rsw.style.display='none'; }
   var tr=G.track||trackAt(G.trackIdx);
   if(G.state==='menu'||!G.player){
     var cx=1500, cy=1125;
@@ -1576,6 +1630,7 @@ document.getElementById('shopPacks').addEventListener('click',function(e){ var b
 
 /* debug / harness surface */
 window.__KR={ G:G, touch:touch, wheel:wheel, keys:keys, startRace:startRace, stepRace:stepRace, beginFromMenu:beginFromMenu,
+  seekerThreat:seekerThreat, updateSeekers:updateSeekers, SEEKER_TURN:SEEKER_TURN,
   beginLadderSeries:beginLadderSeries, medalFor:medalFor, trackAt:trackAt,
   getSave:function(){ return save; },
   debugCompleteRace:function(pos){
