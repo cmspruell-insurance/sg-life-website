@@ -1642,7 +1642,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   /* FUN PASS (shmup spec 9.1): hitbox is a 3-5px core, NOT the sprite. */
   var PLAYER_HITBOX_R = 4;
   var GRAZE_R = 30; /* near-miss band around the core */
-  var runTime = 0, grazeCount = 0, firstPowerDropped = false, recoveryT = 0, steerPid = null;
+  var runTime = 0, grazeCount = 0, firstPowerDropped = false, recoveryT = 0, steerPid = null, steerSeenT = 0;
   /* VFX upgrade (visual only) */
   var shakeAmp = 4, shakeDur = 0.3, hitStopT = 0, slowMoT = 0, timeScale = 1, vignetteT = 0;
   var casings = [], bursts = [], particlePool = [], casingPool = [];
@@ -1655,7 +1655,11 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     return { t:t, scale:(merged?1.3:1) + Math.min(10,t)*0.062 + Math.min(6,over)*0.03,
       barrelLen: 7 + Math.min(10,t)*3.8 + Math.min(8,over)*1.8, barrelW: 3 + Math.min(10,t)*0.95 + Math.min(6,over)*0.5,
       pods: t>=9?4 : t>=7?3 : t>=5?2 : t>=3?1 : 0, armor: t>=8?3 : t>=6?2 : t>=4?1 : 0,
-      flame: 1 + Math.min(10,t)*0.16 + Math.min(6,over)*0.08 };
+      flame: 1 + Math.min(10,t)*0.16 + Math.min(6,over)*0.08,
+      /* EVOLUTION: the silhouette itself grows — wings span wider, the hull
+         stretches longer and broader, so tier 1 / 5 / 10 are three visibly
+         different machines, not one ship with trinkets */
+      wingSpan: 24 + Math.min(10,t)*1.8, hullLen: 24 + Math.min(10,t)*0.7, hullW: 6 + Math.min(10,t)*0.22, hullTail: 16 + Math.min(10,t)*0.3 };
   }
   var lastT = 0, rafId = null, pointerSeen = false;
   var bgStars = [];
@@ -3257,11 +3261,28 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var growth = shipGrowth(p.gun, merged);
     var sc = growth.scale + stage * 0.03;
     ctx.scale(sc, sc);
+    if (growth.t >= 9){
+      /* OMEGA aura (top tier): a radiant heat glow behind the whole machine */
+      var auraG = ctx.createRadialGradient(0, 0, 4, 0, 0, 48);
+      auraG.addColorStop(0, 'rgba(255,170,40,0.30)'); auraG.addColorStop(1, 'rgba(255,170,40,0)');
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = auraG;
+      ctx.beginPath(); ctx.arc(0, 0, 48, 0, 6.283); ctx.fill(); ctx.restore();
+    }
     var fl = (10 + Math.random() * 8) * growth.flame;
     ctx.fillStyle = '#fb8500';
-    ctx.shadowColor = '#fb8500'; ctx.shadowBlur = p.gun >= 7 ? 14 : 6;
+    ctx.shadowColor = '#fb8500'; ctx.shadowBlur = 6 + growth.t * 1.8; /* engine glow intensifies per tier */
     ctx.beginPath(); ctx.moveTo(-5 - growth.t * 0.3, 16); ctx.lineTo(0, 16 + fl); ctx.lineTo(5 + growth.t * 0.3, 16); ctx.closePath(); ctx.fill();
     ctx.shadowBlur = 0;
+    if (growth.t >= 7){
+      /* EVOLUTION: wing-root thrusters light up at tier 8+ — three flames, not one */
+      var fl2 = (6 + Math.random() * 5) * (0.7 + growth.t * 0.08);
+      ctx.fillStyle = '#fb8500';
+      ctx.beginPath(); ctx.moveTo(-15, 15); ctx.lineTo(-11.5, 15 + fl2); ctx.lineTo(-8, 15); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(8, 15); ctx.lineTo(11.5, 15 + fl2); ctx.lineTo(15, 15); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffd43b';
+      ctx.beginPath(); ctx.moveTo(-12.5, 15); ctx.lineTo(-11.5, 15 + fl2 * 0.55); ctx.lineTo(-10.5, 15); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(10.5, 15); ctx.lineTo(11.5, 15 + fl2 * 0.55); ctx.lineTo(12.5, 15); ctx.closePath(); ctx.fill();
+    }
     /* hull armor bulk by tier */
     if (growth.armor >= 1){ ctx.fillStyle = pal.wing; ctx.fillRect(-13, 2, 5, 12); ctx.fillRect(8, 2, 5, 12); }
     if (growth.armor >= 2){ ctx.fillStyle = '#ffd43b'; ctx.fillRect(-14, 6, 6, 4); ctx.fillRect(8, 6, 6, 4); }
@@ -3272,9 +3293,27 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       ctx.fillStyle = '#ffd43b';
       ctx.fillRect(-46, -4, 4, 8); ctx.fillRect(42, -4, 4, 8); ctx.fillRect(-38, 12, 5, 7); ctx.fillRect(33, 12, 5, 7);
     }
+    var wsp = growth.wingSpan;
     ctx.fillStyle = pal.wing;
-    ctx.beginPath(); ctx.moveTo(-6, -2); ctx.lineTo(-24, 12); ctx.lineTo(-24, 16); ctx.lineTo(-6, 12); ctx.closePath(); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(6, -2); ctx.lineTo(24, 12); ctx.lineTo(24, 16); ctx.lineTo(6, 12); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-6, -2); ctx.lineTo(-wsp, 12); ctx.lineTo(-wsp, 16); ctx.lineTo(-6, 12); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(6, -2); ctx.lineTo(wsp, 12); ctx.lineTo(wsp, 16); ctx.lineTo(6, 12); ctx.closePath(); ctx.fill();
+    if (growth.t >= 5){
+      /* EVOLUTION (tier 6+): a second, swept rear wing + glowing wing trim —
+         the planform itself changes, readable in a screenshot */
+      ctx.save(); ctx.globalAlpha = 0.72; ctx.fillStyle = pal.wing;
+      ctx.beginPath(); ctx.moveTo(-7, 10); ctx.lineTo(-wsp * 0.84, 20); ctx.lineTo(-wsp * 0.84, 23.5); ctx.lineTo(-7, 17); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(7, 10); ctx.lineTo(wsp * 0.84, 20); ctx.lineTo(wsp * 0.84, 23.5); ctx.lineTo(7, 17); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = pal.cockpit; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(-6, -2); ctx.lineTo(-wsp, 12); ctx.moveTo(6, -2); ctx.lineTo(wsp, 12); ctx.stroke();
+    }
+    if (growth.t >= 8){
+      /* EVOLUTION (tier 9+): crown tail fins with accent tips */
+      ctx.fillStyle = pal.wing;
+      ctx.beginPath(); ctx.moveTo(-growth.hullW, 6); ctx.lineTo(-growth.hullW - 8, 16); ctx.lineTo(-growth.hullW - 8, 20); ctx.lineTo(-growth.hullW, 15); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(growth.hullW, 6); ctx.lineTo(growth.hullW + 8, 16); ctx.lineTo(growth.hullW + 8, 20); ctx.lineTo(growth.hullW, 15); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = pal.cockpit; ctx.fillRect(-growth.hullW - 8, 18.4, 8, 1.8); ctx.fillRect(growth.hullW, 18.4, 8, 1.8);
+    }
     if (meta.owned.wing){
       ctx.fillStyle = '#ffd43b';
       ctx.fillRect(-27, 4, 4, 9); ctx.fillRect(23, 4, 4, 9);
@@ -3330,9 +3369,14 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       ctx.fillRect(-1, -33, 2, 5);
     }
     ctx.fillStyle = pal.body;
-    ctx.beginPath(); ctx.moveTo(0, -24); ctx.lineTo(6, 4); ctx.lineTo(5, 16); ctx.lineTo(-5, 16); ctx.lineTo(-6, 4); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, -growth.hullLen); ctx.lineTo(growth.hullW, 4); ctx.lineTo(growth.hullW - 1, growth.hullTail); ctx.lineTo(-(growth.hullW - 1), growth.hullTail); ctx.lineTo(-growth.hullW, 4); ctx.closePath(); ctx.fill();
     ctx.fillStyle = pal.cockpit;
-    ctx.beginPath(); ctx.arc(0, -8, 4.4, 0, 6.283); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -8, 4.4 + growth.t * 0.18, 0, 6.283); ctx.fill();
+    if (growth.t >= 5){
+      /* EVOLUTION (tier 6+): the canopy gains a glowing armored ring */
+      ctx.strokeStyle = pal.cockpit; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(0, -8, 6.2 + growth.t * 0.12, 0, 6.283); ctx.stroke();
+    }
     /* GFX UPGRADE: shaded fuselage — specular streak, canopy glint, panel
        lines, wing-tip shade. Silhouette and hitbox untouched. */
     ctx.fillStyle = 'rgba(255,255,255,0.28)';
@@ -3342,8 +3386,14 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     ctx.strokeStyle = 'rgba(10,20,40,0.35)'; ctx.lineWidth = 0.9;
     ctx.beginPath(); ctx.moveTo(-5, 3); ctx.lineTo(5, 3); ctx.moveTo(-4.4, 10); ctx.lineTo(4.4, 10); ctx.stroke();
     ctx.fillStyle = 'rgba(8,14,28,0.20)';
-    ctx.beginPath(); ctx.moveTo(-24, 12); ctx.lineTo(-15, 9); ctx.lineTo(-15, 16); ctx.lineTo(-24, 16); ctx.closePath(); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(24, 12); ctx.lineTo(15, 9); ctx.lineTo(15, 16); ctx.lineTo(24, 16); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-wsp, 12); ctx.lineTo(-wsp * 0.62, 9); ctx.lineTo(-wsp * 0.62, 16); ctx.lineTo(-wsp, 16); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(wsp, 12); ctx.lineTo(wsp * 0.62, 9); ctx.lineTo(wsp * 0.62, 16); ctx.lineTo(wsp, 16); ctx.closePath(); ctx.fill();
+    if (growth.t >= 6){
+      /* EVOLUTION (tier 7+): a dorsal spine fin runs the hull's length */
+      ctx.fillStyle = pal.wing;
+      ctx.beginPath(); ctx.moveTo(0, -growth.hullLen + 3); ctx.lineTo(2.4, -4); ctx.lineTo(0, -1); ctx.lineTo(-2.4, -4); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = pal.cockpit; ctx.fillRect(-0.8, -growth.hullLen + 3, 1.6, 5);
+    }
     /* FUN PASS 9.1: the hitbox core dot — always visible, exactly PLAYER_HITBOX_R */
     ctx.save();
     ctx.globalAlpha = 1;
@@ -3358,24 +3408,24 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     ctx.fillStyle = '#ffb703';
     for (var bo = 0; bo < tierDraw.offsets.length; bo++){
       var bx2 = tierDraw.offsets[bo];
-      ctx.fillRect(bx2 - growth.barrelW / 2, -24 - growth.barrelLen, growth.barrelW, growth.barrelLen + 7);
+      ctx.fillRect(bx2 - growth.barrelW / 2, -growth.hullLen - growth.barrelLen, growth.barrelW, growth.barrelLen + 7);
     }
     ctx.fillStyle = '#ffe66d';
-    ctx.fillRect(-growth.barrelW/2, -24 - growth.barrelLen - 2, growth.barrelW, 3);
+    ctx.fillRect(-growth.barrelW/2, -growth.hullLen - growth.barrelLen - 2, growth.barrelW, 3);
     if (kit.incendiary){
       /* INCENDIARY (tier 7+): glowing heat bands wrap the main barrels —
          the shells themselves are the fire, and the ship shows it */
       ctx.save(); ctx.shadowColor = '#fb8500'; ctx.shadowBlur = 8; ctx.fillStyle = '#fb8500';
       for (var ib = 0; ib < tierDraw.offsets.length; ib++)
-        ctx.fillRect(tierDraw.offsets[ib] - growth.barrelW / 2 - 1, -24 - growth.barrelLen * 0.8, growth.barrelW + 2, 3.2);
+        ctx.fillRect(tierDraw.offsets[ib] - growth.barrelW / 2 - 1, -growth.hullLen - growth.barrelLen * 0.8, growth.barrelW + 2, 3.2);
       ctx.restore();
     }
     /* glowing energy coils wrap the barrels (tier 6+), fat muzzle brakes on top tiers (tier 9+) */
     if (growth.t >= 5){
       ctx.save(); ctx.shadowColor = '#7bf1ff'; ctx.shadowBlur = 10; ctx.fillStyle = '#7bf1ff';
-      for (var co2 = 0; co2 < tierDraw.offsets.length; co2++){ var cx2 = tierDraw.offsets[co2]; ctx.fillRect(cx2 - growth.barrelW/2 - 1.5, -24 - growth.barrelLen * 0.45, growth.barrelW + 3, 3); if (growth.t >= 7) ctx.fillRect(cx2 - growth.barrelW/2 - 1.5, -24 - growth.barrelLen * 0.72, growth.barrelW + 3, 3); }
+      for (var co2 = 0; co2 < tierDraw.offsets.length; co2++){ var cx2 = tierDraw.offsets[co2]; ctx.fillRect(cx2 - growth.barrelW/2 - 1.5, -growth.hullLen - growth.barrelLen * 0.45, growth.barrelW + 3, 3); if (growth.t >= 7) ctx.fillRect(cx2 - growth.barrelW/2 - 1.5, -growth.hullLen - growth.barrelLen * 0.72, growth.barrelW + 3, 3); }
       ctx.restore();
-      if (growth.t >= 8){ ctx.fillStyle = '#ffd43b'; for (var mb = 0; mb < tierDraw.offsets.length; mb++){ var mx3 = tierDraw.offsets[mb]; ctx.fillRect(mx3 - growth.barrelW/2 - 2.5, -24 - growth.barrelLen - 3, growth.barrelW + 5, 4); } }
+      if (growth.t >= 8){ ctx.fillStyle = '#ffd43b'; for (var mb = 0; mb < tierDraw.offsets.length; mb++){ var mx3 = tierDraw.offsets[mb]; ctx.fillRect(mx3 - growth.barrelW/2 - 2.5, -growth.hullLen - growth.barrelLen - 3, growth.barrelW + 5, 4); } }
     }
     if (muzzleT > 0){
       ctx.save();
@@ -3385,7 +3435,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       var mScale = 0.85 + growth.t * 0.38; /* PASS3: muzzle flash scales harder with tier */
       var shellScale = 0.65 + tierDraw.radius * 0.1; /* ESCALATION #2: flash scales with the shell itself */
       for (var mi2 = 0; mi2 < tierDraw.offsets.length; mi2++){
-        var mx = tierDraw.offsets[mi2], my = -24 - growth.barrelLen, mr = (5 + Math.random() * 3) * mScale * shellScale;
+        var mx = tierDraw.offsets[mi2], my = -growth.hullLen - growth.barrelLen, mr = (5 + Math.random() * 3) * mScale * shellScale;
         ctx.beginPath();
         for (var mp = 0; mp < 8; mp++){ var mrr = mp % 2 === 0 ? mr : mr * 0.38, maa = mp / 8 * 6.283 - 1.57; if (mp === 0) ctx.moveTo(mx + Math.cos(maa)*mrr, my + Math.sin(maa)*mrr); else ctx.lineTo(mx + Math.cos(maa)*mrr, my + Math.sin(maa)*mrr); }
         ctx.closePath(); ctx.fill();
@@ -3748,17 +3798,28 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function steer(ev){
     if (!player || dying > 0) return;
     var pt = canvasPoint(ev);
-    player.tx = pt.x;
-    player.ty = pt.y - 64;
+    if (!isFinite(pt.x) || !isFinite(pt.y)) return; /* a zero-size canvas frame must never poison the follow target */
+    player.tx = Math.max(-30, Math.min(GW + 30, pt.x));
+    player.ty = Math.max(-30, Math.min(GH + 30, pt.y - 64));
     pointerSeen = true;
+    steerSeenT = performance.now();
   }
   cv.addEventListener('pointerdown', function(ev){
-    if (steerPid !== null && ev.pointerId != null && ev.pointerId !== steerPid) return;
+    /* FREEZE FIX: a steer pointer that has gone silent for ~1s is dead — its
+       release was lost (OS gesture, browser chrome, a synthetic pointerup
+       with a mismatched id). The fresh touch takes over instantly instead of
+       the ship freezing for the rest of the run. A live stick refreshes
+       steerSeenT every animation frame, so it can never be stolen. */
+    if (steerPid !== null && ev.pointerId != null && ev.pointerId !== steerPid && performance.now() - steerSeenT < 1000) return;
     steerPid = (ev.pointerId != null ? ev.pointerId : 'mouse');
+    steerSeenT = performance.now();
     ev.preventDefault(); steer(ev);
   });
   cv.addEventListener('pointermove', function(ev){
-    if (steerPid !== null && ev.pointerId != null && ev.pointerId !== steerPid) return;
+    if (steerPid !== null && ev.pointerId != null && ev.pointerId !== steerPid){
+      if (!(ev.buttons > 0 && performance.now() - steerSeenT >= 1000)) return;
+      steerPid = ev.pointerId; /* stale holder: adopt the live drag */
+    }
     if (ev.buttons > 0) steer(ev);
   });
   function endSteer(ev){ if (ev.pointerId != null && steerPid !== null && ev.pointerId === steerPid) steerPid = null; }
@@ -4002,10 +4063,10 @@ if (typeof module !== 'undefined' && module.exports){
   /* --- virtual steering stick: synthesizes canvas pointer events --- */
   var stick=$('pcStick'), knob=$('pcStickKnob');
   var sPid=null, sDx=0, sDy=0, rafId=null;
-  function mkEv(type,x,y){
+  function mkEv(type,x,y,pid){
     var ev=null;
-    try{ ev=new PointerEvent(type,{clientX:x,clientY:y,buttons:type==='pointerup'?0:1,bubbles:true,pointerId:sPid||1}); }catch(e){}
-    if(!ev){ ev=new MouseEvent(type,{clientX:x,clientY:y,buttons:type==='pointerup'?0:1,bubbles:true}); }
+    try{ ev=new PointerEvent(type,{clientX:x,clientY:y,buttons:(type==='pointerup'||type==='pointercancel')?0:1,bubbles:true,pointerId:(pid!=null?pid:(sPid||1))}); }catch(e){}
+    if(!ev){ ev=new MouseEvent(type,{clientX:x,clientY:y,buttons:(type==='pointerup'||type==='pointercancel')?0:1,bubbles:true}); }
     return ev;
   }
   function targetPoint(){
@@ -4013,9 +4074,9 @@ if (typeof module !== 'undefined' && module.exports){
     if(!r || !r.width) r={left:0,top:0,width:window.innerWidth||420,height:window.innerHeight||640};
     return { x:r.left + r.width*(0.5 + sDx*0.46), y:r.top + r.height*(0.72 + sDy*0.30) };
   }
-  function dispatchSteer(type){
+  function dispatchSteer(type,pid){
     var p=targetPoint();
-    cv.dispatchEvent(mkEv(type||'pointermove', p.x, p.y));
+    cv.dispatchEvent(mkEv(type||'pointermove', p.x, p.y, pid));
   }
   function steerLoop(){ if(sPid!==null){ dispatchSteer('pointermove'); rafId=requestAnimationFrame(steerLoop); } }
   var STICK_CLAMP=55, STICK_DEAD=10; /* px: spec dead zone ~10, clamp ~50-60 */
@@ -4049,14 +4110,21 @@ if (typeof module !== 'undefined' && module.exports){
       e.preventDefault();
     });
     stick.addEventListener('pointermove',function(e){ if(sPid!==null && (e.pointerId==null || e.pointerId===sPid)) updStick(e); });
-    function endStick(e){
+    function endStick(e,type){
       if(sPid===null || (e.pointerId!=null && e.pointerId!==sPid)) return;
+      /* FREEZE FIX (the ship-stops-mid-play bug): capture the pointer id
+         BEFORE clearing sPid. The old code nulled sPid first, so the
+         synthetic release went out with pointerId 1 — whenever the real
+         touch id was anything else, the game never cleared its steer lock
+         and ignored every later touch: permanent freeze until reload. */
+      var pid=sPid;
       sPid=null; sDx=0; sDy=0; knob.style.transform='translate(-50%,-50%)';
       if(rafId) cancelAnimationFrame(rafId);
-      dispatchSteer('pointerup');
+      dispatchSteer(type||'pointerup', pid);
     }
-    stick.addEventListener('pointerup',endStick);
-    stick.addEventListener('pointercancel',endStick);
+    stick.addEventListener('pointerup',function(e){ endStick(e,'pointerup'); });
+    stick.addEventListener('pointercancel',function(e){ endStick(e,'pointercancel'); });
+    stick.addEventListener('lostpointercapture',function(e){ endStick(e,'pointercancel'); });
   }
 })();
 </script>
