@@ -273,6 +273,7 @@
   <div class="panel" id="gardenPanel" hidden>
     <h3>🌼 Your Word Garden</h3>
     <p>Every word you build plants itself here, so you can see all the words you know. <b><span id="gardenCount">0</span> words</b> so far.</p>
+    <p>🌟 Your words and stones save all by themselves — they're always here when you come back.</p>
     <div id="gardenList"></div>
     <button type="button" class="btn" id="gardenClose" style="margin-top:12px;">Close</button>
   </div>
@@ -526,7 +527,7 @@ function parseChallenge(search){
 }
 
 /* ================= Save / profile / sound (device-local only) ================= */
-function newSave(){ return { meta:{ bank:0, lifetime:0 }, setsLit:{}, learned:[], stats:{ words:0, sets:0 }, daily:{ lastKey:null, streak:0, results:{} } }; }
+function newSave(){ return { meta:{ bank:0, lifetime:0 }, setsLit:{}, learned:[], stats:{ words:0, sets:0 }, daily:{ lastKey:null, streak:0, results:{} }, progress:null }; }
 function loadSave(){
   var s = newSave();
   try {
@@ -538,10 +539,39 @@ function loadSave(){
     if (Array.isArray(d.learned)) s.learned=d.learned.filter(function(w){ return typeof w==='string'; }).slice(0,500);
     if (d.stats){ s.stats.words=d.stats.words|0; s.stats.sets=d.stats.sets|0; }
     if (d.daily){ s.daily.lastKey=d.daily.lastKey||null; s.daily.streak=d.daily.streak|0; if (d.daily.results && typeof d.daily.results==='object') s.daily.results=d.daily.results; }
+    if (d.progress && typeof d.progress==='object') s.progress=d.progress;
     return s;
   } catch(e){ return s; }
 }
 function persistSave(save){ try { if (typeof localStorage!=='undefined') localStorage.setItem(THEME.saveKey, JSON.stringify(save)); } catch(e){} }
+/* ================= Round progress snapshot / restore (auto-save) =================
+   A snapshot is taken every time a round changes (tap, undo, new word/set),
+   so a reload resumes the exact word, letters placed, and hush state. Tile
+   ids are word positions, so any seed restores the same placed letters. */
+function roundSnapshot(round, mode){
+  if (!round) return null;
+  return { mode: mode||'set', setIdx:round.setIdx, wordIdx:round.wordIdx,
+           placed:round.placed.slice(), hushedId:round.hushedId, hushFreed:!!round.hushFreed,
+           tries:round.tries|0, complete:!!round.complete };
+}
+function restoreRound(snap, seed){
+  if (!snap || typeof snap!=='object') return null;
+  var setIdx = snap.setIdx|0, wordIdx = snap.wordIdx|0;
+  if (setIdx<0 || setIdx>=SETS.length) return null;
+  if (wordIdx<0 || wordIdx>=SETS[setIdx].words.length) return null;
+  var round = createRound(setIdx, wordIdx, (seed||0)>>>0, false);
+  if (Array.isArray(snap.placed)){
+    snap.placed.forEach(function(id){
+      var t = tileById(round, id);
+      if (t && !t.used && round.placed.length<round.word.length){ t.used=true; round.placed.push(id); }
+    });
+  }
+  round.hushedId = (typeof snap.hushedId==='number') ? snap.hushedId : -1;
+  round.hushFreed = !!snap.hushFreed || round.hushedId<0;
+  round.tries = snap.tries|0;
+  round.complete = round.placed.length===round.word.length;
+  return round;
+}
 function awardWonder(save, pts){ save.meta.bank+=pts; save.meta.lifetime+=pts; }
 var PROFILE_KEY = THEME.saveKey.replace('-save-', '-profile-');
 var AVATAR_CHOICES = ['🦊','🐰','🦉','🐢','⭐','🌸'];
@@ -579,7 +609,8 @@ if (typeof module!=='undefined' && module.exports){
     createRound:createRound, tapTile:tapTile, removeLast:removeLast, hintFor:hintFor, builtWord:builtWord, nextLetter:nextLetter,
     dateKeyLocal:dateKeyLocal, addDaysKey:addDaysKey, dailySetIndex:dailySetIndex, applyDailyComplete:applyDailyComplete, streakIsBroken:streakIsBroken, hollowGlow:hollowGlow,
     challengeParams:challengeParams, parseChallenge:parseChallenge,
-    newSave:newSave, loadSave:loadSave, awardWonder:awardWonder, litCount:litCount,
+    newSave:newSave, loadSave:loadSave, persistSave:persistSave, awardWonder:awardWonder, litCount:litCount,
+    roundSnapshot:roundSnapshot, restoreRound:restoreRound,
     loadProfile:loadProfile, storeProfile:storeProfile, PROFILE_KEY:PROFILE_KEY, AVATAR_CHOICES:AVATAR_CHOICES,
     loadSound:loadSound, storeSound:storeSound, SOUND_KEY:SOUND_KEY, THEME:THEME };
 }
@@ -641,6 +672,41 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   var msgEl = document.getElementById('msg');
   function $(id){ return document.getElementById(id); }
   function say(t){ msgEl.textContent = t; }
+  /* Auto-save: snapshot the current round into the save on EVERY change. */
+  function persistProgress(){
+    try {
+      save.progress = round ? roundSnapshot(round, mode) : null;
+      if (save.progress){
+        save.progress.date = todayStr();
+        save.progress.sc = (mode==='setchallenge' && typeof setChallenge!=='undefined' && setChallenge) ? { setIdx:setChallenge.setIdx, wonder:setChallenge.wonder, name:setChallenge.name } : null;
+        save.progress.startWonder = (typeof setChallengeStartWonder==='number') ? setChallengeStartWonder : 0;
+      }
+      persistSave(save);
+    } catch(e){}
+  }
+  function restoreSavedProgress(){
+    var snap = save.progress;
+    if (!snap || typeof snap!=='object') return false;
+    if (snap.mode==='daily' && snap.date !== todayStr()) return false;
+    mode = (snap.mode==='daily' || snap.mode==='challenge' || snap.mode==='setchallenge') ? snap.mode : 'set';
+    curSet = snap.setIdx|0;
+    var seed = (mode==='challenge') ? seedFromString('wordhollow:challenge:'+SETS[snap.setIdx].words[snap.wordIdx].w) : seedFor(snap.setIdx, snap.wordIdx);
+    var r = restoreRound(snap, seed);
+    if (!r) return false;
+    if (mode==='setchallenge' && snap.sc){ setChallenge = { setIdx:snap.sc.setIdx|0, wonder:snap.sc.wonder|0, name:String(snap.sc.name||'A friend').slice(0,24) }; setChallengeStartWonder = snap.startWonder|0; }
+    if (r.complete){
+      if (mode==='challenge'){ round=r; renderAll(); say('Challenge complete! Send a challenge back with 📤 Share.'); return true; }
+      if (snap.wordIdx < SETS[snap.setIdx].words.length-1){
+        round = createRound(snap.setIdx, snap.wordIdx+1, seedFor(snap.setIdx, snap.wordIdx+1), false);
+        persistProgress(); renderAll(); say('Next word — listen, then build!');
+        return true;
+      }
+      round = r; renderAll(); onSetComplete(r); return true;
+    }
+    round = r; renderAll();
+    say('Welcome back! Your word is right where you left it.');
+    return true;
+  }
   function todayStr(){ return dateKeyLocal(new Date()); }
   function escHtml(s){ return String(s).replace(/[&<>"']/g, function(ch){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[ch]; }); }
   function avatarHTML(photo, avatar){ if (photo) return '<img src="'+photo+'" alt="">'; return '<span class="p-av">'+(avatar||'👤')+'</span>'; }
@@ -801,6 +867,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function startSet(idx){
     mode='set'; curSet=idx;
     round = createRound(idx, 0, seedFor(idx,0), true);
+    persistProgress();
     $('dailyResult').hidden = true;
     renderAll();
     say(SETS[idx].intro);
@@ -808,6 +875,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function startDaily(){
     mode='daily'; curSet = dailySetIndex(todayStr());
     round = createRound(curSet, 0, seedFor(curSet,0), true);
+    persistProgress();
     renderAll();
     say('Daily Set time! '+SETS[curSet].intro);
     renderDailyResult();
@@ -815,6 +883,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function startChallenge(ch){
     mode='challenge'; curSet = ch.setIdx;
     round = createRound(ch.setIdx, ch.wordIdx, seedFromString('wordhollow:challenge:'+ch.word), false);
+    persistProgress();
     renderAll();
     say('Challenge word! Build '+ch.word.length+' letters. '+SETS[ch.setIdx].intro);
   }
@@ -822,6 +891,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (!gameStarted || helpPaused || !round || round.complete) return;
     var tileEl = $('tile-'+id);
     var res = tapTile(round, id);
+    persistProgress();
     if (!res.ok){
       if (tileEl && tileEl.classList){ tileEl.classList.remove('wobble'); void tileEl.offsetWidth; tileEl.classList.add('wobble'); } tileEl.classList.remove('gentle-wobble'); void tileEl.offsetWidth; tileEl.classList.add('gentle-wobble'); fxPuffAt(tileEl);
       if (res.reason==='hushed'){ say('Shh… Lord Muddle hushed that tile! Build one correct letter and it pops free.'); fireflyReact('wiggle'); }
@@ -839,7 +909,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function doRemove(){
     if (!gameStarted || helpPaused || !round) return;
     var res = removeLast(round);
-    if (res.ok){ renderRound(); say('Letter taken back. No problem at all.'); }
+    if (res.ok){ persistProgress(); renderRound(); say('Letter taken back. No problem at all.'); }
   }
   function onWordComplete(){
     var isNewWord = save.learned.indexOf(round.word)<0;
@@ -859,6 +929,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       if (finishedSet.wordIdx < SETS[finishedSet.setIdx].words.length-1){
         var next = finishedSet.wordIdx+1;
         round = createRound(finishedSet.setIdx, next, seedFor(finishedSet.setIdx, next), false);
+        persistProgress();
         renderAll(); say('Next word — listen, then build!');
       } else onSetComplete(finishedSet);
     }, 1500);
@@ -875,6 +946,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
         save.daily.results[t] = { set:set.id, words:set.words.length, wonder: set.words.length*WONDER_PER_WORD + WONDER_SET_BONUS };
       }
     }
+    save.progress = null; /* set finished — no round to resume */
     persistSave(save);
     renderAll(); renderCircle(set.id);
     (function(){ var pk = packOfSet(set.id); if (pk && pk.id !== 'friends') fxRainbowSweep(); })();
@@ -893,6 +965,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     setChallenge = sc; mode = 'setchallenge'; curSet = sc.setIdx;
     setChallengeStartWonder = save.meta.lifetime;
     round = createRound(sc.setIdx, 0, seedFor(sc.setIdx, 0), true);
+    persistProgress();
     renderAll();
     say('🏆 Set challenge from ' + sc.name + '! Build every word in ' + SETS[sc.setIdx].title + ' — they earned ' + sc.wonder + ' Wonder stars. Can you match them?');
   }
@@ -986,17 +1059,19 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   var pendingAvatar = profile.avatar, pendingPhoto = null;
   function renderProfileChip(){ var a=$('profileAvatar'); if (a) a.innerHTML=avatarHTML(profile.photo, profile.avatar); var n=$('profileName'); if (n) n.textContent = profile.name || 'Set up profile'; }
   function renderProfilePreview(){ var photo = pendingPhoto===null ? profile.photo : pendingPhoto; var name = $('profileNameInput').value.replace(/^\s+|\s+$/g,''); $('profilePreview').innerHTML = avatarHTML(photo, pendingAvatar)+'<span>'+escHtml(name||'Player')+'</span>'; }
-  function renderAvatarOpts(){ var wrap=$('avatarOpts'); wrap.innerHTML=''; AVATAR_CHOICES.forEach(function(av){ var b=document.createElement('button'); b.type='button'; b.className='avatar-opt'+(pendingAvatar===av && !pendingPhoto ? ' sel':''); b.textContent=av; b.addEventListener('click', function(){ pendingAvatar=av; pendingPhoto=''; renderAvatarOpts(); renderProfilePreview(); }); wrap.appendChild(b); }); }
+  function renderAvatarOpts(){ var wrap=$('avatarOpts'); wrap.innerHTML=''; AVATAR_CHOICES.forEach(function(av){ var b=document.createElement('button'); b.type='button'; b.className='avatar-opt'+(pendingAvatar===av && !pendingPhoto ? ' sel':''); b.textContent=av; b.addEventListener('click', function(){ pendingAvatar=av; pendingPhoto=''; profile.avatar=av; profile.photo=''; storeProfile(profile); renderProfileChip(); renderAvatarOpts(); renderProfilePreview(); }); wrap.appendChild(b); }); }
+  /* Auto-save profile on every change — the Save button still works too. */
+  function autoSaveProfile(){ profile.name = $('profileNameInput').value.replace(/^\s+|\s+$/g,'').slice(0,24); profile.avatar = pendingAvatar; if (pendingPhoto!==null) profile.photo = pendingPhoto; storeProfile(profile); renderProfileChip(); }
   function renderProfileStats(){ $('profileStats').innerHTML = '<b>Words built:</b> '+save.stats.words+' · <b>Sets finished:</b> '+save.stats.sets+'<br><b>Stones lit:</b> '+litCount(save)+' of '+SETS.length+' · <b>Lifetime Wonder:</b> '+save.meta.lifetime+'<br><b>Daily streak:</b> '+save.daily.streak+(save.daily.streak===1?' day':' days')+' · <b>Words in your garden:</b> '+save.learned.length; }
   $('profileChip').addEventListener('click', function(){ var opening = togglePanel('profilePanel'); if (opening){ $('profileNameInput').value=profile.name; pendingAvatar=profile.avatar; pendingPhoto=null; renderAvatarOpts(); renderProfilePreview(); renderProfileStats(); } });
-  $('profileNameInput').addEventListener('input', renderProfilePreview);
+  $('profileNameInput').addEventListener('input', function(){ renderProfilePreview(); autoSaveProfile(); });
   $('photoBtn').addEventListener('click', function(){ $('photoInput').click(); });
-  $('photoRemoveBtn').addEventListener('click', function(){ pendingPhoto=''; renderAvatarOpts(); renderProfilePreview(); });
+  $('photoRemoveBtn').addEventListener('click', function(){ pendingPhoto=''; profile.photo=''; storeProfile(profile); renderProfileChip(); renderAvatarOpts(); renderProfilePreview(); });
   $('photoInput').addEventListener('change', function(ev){
     var file = ev.target.files && ev.target.files[0]; ev.target.value='';
     if (!file) return;
     var reader = new FileReader();
-    reader.onload = function(){ var img = new Image(); img.onload = function(){ try { var cv=document.createElement('canvas'); cv.width=96; cv.height=96; var ctx=cv.getContext('2d'); var side=Math.min(img.width,img.height); ctx.drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,0,0,96,96); pendingPhoto=cv.toDataURL('image/jpeg',0.85); renderAvatarOpts(); renderProfilePreview(); say('Photo ready — tap Save profile to keep it on this device.'); } catch(e){ say('That photo could not be used — try another.'); } }; img.onerror=function(){ say('That photo could not be read — try another.'); }; img.src=reader.result; };
+    reader.onload = function(){ var img = new Image(); img.onload = function(){ try { var cv=document.createElement('canvas'); cv.width=96; cv.height=96; var ctx=cv.getContext('2d'); var side=Math.min(img.width,img.height); ctx.drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,0,0,96,96); pendingPhoto=cv.toDataURL('image/jpeg',0.85); autoSaveProfile(); renderAvatarOpts(); renderProfilePreview(); say('Photo saved on this device — it saves all by itself.'); } catch(e){ say('That photo could not be used — try another.'); } }; img.onerror=function(){ say('That photo could not be read — try another.'); }; img.src=reader.result; };
     reader.readAsDataURL(file);
   });
   $('profileSave').addEventListener('click', function(){ profile.name = $('profileNameInput').value.replace(/^\s+|\s+$/g,'').slice(0,24); profile.avatar = pendingAvatar; if (pendingPhoto!==null) profile.photo = pendingPhoto; storeProfile(profile); renderProfileChip(); renderProfilePreview(); renderDailyResult(); say('Profile saved — it stays on this device.'); });
@@ -1042,7 +1117,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   (function(){ if (document.querySelector){ var tm = document.querySelector('.tb-main'); if (tm && !document.getElementById('lvlChip')){ var sp = document.createElement('span'); sp.id = 'lvlChip'; sp.textContent = 'Lv 1'; tm.appendChild(sp); } var ts = document.querySelector('.tb-sub'); if (ts && !document.getElementById('lvlGoal')){ var dv = document.createElement('div'); dv.id = 'lvlGoal'; ts.appendChild(dv); } } })();
   var setChal = null;
   try { var qp = new URLSearchParams(window.location.search); var csId = qp.get('cs'); if (csId && setById(csId)) setChal = { setIdx: SETS.indexOf(setById(csId)), wonder: parseInt(qp.get('cw'), 10) || 0, name: String(qp.get('cn') || 'A friend').slice(0, 24) }; } catch(e){}
-  pendingBoot = function(){ if (setChal) startSetChallenge(setChal); else if (challenge) startChallenge(challenge); else startSet(0); };
+  pendingBoot = function(){ if (setChal) startSetChallenge(setChal); else if (challenge) startChallenge(challenge); else if (restoreSavedProgress()) { /* resumed mid-word */ } else startSet(0); };
   renderHud(); updateLvlChip();
 }
 </script>
