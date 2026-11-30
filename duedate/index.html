@@ -83,6 +83,14 @@ header{padding:10px 0 2px}
 .watchlist li b{color:var(--teal)}
 .watchlist li span{color:#6B857F;font-size:.88rem;white-space:nowrap}
 .watchlist .empty{color:#A9BDB8;text-align:center;font-size:.92rem;border:1.5px dashed var(--line);border-radius:14px;padding:12px;background:transparent}
+/* coverage line */
+.coverage{margin:18px auto 0;max-width:480px;background:var(--amber-soft);border:2px dashed #E4B95E;border-radius:16px;padding:14px 16px;text-align:left}
+.coverage .cov-label{font-size:.78rem;font-weight:900;text-transform:uppercase;letter-spacing:.09em;color:#8A5E08;margin-bottom:6px}
+.coverage .cov-line{color:#6B4A08;font-size:.95rem;line-height:1.9}
+.coverage .cov-on{font-weight:900;color:var(--teal)}
+.coverage button.cov-add{font:inherit;font-size:.9rem;font-weight:800;color:#8A5E08;background:#fff;border:1.5px solid #E4B95E;border-radius:999px;padding:3px 11px;cursor:pointer;white-space:nowrap}
+.coverage button.cov-add:hover{background:#FBE3AC}
+.coverage .cov-count{margin-top:6px;font-weight:900;color:var(--teal);font-size:.92rem}
 /* days of cushion */
 .cushion{max-width:640px;margin:0 auto;background:var(--paper);border:1px solid var(--line);border-radius:28px;box-shadow:var(--shadow-lg);padding:30px 26px 24px;position:relative;overflow:hidden;text-align:left}
 .cushion:before{content:"";position:absolute;inset:0 0 auto 0;height:6px;background:linear-gradient(90deg,var(--teal),var(--amber))}
@@ -228,6 +236,11 @@ body{font-size:17px;line-height:1.6}
       <div class="watchlist">
         <h4>Your watchlist</h4>
         <ul id="watchUl"><li class="empty" id="watchEmpty">Nothing here yet — say a date and watch this fill up.</li></ul>
+      </div>
+      <div class="coverage" id="coverageBox">
+        <div class="cov-label">Your coverage — in every DueDate message</div>
+        <div class="cov-line" id="coverageLine"></div>
+        <div class="cov-count" id="coverageCount"></div>
       </div>
     </div>
   </div>
@@ -580,6 +593,50 @@ function parseSpoken(raw){
       (function(el){ setTimeout(function(){ el.remove(); }, 950); })(s);
     }
   }
+  var COVERAGE = [
+    {key:'passport', label:'Passport', sample:{item:'Passport', verb:'expires', dateStr:'March 2031', headsStr:'December 2030', hasYear:true, date:new Date(2031,2,1)}},
+    {key:'license', label:'Driver license', sample:{item:"Driver's license", verb:'expires', dateStr:'September 2027', headsStr:'June 2027', hasYear:true, date:new Date(2027,8,1)}},
+    {key:'registration', label:'Car registration', sample:{item:'Car registration', verb:'is due', dateStr:'August 2027', headsStr:'May 2027', hasYear:true, date:new Date(2027,7,1)}},
+    {key:'insurance', label:'Insurance renewal', sample:{item:'Insurance', verb:'renews', dateStr:'January 2027', headsStr:'October 2026', hasYear:true, date:new Date(2027,0,1)}},
+    {key:'proflicense', label:'Professional license', sample:{item:'Professional license', verb:'renews', dateStr:'June 2027', headsStr:'March 2027', hasYear:true, date:new Date(2027,5,1)}},
+    {key:'subscription', label:'Subscriptions', sample:{item:'Subscription', verb:'renews', dateStr:'December 2026', headsStr:'September 2026', hasYear:true, date:new Date(2026,11,1)}}
+  ];
+  var watchedCats = {};
+  function categoryForItem(item){
+    var t = (item||'').toLowerCase();
+    if(t.indexOf('passport')>-1) return 'passport';
+    if(t.indexOf('professional')>-1) return 'proflicense';
+    if(t.indexOf('registration')>-1) return 'registration';
+    if(t.indexOf('insurance')>-1) return 'insurance';
+    if(t.indexOf('subscription')>-1) return 'subscription';
+    if(t.indexOf('license')>-1 || t.indexOf('licence')>-1) return 'license';
+    return null;
+  }
+  function renderCoverage(){
+    var line = document.getElementById('coverageLine'), count = document.getElementById('coverageCount');
+    if(!line) return;
+    var parts = [], n = 0;
+    COVERAGE.forEach(function(c){
+      if(watchedCats[c.key]){ parts.push('<span class="cov-on">' + c.label + ' \u2713</span>'); n++; }
+      else { parts.push('No ' + c.label.toLowerCase() + ' watched \u2014 <button type="button" class="cov-add" data-cov="' + c.key + '">add it?</button>'); }
+    });
+    line.innerHTML = parts.join(' \u00B7 ');
+    count.textContent = n + ' of ' + COVERAGE.length + ' covered' + (n < COVERAGE.length ? ' \u2014 every alert you get carries this line, so a gap never hides.' : ' \u2014 full coverage. Nothing standard is unwatched.');
+    var btns = line.querySelectorAll('[data-cov]');
+    for(var i=0;i<btns.length;i++){
+      btns[i].addEventListener('click', function(){
+        var key = this.getAttribute('data-cov');
+        for(var j=0;j<COVERAGE.length;j++){ if(COVERAGE[j].key===key){ var smp = COVERAGE[j].sample; smp.category = key; runCaptureSilent(smp); } }
+      });
+    }
+  }
+  function runCaptureSilent(p){
+    confirmTitle.textContent = 'Got it \u2014 ' + p.item;
+    confirmMeta.textContent = p.verb + ' ' + p.dateStr + ' \u00B7 First heads-up: ' + p.headsStr;
+    confirmCard.classList.remove('show'); void confirmCard.offsetWidth; confirmCard.classList.add('show');
+    status.textContent = 'Watching it. Say another one anytime.';
+    addToWatchlist(p);
+  }
   function addToWatchlist(p){
     var key = p.item + '|' + p.date.toDateString();
     if(seenKeys[key]) return; seenKeys[key] = 1;
@@ -591,6 +648,9 @@ function parseSpoken(raw){
     li.querySelector('b').textContent = p.item;
     li.querySelector('span').textContent = when + ' · first heads-up ' + p.headsStr;
     watchUl.appendChild(li);
+    var cat = p.category || categoryForItem(p.item);
+    if(cat) watchedCats[cat] = 1;
+    renderCoverage();
   }
   function runCapture(text){
     heard.textContent = '\u201C' + text + '\u201D';
@@ -644,6 +704,7 @@ function parseSpoken(raw){
   for(var i=0;i<chips.length;i++){
     chips[i].addEventListener('click', function(){ runCapture(this.getAttribute('data-say')); });
   }
+  renderCoverage();
   var found = document.querySelectorAll('[data-found]');
   for(var j=0;j<found.length;j++){
     (function(card){

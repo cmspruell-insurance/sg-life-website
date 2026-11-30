@@ -211,6 +211,17 @@ footer .legal{font-size:.8rem;color:#B4A3CE;margin-top:10px}
 /* per-person note line inside reminder rows */
 .anote{flex-basis:100%;font-size:.85rem;color:#6B5B78;background:var(--gold-soft);border-radius:10px;padding:7px 12px}
 .anote b{color:#7A4A12}
+/* memory chips + one-tap tone shortcut inside reminder rows */
+.memchips{flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.mchip{display:inline-flex;align-items:center;font-size:.8rem;font-weight:800;color:#4A3A58;background:var(--paper);border:1.5px solid var(--line);border-radius:999px;padding:4px 11px}
+.mchip b{color:var(--deep);margin-right:4px}
+.mchip.tone-now{border-color:var(--rose);background:var(--rose-soft);color:#7A2430}
+.mchip.tone-now b{color:#7A2430}
+.toneadj{display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center}
+.toneadj .talabel{font-size:.8rem;font-weight:900;color:#9788A5}
+.toneadj button{font:inherit;font-size:.8rem;font-weight:900;border:1.5px solid var(--line);background:var(--paper);color:var(--deep);border-radius:999px;padding:7px 13px;cursor:pointer;min-height:40px}
+.toneadj button.sel{border-color:var(--rose);background:var(--rose-soft);color:#7A2430}
+.toneadj .tanote{font-size:.78rem;color:#9788A5;font-weight:700}
 @media (max-width:560px){section{padding:46px 0}.duo-main section{padding:30px 0}}
 </style>
 
@@ -395,7 +406,7 @@ body{font-size:17px;line-height:1.6}
     <p class="sub" style="text-align:left;margin-left:0">Nothing NeverMiss sends is ever a surprise. The day before anything goes out, you get one gentle reminder — at a time you choose — showing exactly what&rsquo;s queued: every person, every occasion, the card or text itself. Flip a switch right there and that person is skipped tomorrow. Changes in the reminder apply to that day only, unless you make them permanent.</p>
     <div class="card" style="margin-bottom:18px">
       <h3 style="margin-bottom:.15em">Tomorrow &middot; August 13</h3>
-      <p style="color:#9788A5;font-size:.92rem;margin-bottom:6px">Here&rsquo;s what&rsquo;s going out tomorrow — five people have a day. This is the actual reminder, working: try the switches, or tap &ldquo;Add a gift card&rdquo; beside a person and walk through the picker. And notice the notes under Mom and Dee — that&rsquo;s your own per-person note and gift memory, riding along so this year&rsquo;s card beats last year&rsquo;s.</p>
+      <p style="color:#9788A5;font-size:.92rem;margin-bottom:6px">Here&rsquo;s what&rsquo;s going out tomorrow — five people have a day. This is the actual reminder, working: try the switches, or tap &ldquo;Add a gift card&rdquo; beside a person and walk through the picker. And notice the memory chips under each person — last year&rsquo;s card tone, the last gift, and your own per-person note — riding along so this year&rsquo;s card beats last year&rsquo;s. Try a tone shortcut, too: tap &ldquo;Warmer&rdquo; or &ldquo;Funnier&rdquo; on a row and watch that person&rsquo;s tone chip update for tomorrow&rsquo;s card.</p>
       <div id="aug13List"></div>
       <div class="countline" id="aug13Count" aria-live="polite"></div>
       <div class="giftpicker" id="reminderGiftPicker" hidden>
@@ -983,11 +994,11 @@ if (window.FORM_URL) {
 /* Day-before reminder mock: the August 13 group, per-person switches + master pause */
 (function () {
   var folks = [
-    { name: "Mom", occ: "Birthday · Email card", on: true, paused: false, note: "<b>Your note:</b> loves lilies, never roses. <b>Last year:</b> a $25 gift card inside her card." },
-    { name: "Cousin Dee", occ: "Birthday · Text", on: true, paused: false, note: "<b>Your note:</b> off sugar this year — skip the candy ideas. <b>Last year:</b> text only." },
-    { name: "The Alvarezes", occ: "Anniversary · Email card", on: true, paused: false },
-    { name: "Pastor Kim", occ: "Birthday · Email card", on: true, paused: false },
-    { name: "Biscuit", occ: "Gotcha Day (custom) · Text", on: true, paused: false }
+    { name: "Mom", occ: "Birthday · Email card", on: true, paused: false, lastTone: "Heartfelt", toneNow: "Heartfelt", lastGift: "$25 gift card inside her card", noteText: "loves lilies, never roses", note: "<b>Your note:</b> loves lilies, never roses. <b>Last year:</b> a $25 gift card inside her card." },
+    { name: "Cousin Dee", occ: "Birthday · Text", on: true, paused: false, lastTone: "Funny", toneNow: "Funny", lastGift: "text only — no gift", noteText: "off sugar this year — skip the candy ideas", note: "<b>Your note:</b> off sugar this year — skip the candy ideas. <b>Last year:</b> text only." },
+    { name: "The Alvarezes", occ: "Anniversary · Email card", on: true, paused: false, lastTone: "Warm", toneNow: "Warm", lastGift: "a real-mail card", noteText: "25 years this year — make it a big one" },
+    { name: "Pastor Kim", occ: "Birthday · Email card", on: true, paused: false, lastTone: "Warm", toneNow: "Warm", lastGift: "no gift logged yet", noteText: "retired in June — first birthday of retirement" },
+    { name: "Biscuit", occ: "Gotcha Day (custom) · Text", on: true, paused: false, lastTone: "Funny", toneNow: "Funny", lastGift: "a new toy, logged by you", noteText: "one year since he picked Sam" }
   ];
   var list = document.getElementById("aug13List");
   var count = document.getElementById("aug13Count");
@@ -999,6 +1010,8 @@ if (window.FORM_URL) {
       var row = document.createElement("div");
       row.className = "augrow" + (f.paused ? " paused" : "");
       row.innerHTML = '<span class="awho"><b>' + f.name + '</b></span><span class="aocc">' + f.occ + '</span>' +
+        '<span class="memchips" aria-label="Memory chips for ' + f.name + '"><span class="mchip"><b>Last year&rsquo;s tone:</b>' + f.lastTone + '</span><span class="mchip tone-now"><b>This year:</b><span data-tonenow="' + i + '">' + f.toneNow + '</span></span><span class="mchip"><b>Last gift:</b>' + f.lastGift + '</span>' + (f.noteText ? '<span class="mchip"><b>Your note:</b>' + f.noteText + '</span>' : '') + '</span>' +
+        '<span class="toneadj"><span class="talabel">Make this year&rsquo;s…</span><button type="button" data-toneadj="Warmer" data-person="' + i + '"' + (f.paused ? ' disabled' : '') + (f.toneNow === "Warmer" ? ' class="sel"' : '') + '>Warmer</button><button type="button" data-toneadj="Funnier" data-person="' + i + '"' + (f.paused ? ' disabled' : '') + (f.toneNow === "Funnier" ? ' class="sel"' : '') + '>Funnier</button><span class="tanote">One tap — applies to tomorrow only, unless you make it permanent below.</span></span>' +
         (f.note ? '<span class="anote">' + f.note + '</span>' : '') +
         (f.gift ? '<span class="anote"><b>Gift card attached:</b> $' + f.gift.amt + ' ' + f.gift.brand + ' — paid when attached; delivered with the greeting.</span>' : '') +
         (f.paused ? '<span class="pflag">Paused — skipped everywhere</span>' : '') +
@@ -1016,6 +1029,13 @@ if (window.FORM_URL) {
     });
     list.querySelectorAll("[data-giftfor]").forEach(function (b) {
       b.addEventListener("click", function () { openReminderGiftPicker(+b.getAttribute("data-giftfor")); });
+    });
+    list.querySelectorAll("[data-toneadj]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var f = folks[+b.getAttribute("data-person")];
+        f.toneNow = b.getAttribute("data-toneadj");
+        draw();
+      });
     });
   }
   var reminderGiftPicker = document.getElementById("reminderGiftPicker");
