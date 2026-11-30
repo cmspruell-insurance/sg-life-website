@@ -646,6 +646,11 @@ let mode = "cpu";                 // 'cpu' | '2p' | 'training'
 let phase = "menu";               // menu | versus | intro | fight | roundEnd | crumble | finisher | finisherHold | matchEnd
 let paused = false;
 let fighters = [], projectiles = [], particles = [], arcs = [], shards = [];
+let comicBursts = [], shockwaves = [], cracks = [], inkSplashes = [];
+let hitStopT = 0, comicIdx = 0;
+const COMIC_WORDS = ["POW!","BAM!","WHAM!","BIFF!","THWACK!"];
+const PARTICLE_CAP = 300;
+let _armW = 8, _bulk = 0;
 let kit = null, kitSpawnAt = -1, kitUsed = false;
 let round = 1, roundsWon = [0, 0], level = 1, timer = 180, versusT = 0;
 let announce = null, shake = 0, timeScale = 1, slowT = 0;
@@ -915,26 +920,54 @@ function resolveFinisherHit(){
     return;
   }
   finisherCtx.stage = "cinematic"; finisherCtx.t = 0; finisherCtx.strikes = 0;
+  spawnComicBurst(def.x, def.y-84, { color: atk.def.color, scale:1.5, ttl:420 }); spawnInkSplash(def.x, def.y-84, atk.def.color, atk.face); triggerHitStop(80, 12);
   SFX.finish();
 }
 function endFinisher(){
   const { atk, def } = finisherCtx;
   def.hp = 0; def.state = "ko"; def.stateT = 0;
   banner = { text:"FINISH!", sub: atk.def.name + " — " + atk.def.finisher, t:0, ttl:1800, color:"#ffd98a" };
-  slowmo(0.25, 900); shake = 16; SFX.ko();
+  spawnComicBurst(def.x, def.y-84, { word:"K.O.!", color:"#ffd98a", scale:2.1, ttl:900 }); spawnDebris(def.x, def.y-40, atk.def.color);
+  slowmo(0.25, 900); shake = 14; SFX.ko();
   addHonor(100); matchHonor += 100;
   roundsWon[atk.side]++;
   phase = "finisherHold";
   setTimeout(()=>{ if(phase==="finisherHold"){ finisherCtx = null; endMatch(atk.side, true); } }, 1500);
 }
 /* ================= FX helpers ================= */
+function pushP(pt){ if(particles.length >= PARTICLE_CAP) particles.splice(0, particles.length - PARTICLE_CAP + 1); particles.push(pt); }
 function sparks(x, y, color, n, power){
   for(let i=0;i<(n||10);i++){ const a = Math.random()*Math.PI*2, s = (power||160)*(0.3+Math.random());
-    particles.push({ kind:"spark", x, y, vx:Math.cos(a)*s, vy:Math.sin(a)*s-40, t:0, ttl:260+Math.random()*220, color }); }
+    pushP({ kind:"spark", x, y, vx:Math.cos(a)*s, vy:Math.sin(a)*s-40, t:0, ttl:260+Math.random()*220, color }); }
 }
-function dust(x, y, n){ for(let i=0;i<(n||6);i++) particles.push({ kind:"dust", x:x+(Math.random()*30-15), y,
+function spawnHitSparks(x, y, color, dmg){
+  const heavy = dmg >= 10, big = heavy ? 1.9 : dmg >= 7 ? 1.25 : 0.75;
+  const n = heavy ? 16 : dmg >= 7 ? 11 : 7;
+  for(let i=0;i<n;i++){ const a = (i/n)*Math.PI*2 + Math.random()*0.5, sp = (120+Math.random()*160)*big;
+    pushP({ kind:"star", x, y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp-30, t:0, ttl:280+Math.random()*180, color, size:(3+Math.random()*3)*big }); }
+  sparks(x, y, color, Math.round(n*0.7), 160*big);
+}
+function spawnComicBurst(x, y, opts){
+  opts = opts || {};
+  const word = opts.word || COMIC_WORDS[comicIdx++ % COMIC_WORDS.length];
+  comicBursts.push({ x, y, word, color: opts.color || "#ffd23e", t:0, ttl: opts.ttl || 300, scale: opts.scale || 1, rot:(Math.random()*0.5-0.25) });
+  if(comicBursts.length > 6) comicBursts.shift();
+}
+function spawnInkSplash(x, y, color, face){
+  inkSplashes.push({ x, y, color, face: face||1, t:0, ttl:380 });
+  for(let i=0;i<10;i++) pushP({ kind:"star", x, y, vx:(face||1)*(60+Math.random()*260), vy:Math.random()*120-80, t:0, ttl:320, color, size:3+Math.random()*3 });
+}
+function spawnShockwave(x, y, color){ shockwaves.push({ x, y, t:0, ttl:340, color: color||"#bfe6ff", maxR:86 }); if(shockwaves.length>5) shockwaves.shift(); }
+function spawnGroundCrack(x, y, w){ cracks.push({ x, y: y||GROUND, t:0, ttl:1500, w: w||54 }); if(cracks.length>8) cracks.shift(); }
+function spawnDebris(x, y, color){
+  for(let i=0;i<26;i++){ const a = Math.random()*Math.PI*2, sp = 90+Math.random()*300;
+    pushP({ kind: i%3 ? "spark" : "star", x, y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp-160, t:0, ttl:420+Math.random()*320, color: i%4 ? "#cbbfa8" : color, size:3+Math.random()*4 }); }
+  dust(x, y, 14);
+}
+function triggerHitStop(ms, shakeAmt){ hitStopT = Math.max(hitStopT, ms||60); if(shakeAmt) shake = Math.max(shake, shakeAmt); }
+function dust(x, y, n){ for(let i=0;i<(n||6);i++) pushP({ kind:"dust", x:x+(Math.random()*30-15), y,
   vx:Math.random()*60-30, vy:-20-Math.random()*40, t:0, ttl:420+Math.random()*260, color:"rgba(200,190,170,0.5)" }); }
-function spawnAfterimage(f){ particles.push({ kind:"ghost", x:f.x, y:f.y, face:f.face, color:f.def.color, t:0, ttl:260, charIdx:f.charIdx, hScale:f.stats.hScale }); }
+function spawnAfterimage(f){ pushP({ kind:"ghost", x:f.x, y:f.y, face:f.face, color:f.def.color, t:0, ttl:260, charIdx:f.charIdx, hScale:f.stats.hScale }); }
 /* idle elemental aura — embers, snow, wisps, petals, sparks, mist, streaks, motes, dust */
 const AURA = {
   fire:{ color:"#f0762b", vy:-46, vx:14 }, ice:{ color:"#bfeaff", vy:-16, vx:8 },
@@ -980,7 +1013,7 @@ function applyHit(att, def, moveKey){
     SFX.ward(); sparks(def.x - att.face*16, def.y-80, "#7aa2ff", perfect ? 18 : 10, 180);
     def.spirit = Math.min(SPIRIT_MAX, def.spirit + 55);
     att.vx = -att.face * 120;
-    if(perfect){ slowmo(0.3, 320); banner = { text:"PERFECT WARD!", sub: def.def.name + " reads it perfectly", t:0, ttl:900, color:"#7aa2ff" }; if(!def.isCPU) addHonor(5); }
+    if(perfect){ slowmo(0.3, 300); spawnShockwave(def.x - att.face*16, def.y-80, "#bfe6ff"); spawnHitSparks(def.x - att.face*16, def.y-80, "#bfe6ff", 12); sparks(def.x - att.face*16, def.y-80, "#ffffff", 14, 260); triggerHitStop(45, 3); banner = { text:"PERFECT WARD!", sub: def.def.name + " reads it perfectly", t:0, ttl:900, color:"#7aa2ff" }; if(!def.isCPU) addHonor(5); }
     return;
   }
   const guarding = (def.blocking || def.warding) && def.y >= GROUND && def.state!=="attack";
@@ -1002,7 +1035,7 @@ function applyHit(att, def, moveKey){
   att.meter = clampMeter(att.meter + meterGainDealt(dmg));
   def.meter = clampMeter(def.meter + meterGainTaken(dmg));
   const hx = def.x - att.face*20, hy = def.y - 80;
-  if(blocking){ SFX.block(); sparks(hx, hy, "#cfd6ff", 6, 120); def.vx = att.face * 90 * (1 - def.stats.kbResist); }
+  if(blocking){ SFX.block(); sparks(hx, hy, "#cfd6ff", 6, 120); spawnHitSparks(hx, hy, "#cfd6ff", 3); def.vx = att.face * 90 * (1 - def.stats.kbResist); }
   else{
     // armor: a Breaking Strike in progress shrugs off one hit
     if(def.state==="attack" && def.atk==="break" && def.armor > 0){
@@ -1011,13 +1044,16 @@ function applyHit(att, def, moveKey){
       banner = { text:"ARMORED!", sub: def.def.name + " powers through", t:0, ttl:700, color:"#ffd98a" };
     } else {
       if(moveKey==="sword"||moveKey==="comboB"||moveKey==="signature"||moveKey==="break") SFX.clang(); else if(moveKey==="kick"||moveKey==="comboA") SFX.kick(); else SFX.punch();
-      sparks(hx, hy, att.def.color, moveKey==="sword"||moveKey==="signature"||moveKey==="break" ? 18 : 11, 230);
+      spawnHitSparks(hx, hy, att.def.color, dmg);
+      { const heavyHit = dmg >= 10 || moveKey==="break" || moveKey==="signature" || moveKey==="comboB";
+        if(heavyHit){ spawnComicBurst(hx, hy, { color: att.def.color }); triggerHitStop(moveKey==="break"||moveKey==="signature" ? 85 : 60, moveKey==="break" ? 10 : 8); if(moveKey==="break") spawnInkSplash(hx, hy, att.def.color, att.face); }
+        else if(dmg >= 7) triggerHitStop(50, 3); }
       arcs.push({ x:att.x + att.face*55, y:def.y-84, face:att.face, t:0, ttl:170, kind:moveKey, color:att.def.color });
       def.state = "hurt"; def.stateT = 0; def.hurt = 1;
       let kb = MOVES[moveKey].kb * (1 - def.stats.kbResist);
       if(moveKey==="break" && (def.x < 84 || def.x > W-84)){ kb *= 1.5; banner = { text:"WALL SPLAT!", sub:"", t:0, ttl:800, color:"#ffd98a" }; shake = 12; }
       def.vx = att.face * kb; if(def.y >= GROUND) def.vy = -60;
-      shake = Math.max(shake, moveKey==="sword"||moveKey==="signature"||moveKey==="break" ? 7 : 4);
+      shake = Math.max(shake, moveKey==="sword"||moveKey==="signature"||moveKey==="break" ? 7 : dmg >= 7 ? 3 : 2);
       // elemental riders
       if(att.def.element==="ice" && (moveKey==="special")) def.slowT = 1300;
       if(att.def.element==="fire" && moveKey==="special") def.burnT = 1600;
@@ -1032,7 +1068,9 @@ function applyHit(att, def, moveKey){
 function koFighter(att, def){
   def.state = "ko"; def.stateT = 0; def.vx = att.face * 240; def.vy = -260;
   announce = { text:"K.O.!", t:0, ttl:1500, color:"#ff5d6c" };
-  slowmo(0.25, 850); shake = 14; SFX.ko();
+  spawnComicBurst(def.x, def.y-84, { word:"K.O.!", color:"#ff5d6c", scale:2.1, ttl:900 });
+  spawnDebris(def.x, def.y-40, att.def.color); spawnShockwave(def.x, def.y-70, att.def.color);
+  slowmo(0.25, 850); triggerHitStop(90, 14); shake = 14; SFX.ko();
   roundsWon[att.side]++;
   addHonor(40); matchHonor += 40;
   setTimeout(()=>{ if(phase==="fight") endRound(att.side); }, 1250);
@@ -1118,7 +1156,7 @@ function buildFighters(){
   fighters = [ makeFighter(picks[0], 0, false, null),
                makeFighter(mode==="cpu" ? cpuChar : picks[1], 1, mode==="cpu", mode==="cpu" ? scale : null) ];
   if(mode==="training"){ fighters[1].dummy = true; fighters[1].x = 640; }
-  projectiles = []; particles = []; arcs = []; kit = null; kitUsed = false;
+  projectiles = []; particles = []; arcs = []; comicBursts = []; shockwaves = []; cracks = []; inkSplashes = []; hitStopT = 0; kit = null; kitUsed = false;
   kitSpawnAt = 15000 + Math.random()*60000;
   timer = 180;
 }
@@ -1159,8 +1197,9 @@ function crumbleTo(nextLevel){
   phase = "crumble";
   shards = [];
   const cols = ["#2e2166","#4a3421","#f4a93b","#2a9d8f","#d8404f","#9b5de5"];
-  for(let i=0;i<130;i++) shards.push({ x:Math.random()*W, y:Math.random()*H*0.85, w:14+Math.random()*30, h:10+Math.random()*22,
-    vy:60+Math.random()*160, vx:Math.random()*70-35, rot:0, vr:Math.random()*4-2, color:cols[i%cols.length], t:0 });
+  for(let i=0;i<230;i++) shards.push({ x:Math.random()*W, y:Math.random()*H*0.85, w:10+Math.random()*38, h:8+Math.random()*28,
+    vy:60+Math.random()*220, vx:Math.random()*110-55, rot:0, vr:Math.random()*6-3, color:cols[i%cols.length], t:0 });
+  for(let i=0;i<36;i++) pushP({ kind:"dust", x:Math.random()*W, y:GROUND-Math.random()*120, vx:Math.random()*80-40, vy:-30-Math.random()*60, t:0, ttl:700+Math.random()*500, color:"rgba(200,190,170,0.55)" });
   setTimeout(()=>{ level = nextLevel; startMatch(); }, 1150);
 }
 /* ================= UPDATE ================= */
@@ -1213,7 +1252,10 @@ function stepFighter(f, foe, inp, dt){
   }
   f.blocking = !!inp.block && f.y >= GROUND && f.state!=="attack" && f.state!=="hurt" && f.state!=="ko" && !f.warding;
   if(f.state==="ko"){
+    const wasAirKO = f.y < GROUND - 2;
     f.vy += 1500*dtS; f.x += f.vx*dtS; f.y = Math.min(GROUND, f.y + f.vy*dtS);
+    if(wasAirKO && f.y >= GROUND && !f._koLanded){ f._koLanded = true; dust(f.x, GROUND, 14); spawnGroundCrack(f.x, GROUND, 84); spawnDebris(f.x, GROUND-6, f.def.color); shake = Math.max(shake, 8); }
+    if(f.y < GROUND) f._koLanded = false;
     f.vx *= 0.9; return;
   }
   if(f.state==="hurt" && f.stateT > 240) f.state = "idle";
@@ -1226,6 +1268,10 @@ function stepFighter(f, foe, inp, dt){
   }
   if(f.state==="attack"){
     const m = MOVES[f.atk];
+    if((f.atk==="sword"||f.atk==="comboA"||f.atk==="comboB"||f.atk==="signature"||f.atk==="special"||f.atk==="break"||f.atk==="rising"||f.atk==="dashhit") && f.stateT >= m.windup && f.stateT <= m.activeEnd){
+      f._trailT = (f._trailT||0) - dt;
+      if(f._trailT <= 0){ f._trailT = 42; arcs.push({ x:f.x + f.face*52, y:f.y-80, face:f.face, t:0, ttl: f.atk==="special" ? 340 : 260, kind:f.atk, color:f.def.color }); if(arcs.length > 40) arcs.shift(); }
+    }
     if(!f.atkHitDone && (phase==="fight" || phase==="training")){
       const hb = attackHitbox(f);
       if(hb){
@@ -1252,7 +1298,7 @@ function stepFighter(f, foe, inp, dt){
   f.x += f.vx * dtS;
   f.y += f.vy * dtS;
   if(f.y < GROUND){ f.vy += 1500 * dtS; }
-  else { if(f.vy > 300) dust(f.x, GROUND, 7); f.y = GROUND; f.vy = 0; f.jumps = 0; f.flipping = false; f.flipRot = 0; }
+  else { if(f.vy > 300){ dust(f.x, GROUND, 10); spawnGroundCrack(f.x, GROUND, f.vy > 750 ? 68 : 44); if(f.vy > 750) shake = Math.max(shake, 3); } f.y = GROUND; f.vy = 0; f.jumps = 0; f.flipping = false; f.flipRot = 0; }
   if(f.flipping){ f.flipRot += dt * 0.02 * f.face; if(Math.abs(f.flipRot) >= Math.PI*2){ f.flipping = false; f.flipRot = 0; } }
   f.x = Math.max(36, Math.min(W-36, f.x));
   if(!fighterBusy(f) && f.y>=GROUND && (phase==="fight" || phase==="training")) f.face = foe.x >= f.x ? 1 : -1;
@@ -1260,7 +1306,11 @@ function stepFighter(f, foe, inp, dt){
 function update(dt){
   if(announce){ announce.t += dt; if(announce.t > announce.ttl) announce = null; }
   if(banner){ banner.t += dt; if(banner.t > banner.ttl) banner = null; }
-  shake = Math.max(0, shake - dt*0.03);
+  shake = Math.max(0, shake - dt*0.04);
+  comicBursts = comicBursts.filter(b=>{ b.t += dt; return b.t < b.ttl; });
+  shockwaves = shockwaves.filter(w=>{ w.t += dt; return w.t < w.ttl; });
+  cracks = cracks.filter(c2=>{ c2.t += dt; return c2.t < c2.ttl; });
+  inkSplashes = inkSplashes.filter(sp=>{ sp.t += dt; return sp.t < sp.ttl; });
   particles = particles.filter(p=>{ p.t += dt; p.x += p.vx*dt/1000; p.y += p.vy*dt/1000; if(p.kind==="spark") p.vy += 500*dt/1000; return p.t < p.ttl; });
   arcs = arcs.filter(a=>{ a.t += dt; return a.t < a.ttl; });
   shards.forEach(s=>{ s.t += dt; s.y += s.vy*dt/1000; s.x += s.vx*dt/1000; s.rot += s.vr*dt/1000; });
@@ -1276,7 +1326,7 @@ function update(dt){
     } else if(fc.stage==="cinematic"){
       if(fc.strikes < 3 && fc.t > fc.strikes*330){
         fc.strikes++;
-        sparks(def.x, def.y-80, fc.strikes===3 ? "#ffd98a" : atk.def.color, 26, 320);
+        sparks(def.x, def.y-80, fc.strikes===3 ? "#ffd98a" : atk.def.color, 26, 320); spawnHitSparks(def.x, def.y-80, atk.def.color, fc.strikes===3 ? 16 : 10); if(fc.strikes===3) spawnComicBurst(def.x, def.y-80, { color: atk.def.color, scale:1.4, ttl:380 });
         arcs.push({ x:def.x, y:def.y-84, face: atk.face, t:0, ttl:220, kind:"sword", color:"#ffffff" });
         shake = 12; SFX.sword(); SFX.clang();
       }
@@ -1307,7 +1357,7 @@ function update(dt){
     }
     if(kit){
       kit.sparkle += dt;
-      if(!kit.landed){ kit.vy += 900*dt/1000; kit.y += kit.vy*dt/1000; if(kit.y >= GROUND-14){ kit.y = GROUND-14; kit.landed = true; dust(kit.x, GROUND, 5); } }
+      if(!kit.landed){ kit.vy += 900*dt/1000; kit.y += kit.vy*dt/1000; if(kit.y >= GROUND-14){ kit.y = GROUND-14; kit.landed = true; dust(kit.x, GROUND, 5); spawnGroundCrack(kit.x, GROUND, 30); } }
       else {
         for(const f of fighters){
           if(f.state!=="ko" && Math.abs(f.x-kit.x) < 38 && f.y >= GROUND-40){
@@ -1368,7 +1418,8 @@ function drawWeapon(c, weapon, ang, gi, skin, color, glow){
   const shX = 8, shY = -78;
   const reach = weapon==="odachi" ? 24 : weapon==="spear" ? 26 : weapon==="staff" ? 24 : 19;
   const hx = shX + Math.cos(ang)*reach, hy = shY + Math.sin(ang)*reach;
-  line(c, shX, shY, hx, hy, 8, gi); fist(c, hx, hy, skin);
+  line(c, shX, shY, hx, hy, _armW, gi); fist(c, hx, hy, skin);
+  c.strokeStyle = "rgba(255,255,255,0.28)"; c.lineWidth = Math.max(2, _armW*0.32); c.beginPath(); c.moveTo(shX, shY-2); c.lineTo((shX+hx)/2, (shY+hy)/2 - 2); c.stroke();
   c.save(); c.translate(hx, hy); c.rotate(ang);
   if(glow){ c.shadowColor = color; c.shadowBlur = 16; }
   if(weapon==="katana" || weapon==="frost" || weapon==="odachi"){
@@ -1430,6 +1481,13 @@ function drawSheath(c, wS, giD){
 function drawNinjaFigure(c, f, t, scaleMul){
   const s = (scaleMul || 1) * (f.stats ? f.stats.hScale : 1);
   const wS = f.stats ? f.stats.wScale : 1;
+  const _wt = f.def && f.def.wt ? f.def.wt : 70;
+  const bulk = Math.max(0, Math.min(1, (_wt - 54) / 88)); _bulk = bulk;
+  const _atkM0 = f.state==="attack" && typeof MOVES!=="undefined" ? MOVES[f.atk] : null;
+  const _inStrike = !!(_atkM0 && f.stateT >= _atkM0.windup*0.55 && f.stateT <= _atkM0.activeEnd + 50);
+  const _flex = _inStrike ? 1.15 : 1;
+  _armW = (8 + bulk*4.6) * _flex;
+  const legW = 9 + bulk*6.5, torsoW = 27*wS*(1 + bulk*0.38), torsoX = -torsoW/2 + 0.5;
   const el = f.def.element, W2 = f.def.weapon;
   const accent = EL_ACCENT[el] || f.def.color;
   c.save();
@@ -1448,7 +1506,7 @@ function drawNinjaFigure(c, f, t, scaleMul){
   const windup = !!(atkM && f.stateT < atkM.windup);
   const sway = Math.sin(t/300 + f.x) * 2;
   /* ---- legs: gi trousers, wrap bands, sandals ---- */
-  c.strokeStyle = giD; c.lineWidth = 9; c.lineCap = "round";
+  c.strokeStyle = giD; c.lineWidth = legW; c.lineCap = "round";
   let l1x = -8*wS, l1y = 0, l2x = 10*wS, l2y = 0;
   if(air){ l1x = -12*wS; l1y = -14; l2x = 12*wS; l2y = -10; }
   else if(f.state==="attack" && f.atk==="kick"){
@@ -1471,9 +1529,15 @@ function drawNinjaFigure(c, f, t, scaleMul){
     c.strokeStyle = accent; c.lineWidth = 3;
     c.beginPath(); c.moveTo(-28, -68 + wv); c.lineTo(-32, -64 + wv); c.stroke();
   }
-  /* ---- torso: layered gi ---- */
+  /* ---- torso: layered gi — broader shoulders/chest, muscle shading ---- */
   c.fillStyle = gi;
-  roundRect(c, -13*wS, -86, 27*wS, 44, 8); c.fill();
+  roundRect(c, torsoX, -86, torsoW, 44, 8); c.fill();
+  c.beginPath(); c.arc(torsoX+5, -80, 6+bulk*3.2, 0, 7); c.fill();
+  c.beginPath(); c.arc(torsoX+torsoW-4, -80, 6+bulk*3.2, 0, 7); c.fill();
+  c.fillStyle = "rgba(255,255,255,0.20)"; c.beginPath(); c.ellipse(1, -76, torsoW*0.30, 7.5, 0, 0, 7); c.fill();
+  c.fillStyle = "rgba(0,0,0,0.20)"; c.beginPath(); c.ellipse(1, -62, torsoW*0.32, 4.5, 0, 0, 7); c.fill();
+  c.strokeStyle = "rgba(0,0,0,0.22)"; c.lineWidth = 1.6; c.beginPath(); c.moveTo(1, -84); c.lineTo(1, -68); c.stroke();
+  c.fillStyle = gi;
   c.fillStyle = giD; // inner V wrap
   c.beginPath(); c.moveTo(-6*wS, -86); c.lineTo(8*wS, -86); c.lineTo(1, -62); c.closePath(); c.fill();
   /* outfit pattern / armor per element */
@@ -1513,7 +1577,7 @@ function drawNinjaFigure(c, f, t, scaleMul){
     for(let rI=0;rI<3;rI++) for(let cI=0;cI<3;cI++){ c.beginPath(); c.arc(-7*wS + cI*7*wS, -78 + rI*8, 3.6, 0.15, Math.PI - 0.15); c.stroke(); }
   }
   /* belt / sash */
-  c.fillStyle = giD; roundRect(c, -13*wS, -52, 27*wS, 7, 3); c.fill();
+  c.fillStyle = giD; roundRect(c, torsoX, -52, torsoW, 7, 3); c.fill();
   c.fillStyle = "#f4a93b"; roundRect(c, -3, -52, 7, 7, 2); c.fill();
   if(el==="venom"){ // poison vials at the belt
     for(let i=0;i<3;i++){ c.fillStyle = "#dff5d0"; roundRect(c, 6 + i*5.4, -50.4, 3.6, 6, 1.6); c.fill();
@@ -1525,7 +1589,7 @@ function drawNinjaFigure(c, f, t, scaleMul){
     c.beginPath(); c.moveTo(-8.5*wS, -43); c.lineTo(-8.5*wS, -38); c.moveTo(8.5*wS, -43); c.lineTo(8.5*wS, -38); c.stroke();
   }
   /* ---- back arm ---- */
-  c.strokeStyle = gi; c.lineWidth = 8;
+  c.strokeStyle = gi; c.lineWidth = _armW * 0.92;
   let bx = -16*wS, by = -58;
   if(f.blocking || f.warding){ bx = 12; by = -66; }
   c.beginPath(); c.moveTo(-6, -78); c.lineTo(bx, by); c.stroke();
@@ -1540,25 +1604,25 @@ function drawNinjaFigure(c, f, t, scaleMul){
       c.save(); c.shadowColor = accent; c.shadowBlur = 18; c.fillStyle = accent;
       c.beginPath(); c.arc(24, -74, 6 + Math.sin(t/40)*2, 0, 7); c.fill(); c.restore();
     }
-    if(f.atk==="punch"){ const ax = shX + 26*ext + 6, ay = shY + 4; drawSheath(c, wS, giD); line(c, shX, shY, ax, ay, 8, gi);
+    if(f.atk==="punch"){ const ax = shX + 26*ext + 6, ay = shY + 4; drawSheath(c, wS, giD); line(c, shX, shY, ax, ay, _armW, gi);
       if(windup){ c.save(); c.shadowColor = accent; c.shadowBlur = 14; fist(c, ax, ay, accent); c.restore(); } else fist(c, ax, ay, skin); }
     else if(f.atk==="kick"){ drawSheath(c, wS, giD); drawWeapon(c, W2, -0.6, gi, skin, f.def.color, windup); }
     else if(f.atk==="rising"){ drawWeapon(c, W2, -2.6 + ext*1.6, gi, skin, f.def.color, windup); }
     else if(f.atk==="break"){ drawWeapon(c, W2, -2.2 + ext*2.6, gi, skin, f.def.color, windup); }
-    else if(f.atk==="reversal"){ const ax = shX + 24*ext + 4, ay = shY + 2; drawSheath(c, wS, giD); line(c, shX, shY, ax, ay, 8, gi); fist(c, ax, ay, skin); }
+    else if(f.atk==="reversal"){ const ax = shX + 24*ext + 4, ay = shY + 2; drawSheath(c, wS, giD); line(c, shX, shY, ax, ay, _armW, gi); fist(c, ax, ay, skin); }
     else if(f.atk==="sword" || f.atk==="comboB"){ drawWeapon(c, W2, -1.9 + ext*2.4, gi, skin, f.def.color, windup); }
     else if(f.atk==="comboA"){ drawWeapon(c, W2, -0.4 + p*6.4, gi, skin, f.def.color, windup); }
     else if(f.atk==="signature"){ drawWeapon(c, W2, -2.4 + ext*3.2, gi, skin, f.def.color, windup); }
     else if(f.atk==="dashhit"){ drawWeapon(c, W2, 0.35, gi, skin, f.def.color, windup); }
     else if(f.atk==="special"){
       if(f.def.specialId==="spin") drawWeapon(c, W2, p*12.6, gi, skin, f.def.color, true);
-      else if(f.def.specialId==="heal"){ line(c, shX, shY, shX+4, shY-26, 8, gi); fist(c, shX+4, shY-28, skin);
+      else if(f.def.specialId==="heal"){ line(c, shX, shY, shX+4, shY-26, _armW, gi); fist(c, shX+4, shY-28, skin);
         c.save(); c.translate(shX+16, shY-6); c.rotate(0.5); c.restore(); drawWeapon(c, W2, -1.4, gi, skin, f.def.color, true); }
       else { drawWeapon(c, W2, 0.15, gi, skin, f.def.color, true);
         if(windup || p < 0.4){ c.save(); c.shadowColor = accent; c.shadowBlur = 20; c.fillStyle = accent; // channeling orb
           c.beginPath(); c.arc(34, -80, 4 + p*8, 0, 7); c.fill(); c.restore(); } }
     }
-    else { line(c, shX, shY, shX+14, shY+12, 8, gi); fist(c, shX+16, shY+14, skin); }
+    else { line(c, shX, shY, shX+14, shY+12, _armW, gi); fist(c, shX+16, shY+14, skin); }
   } else if(f.warding){
     drawWeapon(c, W2, -1.25, gi, skin, f.def.color, false);
     c.strokeStyle = "rgba(122,162,255,0.9)"; c.lineWidth = 3.4;
@@ -1784,9 +1848,14 @@ function render(t){
     else if(p.kind==="petal"){ ctx.fillStyle = p.color; ctx.beginPath(); ctx.ellipse(p.x, p.y, 5, 3, p.t/300, 0, 7); ctx.fill(); }
     else if(p.kind==="aura"){ ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, 3.2, 0, 7); ctx.fill(); }
     else if(p.kind==="dust"){ ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, 5*q+2, 0, 7); ctx.fill(); }
+    else if(p.kind==="star"){ ctx.strokeStyle = p.color; ctx.lineWidth = 2.2; const sz = p.size||4; ctx.beginPath(); ctx.moveTo(p.x-sz, p.y); ctx.lineTo(p.x+sz, p.y); ctx.moveTo(p.x, p.y-sz); ctx.lineTo(p.x, p.y+sz); ctx.moveTo(p.x-sz*0.7, p.y-sz*0.7); ctx.lineTo(p.x+sz*0.7, p.y+sz*0.7); ctx.moveTo(p.x+sz*0.7, p.y-sz*0.7); ctx.lineTo(p.x-sz*0.7, p.y+sz*0.7); ctx.stroke(); }
     else { ctx.fillStyle = p.color; ctx.fillRect(p.x-2, p.y-2, 4, 4); }
     ctx.restore();
   }
+  for(const cr of cracks){ const cq = 1 - cr.t/cr.ttl; ctx.save(); ctx.globalAlpha = Math.max(0, cq)*0.75; ctx.strokeStyle = "#171126"; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(cr.x-cr.w/2, cr.y+2); ctx.lineTo(cr.x-cr.w*0.18, cr.y-3); ctx.lineTo(cr.x+cr.w*0.08, cr.y+3); ctx.lineTo(cr.x+cr.w*0.38, cr.y-2); ctx.lineTo(cr.x+cr.w/2, cr.y+2); ctx.moveTo(cr.x-cr.w*0.18, cr.y-3); ctx.lineTo(cr.x-cr.w*0.05, cr.y+7); ctx.moveTo(cr.x+cr.w*0.08, cr.y+3); ctx.lineTo(cr.x+cr.w*0.22, cr.y+8); ctx.stroke(); ctx.restore(); }
+  for(const wv of shockwaves){ const wp = wv.t/wv.ttl; ctx.save(); ctx.globalAlpha = (1-wp)*0.9; ctx.strokeStyle = wv.color; ctx.lineWidth = 4*(1-wp)+1; ctx.beginPath(); ctx.arc(wv.x, wv.y, 12+wp*wv.maxR, 0, 7); ctx.stroke(); ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(wv.x, wv.y, 8+wp*wv.maxR*0.75, 0, 7); ctx.stroke(); ctx.restore(); }
+  for(const sp of inkSplashes){ const ip = sp.t/sp.ttl; ctx.save(); ctx.globalAlpha = (1-ip)*0.85; ctx.translate(sp.x, sp.y); ctx.scale(sp.face, 1); ctx.fillStyle = sp.color; ctx.beginPath(); ctx.moveTo(-14, 0); ctx.quadraticCurveTo(40+ip*90, -22-ip*10, 96+ip*130, -4); ctx.quadraticCurveTo(40+ip*90, 10, -14, 6); ctx.closePath(); ctx.fill(); ctx.restore(); }
+  for(const cb of comicBursts){ const ct = cb.t/cb.ttl; const over = ct < 0.45 ? 0.4 + (ct/0.45)*0.85 : 1.25 - (ct-0.45)*0.45; const csc = cb.scale * Math.min(1.18, over); ctx.save(); ctx.globalAlpha = ct > 0.75 ? Math.max(0, (1-ct)/0.25) : 1; ctx.translate(cb.x, cb.y); ctx.rotate(cb.rot + ct*0.35); ctx.scale(csc, csc); ctx.beginPath(); const spikes = 14; for(let i=0;i<spikes*2;i++){ const ang = (i/(spikes*2))*Math.PI*2, rad = i%2 ? 22 : 40; const px = Math.cos(ang)*rad, py = Math.sin(ang)*rad*0.78; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); } ctx.closePath(); ctx.fillStyle = cb.color; ctx.fill(); ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3.5; ctx.stroke(); ctx.fillStyle = "#141130"; ctx.font = "900 19px system-ui"; ctx.textAlign = "center"; ctx.fillText(cb.word, 0, 7); ctx.restore(); }
   if(fighters.length === 2 && phase!=="menu"){
     drawHealthBar(fighters[0], 18, 26, 380, false);
     drawHealthBar(fighters[1], W-398, 26, 380, true);
@@ -2030,7 +2099,8 @@ function loop(now){
   let raw = now - lastFrame; lastFrame = now;
   if(raw > 100) raw = 100;
   if(slowT > 0){ slowT -= raw; if(slowT <= 0){ timeScale = 1; slowT = 0; } }
-  const dt = raw * timeScale;
+  let dt = raw * timeScale;
+  if(hitStopT > 0){ hitStopT -= raw; dt = 0; }
   if(!paused) update(dt);
   syncChrome();
   render(now);
