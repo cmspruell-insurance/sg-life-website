@@ -166,6 +166,9 @@
   .avatar-opt.sel{border-color:var(--accent);}
   #runBanner{max-width:440px;margin:10px auto 0;text-align:center;background:var(--panel);border:2px solid var(--accent);border-radius:12px;padding:9px 14px;font-size:15px;font-weight:700;color:var(--ink);}
   #runBanner[hidden]{display:none;}
+  .rune-offer{border:1px dashed var(--accent);border-radius:12px;padding:10px 12px;margin-top:10px;font-size:14px;text-align:center;}
+  .rune-offer .btn{margin-top:8px;}
+  #runePromptPanel .btn{margin:6px 4px 0 0;}
   .sound-opt{display:flex;align-items:center;gap:8px;font-weight:600;color:var(--ink);margin:6px 0;cursor:pointer;}
   .sound-opt input{width:20px;height:20px;flex:none;}
   /* ===== iPhone fit: safe areas, no zoom/scroll fighting, 44px targets ===== */
@@ -357,6 +360,7 @@
   <div class="panel" id="shopPanel" hidden>
     <h3>⬆ Upgrade Shop — spend your Runes</h3>
     <p>Permanent upgrades last forever. Your bank: <b><span id="shopBank">0</span> Runes</b></p>
+    <p style="font-size:13px;">Your items and progress save automatically.</p>
     <div id="shopItems"></div>
     <button type="button" class="btn" id="shopClose" style="margin-top:12px;">Close shop</button>
   </div>
@@ -395,6 +399,7 @@
   <div class="panel" id="boostPanel" hidden>
     <h3>⚡ Boosts — Runes packs</h3>
     <p>Short on Runes? Boost packs top up your bank with the same Runes you earn by playing — they spend on the upgrade shop, hints and extras exactly the same way. <b>Buying is only a shortcut, never a requirement</b> — everything here can be earned by playing.</p>
+    <p style="font-size:13px;">Your items and progress save automatically.</p>
     <div id="boostItems"></div>
     <button type="button" class="btn" id="boostClose" style="margin-top:12px;">Close</button>
   </div>
@@ -402,6 +407,13 @@
     <h3>⚡ Almost there</h3>
     <p id="boostSoonText"></p>
     <button type="button" class="btn primary" id="boostSoonClose">Got it</button>
+  </div>
+
+  <div class="panel" id="runePromptPanel" hidden>
+    <h3 id="runePromptTitle">⚡ Need more Runes?</h3>
+    <p id="runePromptText"></p>
+    <button type="button" class="btn primary" id="runePromptBuy">Get Runes</button>
+    <button type="button" class="btn" id="runePromptEarn">Keep playing to earn Runes</button>
   </div>
 
   <div class="panel" id="soundPanel" hidden>
@@ -991,6 +1003,19 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var qh = document.getElementById('quickHelp');
     return game && game.status === 'playing' && !revealing && overlayEl.hidden && gameStarted && !helpPaused && (!gate || gate.hidden) && (!qh || qh.hidden);
   }
+  /* Auto-save the in-progress row as it is typed, so today's daily progress
+     survives a reload mid-guess (guesses already save on submit). */
+  function syncDraft(){
+    var g = currentGame();
+    if (g && g.status === 'playing'){ g.draft = cur.join(''); persist(); }
+  }
+  function restoreDraft(){
+    var g = currentGame();
+    cur = ['','','','',''];
+    if (g && g.status === 'playing' && typeof g.draft === 'string'){
+      for (var i = 0; i < 5 && i < g.draft.length; i++) cur[i] = g.draft[i];
+    }
+  }
   function onLetter(ch){
     if (!inputOpen()) return;
     var game = currentGame();
@@ -998,6 +1023,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     for (var i = 0; i < 5; i++){
       if (!game.hinted[i] && !cur[i]){ cur[i] = ch; filledAt = i; break; }
     }
+    syncDraft();
     renderBoard();
     if (filledAt >= 0){
       var t = document.getElementById('tile-' + game.guesses.length + '-' + filledAt);
@@ -1010,6 +1036,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     for (var i = 4; i >= 0; i--){
       if (!game.hinted[i] && cur[i]){ cur[i] = ''; break; }
     }
+    syncDraft();
     renderBoard();
   }
   function shakeRow(r){
@@ -1033,6 +1060,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var res = applyGuess(game, word);
     sfx('guess');
     cur = ['','','','',''];
+    game.draft = '';
     persist();
     renderAll();
     revealing = true;
@@ -1301,6 +1329,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       (ch ? '<p>' + challengeVerdictWin(game) + '</p>' : '') +
       '<p>Guessed in <b>' + game.guesses.length + '</b> — you banked <b>' + game.payout + ' Runes</b>' +
       (daily ? '' : ' (practice pays half)') + '.</p>' +
+      '<div class="rune-offer">⚡ <b>Fast path:</b> Rune packs top up your bank instantly if you want upgrades sooner — everything is earnable by playing, too.<br><button type="button" class="btn" id="ovBoost">See Rune packs</button></div>' +
       defCardHtml(game.answer) + lvlBlockHtml +
       (daily ? '<p>Daily streak: <b>' + save.streak.count + '</b> 🔥</p><p id="ovCountdown"></p>'
              : '') +
@@ -1309,6 +1338,13 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       (daily || ch ? '<button type="button" class="btn" id="ovShare">📤 ' + (ch ? 'Share back' : 'Share result') + '</button>' : '') +
       '<button type="button" class="btn" id="ovClose">Admire the board</button>';
     overlayEl.hidden = false;
+    var ovBoostBtn = document.getElementById('ovBoost');
+    if (ovBoostBtn) ovBoostBtn.addEventListener('click', function(){
+      overlayEl.hidden = true;
+      hidePanels('boostPanel');
+      document.getElementById('boostPanel').hidden = false;
+      renderBoosts();
+    });
     var ovShareBtn = document.getElementById('ovShare');
     if (ovShareBtn) ovShareBtn.addEventListener('click', function(){
       overlayEl.hidden = true;
@@ -1342,11 +1378,22 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       (sc.state === 'ready'
         ? '<button type="button" class="btn primary" id="ovSecond">✦ Second Chance — ' + SECOND_CHANCE_COST + ' Runes, one more guess</button>'
         : sc.state === 'funds'
-          ? '<p>Second Chance costs ' + SECOND_CHANCE_COST + ' Runes — you need ' + sc.need + ' more.</p>'
-          : '') +
+          ? '<p>Second Chance costs ' + SECOND_CHANCE_COST + ' Runes — you have ' + meta.bank + ', so you need ' + sc.need + ' more.</p>' +
+            '<button type="button" class="btn primary" id="ovGetRunes">⚡ Get ' + smallestPackFor(sc.need).amount + ' Runes — $' + smallestPackFor(sc.need).price + ' (fastest path)</button>' +
+            '<p style="font-size:13px;">Or take the loss and keep playing to earn Runes — a Daily win pays 100 or more.</p>'
+          : '<div class="rune-offer">⚡ <b>Fast path:</b> Rune packs top up your bank instantly if you want a Second Chance or upgrades sooner — everything is earnable by playing, too.<br><button type="button" class="btn" id="ovBoost">See Rune packs</button></div>') +
       '<button type="button" class="btn" id="ovTakeLoss">Take the loss</button>' +
       (game.challenge ? '<button type="button" class="btn" id="ovShareBack">📤 Share back</button>' : '');
     overlayEl.hidden = false;
+    var ovGetRunesBtn = document.getElementById('ovGetRunes');
+    if (ovGetRunesBtn) ovGetRunesBtn.addEventListener('click', function(){ boostCheckout(smallestPackFor(sc.need)); });
+    var ovBoostBtn2 = document.getElementById('ovBoost');
+    if (ovBoostBtn2) ovBoostBtn2.addEventListener('click', function(){
+      overlayEl.hidden = true;
+      hidePanels('boostPanel');
+      document.getElementById('boostPanel').hidden = false;
+      renderBoosts();
+    });
     if (sc.state === 'ready'){
       document.getElementById('ovSecond').addEventListener('click', function(){
         var res = useSecondChance(meta, game);
@@ -1373,8 +1420,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   /* ---- controls ---- */
   function setMode(mode){
     if (save.mode === mode) { renderAll(); return; }
+    syncDraft();
     save.mode = mode;
-    cur = ['','','','',''];
+    restoreDraft();
     persist();
     renderAll();
     say(mode === 'daily' ? 'Today’s Daily word.' : 'Practice — unlimited words, half pay.');
@@ -1387,7 +1435,30 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var game = currentGame();
     if (!game || game.status !== 'playing'){ say('Hints are for a game in play — this one is finished.'); return; }
     if (revealing){ say('Wait for the stones to settle…'); return; }
-    if (meta.hintStones <= 0){ say('No Hint Stones — grab a pack of 3 in the Upgrade Shop.'); return; }
+    if (meta.hintStones <= 0){
+      var hp = shopItem('hintPack');
+      if (meta.bank >= hp.price){
+        showRunePrompt('No Hint Stones left',
+          'A pack of 3 Hint Stones costs ' + hp.price + ' Runes and you have ' + meta.bank + '. Buy a pack now and tap Hint again — or keep playing and save your Runes.',
+          'Buy Hint Stones ×3 — ' + hp.price + ' Runes',
+          function(){
+            var r = buyUpgrade(meta, 'hintPack');
+            closeRunePrompt();
+            if (r.ok){ persist(); renderAll(); say('Hint Stones ×3 added — tap Hint to reveal a letter.'); }
+            else renderAll();
+          });
+      } else {
+        var hNeed = hp.price - meta.bank;
+        var hPack = smallestPackFor(hNeed);
+        showRunePrompt('No Hint Stones left',
+          'A pack of 3 Hint Stones costs ' + hp.price + ' Runes — you have ' + meta.bank + ', so you are ' + hNeed + ' short. ' +
+          'Fastest path: the ' + hPack.amount + ' Runes pack ($' + hPack.price + ') covers it with Runes to spare. ' +
+          'Or keep playing to earn Runes — a Daily win pays 100 or more.',
+          'Get ' + hPack.amount + ' Runes — $' + hPack.price,
+          function(){ boostCheckout(hPack); });
+      }
+      return;
+    }
     var pos = chooseHint(game);
     if (pos < 0){ say('Every letter is already revealed — you’ve got this.'); return; }
     meta.hintStones--;
@@ -1399,7 +1470,16 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var game = currentGame();
     var sc = game ? secondChanceState(meta, game) : { state:'not-lost' };
     if (sc.state === 'ready'){ showLossOverlay(game); return; }
-    if (sc.state === 'funds'){ say('Second Chance needs ' + SECOND_CHANCE_COST + ' Runes — you need ' + sc.need + ' more.'); return; }
+    if (sc.state === 'funds'){
+      var sPack = smallestPackFor(sc.need);
+      showRunePrompt('Second Chance — not enough Runes',
+        'Second Chance costs ' + SECOND_CHANCE_COST + ' Runes — you have ' + meta.bank + ', so you are ' + sc.need + ' short. ' +
+        'Fastest path: the ' + sPack.amount + ' Runes pack ($' + sPack.price + ') covers it with Runes to spare. ' +
+        'Or keep playing to earn Runes — a Daily win pays 100 or more.',
+        'Get ' + sPack.amount + ' Runes — $' + sPack.price,
+        function(){ boostCheckout(sPack); });
+      return;
+    }
     if (sc.state === 'used'){ say('Second Chance already used this game — one per game.'); return; }
     say('Second Chance appears after a lost game — one extra guess for ' + SECOND_CHANCE_COST + ' Runes.');
   });
@@ -1501,7 +1581,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     document.getElementById('profileStats').innerHTML = '<b>Daily streak:</b> ' + save.streak.count + ' · <b>Best streak:</b> ' + save.bestStreak + '<br><b>Circle Level:</b> ' + levelInfo(meta.lifetime).level + ' · <b>Lifetime Runes:</b> ' + meta.lifetime + '<br><b>Games:</b> ' + save.stats.played + ' played · ' + save.stats.won + ' won';
   }
   function hidePanels(except){
-    ['helpPanel','shopPanel','proPanel','sharePanel','profilePanel','soundPanel','boostPanel','boostSoonPanel'].forEach(function(id){
+    ['helpPanel','shopPanel','proPanel','sharePanel','profilePanel','soundPanel','boostPanel','boostSoonPanel','runePromptPanel'].forEach(function(id){
       if (id === except) return;
       var el = document.getElementById(id);
       if (el) el.hidden = true;
@@ -1740,9 +1820,41 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       wrap.appendChild(row);
     });
   }
+  /* ---- contextual Rune-pack prompts (one surface per natural break, always dismissible) ---- */
+  function smallestPackFor(shortfall){
+    var largest = null;
+    for (var i = 0; i < BOOST_PACKS.length; i++){
+      if (!largest || BOOST_PACKS[i].amount > largest.amount) largest = BOOST_PACKS[i];
+      if (BOOST_PACKS[i].amount >= shortfall) return BOOST_PACKS[i];
+    }
+    return largest;
+  }
+  var runePromptAction = null;
+  function showRunePrompt(title, text, buyLabel, action){
+    document.getElementById('runePromptTitle').textContent = title;
+    document.getElementById('runePromptText').textContent = text;
+    var buyBtn = document.getElementById('runePromptBuy');
+    buyBtn.textContent = buyLabel;
+    runePromptAction = action || null;
+    buyBtn.disabled = !action;
+    hidePanels('runePromptPanel');
+    document.getElementById('runePromptPanel').hidden = false;
+  }
+  function closeRunePrompt(){
+    document.getElementById('runePromptPanel').hidden = true;
+    runePromptAction = null;
+  }
+  document.getElementById('runePromptBuy').addEventListener('click', function(){
+    var act = runePromptAction;
+    if (act) act();
+  });
+  document.getElementById('runePromptEarn').addEventListener('click', function(){
+    closeRunePrompt();
+    say('No rush — Runes earned by playing spend exactly the same.');
+  });
   function boostCheckout(pack){
     var link = PACK_LINKS[pack.amount];
-    if (link){ window.location.href = link; return; }
+    if (link){ persist(); window.location.href = link; return; }
     document.getElementById('boostSoonText').textContent =
       'The ' + pack.amount + ' ' + THEME.currency + ' pack ($' + pack.price + ') opens when payments go live — ' +
       'everything here can also be earned by playing. Buying is only a shortcut, never a requirement.';
@@ -1756,7 +1868,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var amt = parseInt(params.get('pack'), 10);
     if (!amt || !PACK_LINKS[amt]) return;
     meta.bank += amt;
-    persist();
+    persist(); /* purchased Runes are written to the saved bank immediately — closing the page now cannot lose them */
     try { history.replaceState(null, '', location.pathname); } catch(e){}
     say('⚡ Boost credited: +' + amt + ' ' + THEME.currency + ' added to your bank. Thank you!');
   }
@@ -1893,11 +2005,20 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       var btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'btn buy' + (owned ? '' : ' primary');
       if (owned){ btn.textContent = 'Owned ✓'; btn.disabled = true; }
-      else if (meta.bank < item.price){ btn.textContent = 'Need ' + (item.price - meta.bank) + ' more'; btn.disabled = true; }
+      else if (meta.bank < item.price){ btn.textContent = 'Need ' + (item.price - meta.bank) + ' more — get Runes'; }
       else btn.textContent = 'Buy — ' + item.price + ' ' + THEME.currency;
       btn.addEventListener('click', function(){
         var res = buyUpgrade(meta, item.id);
         if (res.ok){ persist(); renderAll(); say(item.name + ' — yours!'); }
+        else if (res.reason === 'funds'){
+          var pack = smallestPackFor(res.need);
+          showRunePrompt('Not enough Runes for ' + item.name,
+            item.name + ' costs ' + item.price + ' Runes — you have ' + meta.bank + ', so you are ' + res.need + ' short. ' +
+            'Fastest path: the ' + pack.amount + ' Runes pack ($' + pack.price + ') covers it with Runes to spare. ' +
+            'Or keep playing to earn Runes — a Daily win pays 100 or more.',
+            'Get ' + pack.amount + ' Runes — $' + pack.price,
+            function(){ boostCheckout(pack); });
+        }
         else renderShop();
       });
       row.appendChild(info); row.appendChild(btn);
@@ -2068,6 +2189,10 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   initChallengeFromUrl();
   (function(){ if (document.querySelector){ var tm = document.querySelector('.tb-main'); if (tm && !document.getElementById('lvlChip')){ var sp = document.createElement('span'); sp.id = 'lvlChip'; sp.textContent = 'Lv ' + (save.lvl ? save.lvl.n : 1); tm.appendChild(sp); } var ts = document.querySelector('.tb-sub'); if (ts && !document.getElementById('lvlGoal')){ var dv = document.createElement('div'); dv.id = 'lvlGoal'; dv.textContent = 'Solve ' + lvlSolvesNeeded(save.lvl ? save.lvl.n : 1) + ' words to level up'; ts.appendChild(dv); } } })();
   try { localStorage.setItem('wordstones-howto-v1', '1'); } catch(e){} /* Start gate replaces the old auto-open help panel */
+  restoreDraft();
+  /* Safety net: flush the full save whenever the page is hidden or closed. */
+  document.addEventListener('visibilitychange', function(){ if (document.hidden) persist(); });
+  window.addEventListener('pagehide', function(){ persist(); });
   buildKeyboard();
   renderAll();
   tickCountdown();
