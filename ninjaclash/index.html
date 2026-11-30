@@ -149,6 +149,16 @@ table.stats td:last-child{text-align:right;color:var(--ink);font-weight:700;}
   letter-spacing:.4px;text-align:center;box-shadow:0 10px 28px rgba(244,169,59,.35);}
 #startPlayBtn:active{transform:scale(.98);}
 #helpOv{z-index:45;}
+/* ---- Wardrobe & Arenas shelf ---- */
+.wrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.06);}
+.wrow:last-child{border-bottom:none;}
+.wrow .lb{font-size:14px;font-weight:700;}
+.wrow .ds{font-size:12px;color:var(--muted);line-height:1.45;margin-top:2px;}
+.wbtn{flex:0 0 auto;border:1px solid var(--line);background:#241c4d;color:var(--ink);border-radius:999px;padding:10px 16px;font-weight:800;font-size:13px;cursor:pointer;min-height:44px;font-family:inherit;}
+.wbtn.gold{background:linear-gradient(180deg,var(--gold),#dd8a1d);color:#22140a;border:none;}
+.wbtn.on{background:#2c5a34;color:#c9f5d2;border-color:#3f7a4d;}
+.wbtn[disabled]{opacity:.45;cursor:default;}
+.wchips{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;}
 </style>
 </head>
 <body>
@@ -273,6 +283,7 @@ table.stats td:last-child{text-align:right;color:var(--ink);font-weight:700;}
       <button class="bigbtn ghost" id="vsFriendBtn">👥 VS FRIEND — 2P, same device<span>Two players, one screen. Split touch controls on phone, two keyboard halves on desktop.</span></button>
       <button class="bigbtn ghost" id="trainBtn">🥋 TRAINING DOJO<span>Practice against a dummy and clear your ninja's Dojo Trials — combos and motion specials, checked off as you land them.</span></button>
       <button class="bigbtn ghost" id="howBtn">📖 How to Play<span>Moves, motion specials, the Spirit Gauge, finishers, and controls.</span></button>
+      <button class="bigbtn ghost" id="wardrobeBtn">👘 Wardrobe &amp; Arenas<span>Golden gis, arena skins, spirit trails, champion flair — cosmetics only, looks never power. Earn them with Honor or buy them in the Store.</span></button>
       <div class="trow"><div><div class="lb">Control scheme</div><div class="ds" id="schemeDs">Traditional — motion inputs at full power; the SPECIAL button hits at 80%.</div></div><button class="sw on" id="swScheme" aria-label="Toggle control scheme"></button></div>
       <table class="stats">
         <tr><td>Best ladder level</td><td id="stBest">—</td></tr>
@@ -379,6 +390,19 @@ table.stats td:last-child{text-align:right;color:var(--ink);font-weight:700;}
     </div>
   </div>
 
+  <!-- WARDROBE & ARENAS -->
+  <div class="overlay" id="wardrobeOv">
+    <div class="sheet">
+      <div class="closeRow"><h2>👘 Wardrobe &amp; Arenas</h2><button class="xbtn" data-close="wardrobeOv">✕</button></div>
+      <p><b>Cosmetics only — looks, never power.</b> Honor, stats, damage and progression stay 100% earned by playing. Nothing on this shelf makes a fighter stronger, faster or tougher — it just makes them look like a champion.</p>
+      <p class="mini">Earn each piece with Honor 🏅 below, or buy it instantly in the 🛒 Store. Your Honor: <b id="wardHonor">0</b> 🏅</p>
+      <div id="wardList"></div>
+      <h3>🎨 Your look</h3>
+      <div id="wardEquip"></div>
+      <p class="mini">Your arena pick dresses every fight — ladder, versus and training — until you change it. Everything you own is saved on this device automatically.</p>
+    </div>
+  </div>
+
   <!-- MORE -->
   <div class="overlay" id="moreOv">
     <div class="sheet">
@@ -421,14 +445,30 @@ table.stats td:last-child{text-align:right;color:var(--ink);font-weight:700;}
     perks: ['The whole game — every level, mode and board', 'Unlimited play, forever — no lives, no energy, no timers', 'Your progress, items and purchases save automatically', 'Yours forever on this device — one payment, no subscription'],
     defaultSave: null,
     items: [
-
+    { id:'golden-gi', name:'Golden Gi Set', price:'4.99', desc:'Golden gi colorways for every fighter on the roster. Cosmetic only — looks, never power.', effects:[{ owned:'golden-gi' }] },
+    { id:'shadow-arena', name:'Shadow Arena', price:'2.99', desc:'A night-dojo arena skin — black beams, a red moon, drifting mist. Cosmetic only — looks, never power.', effects:[{ owned:'shadow-arena' }] },
+    { id:'blossom-arena', name:'Cherry Blossom Arena', price:'2.99', desc:'A blossom courtyard arena skin, petals riding the wind. Cosmetic only — looks, never power.', effects:[{ owned:'blossom-arena' }] },
+    { id:'spirit-trails', name:'Spirit Trail Effects', price:'1.99', desc:'Glowing motion trails stream off your specials and signatures. Cosmetic only — looks, never power.', effects:[{ owned:'spirit-trails' }] },
+    { id:'belt-flair', name:'Champion Belt Flair', price:'0.99', desc:'A champion\u2019s belt at your waist — and a win pose that sparkles. Cosmetic only — looks, never power.', effects:[{ owned:'belt-flair' }] },
+    { id:'wardrobe-bundle', name:'Full Wardrobe Bundle', price:'9.99', desc:'All five cosmetics above in one bundle — every gi, both arenas, the trails and the belt. Cosmetic only — looks, never power.', effects:[{ owned:'golden-gi' }, { owned:'shadow-arena' }, { owned:'blossom-arena' }, { owned:'spirit-trails' }, { owned:'belt-flair' }, { owned:'wardrobe-bundle' }] }
     ]
   };
   var STORE_LINKS = {
     /* UNLOCK_LINK: the $6.99 full-game unlock — Stripe link whose redirect returns ?unlock=1 */
     unlock: 'https://buy.stripe.com/dRm3cx3FG1RX8tc9vLdnW11', /* UNLOCK_LINK */
-    /* ITEM LINKS: one Stripe link per item id — each redirect returns ?item=<id> */
-    items: {  }
+    /* ITEM LINKS: one Stripe link per item id — each redirect returns ?item=<id>.
+       COSMETIC LINK SLOTS: URLs arrive separately — leave '' until the real
+       buy.stripe.com link for that item exists. An empty slot keeps the item
+       earnable with Honor in Wardrobe & Arenas and shows a "payments open
+       soon" note instead of sending the player anywhere. */
+    items: {
+      'golden-gi': '',        /* SLOT: Golden Gi Set — $4.99 */
+      'shadow-arena': '',     /* SLOT: Shadow Arena — $2.99 */
+      'blossom-arena': '',    /* SLOT: Cherry Blossom Arena — $2.99 */
+      'spirit-trails': '',    /* SLOT: Spirit Trail Effects — $1.99 */
+      'belt-flair': '',       /* SLOT: Champion Belt Flair — $0.99 */
+      'wardrobe-bundle': ''   /* SLOT: Full Wardrobe Bundle — $9.99 */
+    }
   };
   var LS = null;
   try { LS = window.localStorage; } catch(e){}
@@ -617,12 +657,14 @@ table.stats td:last-child{text-align:right;color:var(--ink);font-weight:700;}
     function metaCount(f){ var s = parseObj(get(SAVE_KEY), null); if (!s || !s.meta) return 0; return s.meta[f]|0; }
     function renderPanel(){
       var sheet = panel.querySelector('.sg-sheet');
-      var html = '<h3 style="margin:.1em 0 .3em">🛒 ' + CFG.name + ' Store — upgrades, right now</h3>' +
-        '<p style="margin:.2em 0 6px;font-size:.92rem;opacity:.9">Buy the actual upgrades with real money — no pack-opening, no waiting. <b>Everything here can also be earned by playing</b>; buying is only a shortcut, never a requirement. Consumables are repeatable — buy as many times as you want. Purchases save automatically and are never lost.</p>';
+      var html = '<h3 style="margin:.1em 0 .3em">🛒 ' + CFG.name + ' Store — Wardrobe &amp; Arenas</h3>' +
+        '<p style="margin:.2em 0 6px;font-size:.92rem;opacity:.9"><b>Cosmetics only — looks, never power.</b> Honor, stats, damage and progression stay 100% earned by playing, whether you buy here or not. <b>Every piece can also be earned with Honor</b> in Wardrobe &amp; Arenas on the main menu; buying is only a shortcut, never a requirement. Purchases save automatically and are never lost.</p>';
       CFG.items.forEach(function(it){
         var owned = false, label = '';
         if (it.rankOf){ var n = ownedCount(it.rankOf); label = n ? ('Rank ' + n + ' owned') : ''; }
-        else if (it.effects.length === 1 && it.effects[0].owned && !it.effects[0].rank){ owned = ownedCount(it.effects[0].owned) > 0; }
+        else if (it.effects.length >= 1 && it.effects.every(function(ef){ return ef.owned && !ef.rank; })){
+          owned = it.effects.every(function(ef){ return ownedCount(ef.owned) > 0; }) || (it.id !== 'wardrobe-bundle' && ownedCount('wardrobe-bundle') > 0);
+        }
         else if (it.effects.length === 1 && it.effects[0].meta){ label = 'You have ' + metaCount(it.effects[0].meta); }
         html += '<div class="sg-item"><div><div class="nm">' + it.name + (it.tag ? ' <span style="color:#ffd166">· ' + it.tag + '</span>' : '') + '</div>' +
           '<div class="ds">' + it.desc + (it.repeatable ? ' <i>Repeatable — buy as many times as you want.</i>' : '') + (label ? '<br><b>' + label + '</b>' : '') + '</div></div>' +
@@ -637,7 +679,7 @@ table.stats td:last-child{text-align:right;color:var(--ink);font-weight:700;}
         var id = this.getAttribute('data-sg-item');
         var link = STORE_LINKS.items[id];
         if (link){ writePending('item', id); window.location.href = link; }
-        else sheet.querySelector('#sgStoreNote').textContent = 'That item opens when payments go live — and it can be earned by playing in the meantime.';
+        else sheet.querySelector('#sgStoreNote').textContent = 'That piece opens when payments go live — earn it with Honor in Wardrobe & Arenas (main menu) in the meantime.';
       });
     }
     sbtn.addEventListener('click', function(){
@@ -821,6 +863,63 @@ let save = { honor:0, bestLevel:0, wins:0, losses:0, scheme:"traditional", trial
   profile:{ name:"", color:"#f4a93b" }, sound:{ sfx:true, music:false } };
 try{ const raw = localStorage.getItem(SAVE_KEY); if(raw){ const p = JSON.parse(raw); if(p && typeof p==="object") save = Object.assign(save, p); } }catch(e){}
 if(!save.trials) save.trials = {};
+
+/* ================= COSMETICS — Wardrobe & Arenas =================
+   COSMETICS ONLY: looks, never power. Honor, stats, damage and progression
+   stay 100% earn-by-playing. Ownership comes from two places and both count:
+   Honor purchases live in save.cosmetics.owned; Store purchases are credited
+   by the store module into save.meta.owned. The bundle key unlocks all five
+   pieces wherever it appears. Pure logic below is node-testable. */
+/*COSMETICS-START*/
+const COSMETIC_ITEMS = [
+  { id:"golden-gi",       name:"Golden Gi Set",        price:"4.99", honor:3000, desc:"Golden gi colorways for every fighter on the roster." },
+  { id:"shadow-arena",    name:"Shadow Arena",         price:"2.99", honor:1800, desc:"A night-dojo arena skin — black beams, a red moon, drifting mist." },
+  { id:"blossom-arena",   name:"Cherry Blossom Arena", price:"2.99", honor:1800, desc:"A blossom courtyard arena skin, petals riding the wind." },
+  { id:"spirit-trails",   name:"Spirit Trail Effects", price:"1.99", honor:1200, desc:"Glowing motion trails stream off your specials and signatures." },
+  { id:"belt-flair",      name:"Champion Belt Flair",  price:"0.99", honor:600,  desc:"A champion's belt at your waist — and a win pose that sparkles." },
+  { id:"wardrobe-bundle", name:"Full Wardrobe Bundle", price:"9.99", honor:5000, desc:"All five cosmetics above, in one bundle." }
+];
+const COSMETIC_PIECES = ["golden-gi", "shadow-arena", "blossom-arena", "spirit-trails", "belt-flair"];
+function cosDefaults(){ return { owned:{}, gi:true, arena:"level", trails:true, belt:true }; }
+function cosNormalize(c){
+  const d = cosDefaults();
+  if(!c || typeof c !== "object") return d;
+  if(!c.owned || typeof c.owned !== "object") c.owned = {};
+  if(typeof c.gi !== "boolean") c.gi = true;
+  if(["level", "shadow", "blossom"].indexOf(c.arena) < 0) c.arena = "level";
+  if(typeof c.trails !== "boolean") c.trails = true;
+  if(typeof c.belt !== "boolean") c.belt = true;
+  return c;
+}
+function cosOwnedIn(s, id){
+  if(!s || typeof s !== "object") return false;
+  const co = (s.cosmetics && s.cosmetics.owned) || {};
+  const mo = (s.meta && s.meta.owned) || {};
+  if(co[id] === true || mo[id] === true) return true;
+  if(id !== "wardrobe-bundle" && (co["wardrobe-bundle"] === true || mo["wardrobe-bundle"] === true)) return true;
+  return false;
+}
+function cosBuyWithHonor(s, id){
+  const it = COSMETIC_ITEMS.find(x => x.id === id);
+  if(!it || !s || typeof s !== "object") return false;
+  if(cosOwnedIn(s, id)) return false;
+  if((s.honor|0) < it.honor) return false;
+  s.honor -= it.honor;
+  s.cosmetics = cosNormalize(s.cosmetics);
+  if(id === "wardrobe-bundle"){ COSMETIC_PIECES.forEach(p => { s.cosmetics.owned[p] = true; }); s.cosmetics.owned["wardrobe-bundle"] = true; }
+  else s.cosmetics.owned[id] = true;
+  return true;
+}
+/*COSMETICS-END*/
+save.cosmetics = cosNormalize(save.cosmetics);
+function cosOwned(id){ return cosOwnedIn(save, id); }
+function cosOn(id){ /* owned AND switched on */
+  if(!cosOwned(id)) return false;
+  if(id === "golden-gi") return save.cosmetics.gi !== false;
+  if(id === "spirit-trails") return save.cosmetics.trails !== false;
+  if(id === "belt-flair") return save.cosmetics.belt !== false;
+  return true;
+}
 function persist(){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }catch(e){} renderHonor(); }
 /* auto-save flush: anything in memory is written out when the page is hidden or closed */
 window.addEventListener("pagehide", ()=>{ try{ localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }catch(e){} });
@@ -969,6 +1068,15 @@ const ARENAS = [
   { name:"Ember Shrine", sky:["#33122b","#1a0716"], far:"#4a1a3c", mid:"#5f2149", floor:"#3a2430", trim:"#7d3a52" }
 ];
 function arenaFor(lv){ return ARENAS[(lv-1) % ARENAS.length]; }
+/* Cosmetic arena skins (Wardrobe & Arenas) — chosen skin dresses every fight */
+const SHADOW_ARENA  = { name:"Shadow Arena — Night Dojo", skin:"shadow",  sky:["#0a0618","#030208"], far:"#120c2a", mid:"#1a1238", floor:"#171126", trim:"#5a1430" };
+const BLOSSOM_ARENA = { name:"Cherry Blossom Arena",      skin:"blossom", sky:["#3a1e3f","#1c0f26"], far:"#5a2c50", mid:"#74406a", floor:"#3c2434", trim:"#c97a9a" };
+function activeArena(){
+  const a = save.cosmetics ? save.cosmetics.arena : "level";
+  if(a === "shadow" && cosOwned("shadow-arena")) return SHADOW_ARENA;
+  if(a === "blossom" && cosOwned("blossom-arena")) return BLOSSOM_ARENA;
+  return arenaFor(level);
+}
 
 /* ================= INPUT ================= */
 function blankInput(){ return { left:false, right:false, jump:false, block:false, ward:false }; }
@@ -1479,7 +1587,7 @@ function buildFighters(){
 }
 function beginRound(){
   phase = "intro";
-  announce = { text:"ROUND " + round, sub: arenaFor(level).name + (mode==="cpu" ? " · Level " + level : ""), t:0, ttl:1300, color:"#ffd98a" };
+  announce = { text:"ROUND " + round, sub: activeArena().name + (mode==="cpu" ? " · Level " + level : ""), t:0, ttl:1300, color:"#ffd98a" };
   setTimeout(()=>{ if(phase==="intro" && !paused){ announce = { text:"FIGHT!", t:0, ttl:700, color:"#7dff8a" }; phase = "fight"; } }, 1350);
 }
 function setupRound(){ buildFighters(); beginRound(); }
@@ -1587,7 +1695,9 @@ function stepFighter(f, foe, inp, dt){
     const m = MOVES[f.atk];
     if((f.atk==="sword"||f.atk==="comboA"||f.atk==="comboB"||f.atk==="signature"||f.atk==="special"||f.atk==="break"||f.atk==="rising"||f.atk==="dashhit") && f.stateT >= m.windup && f.stateT <= m.activeEnd){
       f._trailT = (f._trailT||0) - dt;
-      if(f._trailT <= 0){ f._trailT = 42; arcs.push({ x:f.x + f.face*52, y:f.y-80, face:f.face, t:0, ttl: f.atk==="special" ? 340 : 260, kind:f.atk, color:f.def.color }); arcs.push({ x:f.x + f.face*52, y:f.y-80, face:f.face, t:-45, ttl: f.atk==="special" ? 380 : 300, kind:f.atk, color:f.def.color, rOff:15, alphaMul:0.45 }); if(arcs.length > 40) arcs.shift(); }
+      if(f._trailT <= 0){ f._trailT = 42; arcs.push({ x:f.x + f.face*52, y:f.y-80, face:f.face, t:0, ttl: f.atk==="special" ? 340 : 260, kind:f.atk, color:f.def.color }); arcs.push({ x:f.x + f.face*52, y:f.y-80, face:f.face, t:-45, ttl: f.atk==="special" ? 380 : 300, kind:f.atk, color:f.def.color, rOff:15, alphaMul:0.45 }); if(arcs.length > 40) arcs.shift();
+        if(cosOn("spirit-trails") && (f.atk==="special" || f.atk==="signature")) pushP({ kind:"ghost", x:f.x, y:f.y, face:f.face, color:(EL_ACCENT[f.def.element] || f.def.color), t:0, ttl:340, charIdx:f.charIdx, hScale:f.stats.hScale, glow:true }); /* Spirit Trail Effects cosmetic */
+      }
     }
     if(!f.atkHitDone && (phase==="fight" || phase==="training")){
       const hb = attackHitbox(f);
@@ -1820,7 +1930,9 @@ function drawNinjaFigure(c, f, t, scaleMul){
   else if(_inStrike) c.scale(1.045, 0.97); /* stretch through the strike */
   const hurtFlash = f.hurt > 0.4;
   const _flashCol = f.flashT > 0 ? (f.flashColor || "#ffffff") : null;
-  const gi = _flashCol || (hurtFlash ? "#ffffff" : f.def.color), giD = _flashCol || (hurtFlash ? "#ffffff" : f.def.color2);
+  const _gold = cosOn("golden-gi"); /* Golden Gi Set cosmetic: roster-wide golden colorway */
+  const _gc = _gold ? "#e9b83a" : f.def.color, _gd = _gold ? "#8a6410" : f.def.color2;
+  const gi = _flashCol || (hurtFlash ? "#ffffff" : _gc), giD = _flashCol || (hurtFlash ? "#ffffff" : _gd);
   const skin = _flashCol || f.def.skin;
   const air = f.y < GROUND - 2;
   const walk = !air && Math.abs(f.vx) > 20 && f.state==="idle" ? Math.sin(f.walkPhase) : 0;
@@ -1845,7 +1957,7 @@ function drawNinjaFigure(c, f, t, scaleMul){
   c.beginPath(); c.moveTo(l1x - 4, 0); c.lineTo(l1x + 5, 0); c.moveTo(l2x - 4, l2y); c.lineTo(l2x + 5, l2y); c.stroke();
   /* ---- wind scarf (behind torso) ---- */
   if(el==="wind"){
-    c.strokeStyle = f.def.color2; c.lineWidth = 6;
+    c.strokeStyle = _gd; c.lineWidth = 6;
     const wv = Math.sin(t/170 + f.x*0.04) * 4;
     c.beginPath(); c.moveTo(-8, -84); c.quadraticCurveTo(-24, -80 + wv, -32, -64 + wv); c.stroke();
     c.strokeStyle = accent; c.lineWidth = 3;
@@ -1901,6 +2013,16 @@ function drawNinjaFigure(c, f, t, scaleMul){
   /* belt / sash */
   c.fillStyle = giD; roundRect(c, torsoX, -52, torsoW, 7, 3); c.fill();
   c.fillStyle = "#f4a93b"; roundRect(c, -3, -52, 7, 7, 2); c.fill();
+  if(cosOn("belt-flair")){ /* Champion Belt Flair cosmetic: wide gold band + glowing medallion */
+    const beltG = c.createLinearGradient(0, -54, 0, -42);
+    beltG.addColorStop(0, "#ffe066"); beltG.addColorStop(0.5, "#e9b83a"); beltG.addColorStop(1, "#a8741a");
+    c.fillStyle = beltG; roundRect(c, torsoX - 1, -54, torsoW + 2, 11, 4); c.fill();
+    c.save(); c.shadowColor = "#ffd94d"; c.shadowBlur = 10;
+    c.fillStyle = "#fff3b0"; c.beginPath(); c.arc(1, -48.5, 5.6, 0, 7); c.fill(); c.restore();
+    c.fillStyle = "#b57f16"; c.beginPath(); c.arc(1, -48.5, 3.4, 0, 7); c.fill();
+    c.fillStyle = "#fff8d6";
+    c.beginPath(); c.moveTo(1, -51.4); c.lineTo(2, -49.3); c.lineTo(4.2, -49.2); c.lineTo(2.6, -47.8); c.lineTo(3.2, -45.8); c.lineTo(1, -46.9); c.lineTo(-1.2, -45.8); c.lineTo(-0.6, -47.8); c.lineTo(-2.2, -49.2); c.lineTo(0, -49.3); c.closePath(); c.fill();
+  }
   if(el==="venom"){ // poison vials at the belt
     for(let i=0;i<3;i++){ c.fillStyle = "#dff5d0"; roundRect(c, 6 + i*5.4, -50.4, 3.6, 6, 1.6); c.fill();
       c.fillStyle = "#69b84a"; c.fillRect(6.6 + i*5.4, -46.4, 2.4, 2); }
@@ -1940,37 +2062,37 @@ function drawNinjaFigure(c, f, t, scaleMul){
     }
     if(f.atk==="punch"){ const ax = shX + 26*ext + 6, ay = shY + 4; drawSheath(c, wS, giD); line(c, shX, shY, ax, ay, _armW, gi);
       if(windup){ c.save(); c.shadowColor = accent; c.shadowBlur = 14; fist(c, ax, ay, accent); c.restore(); } else fist(c, ax, ay, skin); }
-    else if(f.atk==="kick"){ drawSheath(c, wS, giD); drawWeapon(c, W2, -0.6, gi, skin, f.def.color, windup); }
-    else if(f.atk==="rising"){ drawWeapon(c, W2, -2.6 + ext*1.6, gi, skin, f.def.color, windup); }
-    else if(f.atk==="break"){ drawWeapon(c, W2, -2.2 + ext*2.6, gi, skin, f.def.color, windup); }
+    else if(f.atk==="kick"){ drawSheath(c, wS, giD); drawWeapon(c, W2, -0.6, gi, skin, _gc, windup); }
+    else if(f.atk==="rising"){ drawWeapon(c, W2, -2.6 + ext*1.6, gi, skin, _gc, windup); }
+    else if(f.atk==="break"){ drawWeapon(c, W2, -2.2 + ext*2.6, gi, skin, _gc, windup); }
     else if(f.atk==="reversal"){ const ax = shX + 24*ext + 4, ay = shY + 2; drawSheath(c, wS, giD); line(c, shX, shY, ax, ay, _armW, gi); fist(c, ax, ay, skin); }
-    else if(f.atk==="sword" || f.atk==="comboB"){ drawWeapon(c, W2, -1.9 + ext*2.4, gi, skin, f.def.color, windup); }
-    else if(f.atk==="comboA"){ drawWeapon(c, W2, -0.4 + p*6.4, gi, skin, f.def.color, windup); }
-    else if(f.atk==="signature"){ drawWeapon(c, W2, -2.4 + ext*3.2, gi, skin, f.def.color, windup); }
-    else if(f.atk==="dashhit"){ drawWeapon(c, W2, 0.35, gi, skin, f.def.color, windup); }
+    else if(f.atk==="sword" || f.atk==="comboB"){ drawWeapon(c, W2, -1.9 + ext*2.4, gi, skin, _gc, windup); }
+    else if(f.atk==="comboA"){ drawWeapon(c, W2, -0.4 + p*6.4, gi, skin, _gc, windup); }
+    else if(f.atk==="signature"){ drawWeapon(c, W2, -2.4 + ext*3.2, gi, skin, _gc, windup); }
+    else if(f.atk==="dashhit"){ drawWeapon(c, W2, 0.35, gi, skin, _gc, windup); }
     else if(f.atk==="special"){
-      if(f.def.specialId==="spin") drawWeapon(c, W2, p*12.6, gi, skin, f.def.color, true);
+      if(f.def.specialId==="spin") drawWeapon(c, W2, p*12.6, gi, skin, _gc, true);
       else if(f.def.specialId==="heal"){ line(c, shX, shY, shX+4, shY-26, _armW, gi); fist(c, shX+4, shY-28, skin);
-        c.save(); c.translate(shX+16, shY-6); c.rotate(0.5); c.restore(); drawWeapon(c, W2, -1.4, gi, skin, f.def.color, true); }
-      else { drawWeapon(c, W2, 0.15, gi, skin, f.def.color, true);
+        c.save(); c.translate(shX+16, shY-6); c.rotate(0.5); c.restore(); drawWeapon(c, W2, -1.4, gi, skin, _gc, true); }
+      else { drawWeapon(c, W2, 0.15, gi, skin, _gc, true);
         if(windup || p < 0.4){ c.save(); c.shadowColor = accent; c.shadowBlur = 20; c.fillStyle = accent; // channeling orb
           c.beginPath(); c.arc(34, -80, 4 + p*8, 0, 7); c.fill(); c.restore(); } }
     }
     else { line(c, shX, shY, shX+14, shY+12, _armW, gi); fist(c, shX+16, shY+14, skin); }
   } else if(f.warding){
-    drawWeapon(c, W2, -1.25, gi, skin, f.def.color, false);
+    drawWeapon(c, W2, -1.25, gi, skin, _gc, false);
     c.strokeStyle = "rgba(122,162,255,0.9)"; c.lineWidth = 3.4;
     c.beginPath(); c.arc(22, -66, 27 + Math.sin(t/90)*2, -1.15, 1.15); c.stroke();
     c.strokeStyle = "rgba(122,162,255,0.4)";
     c.beginPath(); c.arc(22, -66, 33, -1.0, 1.0); c.stroke();
   } else if(f.blocking){
-    drawWeapon(c, W2, -1.5, gi, skin, f.def.color, false);
+    drawWeapon(c, W2, -1.5, gi, skin, _gc, false);
     c.strokeStyle = "rgba(160,180,255,0.7)"; c.lineWidth = 3;
     c.beginPath(); c.arc(20, -66, 25, -1.1, 1.1); c.stroke();
   } else if(f.winPose){
-    drawWeapon(c, W2, -2.2, gi, skin, f.def.color, true);
+    drawWeapon(c, W2, -2.2, gi, skin, _gc, true);
   } else {
-    drawWeapon(c, W2, 0.85 + Math.sin(t/300 + f.x)*0.05, gi, skin, f.def.color, false); // weapon in hand at rest
+    drawWeapon(c, W2, 0.85 + Math.sin(t/300 + f.x)*0.05, gi, skin, _gc, false); // weapon in hand at rest
   }
   /* ---- head + per-archetype headgear ---- */
   c.fillStyle = skin; c.beginPath(); c.arc(1, -99, 13, 0, 7); c.fill();
@@ -2023,14 +2145,14 @@ function drawNinjaFigure(c, f, t, scaleMul){
       c.beginPath(); c.moveTo(2, -112); c.lineTo(-2, -104); c.lineTo(0.5, -104); c.lineTo(-1, -100); c.lineTo(4, -106); c.lineTo(1.5, -106); c.closePath(); c.fill(); }
     if(el==="wind"){ c.fillStyle = accent; roundRect(c, -2, -111, 5, 5, 1.6); c.fill(); } // band jewel
   }
-  c.fillStyle = f.def.color; roundRect(c, -12, -103, 26, 7, 3); c.fill();   // mask band
+  c.fillStyle = _gc; roundRect(c, -12, -103, 26, 7, 3); c.fill();   // mask band
   if(f.def.gear==="mask"){ c.fillStyle = giD; roundRect(c, -10, -95, 22, 8, 3); c.fill();
     c.strokeStyle = accent; c.lineWidth = 1.4; c.beginPath(); c.moveTo(-10, -89); c.lineTo(12, -89); c.stroke(); } // lower face covered + trim
   c.fillStyle = "#14100c"; c.fillRect(3, -101, 3.4, 3); c.fillRect(9, -101, 3.4, 3); // eyes
   if(f.state==="attack"){ c.strokeStyle = "#14100c"; c.lineWidth = 1.8; // determined brow
     c.beginPath(); c.moveTo(2, -104.5); c.lineTo(13, -103); c.stroke(); }
   if(f.def.gear!=="hood"){ // bandana tails
-    c.strokeStyle = f.def.color; c.lineWidth = 4;
+    c.strokeStyle = _gc; c.lineWidth = 4;
     const tw = Math.sin(t/160 + f.x*0.05) * 3;
     c.beginPath(); c.moveTo(-11, -106); c.quadraticCurveTo(-20, -100+tw, -24, -90+tw); c.stroke();
   }
@@ -2038,20 +2160,35 @@ function drawNinjaFigure(c, f, t, scaleMul){
   if(f.winded){ c.fillStyle = "rgba(255,93,108,0.9)"; c.font = "900 11px system-ui"; c.textAlign = "center"; c.fillText("WINDED", 0, -134); }
   else if(f.slowT > 0){ c.strokeStyle = "rgba(160,230,250,0.8)"; c.lineWidth = 2; c.beginPath(); c.arc(1, -70, 36, 0, 7); c.stroke(); }
   if(f.burnT > 0 || f.poisonT > 0){ c.fillStyle = f.burnT > 0 ? "#f0762b" : "#69b84a"; c.beginPath(); c.arc(10, -122, 4 + Math.sin(t/120)*1.4, 0, 7); c.fill(); }
+  if(f.winPose && cosOn("belt-flair")){ /* win-pose flair: a ring of golden sparkles */
+    c.save(); c.fillStyle = "#ffe066"; c.shadowColor = "#ffd94d"; c.shadowBlur = 8;
+    for(let i=0;i<6;i++){ const a = t/300 + i * Math.PI/3, r = 30 + Math.sin(t/200 + i)*4, sx = Math.cos(a)*r, sy = -96 + Math.sin(a)*r*0.6;
+      c.beginPath(); c.moveTo(sx, sy-5); c.lineTo(sx+1.6, sy-1.6); c.lineTo(sx+5, sy); c.lineTo(sx+1.6, sy+1.6); c.lineTo(sx, sy+5); c.lineTo(sx-1.6, sy+1.6); c.lineTo(sx-5, sy); c.lineTo(sx-1.6, sy-1.6); c.closePath(); c.fill(); }
+    c.restore();
+  }
   c.restore();
 }
 function line(c, x1, y1, x2, y2, w, col){ c.strokeStyle = col; c.lineWidth = w; c.lineCap = "round"; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); }
 function fist(c, x, y, col){ c.fillStyle = col; c.beginPath(); c.arc(x, y, 5.4, 0, 7); c.fill(); }
 function roundRect(c, x, y, w, h, r){ c.beginPath(); c.moveTo(x+r, y); c.arcTo(x+w, y, x+w, y+h, r); c.arcTo(x+w, y+h, x, y+h, r); c.arcTo(x, y+h, x, y, r); c.arcTo(x, y, x+w, y, r); c.closePath(); }
 function drawArena(t){
-  const ar = arenaFor(level);
+  const ar = activeArena();
   const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, ar.sky[0]); g.addColorStop(1, ar.sky[1]);
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = "rgba(255,244,200,0.9)"; ctx.beginPath(); ctx.arc(W*0.78, 74, 30, 0, 7); ctx.fill();
-  ctx.fillStyle = "rgba(255,244,200,0.16)"; ctx.beginPath(); ctx.arc(W*0.78, 74, 52, 0, 7); ctx.fill();
+  const moon = ar.skin === "shadow" ? "255,93,108" : "255,244,200";
+  ctx.fillStyle = "rgba(" + moon + ",0.9)"; ctx.beginPath(); ctx.arc(W*0.78, 74, ar.skin === "shadow" ? 36 : 30, 0, 7); ctx.fill();
+  ctx.fillStyle = "rgba(" + moon + ",0.16)"; ctx.beginPath(); ctx.arc(W*0.78, 74, 52, 0, 7); ctx.fill();
   ctx.fillStyle = ar.far;
   const off = Math.sin(t/9000)*6;
   for(let i=0;i<6;i++){ const bx = i*180 + off - 20; ctx.fillRect(bx, GROUND-150-(i%3)*26, 26, 150+(i%3)*26); ctx.beginPath(); ctx.moveTo(bx-8, GROUND-150-(i%3)*26); ctx.lineTo(bx+13, GROUND-182-(i%3)*26); ctx.lineTo(bx+34, GROUND-150-(i%3)*26); ctx.fill(); }
+  if(ar.skin === "blossom"){ /* blossom tree canopies over the far rooftops */
+    ctx.fillStyle = "rgba(247,168,196,0.5)";
+    for(let i=0;i<6;i++){ const bx = i*180 + off + 60, by = GROUND - 168 - (i%3)*26;
+      ctx.beginPath(); ctx.arc(bx, by, 30, 0, 7); ctx.arc(bx+24, by+8, 22, 0, 7); ctx.arc(bx-24, by+9, 20, 0, 7); ctx.fill(); }
+    ctx.fillStyle = "rgba(255,205,225,0.65)";
+    for(let i=0;i<6;i++){ const bx = i*180 + off + 52, by = GROUND - 176 - (i%3)*26;
+      ctx.beginPath(); ctx.arc(bx, by, 16, 0, 7); ctx.arc(bx+30, by+12, 11, 0, 7); ctx.fill(); }
+  }
   ctx.fillStyle = ar.mid;
   for(let i=0;i<9;i++){ const bx = i*120 - off*1.6; ctx.fillRect(bx, GROUND-84-(i%2)*20, 15, 84+(i%2)*20); }
   ctx.fillRect(0, GROUND-16, W, 16);
@@ -2059,6 +2196,20 @@ function drawArena(t){
   ctx.strokeStyle = ar.trim; ctx.lineWidth = 2;
   for(let i=0;i<12;i++){ ctx.beginPath(); ctx.moveTo(i*86, GROUND+4); ctx.lineTo(i*86+40, H-6); ctx.stroke(); }
   ctx.fillStyle = "rgba(0,0,0,0.25)"; ctx.fillRect(0, GROUND, W, 4);
+  if(ar.skin === "shadow"){ /* drifting mist bands */
+    ctx.fillStyle = "rgba(190,190,255,0.055)";
+    for(let i=0;i<3;i++){ const my = GROUND - 26 - i*34 + Math.sin(t/1400 + i*2)*4, mx = Math.sin(t/2600 + i*1.7)*36;
+      ctx.beginPath(); ctx.ellipse(W/2 + mx, my, W*0.62, 13, 0, 0, 7); ctx.fill(); }
+  }
+  if(ar.skin === "blossom"){ /* petals on the wind — deterministic drift */
+    ctx.fillStyle = "rgba(247,168,196,0.85)";
+    for(let i=0;i<16;i++){
+      const px = ((i*173 + t*0.028*(1 + (i%3)*0.4)) % (W + 48)) - 24;
+      const py = ((i*97 + t*0.045*(1 + (i%4)*0.25)) % (GROUND + 30)) - 8 + Math.sin(t/500 + i)*5;
+      ctx.save(); ctx.translate(px, py); ctx.rotate(t/700 + i);
+      ctx.beginPath(); ctx.ellipse(0, 0, 4.6, 2.4, 0, 0, 7); ctx.fill(); ctx.restore();
+    }
+  }
 }
 function drawKit(t){
   if(!kit) return;
@@ -2142,7 +2293,7 @@ function drawVersus(t){
   ctx.fillStyle = "#22140a"; ctx.font = "900 44px system-ui"; ctx.textAlign = "center"; ctx.fillText("VS", 0, 16);
   ctx.restore();
   ctx.fillStyle = "#f2ecdf"; ctx.font = "700 17px system-ui"; ctx.textAlign = "center";
-  ctx.fillText(mode==="cpu" ? "LADDER LEVEL " + level + " · " + arenaFor(level).name : mode==="training" ? "TRAINING DOJO" : "LOCAL VERSUS", W/2, H - 26);
+  ctx.fillText(mode==="cpu" ? "LADDER LEVEL " + level + " · " + activeArena().name : mode==="training" ? "TRAINING DOJO" : "LOCAL VERSUS", W/2, H - 26);
 }
 function render(t){
   ctx.setTransform(viewScale, 0, 0, viewScale, 0, 0);
@@ -2271,6 +2422,7 @@ function render(t){
 function drawGhost(c, p){
   const gs = (p.hScale||1) * 1.3;
   c.save(); c.translate(p.x, p.y); c.scale(p.face * gs, gs);
+  if(p.glow){ c.shadowColor = p.color; c.shadowBlur = 16; } /* Spirit Trail Effects cosmetic */
   c.fillStyle = p.color;
   roundRect(c, -14, -88, 29, 46, 8); c.fill();
   c.beginPath(); c.arc(1, -101, 13, 0, 7); c.fill();
@@ -2407,6 +2559,45 @@ function syncSwitches(){
 $("swScheme").addEventListener("click", ()=>{ save.scheme = save.scheme === "traditional" ? "swift" : "traditional"; persist(); syncSwitches(); SFX.ui(); });
 $("swSfx").addEventListener("click", ()=>{ save.sound.sfx = !save.sound.sfx; persist(); syncSwitches(); if(save.sound.sfx) SFX.ui(); });
 $("swMusic").addEventListener("click", ()=>{ save.sound.music = !save.sound.music; persist(); syncSwitches(); if(save.sound.music) startMusic(); else stopMusic(); });
+/* ---- Wardrobe & Arenas: earn cosmetics with Honor + equip picker ---- */
+function wardRow(it){
+  const owned = cosOwned(it.id);
+  const afford = save.honor >= it.honor;
+  return '<div class="wrow"><div><div class="lb">' + it.name + ' <span style="color:var(--gold2)">· $' + it.price + ' in the Store</span></div>' +
+    '<div class="ds">' + it.desc + ' Cosmetic only — looks, never power.</div></div>' +
+    (owned ? '<button type="button" class="wbtn on" disabled>Owned ✓</button>'
+           : '<button type="button" class="wbtn gold" data-ward-buy="' + it.id + '"' + (afford ? '' : ' disabled') + '>Earn — ' + it.honor.toLocaleString() + ' 🏅</button>') +
+    '</div>';
+}
+function renderWardrobe(){
+  $("wardHonor").textContent = save.honor.toLocaleString();
+  $("wardList").innerHTML = COSMETIC_ITEMS.map(wardRow).join("");
+  $("wardList").querySelectorAll("[data-ward-buy]").forEach(b => b.addEventListener("click", ()=>{
+    if(cosBuyWithHonor(save, b.getAttribute("data-ward-buy"))){ persist(); renderWardrobe(); showToast("Unlocked — yours forever 🎉"); SFX.ui(); }
+  }));
+  const gi = cosOwned("golden-gi"), sh = cosOwned("shadow-arena"), bl = cosOwned("blossom-arena"),
+        tr = cosOwned("spirit-trails"), bf = cosOwned("belt-flair"), ar = save.cosmetics.arena;
+  const tgl = (label, on, dis, attr) => '<button type="button" class="wbtn' + (on ? ' on' : '') + '" data-' + attr + (dis ? ' disabled' : '') + '>' + label + ': ' + (dis ? 'Locked' : (on ? 'On' : 'Off')) + '</button>';
+  $("wardEquip").innerHTML =
+    '<div class="wrow"><div><div class="lb">🥋 Gi colorway</div><div class="ds">The Golden Gi Set dresses the whole roster in gold.</div></div>' +
+      tgl("Golden Gi", save.cosmetics.gi !== false, !gi, 'ward-gi="1"') + '</div>' +
+    '<div class="wrow"><div><div class="lb">🏟️ Arena skin</div><div class="ds">One skin dresses every fight until you change it.</div></div></div>' +
+    '<div class="wchips">' +
+      '<button type="button" class="wbtn' + (ar === "level" ? ' on' : '') + '" data-ward-arena="level">Ladder arenas</button>' +
+      '<button type="button" class="wbtn' + (ar === "shadow" ? ' on' : '') + '" data-ward-arena="shadow"' + (sh ? '' : ' disabled') + '>🌑 Shadow' + (sh ? '' : ' — locked') + '</button>' +
+      '<button type="button" class="wbtn' + (ar === "blossom" ? ' on' : '') + '" data-ward-arena="blossom"' + (bl ? '' : ' disabled') + '>🌸 Blossom' + (bl ? '' : ' — locked') + '</button>' +
+    '</div>' +
+    '<div class="wrow"><div><div class="lb">✨ Spirit trails</div><div class="ds">Glowing trails on specials and signatures.</div></div>' +
+      tgl("Trails", save.cosmetics.trails !== false, !tr, 'ward-trails="1"') + '</div>' +
+    '<div class="wrow"><div><div class="lb">🏆 Belt flair</div><div class="ds">Champion belt and a sparkling win pose.</div></div>' +
+      tgl("Belt", save.cosmetics.belt !== false, !bf, 'ward-belt="1"') + '</div>';
+  const q = (sel, fn) => $("wardEquip").querySelectorAll(sel).forEach(b => b.addEventListener("click", ()=>{ fn(b); persist(); renderWardrobe(); SFX.ui(); }));
+  q("[data-ward-gi]", ()=>{ save.cosmetics.gi = !(save.cosmetics.gi !== false); });
+  q("[data-ward-trails]", ()=>{ save.cosmetics.trails = !(save.cosmetics.trails !== false); });
+  q("[data-ward-belt]", ()=>{ save.cosmetics.belt = !(save.cosmetics.belt !== false); });
+  q("[data-ward-arena]", b=>{ save.cosmetics.arena = b.getAttribute("data-ward-arena"); });
+}
+$("wardrobeBtn").addEventListener("click", ()=>{ SFX.ui(); renderWardrobe(); openOv("wardrobeOv"); });
 /* ---- profile ---- */
 const PROF_COLORS = ["#f4a93b","#2a9d8f","#d8404f","#5b6ee1","#9b5de5","#58c96b","#f7a8c4","#e8e3d8"];
 (function(){
