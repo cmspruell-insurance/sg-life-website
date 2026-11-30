@@ -97,6 +97,11 @@
   .shop-item .info .nm{font-weight:800;font-size:16px;}
   .shop-item .info .ds{font-size:13px;color:var(--muted);}
   .shop-item .buy{white-space:nowrap;}
+  .save-note{font-size:13.5px;color:var(--ok);font-weight:700;}
+  .fastpath{border:2px solid var(--accent);border-radius:12px;padding:12px 14px;margin:12px 0;}
+  .fastpath h4{font-size:16px;margin-bottom:6px;}
+  .fastpath p{font-size:13.5px;}
+  #shortfallPanel .btn, #boostPanel .btn{display:inline-block;margin:4px 4px 4px 0;}
   #overlay{
     position:fixed;inset:0;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;
     z-index:50;padding:20px;
@@ -317,8 +322,24 @@
   <div class="panel" id="shopPanel" hidden>
     <h3>⬆ Upgrade Shop — spend your Glow</h3>
     <p>Permanent upgrades last forever. Your bank: <b><span id="shopBank">0</span> Glow</b></p>
+    <p class="save-note">💾 Your items and progress save automatically.</p>
+    <div class="fastpath" id="shopFastPath">
+      <h4>💛 Get Glow now — the fast path</h4>
+      <p>Short on Glow? Grab a pack below and buy your upgrade right now — or keep playing and earn it, every line clear pays Glow. Both ways work; buying is only a shortcut, never a requirement.</p>
+      <p>Bought Glow spends exactly like earned Glow, but it does <b>not</b> raise your Circle Level — only Glow earned by playing does.</p>
+      <div id="shopPacks"></div>
+    </div>
     <div id="shopItems"></div>
     <button type="button" class="btn" id="shopClose" style="margin-top:12px;">Close shop</button>
+  </div>
+
+  <div class="panel" id="shortfallPanel" hidden>
+    <h3>💛 Almost there — you're a little short</h3>
+    <p id="shortfallText"></p>
+    <p>Bought Glow spends exactly like earned Glow, but it does <b>not</b> raise your Circle Level — only Glow earned by playing does.</p>
+    <button type="button" class="btn primary" id="shortfallBuyBtn">Get Glow</button>
+    <button type="button" class="btn" id="shortfallEarnBtn">Keep playing to earn it</button>
+    <button type="button" class="btn" id="shortfallClose">Close</button>
   </div>
 
   <div class="panel" id="sharePanel" hidden>
@@ -355,6 +376,8 @@
   <div class="panel" id="boostPanel" hidden>
     <h3>⚡ Boosts — Glow packs</h3>
     <p>Short on Glow? Boost packs top up your bank with the same Glow you earn by playing — it spends on the upgrade shop, hints and extras exactly the same way. <b>Buying is only a shortcut, never a requirement</b> — everything here can be earned by playing.</p>
+    <p><b>Honest bit:</b> bought Glow spends like earned Glow but does <b>not</b> raise your Circle Level — only Glow earned by playing counts toward Circle Level.</p>
+    <p class="save-note">💾 Purchased Glow is saved to your bank the moment it lands — closing this page can never lose a purchase.</p>
     <div id="boostItems"></div>
     <button type="button" class="btn" id="boostClose" style="margin-top:12px;">Close</button>
   </div>
@@ -439,7 +462,7 @@ function shopItem(id){ for (var i=0;i<SHOP.length;i++) if (SHOP[i].id===id) retu
 /* ================= Meta (persistent bank & upgrades) ================= */
 function newMeta(){ return { bank:0, lifetime:0, owned:{}, undoTokens:0 }; }
 function loadSave(){
-  var fallback = { best:0, meta:newMeta(), lvl:1, daily:{ lastKey:null, streak:0, results:{} } };
+  var fallback = { best:0, meta:newMeta(), lvl:1, daily:{ lastKey:null, streak:0, results:{} }, game:null, run:null };
   try {
     var raw = null;
     if (typeof localStorage !== 'undefined') raw = localStorage.getItem(THEME.saveKey);
@@ -457,7 +480,15 @@ function loadSave(){
       daily.streak = data.daily.streak|0;
       if (data.daily.results && typeof data.daily.results === 'object') daily.results = data.daily.results;
     }
-    return { best: data.best|0, meta: meta, lvl: Math.max(1, data.lvl|0), daily: daily };
+    var run = null;
+    if (data.run && typeof data.run === 'object'){
+      var rm = ['normal','challenge','daily'].indexOf(data.run.mode) >= 0 ? data.run.mode : 'normal';
+      run = { mode: rm, seed: data.run.seed|0, target: data.run.target|0, lines: data.run.lines|0 };
+    }
+    var savedGame = null;
+    try { savedGame = deserializeGame(data.game); } catch(e){ savedGame = null; }
+    if (savedGame && savedGame.over) savedGame = null; /* a finished round never resurrects */
+    return { best: data.best|0, meta: meta, lvl: Math.max(1, data.lvl|0), daily: daily, game: savedGame, run: run };
   } catch(e){ return fallback; }
 }
 function persistSave(save){
@@ -466,6 +497,76 @@ function persistSave(save){
       localStorage.setItem(THEME.saveKey, JSON.stringify(save));
   } catch(e){}
 }
+/* ================= Mid-round game state (board / tray) =================
+   Plain-data snapshot so an in-progress round survives a page close.
+   serializeGame output and deserializeGame input share the same shape. */
+function serializePiece(piece){
+  if (!piece || !piece.shape) return null;
+  var cells = [];
+  for (var i = 0; i < piece.shape.cells.length; i++) cells.push([piece.shape.cells[i][0]|0, piece.shape.cells[i][1]|0]);
+  return { shape: { cells: cells, h: piece.shape.h|0, w: piece.shape.w|0 },
+           color: piece.color|0, bomb: !!piece.bomb, golden: !!piece.golden };
+}
+function serializeGame(game){
+  if (!game || !game.board || !game.tray) return null;
+  var tray = [];
+  for (var i = 0; i < game.tray.length; i++){
+    var sp = serializePiece(game.tray[i].piece);
+    if (!sp) return null;
+    tray.push({ piece: sp, used: !!game.tray[i].used });
+  }
+  var board = [];
+  for (var r = 0; r < 8; r++){ var row = []; for (var c = 0; c < 8; c++) row.push(game.board[r][c]|0); board.push(row); }
+  var lm = null;
+  if (game.lastMove) lm = { slot: game.lastMove.slot|0, hadClear: !!game.lastMove.hadClear,
+    dealId: game.lastMove.dealId|0, cells: game.lastMove.cells.map(function(cell){ return [cell[0]|0, cell[1]|0]; }) };
+  var golden = {};
+  if (game.goldenCells) Object.keys(game.goldenCells).forEach(function(k){ golden[k] = true; });
+  return { board: board, tray: tray, score: game.score|0, roundPoints: game.roundPoints|0,
+           rerollsUsed: game.rerollsUsed|0, secondUsed: !!game.secondUsed,
+           pendingSecond: !!game.pendingSecond, over: !!game.over, dealId: game.dealId|0,
+           lastMove: lm, goldenCells: golden };
+}
+function deserializeGame(data){
+  if (!data || typeof data !== 'object') return null;
+  if (!Array.isArray(data.board) || data.board.length !== 8) return null;
+  var board = [], r, c;
+  for (r = 0; r < 8; r++){
+    if (!Array.isArray(data.board[r]) || data.board[r].length !== 8) return null;
+    var row = [];
+    for (c = 0; c < 8; c++){ var v = data.board[r][c]|0; if (v < 0 || v > 64) return null; row.push(v); }
+    board.push(row);
+  }
+  if (!Array.isArray(data.tray) || data.tray.length < 1 || data.tray.length > 4) return null;
+  var tray = [];
+  for (var i = 0; i < data.tray.length; i++){
+    var e = data.tray[i];
+    if (!e || !e.piece || !e.piece.shape || !Array.isArray(e.piece.shape.cells) || !e.piece.shape.cells.length) return null;
+    var cells = [];
+    for (var k = 0; k < e.piece.shape.cells.length; k++){
+      var cell = e.piece.shape.cells[k];
+      if (!Array.isArray(cell) || cell.length !== 2) return null;
+      cells.push([cell[0]|0, cell[1]|0]);
+    }
+    var shape = { cells: cells, h: Math.max(1, e.piece.shape.h|0), w: Math.max(1, e.piece.shape.w|0) };
+    if (e.piece.bomb) shape.bomb = true;
+    tray.push({ piece: { shape: shape, color: e.piece.color|0, bomb: !!e.piece.bomb, golden: !!e.piece.golden },
+                used: !!e.used });
+  }
+  var lm = null;
+  if (data.lastMove && Array.isArray(data.lastMove.cells))
+    lm = { slot: data.lastMove.slot|0, hadClear: !!data.lastMove.hadClear, dealId: data.lastMove.dealId|0,
+           cells: data.lastMove.cells.filter(function(cell){ return Array.isArray(cell) && cell.length === 2; })
+                                      .map(function(cell){ return [cell[0]|0, cell[1]|0]; }) };
+  var golden = {};
+  if (data.goldenCells && typeof data.goldenCells === 'object')
+    Object.keys(data.goldenCells).forEach(function(key){ if (/^[0-7],[0-7]$/.test(key)) golden[key] = true; });
+  return { board: board, tray: tray, score: data.score|0, roundPoints: data.roundPoints|0,
+           rerollsUsed: data.rerollsUsed|0, secondUsed: !!data.secondUsed,
+           pendingSecond: !!data.pendingSecond, over: !!data.over, dealId: data.dealId|0,
+           lastMove: lm, selected: -1, goldenCells: golden };
+}
+
 /* ================= Player profile (device-local only — never uploaded) ================= */
 var PROFILE_KEY = THEME.saveKey.replace('-save-', '-profile-');
 var AVATAR_CHOICES = ['💎','🦊','🐱','🦉','⭐','🚀'];
@@ -729,7 +830,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   var save = loadSave();
   var meta = save.meta;
   var rngForRun = Math.random;
-  var game = createGame(meta, rngForRun);
+  var restoredGameData = save.game || null;
+  var restoredRunData = save.run || null;
+  var game = restoredGameData ? restoredGameData : createGame(meta, rngForRun);
   var selected = -1;
   var boardEl = document.getElementById('board');
   var trayEl = document.getElementById('tray');
@@ -945,7 +1048,32 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     }
   }
 
-  function persist(){ if (game.score > save.best) save.best = game.score; save.meta = meta; persistSave(save); }
+  function persist(){
+    if (game.score > save.best) save.best = game.score;
+    save.meta = meta;
+    /* Auto-save EVERYTHING as it changes: Glow bank, purchased pack credits,
+       upgrade inventory and Circle Level progress live in save.meta / save.lvl
+       (written above), and the mid-round board + tray snapshot below. Before
+       the Start gate is tapped, the previously saved round is left untouched
+       (so a pack-return credit can never wipe an in-progress round); a finished
+       round clears its snapshot so it never resurrects. */
+    try {
+      if (typeof started !== 'undefined' && started && game){
+        if (game.over){ save.game = null; save.run = null; }
+        else {
+          save.game = serializeGame(game);
+          save.run = { mode: (typeof runMode !== 'undefined' && runMode) ? runMode : 'normal',
+                       seed: (typeof runSeed !== 'undefined') ? runSeed|0 : 0,
+                       target: (typeof challengeTarget !== 'undefined') ? challengeTarget|0 : 0,
+                       lines: (typeof runLines !== 'undefined') ? runLines|0 : 0 };
+        }
+      }
+    } catch(e){}
+    persistSave(save);
+  }
+  /* Safety net: any change not already persisted lands on page hide / close. */
+  window.addEventListener('beforeunload', function(){ persist(); });
+  document.addEventListener('visibilitychange', function(){ if (document.hidden) persist(); });
   function say(text){ msgEl.textContent = text; }
 
   function renderHud(){
@@ -1180,8 +1308,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var entry = game.tray[selected];
     if (!entry || entry.used) return;
     if (entry.piece.bomb){ say('The bomb stone is round — no need to spin it.'); return; }
-    entry.piece = { shape: rotateShape(entry.piece.shape), color: entry.piece.color, bomb: false };
-    clearPreview(); renderTray();
+    entry.piece = { shape: rotateShape(entry.piece.shape), color: entry.piece.color, bomb: false, golden: !!entry.piece.golden };
+    clearPreview(); renderTray(); persist();
   }
   document.getElementById('rotateBtn').addEventListener('click', rotateSelected);
   document.addEventListener('keydown', function(ev){ if (ev.key === 'r' || ev.key === 'R') rotateSelected(); });
@@ -1267,7 +1395,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     document.getElementById('profileStats').innerHTML = '<b>Best score:</b> ' + save.best + ' · <b>Circle Level:</b> ' + levelInfo(meta.lifetime).level + '<br><b>Lifetime ' + THEME.currency + ':</b> ' + meta.lifetime + ' · <b>Bank:</b> ' + meta.bank + '<br><b>Daily streak:</b> ' + save.daily.streak + (save.daily.streak === 1 ? ' day' : ' days');
   }
   function hidePanels(except){
-    ['helpPanel','shopPanel','proPanel','sharePanel','profilePanel','soundPanel','boostPanel','boostSoonPanel'].forEach(function(id){
+    ['helpPanel','shopPanel','proPanel','sharePanel','profilePanel','soundPanel','boostPanel','boostSoonPanel','shortfallPanel'].forEach(function(id){
       if (id === except) return;
       var el = document.getElementById(id);
       if (el) el.hidden = true;
@@ -1485,6 +1613,25 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       wrap.appendChild(row);
     });
   }
+  function renderShopPacks(){
+    var wrap = document.getElementById('shopPacks');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    BOOST_PACKS.forEach(function(pack){
+      var row = document.createElement('div');
+      row.className = 'shop-item';
+      var info = document.createElement('div');
+      info.className = 'info';
+      info.innerHTML = '<div class="nm">' + pack.amount + ' ' + THEME.currency + (pack.tag ? ' <span style="color:var(--accent);">· ' + pack.tag + '</span>' : '') + '</div>' +
+        '<div class="ds">Straight into your bank, saved the moment it lands.</div>';
+      var btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'btn buy primary';
+      btn.textContent = 'Get Glow — $' + pack.price;
+      btn.addEventListener('click', function(){ boostCheckout(pack); });
+      row.appendChild(info); row.appendChild(btn);
+      wrap.appendChild(row);
+    });
+  }
   function boostCheckout(pack){
     var link = PACK_LINKS[pack.amount];
     if (link){ window.location.href = link; return; }
@@ -1638,18 +1785,69 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       var btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'btn buy' + (owned ? '' : ' primary');
       if (owned){ btn.textContent = 'Owned ✓'; btn.disabled = true; }
-      else if (meta.bank < item.price){ btn.textContent = 'Need ' + (item.price - meta.bank) + ' more'; btn.disabled = true; }
+      else if (meta.bank < item.price){ btn.textContent = 'Need ' + (item.price - meta.bank) + ' more — Get Glow'; btn.classList.add('unavailable'); }
       else btn.textContent = 'Buy — ' + item.price + ' ' + THEME.currency;
       btn.addEventListener('click', function(){
+        if (!owned && meta.bank < item.price){ showShortfall(item); return; }
         var res = buyUpgrade(meta, item.id);
         if (res.ok){ persist(); renderAll(); say(item.name + ' — yours!'); }
+        else if (res.reason === 'funds') showShortfall(item);
         else renderShop();
       });
       row.appendChild(info); row.appendChild(btn);
       wrap.appendChild(row);
     });
     document.getElementById('shopBank').textContent = meta.bank;
+    if (typeof renderShopPacks === 'function') renderShopPacks();
   }
+
+  /* ---- contextual purchase prompts (natural breaks only, always dismissible) ---- */
+  var shortfallPack = null;
+  function smallestPackCovering(need){
+    if (typeof BOOST_PACKS === 'undefined') return null;
+    var bestFit = null;
+    BOOST_PACKS.forEach(function(pack){ if (pack.amount >= need && (!bestFit || pack.amount < bestFit.amount)) bestFit = pack; });
+    if (bestFit) return bestFit;
+    var largest = null;
+    BOOST_PACKS.forEach(function(pack){ if (!largest || pack.amount > largest.amount) largest = pack; });
+    return largest;
+  }
+  function showShortfall(item){
+    var need = item.price - meta.bank;
+    if (need <= 0) return;
+    shortfallPack = smallestPackCovering(need);
+    var txt = 'You need <b>' + need + ' more ' + THEME.currency + '</b> for <b>' + item.name + '</b> (' + item.price + ' ' + THEME.currency + ' — you have ' + meta.bank + ').';
+    var buyBtn = document.getElementById('shortfallBuyBtn');
+    if (shortfallPack){
+      txt += ' The smallest pack that covers it is <b>' + shortfallPack.amount + ' ' + THEME.currency + ' for $' + shortfallPack.price + '</b> — the fast path. Or keep playing to earn it: every line clear pays ' + THEME.currency + '.';
+      buyBtn.textContent = '💛 Get ' + shortfallPack.amount + ' ' + THEME.currency + ' now — $' + shortfallPack.price;
+      buyBtn.disabled = false;
+    } else {
+      txt += ' Or keep playing to earn it: every line clear pays ' + THEME.currency + '.';
+      buyBtn.disabled = true;
+    }
+    document.getElementById('shortfallText').innerHTML = txt;
+    hidePanels('shortfallPanel');
+    document.getElementById('shortfallPanel').hidden = false;
+  }
+  function openPackPrompt(){
+    overlayEl.hidden = true;
+    hidePanels('boostPanel');
+    document.getElementById('boostPanel').hidden = false;
+    renderBoosts();
+  }
+  document.getElementById('shortfallBuyBtn').addEventListener('click', function(){
+    if (shortfallPack) boostCheckout(shortfallPack);
+  });
+  document.getElementById('shortfallEarnBtn').addEventListener('click', function(){
+    document.getElementById('shortfallPanel').hidden = true;
+    document.getElementById('shopPanel').hidden = false;
+    renderShop();
+    say('Keep playing — every line clear pays ' + THEME.currency + '.');
+  });
+  document.getElementById('shortfallClose').addEventListener('click', function(){
+    document.getElementById('shortfallPanel').hidden = true;
+  });
 
   /* ---- overlays ---- */
   function showSecondChance(){
@@ -1723,12 +1921,14 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
           '<p>You scored <b>' + game.score + '</b> — past the goal of ' + lvlTarget(beaten) + '. The whole board crumbled away… and rebuilt itself for the next level!</p>' +
           '<p><b>Level ' + save.lvl + ' — new challenge:</b> reach <b>' + lvlTarget(save.lvl) + '</b>' +
           (lvlSettled(save.lvl) ? ' · the quarry starts with <b>' + lvlSettled(save.lvl) + ' settled stones</b> already on the board' : '') + '.</p>' +
-          '<button type="button" class="btn primary" id="lvlNextBtn">▶ Start Level ' + save.lvl + '</button>';
+          '<button type="button" class="btn primary" id="lvlNextBtn">▶ Start Level ' + save.lvl + '</button>' +
+          '<button type="button" class="btn" id="lvlPackBtn">💛 Get Glow now — packs from $0.99</button>';
         overlayEl.hidden = false;
         document.getElementById('lvlNextBtn').addEventListener('click', function(){
           overlayEl.hidden = true; startRun('normal', newSeed()); rebuildBoard();
           say('Level ' + save.lvl + ' — reach ' + lvlTarget(save.lvl) + '!');
         });
+        document.getElementById('lvlPackBtn').addEventListener('click', openPackPrompt);
       });
       return;
     }
@@ -1760,7 +1960,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       '<p>Bank: ' + meta.bank + ' ' + THEME.currency + ' · Circle Level ' + li.level + ' — nothing resets but the board.</p>' +
       verdict +
       '<button type="button" class="btn primary" id="againBtn">▶ Play Again</button>' +
-      '<button type="button" class="btn" id="ovShareBtn">📤 Share result</button>';
+      '<button type="button" class="btn" id="ovShareBtn">📤 Share result</button>' +
+      '<button type="button" class="btn" id="ovPackBtn">💛 Get Glow now — packs from $0.99</button>';
     overlayEl.hidden = false;
     document.getElementById('againBtn').addEventListener('click', function(){
       overlayEl.hidden = true;
@@ -1772,6 +1973,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       overlayEl.hidden = true;
       openSharePanel(shareScoreText(), challengeLink(game.score));
     });
+    document.getElementById('ovPackBtn').addEventListener('click', openPackPrompt);
   }
 
   /* iPhone: block pinch / double-tap zoom gestures during play */
@@ -1789,6 +1991,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   var pendingRun = { mode:'normal', seed:0, target:0 };
   if (initParams && initParams.get('daily') === '1') pendingRun.mode = 'daily';
   else if (cSeed > 0){ pendingRun.mode = 'challenge'; pendingRun.seed = cSeed; pendingRun.target = cScore > 0 ? cScore : 0; }
+  else if (restoredGameData) pendingRun.mode = 'resume';
   renderAll(); updateLvlHud();
   if (startBtnEl) startBtnEl.addEventListener('click', function(){
     if (started){ closeStartOverlay(); return; }
@@ -1796,6 +1999,19 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     closeStartOverlay();
     if (pendingRun.mode === 'daily') startDailyRun();
     else if (pendingRun.mode === 'challenge') startRun('challenge', pendingRun.seed, pendingRun.target);
+    else if (pendingRun.mode === 'resume'){
+      if (restoredRunData){
+        runMode = restoredRunData.mode || 'normal';
+        runSeed = restoredRunData.seed || runSeed;
+        challengeTarget = restoredRunData.target || 0;
+        runLines = restoredRunData.lines || 0;
+        if (runMode !== 'normal') rngForRun = mulberry32(runSeed >>> 0);
+      }
+      persist(); renderAll(); renderBanner(); updateLvlHud();
+      say('Welcome back — your round was saved automatically, right where you left it.');
+      if (game.pendingSecond) showSecondChance();
+      else if (game.over) showGameOver();
+    }
     else startRun('normal', newSeed());
   });
 }
@@ -1811,7 +2027,9 @@ if (typeof module !== 'undefined' && module.exports){
     traySize: traySize, emptyBoard: emptyBoard,
     mulberry32: mulberry32, seedFromString: seedFromString, dateKeyLocal: dateKeyLocal,
     loadSave: loadSave, loadProfile: loadProfile, storeProfile: storeProfile, PROFILE_KEY: PROFILE_KEY,
-    loadSound: loadSound, storeSound: storeSound, SOUND_KEY: SOUND_KEY
+    loadSound: loadSound, storeSound: storeSound, SOUND_KEY: SOUND_KEY,
+    persistSave: persistSave, serializeGame: serializeGame, deserializeGame: deserializeGame,
+    serializePiece: serializePiece
   };
 }
 </script>
