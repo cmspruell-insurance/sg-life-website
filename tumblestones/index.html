@@ -84,6 +84,9 @@
   .piece{
     background:var(--panel);border:3px solid transparent;border-radius:14px;padding:8px;cursor:pointer;
     display:grid;gap:2px;box-shadow:0 2px 8px rgba(0,0,0,.18);touch-action:none;
+    /* U10 (feel loop 2026-11-30): every tray piece is a >=52px tap target —
+       even a single stone — with its cells centred in the larger target. */
+    min-width:52px;min-height:52px;justify-content:center;align-content:center;
   }
   .piece.selected{border-color:var(--accent);}
   .piece.used{opacity:.18;pointer-events:none;}
@@ -383,15 +386,20 @@ body{background-image:radial-gradient(1100px 640px at 50% -12%,rgba(255,255,255,
   <div class="start-card">
     <div class="start-emoji">💎🪨💎</div>
     <h2>Tumble Stones</h2>
-    <p class="start-line">🖐️ Tap a piece below, then tap the board to place it. Drag works too!</p>
-    <p class="start-line">✨ Fill a whole row or column to clear it — clear 2 or 3 lines at once for combo points!</p>
-    <p class="start-line">💛 Every clear earns Glow that never goes away. Spend it on upgrades!</p>
-    <div class="mode-pick" role="group" aria-label="Board size">
-      <button type="button" class="btn" id="modeClassicBtn">Classic 8×8</button>
-      <button type="button" class="btn" id="modeGrandBtn">👑 Grand 10×10</button>
-    </div>
-    <p class="mode-desc" id="modeDesc"></p>
+    <p class="start-line">Free to play — drag pieces onto the board and fill a row or column to clear it. Tap a piece to spin it.</p>
+    <p class="start-line" id="dailyStartLine">🗓️ Today's Daily Board is ready — the same stones for everyone today.<span id="dailyStreakLine"></span></p>
     <button type="button" id="startBtn">Start playing</button>
+    <details class="more-fold" style="margin-top:12px;text-align:left;">
+      <summary style="cursor:pointer;font-weight:700;text-align:center;padding:10px;">More — board size &amp; how it works</summary>
+      <div class="mode-pick" role="group" aria-label="Board size">
+        <button type="button" class="btn" id="modeClassicBtn">Classic 8×8</button>
+        <button type="button" class="btn" id="modeGrandBtn">👑 Grand 10×10</button>
+      </div>
+      <p class="mode-desc" id="modeDesc"></p>
+      <p class="start-line">🖐️ Tap a piece to spin it 90°, then drag it (or tap the board) to place it.</p>
+      <p class="start-line">✨ Fill a whole row or column to clear it — clear 2 or 3 lines at once for combo points!</p>
+      <p class="start-line">💛 Every clear earns Glow that never goes away. Spend it on upgrades!</p>
+    </details>
   </div>
 </div>
 <div id="runBanner" hidden></div>
@@ -861,7 +869,8 @@ var SHAPE_DEFS = [
   ['.XX','XX.'], ['XX.','.XX'], ['X.','XX','.X'], ['.X','XX','X.'],
   ['.X.','XXX','.X.'],
   ['XXX','XXX'],
-  ['XX','XX','XX']
+  ['XX','XX','XX'],
+  ['XXX','X.X','XXX']
 ];
 var SHAPES = SHAPE_DEFS.map(function(def){
   var cells = [];
@@ -1112,6 +1121,17 @@ function seedFromString(s){
 function dateKeyLocal(d){
   var m = d.getMonth() + 1, day = d.getDate();
   return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
+}
+/* Daily streak WITH GRACE (Daily Habit Standard 2026-11-30): finishing
+   today's Daily Board after missing exactly one day still extends the
+   streak — one missed day is always forgiven, never loss-framed. A gap
+   of 3+ days restarts at 1; a same-day repeat keeps the streak as-is. */
+function dailyStreakNext(lastKey, streak, todayKey){
+  if (lastKey === todayKey) return streak|0;
+  if (!lastKey) return 1;
+  var gap = Math.round((Date.parse(todayKey) - Date.parse(lastKey)) / 86400000);
+  if (gap === 1 || gap === 2) return (streak|0) + 1;
+  return 1;
 }
 
 /* ================= Shop logic ================= */
@@ -1376,6 +1396,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function openHowTo(){
     if (!startOverlayEl) return;
     if (started && startBtnEl) startBtnEl.textContent = 'Keep playing';
+    if (typeof updateDailyStartLine === 'function') updateDailyStartLine();
     startOverlayEl.hidden = false;
   }
   function closeStartOverlay(){ if (startOverlayEl) startOverlayEl.hidden = true; }
@@ -2383,17 +2404,27 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       b.textContent = '👑 Grand Board — 10×10, tray + bombs included, double ' + THEME.currency + ' on everything you earn!';
     } else b.hidden = true;
   }
+  /* Morning moment (Daily Habit Standard): the start screen names today's
+     Daily Board and the streak-with-grace — one missed day is forgiven. */
+  function updateDailyStartLine(){
+    var el = document.getElementById('dailyStreakLine');
+    if (!el) return;
+    var doneToday = !!save.daily.results[dateKeyLocal(new Date())];
+    el.textContent = save.daily.streak > 0
+      ? ' Your daily streak: ' + save.daily.streak + (save.daily.streak === 1 ? ' day' : ' days') + ' — and one missed day is always forgiven.' + (doneToday ? ' Already cleared today ✔' : '')
+      : ' Finish it to start your daily streak — one missed day is always forgiven.';
+  }
   function recordDaily(){
     var key = dateKeyLocal(new Date());
     var prev = save.daily.results[key];
     if (!prev){
-      var y = dateKeyLocal(new Date(Date.now() - 86400000));
-      save.daily.streak = (save.daily.lastKey === y) ? save.daily.streak + 1 : 1;
+      save.daily.streak = dailyStreakNext(save.daily.lastKey, save.daily.streak, key);
       save.daily.lastKey = key;
     }
     if (!prev || game.score > prev.score)
       save.daily.results[key] = { score: game.score, lines: runLines, level: levelInfo(meta.lifetime).level };
     persist();
+    updateDailyStartLine();
   }
   document.getElementById('dailyBtn').addEventListener('click', function(){
     if (!started){ openHowTo(); return; }
@@ -2917,6 +2948,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     document.getElementById('againBtn').addEventListener('click', function(){
       overlayEl.hidden = true;
       if (runMode === 'challenge') startRun('challenge', runSeed, challengeTarget);
+      else if (runMode === 'daily') startDailyRun();   /* 1-tap retry stays on today's Daily Board */
       else startRun('normal', newSeed());
       say('');
     });
@@ -2980,7 +3012,7 @@ if (typeof module !== 'undefined' && module.exports){
     anyMoves: anyMoves, findLines: findLines, place: place,
     useReroll: useReroll, useUndo: useUndo, useSecondChance: useSecondChance, endRound: endRound,
     traySize: traySize, emptyBoard: emptyBoard,
-    mulberry32: mulberry32, seedFromString: seedFromString, dateKeyLocal: dateKeyLocal,
+    mulberry32: mulberry32, seedFromString: seedFromString, dateKeyLocal: dateKeyLocal, dailyStreakNext: dailyStreakNext,
     loadSave: loadSave, starsForScore: starsForScore, totalStars: totalStars, STAR_RATIOS: STAR_RATIOS,
     loadProfile: loadProfile, storeProfile: storeProfile, PROFILE_KEY: PROFILE_KEY,
     loadSound: loadSound, storeSound: storeSound, SOUND_KEY: SOUND_KEY,
