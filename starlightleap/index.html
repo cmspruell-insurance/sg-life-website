@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Starlight Leap — a side-scrolling platform adventure</title>
-<meta name="description" content="Run, jump and stomp through 4 hand-built levels with Nova the Star Hopper. Bump Glow Blocks, toss embers, bowl shells through critters, and bank Star Coins that never reset.">
+<meta name="description" content="Run, jump and stomp through 12 hand-built levels in 3 worlds with Nova the Star Hopper. Bump Glow Blocks, toss embers, bowl shells through critters, and bank Star Coins that never reset.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⭐</text></svg>">
 <meta property="og:title" content="Starlight Leap — a side-scrolling platform adventure">
 <meta property="og:description" content="A code-drawn platformer: 4 levels, 3 critter types, power-ups, moving platforms and a Star Coin bank that never resets.">
@@ -80,6 +80,8 @@
       <div class="stat"><small>Time</small><span id="hudTime">0:00</span></div>
       <div class="stat"><small>Level</small><span id="hudLevel">—</span></div>
       <div class="stat"><small>Star Coins bank</small><span id="hudBank">0</span></div>
+      <div class="stat"><small>Gold</small><span id="hudGold">0</span></div>
+      <div class="stat"><small>Shards</small><span id="hudShards">0/3</span></div>
     </div>
     <div class="level-row"><span id="levelLabel">Leap Level 1</span><div class="level-bar"><div class="level-fill" id="levelFill" style="width:0%"></div></div></div>
   </header>
@@ -104,6 +106,8 @@
     <button type="button" class="btn" id="shopBtn">⬆ Upgrades</button>
     <button type="button" class="btn" id="boostBtn">⚡ Star Coin packs</button>
     <button type="button" class="btn" id="restartBtn">↺ Restart level</button>
+    <button type="button" class="btn" id="mapBtn">🗺 World map</button>
+    <button type="button" class="btn" id="muteBtn">🔊 Sound on</button>
   </div>
 
   <div class="panel" id="howPanel" hidden>
@@ -111,6 +115,7 @@
     <p><b>Run &amp; jump</b> with ← → (or A / D). <b>Jump</b> with Space, ↑ or W — hold it to jump higher, tap it for a hop. Reach the <b>star gate</b> at the end of each level before par time for a bonus.</p>
     <p><b>Bump Glow Blocks from below</b> for coins and power-ups: a <b>Sun Berry</b> makes Nova big (one extra hit), an <b>Ember Flower</b> lets big Nova throw bouncing embers with <b>X</b> or <b>F</b>, and a <b>Moon Sparkle</b> makes her untouchable for a few seconds. Big Nova smashes brick blocks by bumping them.</p>
     <p><b>Worked example:</b> tap JUMP again right as you land on a Pebble Pup to bounce twice as high — chain stomps like that to reach high coins. Stomp a Shellback Snail twice and its shell flies off bowling through every critter in its path.</p>
+    <p><b>Star Shards:</b> 3 are hidden in every level on high routes and spring routes — grab them all in a world for a hero trail, and all 36 for a <b>+10% Gold bonus</b> on big bank conversions. <b>Bounce springs</b> (Crystal Cavern onward) launch Nova sky-high, and a big <b>gate guardian</b> guards the gate in levels 4, 8 and 12 — stomp it 3 times, watching for its telegraphed charge. In the Sky world, grab the <b>Feather pickup</b> to glide for a while even without the shelf item.</p>
     <p><b>Coins:</b> 100 coins = an extra life. Every coin, stomp and level you finish also earns <b>Star Coins</b> for your bank — the bank <b>never resets</b>, and Star Coins buy permanent upgrades. Small Nova hit = a lost life; big Nova hit = shrink. Don't fall in the pits!</p>
     <button type="button" class="btn primary" id="howClose">Got it — back to the game</button>
   </div>
@@ -119,6 +124,23 @@
     <h3>⬆ Upgrade Shop — spend your Star Coins</h3>
     <p>Permanent upgrades last forever. Your bank: <b><span id="shopBank">0</span> Star Coins</b></p>
     <p class="save-note">💾 Your items and progress save automatically.</p>
+    <div style="border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;">
+      <h3 style="margin-bottom:6px;">🏦 Bank</h3>
+      <p>Bank: <b><span id="bankCoins">0</span> Star Coins</b> · Gold: <b><span id="bankGold">0</span> Gold</b></p>
+      <p>Rate: <b>100 Star Coins = 1 Gold</b>. Conversion spends bank coins only — your Leap Level (lifetime earned) never drops.</p>
+      <p>Gold is earned by converting Star Coins you collect — Gold is never sold for cash.</p>
+      <p id="bankBonusLine"></p>
+      <p>
+        <button type="button" class="btn primary" id="conv100">Convert 100</button>
+        <button type="button" class="btn primary" id="conv1000">Convert 1,000</button>
+        <button type="button" class="btn primary" id="convMax">Convert Max</button>
+      </p>
+      <p id="bankNote" style="color:var(--accent);font-weight:700;"></p>
+    </div>
+    <h3 style="margin:12px 0 4px;">✨ Premium — pay with Gold or Star Coins</h3>
+    <p>Every premium item has two routes: Gold, or Star Coins at <b>150 coins per Gold</b>. Both routes are always available.</p>
+    <div id="goldItems"></div>
+    <h3 style="margin:12px 0 4px;">⬆ Upgrades — Star Coins</h3>
     <div id="shopItems"></div>
     <button type="button" class="btn" id="shopClose" style="margin-top:12px;">Close shop</button>
   </div>
@@ -162,8 +184,8 @@
     name: 'Starlight Leap',
     saveKey: 'starlightleap-save-v1',
     altKeys: [],
-    perks: ['All 4 hand-built levels — Dawn Meadow, Bramble Hollow, Ember Ridge and Starlight Summit', 'Unlimited play, forever — your Star Coins bank never resets', 'Power-ups, upgrades and level progress save automatically', 'Yours forever on this device — one payment, no subscription'],
-    defaultSave: function(){ return { best:0, meta:{ bank:0, lifetime:0, owned:{} }, game:null }; },
+    perks: ['All 12 hand-built levels across 3 worlds — Meadow, Crystal Cavern and Starlight Summit — with world map, Star Shards, par medals and gate guardians', 'Unlimited play, forever — your Star Coins bank never resets', 'Power-ups, upgrades and level progress save automatically', 'Yours forever on this device — one payment, no subscription'],
+    defaultSave: function(){ return { best:0, meta:{ bank:0, lifetime:0, gold:0, goldFromConvert:0, owned:{} }, game:null }; },
     items: [
     { id:'boots', name:'Spring Boots', price:'2.99', desc:'+10% jump height on every jump, forever — reach ledges that used to be just out of reach.', effects:[{ owned:'boots' }] },
     { id:'magnet', name:'Magnet Charm', price:'1.99', desc:'Coins drift toward Nova from a full tile away. Grab the ones you used to just miss.', effects:[{ owned:'magnet' }] },
@@ -175,11 +197,11 @@
   };
   var STORE_LINKS = {
     /* UNLOCK_LINK: the $6.99 full-game unlock — Stripe link whose redirect returns ?unlock=1 */
-    unlock: '', /* UNLOCK_LINK */
+    unlock: 'https://buy.stripe.com/eVqcN7900gMRdNwdM1dnW10', /* UNLOCK_LINK */
     /* ITEM LINKS: one Stripe link per item id — each redirect returns ?item=<id> */
     items: { boots: '', magnet: '', heart: '', ember2: '', feather: '', golden: '' },
     /* PACK LINKS: one Stripe link per pack amount — each redirect returns ?pack=<amount> */
-    packs: {}
+    packs: { 150: 'https://buy.stripe.com/cNi9AV0tu8gl4cWeQ5dnW1Y', 900: 'https://buy.stripe.com/7sY3cxb88bsxaBkbDTdnW1Z', 2000: 'https://buy.stripe.com/aFa7sNgss8glcJs4brdnW20', 4600: 'https://buy.stripe.com/00waEZgss8gl7p823jdnW21' }
   };
   var LS = null;
   try { LS = window.localStorage; } catch(e){}
@@ -354,7 +376,7 @@
       document.addEventListener('keydown', function(ev){ ev.stopPropagation(); }, true);
       document.getElementById('sgUnlockBtn').addEventListener('click', function(){
         if (STORE_LINKS.unlock){ writePending('unlock', '1'); window.location.href = STORE_LINKS.unlock; }
-        else document.getElementById('sgUnlockNote').textContent = 'Payments open very soon — the unlock button goes live the moment checkout does. Thanks for your patience!';
+        else document.getElementById('sgUnlockNote').textContent = 'Checkout could not open just now — please tap again in a moment.';
       });
       return;
     }
@@ -424,6 +446,16 @@ function loadSave(){
   if (!s.meta || typeof s.meta !== 'object') s.meta = { bank:0, lifetime:0, owned:{} };
   if (typeof s.meta.bank !== 'number') s.meta.bank = 0;
   if (typeof s.meta.lifetime !== 'number') s.meta.lifetime = 0;
+  if (typeof s.meta.gold !== 'number') s.meta.gold = 0;
+  if (typeof s.meta.goldFromConvert !== 'number') s.meta.goldFromConvert = 0;
+  if (!s.progress || typeof s.progress !== 'object') s.progress = {};
+  if (!s.progress.shards || typeof s.progress.shards !== 'object') s.progress.shards = {};
+  if (!s.progress.medals || typeof s.progress.medals !== 'object') s.progress.medals = {};
+  if (!s.progress.cleared || typeof s.progress.cleared !== 'object') s.progress.cleared = {};
+  if (!s.settings || typeof s.settings !== 'object') s.settings = {};
+  if (typeof s.settings.mute !== 'boolean') s.settings.mute = false;
+  if (typeof s.settings.vol !== 'number') s.settings.vol = 0.8;
+  if (typeof s.settings.amb !== 'boolean') s.settings.amb = true;
   if (!s.meta.owned || typeof s.meta.owned !== 'object') s.meta.owned = {};
   if (typeof s.best !== 'number') s.best = 0;
   if (typeof s.unlocked !== 'number') s.unlocked = 1;
@@ -442,6 +474,110 @@ function levelInfo(lifetime){
   var next = (lvl - 1 < LEVEL_STEPS.length - 1) ? LEVEL_STEPS[lvl] : null;
   return { level: lvl, cur: cur, next: next, frac: next ? (lifetime - cur) / (next - cur) : 1 };
 }
+
+/* ---------- Gold economy (house pattern) ---------- */
+var GOLD_PER_100 = 1, GOLD_COIN_ALT = 150; /* 150 Star Coins per Gold on the coin route */
+function goldForConversion(amount, bonusOwned){
+  amount = Math.floor(amount / 100) * 100;
+  if (amount < 100) return 0;
+  var g = Math.floor(amount / 100) * GOLD_PER_100;
+  if (bonusOwned && amount >= 1000) g += Math.floor(amount / 1000); /* +10%: +1 Gold per full 1,000 */
+  return g;
+}
+function totalShards(){
+  var n = 0; if (!save.progress) return 0;
+  for (var k in save.progress.shards) n += shardCountOf(save.progress.shards[k]);
+  return n;
+}
+function shardCountOf(mask){ mask = mask|0; var n = 0; for (var i = 0; i < 3; i++) if (mask & (1 << i)) n++; return n; }
+function hasAllShards(){ return totalShards() >= 36; }
+function worldShardsComplete(w){
+  for (var i = w * 4; i < w * 4 + 4; i++) if (((save.progress.shards[i]|0)) !== 7) return false;
+  return true;
+}
+function convertGold(amount){
+  amount = Math.floor(amount / 100) * 100;
+  if (amount < 100 || save.meta.bank < amount) return 0;
+  var gain = goldForConversion(amount, hasAllShards());
+  save.meta.bank -= amount;
+  save.meta.gold += gain;
+  save.meta.goldFromConvert += gain;
+  persist();
+  return gain;
+}
+function recordShard(levelIdx, shardIdx){
+  var cur = save.progress.shards[levelIdx]|0;
+  var next = cur | (1 << shardIdx);
+  if (next !== cur){ save.progress.shards[levelIdx] = next; persist(); }
+  return save.progress.shards[levelIdx];
+}
+function completionPct(){
+  var pts = 0;
+  for (var i = 0; i < LEVELS.length; i++){
+    if (save.progress.cleared[i]) pts += 1;
+    pts += shardCountOf(save.progress.shards[i]|0);
+    if (save.progress.medals[i]) pts += 1;
+  }
+  return Math.round(pts / (LEVELS.length * 5) * 100);
+}
+
+/* ---------- WebAudio synth SFX (no audio files) ---------- */
+var SFX = (function(){
+  var ac = null, master = null, ambNodes = null;
+  function init(){
+    if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+    try {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      master = ac.createGain(); master.gain.value = save.settings.mute ? 0 : (save.settings.vol || 0.8);
+      master.connect(ac.destination);
+    } catch(e){ ac = null; }
+  }
+  function env(g, t, a, peak, d){ g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(peak, 0.0002), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
+  function tone(type, f0, f1, dur, vol, delay){
+    if (!ac || save.settings.mute) return;
+    var t = ac.currentTime + (delay || 0);
+    var o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t);
+    if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(f1, 1), t + dur);
+    env(g, t, 0.012, vol || 0.2, dur);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.1);
+  }
+  function noiseBurst(dur, vol, freq){
+    if (!ac || save.settings.mute) return;
+    var t = ac.currentTime, len = Math.max(1, (ac.sampleRate * dur)|0);
+    var buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    var src = ac.createBufferSource(); src.buffer = buf;
+    var f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = freq || 900;
+    var g = ac.createGain(); g.gain.value = vol || 0.2;
+    src.connect(f); f.connect(g); g.connect(master); src.start(t);
+  }
+  return {
+    init: init,
+    applySettings: function(){ if (master) master.gain.value = save.settings.mute ? 0 : (save.settings.vol || 0.8); if (save.settings.mute) this.stopAmb(); },
+    jump: function(){ tone('sine', 300, 720, 0.16, 0.18); },
+    coin: function(){ tone('square', 1320, 1320, 0.07, 0.07); tone('square', 1760, 1760, 0.12, 0.07, 0.06); },
+    stomp: function(){ tone('sine', 320, 70, 0.14, 0.3); noiseBurst(0.08, 0.12, 700); },
+    spring: function(){ tone('sine', 220, 980, 0.22, 0.22); },
+    shard: function(){ [1568, 2093, 2637, 3136].forEach(function(f, i){ tone('sine', f, f, 0.22, 0.12, i * 0.07); }); },
+    power: function(){ [523, 659, 784, 1047].forEach(function(f, i){ tone('triangle', f, f, 0.16, 0.16, i * 0.08); }); },
+    hurt: function(){ tone('sawtooth', 300, 90, 0.25, 0.16); },
+    fanfare: function(){ [523, 659, 784, 1047, 1319].forEach(function(f, i){ tone('triangle', f, f, 0.3, 0.18, i * 0.11); }); },
+    roar: function(){ tone('square', 82, 55, 0.55, 0.3); tone('sawtooth', 110, 60, 0.5, 0.2, 0.05); noiseBurst(0.4, 0.1, 400); },
+    kick: function(){ tone('sine', 500, 180, 0.1, 0.2); },
+    startAmb: function(worldIdx){
+      if (!ac || save.settings.mute || !save.settings.amb) return;
+      this.stopAmb();
+      var base = worldIdx < 4 ? 196 : (worldIdx < 8 ? 147 : 262);
+      var o1 = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain();
+      o1.type = 'sine'; o1.frequency.value = base; o2.type = 'sine'; o2.frequency.value = base * 1.5;
+      g.gain.value = 0.018;
+      o1.connect(g); o2.connect(g); g.connect(master); o1.start(); o2.start();
+      ambNodes = { o1:o1, o2:o2, g:g };
+    },
+    stopAmb: function(){ if (ambNodes){ try { ambNodes.o1.stop(); ambNodes.o2.stop(); } catch(e){} ambNodes = null; } }
+  };
+})();
 
 /* ---------- pure tally math (also exercised by the test harness) ---------- */
 function tallyBonus(parSec, elapsedSec){ return Math.max(0, Math.floor(parSec - elapsedSec)) * 50; }
@@ -500,7 +636,7 @@ var LEVELS = [
       '################....###################....##################....###############################',
       '################....###################....##################....###############################'
     ] },
-  { name:"Ember Ridge", par:130, sky:["#2b1a2e","#e0653a"], ground:[[0,14],[20,34],[40,58],[66,84],[90,109]], dirt:"#4a2f1d", platforms:[{"tx":60,"ty":8,"w":3,"axis":"x","range":3,"speed":1.1},{"tx":86,"ty":6,"w":3,"axis":"y","range":3,"speed":0.9}],
+  { name:"Ember Meadow", par:130, sky:["#2b1a2e","#e0653a"], ground:[[0,14],[20,34],[40,58],[66,84],[90,109]], dirt:"#4a2f1d", platforms:[{"tx":60,"ty":8,"w":3,"axis":"x","range":3,"speed":1.1},{"tx":86,"ty":6,"w":3,"axis":"y","range":3,"speed":0.9}],
     rows:[
       '..............................................................................................................',
       '..............................................................................................................',
@@ -515,7 +651,7 @@ var LEVELS = [
       '###############.....###############.....###################.......###################.....####################',
       '###############.....###############.....###################.......###################.....####################'
     ] },
-  { name:"Starlight Summit", par:150, sky:["#0b1030","#26336e"], ground:[[0,12],[18,32],[38,52],[58,72],[79,95],[101,119]], dirt:"#2a2140", platforms:[{"tx":73,"ty":8,"w":3,"axis":"x","range":3,"speed":1.3},{"tx":97,"ty":5,"w":3,"axis":"y","range":3,"speed":1.1},{"tx":40,"ty":5,"w":3,"axis":"x","range":4,"speed":1.5}],
+  { name:"Meadow Gate", par:150, sky:["#0b1030","#26336e"], ground:[[0,12],[18,32],[38,52],[58,72],[79,95],[101,119]], dirt:"#2a2140", platforms:[{"tx":73,"ty":8,"w":3,"axis":"x","range":3,"speed":1.3},{"tx":97,"ty":5,"w":3,"axis":"y","range":3,"speed":1.1},{"tx":40,"ty":5,"w":3,"axis":"x","range":4,"speed":1.5}],
     rows:[
       '........................................................................................................................',
       '........................................................................................................................',
@@ -531,6 +667,66 @@ var LEVELS = [
       '#############.....###############.....###############.....###############......#################.....###################'
     ] }
 ];
+
+/* ---------- world assignment, shards, springs, guardians for levels 1-4 ---------- */
+var WORLD_NAMES = ['Meadow', 'Crystal Cavern', 'Starlight Summit'];
+LEVELS[0].world = 0; LEVELS[0].shards = [[25,4],[53,6],[12,7]]; LEVELS[0].springs = [];
+LEVELS[1].world = 0; LEVELS[1].shards = [[10,6],[46,4],[68,3]]; LEVELS[1].springs = [[15,9],[38,9],[60,9]];
+LEVELS[2].world = 0; LEVELS[2].shards = [[22,4],[61,6],[103,5]]; LEVELS[2].springs = [[16,9],[36,9]];
+LEVELS[3].world = 0; LEVELS[3].shards = [[40,3],[74,6],[98,3]]; LEVELS[3].springs = [[14,9],[54,9]]; LEVELS[3].guardian = true;
+
+/* ---------- generated levels 5-12 (ground segments keep every gap <= 3 tiles,
+   or spring-assisted; jump envelope: ~3.8 tiles up, ~6 tiles across at run speed) ---------- */
+function genLevel(o){
+  var W = o.w, grid = [];
+  for (var y = 0; y < ROWS; y++){ var row = []; for (var x = 0; x < W; x++) row.push('.'); grid.push(row); }
+  o.ground.forEach(function(seg){ for (var x = seg[0]; x <= seg[1] && x < W; x++){ grid[10][x] = '#'; grid[11][x] = '#'; } });
+  (o.ledges || []).forEach(function(L){ for (var i = 0; i < L[2]; i++){ if (L[0] + i < W) grid[L[1]][L[0] + i] = '='; } });
+  (o.blocks || []).forEach(function(b){ grid[b[1]][b[0]] = b[2]; });
+  (o.coinRows || []).forEach(function(c){ for (var i = 0; i < c[2]; i++){ if (c[0] + i < W) grid[c[1]][c[0] + i] = 'C'; } });
+  (o.enemies || []).forEach(function(e){ grid[9][e[0]] = e[1]; });
+  grid[9][2] = '@'; grid[9][W - 3] = 'F';
+  return { name:o.name, par:o.par, sky:o.sky, ground:o.ground, dirt:o.dirt, platforms:o.platforms || [],
+    rows: grid.map(function(r){ return r.join(''); }), world:o.world, shards:o.shards, springs:o.springs || [],
+    guardian: !!o.guardian, glide: o.glide || null };
+}
+LEVELS.push(genLevel({ name:"Crystal Entry", par:110, world:1, w:88, sky:["#131a33","#2c4a7c"], dirt:"#2c3550",
+  ground:[[0,17],[21,40],[44,63],[67,87]], ledges:[[24,7,4],[48,6,4],[70,7,4]], blocks:[[30,6,'?'],[31,6,'B'],[32,6,'!'],[55,6,'?']],
+  coinRows:[[24,6,4],[48,5,4],[10,8,5]], enemies:[[12,'w'],[30,'s'],[50,'w'],[72,'s'],[80,'h']],
+  shards:[[25,5],[49,4],[71,5]], springs:[[18,9],[41,9],[64,9]] }));
+LEVELS.push(genLevel({ name:"Gemfall Deep", par:125, world:1, w:94, sky:["#0e1430","#3a2d63"], dirt:"#26304d",
+  ground:[[0,14],[18,36],[40,57],[61,76],[80,93]], ledges:[[20,6,4],[44,5,4],[64,6,5],[82,6,4]], blocks:[[26,6,'B'],[27,6,'?'],[50,6,'*'],[51,6,'B']],
+  coinRows:[[20,5,4],[64,5,5],[6,8,4]], enemies:[[10,'s'],[24,'w'],[46,'h'],[66,'s'],[84,'w']],
+  shards:[[21,4],[45,3],[66,4]], springs:[[15,9],[37,9],[58,9],[77,9]] }));
+LEVELS.push(genLevel({ name:"Echo Crystal Hall", par:140, world:1, w:100, sky:["#101736","#274b73"], dirt:"#2c3550",
+  ground:[[0,16],[20,38],[42,60],[64,82],[86,99]], ledges:[[8,6,4],[30,5,5],[52,6,4],[74,5,5]], blocks:[[34,6,'?'],[35,6,'!'],[70,6,'?']],
+  coinRows:[[30,4,5],[74,4,5],[88,8,5]], enemies:[[12,'w'],[28,'s'],[48,'w'],[56,'h'],[72,'s'],[90,'w']],
+  shards:[[9,5],[32,3],[76,3]], springs:[[17,9],[39,9],[61,9],[83,9]],
+  platforms:[{"tx":92,"ty":7,"w":3,"axis":"y","range":2,"speed":1.0}] }));
+LEVELS.push(genLevel({ name:"Cavern Gate", par:150, world:1, w:104, sky:["#0b1030","#3b2d5c"], dirt:"#232c47",
+  ground:[[0,18],[22,42],[46,66],[70,88],[92,103]], ledges:[[26,6,4],[50,5,4],[74,6,4]], blocks:[[32,6,'B'],[33,6,'?'],[58,6,'!'],[59,6,'B']],
+  coinRows:[[26,5,4],[50,4,4],[74,5,4]], enemies:[[12,'s'],[30,'w'],[52,'h'],[70,'s'],[84,'w']],
+  shards:[[27,4],[51,3],[75,4]], springs:[[19,9],[43,9],[67,9],[89,9]], guardian:true }));
+LEVELS.push(genLevel({ name:"Skybridge Dawn", par:130, world:2, w:96, sky:["#3a6bd8","#bfe3ff"], dirt:"#4a3a63",
+  ground:[[0,16],[20,37],[41,58],[62,79],[83,95]], ledges:[[24,6,4],[46,5,4],[68,6,4]], blocks:[[30,6,'?'],[56,6,'!']],
+  coinRows:[[24,5,4],[46,4,4],[68,5,4]], enemies:[[12,'w'],[30,'h'],[50,'w'],[72,'h'],[88,'s']],
+  shards:[[25,4],[47,3],[69,4]], springs:[[17,9],[38,9],[59,9],[80,9]], glide:[44,5],
+  platforms:[{"tx":84,"ty":7,"w":3,"axis":"x","range":3,"speed":1.1}] }));
+LEVELS.push(genLevel({ name:"Cloudstep Ridge", par:145, world:2, w:102, sky:["#2b4a9e","#a8d4ff"], dirt:"#41355c",
+  ground:[[0,15],[19,36],[40,57],[61,78],[82,101]], ledges:[[22,5,5],[44,6,4],[66,5,5],[86,6,4]], blocks:[[28,6,'B'],[29,6,'?'],[60,6,'*']],
+  coinRows:[[22,4,5],[66,4,5],[90,8,5]], enemies:[[11,'h'],[26,'w'],[46,'s'],[68,'h'],[88,'w']],
+  shards:[[23,3],[45,5],[68,3]], springs:[[16,9],[37,9],[58,9],[79,9]], glide:[64,4],
+  platforms:[{"tx":92,"ty":6,"w":3,"axis":"y","range":3,"speed":1.0}] }));
+LEVELS.push(genLevel({ name:"Aurora Climb", par:160, world:2, w:108, sky:["#16265e","#5a7fd6"], dirt:"#382e52",
+  ground:[[0,17],[21,39],[43,61],[65,83],[87,107]], ledges:[[10,6,4],[30,5,4],[54,6,5],[76,5,4],[94,6,4]], blocks:[[36,6,'?'],[37,6,'!'],[80,6,'?']],
+  coinRows:[[30,4,4],[54,5,5],[94,5,4]], enemies:[[13,'w'],[28,'h'],[48,'s'],[70,'w'],[90,'h'],[100,'s']],
+  shards:[[11,5],[31,3],[77,3]], springs:[[18,9],[40,9],[62,9],[84,9]], glide:[52,4],
+  platforms:[{"tx":98,"ty":7,"w":3,"axis":"x","range":3,"speed":1.2}] }));
+LEVELS.push(genLevel({ name:"Starlight Summit", par:175, world:2, w:114, sky:["#0b1030","#26336e"], dirt:"#2a2140",
+  ground:[[0,16],[20,38],[42,60],[64,82],[86,104],[108,113]], ledges:[[26,6,4],[48,5,5],[72,6,4],[92,5,4]], blocks:[[34,6,'B'],[35,6,'?'],[36,6,'!'],[78,6,'*']],
+  coinRows:[[26,5,4],[48,4,5],[92,4,4]], enemies:[[12,'s'],[30,'w'],[50,'h'],[70,'s'],[90,'w'],[100,'h']],
+  shards:[[27,4],[50,3],[93,3]], springs:[[17,9],[39,9],[61,9],[83,9],[105,9]], guardian:true, glide:[70,4],
+  platforms:[{"tx":106,"ty":6,"w":3,"axis":"y","range":3,"speed":1.1}] }));
 
 /* ============================================================================
    ENGINE
@@ -551,7 +747,7 @@ var player = null;
 function newPlayer(x, y, form){
   return { x:x, y:y, w:26, h:30, vx:0, vy:0, face:1, form:form||0,
     onGround:false, coyote:0, jumpBuf:0, jumpCut:true, chain:0,
-    hurtT:0, sparkleT:0, throwCd:0, squashT:0, gliding:false, plat:null };
+    hurtT:0, sparkleT:0, throwCd:0, squashT:0, gliding:false, plat:null, glideT:0 };
 }
 function setForm(f){
   var feet = player.y + player.h;
@@ -599,8 +795,19 @@ function buildWorld(levelIdx){
     return { bx:p.tx * TILE, by:p.ty * TILE, w:p.w * TILE, h:16, axis:p.axis, range:p.range * TILE,
              speed:p.speed, t:Math.random() * 6.28, x:p.tx * TILE, y:p.ty * TILE, dx:0, dy:0 };
   });
-  return { idx:levelIdx, def:L, grid:grid, w:L.rows[0].length, coins:coins, enemies:enemies,
-           items:[], embers:[], plats:plats, spawn:spawn, gateTx:gateTx, bumps:{}, done:false };
+  var shards = (L.shards || []).map(function(sh, i){ return { idx:i, x:sh[0] * TILE + 20, y:sh[1] * TILE + 20, taken: !!((save.progress.shards[levelIdx]|0) & (1 << i)) }; });
+  var springs = (L.springs || []).map(function(sp){ return { x:sp[0] * TILE + 2, y:10 * TILE - 14, w:36, h:14, anim:0 }; });
+  var guardian = null;
+  if (L.guardian){
+    guardian = { kind:'G', x:(gateTx - 4) * TILE, y:9 * TILE, w:56, h:52, vx:0, vy:0, hp:3, dead:false,
+      onGround:false, state:'idle', timer:1.2, dir:-1, hurtT:0, roared:false };
+    guardian.y = 10 * TILE - guardian.h;
+  }
+  var w2 = { idx:levelIdx, def:L, grid:grid, w:L.rows[0].length, coins:coins, enemies:enemies,
+           items:[], embers:[], plats:plats, spawn:spawn, gateTx:gateTx, bumps:{}, done:false,
+           shards:shards, springs:springs, guardian:guardian, gateMsgT:0 };
+  if (L.glide) w2.items.push({ kind:'glide', x:L.glide[0] * TILE + 5, y:L.glide[1] * TILE, w:30, h:30, vx:0, vy:0, emerge:0, onGround:false, dir:1, float:true });
+  return w2;
 }
 function newEnemy(kind, x, y){
   var e = { kind:kind, x:x, y:y, vx:0, vy:0, dead:false, onGround:false, state:'walk', timer:0, dir:-1, hopWait:0.4 };
@@ -663,6 +870,7 @@ function moveEntity(e, dt, isPlayer){
 /* ---------- scoring / economy hooks ---------- */
 function addScore(n, x, y){ run.score += n; if (x !== undefined) popup(x, y, '+' + n); }
 function collectCoin(x, y){
+  SFX.coin();
   run.coins++;
   addScore(200, x, y - 10);
   earnStarCoins(1);
@@ -697,6 +905,7 @@ function bumpBlock(tx, ty){
 
 /* ---------- damage / death ---------- */
 function hurtPlayer(){
+  SFX.hurt();
   if (player.sparkleT > 0 || player.hurtT > 0 || state !== 'play') return;
   if (player.form > 0){
     setForm(player.form - 1);
@@ -724,7 +933,7 @@ function loadLevel(idx, keepForm){
   popups.length = 0;
 }
 function startRun(idx){
-  run = { levelIdx:idx, score:0, coins:0, lives: owned('heart') ? 4 : 3 };
+  run = { levelIdx:idx, score:0, coins:0, lives: 3 + (owned('heart') ? 1 : 0) + (owned('heart2') ? 1 : 0) };
   loadLevel(idx, 0);
   showIntro(false);
 }
@@ -736,7 +945,12 @@ function levelComplete(){
   var coinBonus = run.coins * 10;
   var tBonus = tallyBonus(L.par, elapsed);
   run.score += coinBonus + tBonus;
-  var stars = earnStarCoins(starCoinsForLevel(L.par, elapsed, run.coins));
+  var isFirst = !save.progress.cleared[run.levelIdx];
+  save.progress.cleared[run.levelIdx] = true;
+  var medal = elapsed <= L.par;
+  if (medal) save.progress.medals[run.levelIdx] = true;
+  var stars = earnStarCoins(starCoinsForLevel(L.par, elapsed, run.coins) + (isFirst ? 50 : 0));
+  SFX.fanfare(); SFX.stopAmb();
   if (run.levelIdx + 2 > (save.unlocked || 1)){ save.unlocked = run.levelIdx + 2; }
   if (run.score > save.best) save.best = run.score;
   persist();
@@ -749,8 +963,11 @@ function levelComplete(){
     '<div><span>Coins × 10</span><span>+' + coinBonus + '</span></div>' +
     '<div><span>Time bonus</span><span>+' + tBonus + '</span></div>' +
     '<div><span>Star Coins earned</span><span>+' + stars + ' ⭐</span></div>' +
+    '<div><span>Shards</span><span>' + shardCountOf(save.progress.shards[run.levelIdx]|0) + ' / 3</span></div>' +
+    '<div><span>Par medal</span><span>' + (medal ? '🏅 Earned!' : '— beat ' + fmtTime(L.par)) + '</span></div>' +
+    (isFirst ? '<div><span>First-clear bonus</span><span>included (+50 base)</span></div>' : '') +
     '<div><span>Score</span><span>' + run.score + '</span></div></div>' +
-    (last ? '<p><b>You finished every level — Starlight Champion!</b></p>' : '') +
+    (last ? '<p><b>You finished every level — Starlight Champion!</b></p><p>Game completion: <b>' + completionPct() + '%</b></p>' : '') +
     '<p>' + (last
       ? '<button type="button" class="btn primary big" id="ovAgain">▶ Play again</button>'
       : '<button type="button" class="btn primary big" id="ovNext">▶ Next level</button>') + '</p>' +
@@ -832,6 +1049,7 @@ function bouncePlayer(){
   player.plat = null;
 }
 function killEnemy(e, pts, star){
+  SFX.stomp();
   e.dead = true;
   addScore(pts, e.x + e.w / 2, e.y);
   if (star) earnStarCoins(star);
@@ -859,7 +1077,7 @@ function kickShell(e, dir){
   burst(e.x + e.w / 2, e.y + 10, 6, '#9fe8b1', 140, 0.35, 3, 300);
 }
 function throwEmbers(){
-  var n = owned('ember2') ? 2 : 1;
+  var n = owned('ember3') ? 3 : (owned('ember2') ? 2 : 1);
   if (world.embers.length + n > 6) n = 6 - world.embers.length;
   for (var i = 0; i < n; i++){
     world.embers.push({ x: player.x + player.w / 2 - 7 + player.face * 14, y: player.y + 12,
@@ -898,6 +1116,7 @@ function update(dt){
   p.jumpBuf = Math.max(0, p.jumpBuf - dt);
   if (p.jumpBuf > 0 && (p.onGround || p.coyote > 0)){
     p.vy = -(owned('boots') ? 880 : 800);       /* Spring Boots: +10% jump */
+    SFX.jump();
     p.jumpBuf = 0; p.coyote = 0; p.jumpCut = false; p.plat = null; p.onGround = false;
     burst(p.x + p.w / 2, p.y + p.h, 5, '#ffffff', 90, 0.3, 2, 200);
   }
@@ -906,8 +1125,10 @@ function update(dt){
   /* gravity + Feather Fall glide */
   p.vy += GRAV * dt;
   p.gliding = false;
-  if (owned('feather') && keys.jump && p.vy > 60 && !p.onGround){
-    p.vy = Math.min(p.vy, 58); p.gliding = true;
+  p.glideT = Math.max(0, (p.glideT || 0) - dt);
+  var canGlide = owned('feather') || owned('skyCape') || p.glideT > 0;
+  if (canGlide && keys.jump && p.vy > 60 && !p.onGround){
+    p.vy = Math.min(p.vy, owned('skyCape') ? 45 : 58); p.gliding = true;
     if (Math.random() < 0.35) spawnP(p.x + p.w / 2, p.y + p.h, -p.face * 30, 20, 0.4, 3, '#cfe8ff', 0);
   }
   if (p.vy > 1150) p.vy = 1150;
@@ -961,13 +1182,14 @@ function update(dt){
     if (cn.taken) return;
     var cx = cn.bx + cn.ox, cy = cn.by + cn.oy;
     var dx = pcx - cx, dy = pcy - cy, d = Math.sqrt(dx * dx + dy * dy);
-    if (owned('magnet') && d < 66 && d > 1){ cn.ox += dx / d * 260 * dt; cn.oy += dy / d * 260 * dt; cx = cn.bx + cn.ox; cy = cn.by + cn.oy; d = Math.sqrt((pcx - cx) * (pcx - cx) + (pcy - cy) * (pcy - cy)); }
+    if ((owned('magnet') || owned('crystalMagnet')) && d < (owned('crystalMagnet') ? 130 : 66) && d > 1){ cn.ox += dx / d * 260 * dt; cn.oy += dy / d * 260 * dt; cx = cn.bx + cn.ox; cy = cn.by + cn.oy; d = Math.sqrt((pcx - cx) * (pcx - cx) + (pcy - cy) * (pcy - cy)); }
     if (d < 30){ cn.taken = true; collectCoin(cx, cy); }
   });
   /* power-up items */
   for (var ii = world.items.length - 1; ii >= 0; ii--){
     var it = world.items[ii];
-    if (it.emerge > 0){ it.emerge -= dt; it.y -= 26 * dt; }
+    if (it.float){ /* hovers in place */ }
+    else if (it.emerge > 0){ it.emerge -= dt; it.y -= 26 * dt; }
     else {
       it.vy += GRAV * dt;
       if (it.kind === 'berry' || it.kind === 'sparkle') it.vx = it.dir * (it.kind === 'sparkle' ? 95 : 60);
@@ -975,6 +1197,8 @@ function update(dt){
       if (imv.hitWall) it.dir *= -1;
     }
     if (overlap(p, it, 2)){
+      SFX.power();
+      if (it.kind === 'glide'){ p.glideT = 12; popup(pcx, p.y - 8, 'FEATHER GLIDE!', '#cfe8ff'); }
       if (it.kind === 'berry'){ if (p.form === 0){ setForm(1); popup(pcx, p.y - 8, 'BIG!', '#ffb703'); } else addScore(500, pcx, p.y); }
       if (it.kind === 'flower'){ setForm(2); popup(pcx, p.y - 8, 'EMBER POWER!', '#ff9f43'); }
       if (it.kind === 'sparkle'){ p.sparkleT = 8; popup(pcx, p.y - 8, 'SPARKLE!', '#ffe66d'); }
@@ -1032,8 +1256,64 @@ function update(dt){
       } else hurtPlayer();
     }
   });
+  /* bounce springs */
+  world.springs.forEach(function(sp){
+    sp.anim = Math.max(0, sp.anim - dt);
+    if (p.vy >= 0 && p.x + p.w > sp.x && p.x < sp.x + sp.w && (p.y + p.h) > sp.y - 6 && (p.y + p.h) < sp.y + 22){
+      p.y = sp.y - p.h; p.vy = -1220; p.onGround = false; p.plat = null; p.jumpCut = true; sp.anim = 0.25;
+      SFX.spring(); burst(p.x + p.w / 2, sp.y, 6, '#7bf1a8', 130, 0.35, 3, 200);
+    }
+  });
+  /* Star Shards */
+  world.shards.forEach(function(sh){
+    if (sh.taken) return;
+    var sdx = pcx - sh.x, sdy = pcy - sh.y;
+    if (sdx * sdx + sdy * sdy < 38 * 38){
+      sh.taken = true;
+      recordShard(world.idx, sh.idx);
+      earnStarCoins(5);
+      SFX.shard();
+      popup(sh.x, sh.y - 18, 'STAR SHARD ' + shardCountOf(save.progress.shards[world.idx]|0) + '/3', '#ffe66d');
+      burst(sh.x, sh.y, 16, '#ffe66d', 220, 0.7, 4, 200);
+      if (worldShardsComplete(world.def.world)) popup(pcx, p.y - 30, WORLD_NAMES[world.def.world] + ' trail unlocked!', '#7bf1a8');
+    }
+  });
+  /* hero trails (world shard trails + gilded premium trail) */
+  if (Math.abs(p.vx) > 40 || !p.onGround){
+    var trailCol = owned('gildedTrail') ? '#ffd166' : (worldShardsComplete(world.def.world) ? ['#7bf1a8','#6ec3ff','#ffe66d'][world.def.world] : null);
+    if (trailCol && Math.random() < 0.6) spawnP(p.x + p.w / 2, p.y + p.h - 6, -p.vx * 0.08, 24, 0.4, 3, trailCol, 0);
+  }
+  /* gate guardian */
+  var gd = world.guardian;
+  if (gd && !gd.dead){
+    if (!gd.roared && Math.abs(gd.x - p.x) < 520){ gd.roared = true; SFX.roar(); }
+    gd.hurtT = Math.max(0, gd.hurtT - dt);
+    gd.timer -= dt;
+    gd.vy += GRAV * dt;
+    if (gd.state === 'idle'){ gd.vx = approach(gd.vx, 0, 900 * dt); if (gd.timer <= 0){ gd.state = 'telegraph'; gd.timer = 0.6; gd.dir = pcx < gd.x + gd.w / 2 ? -1 : 1; } }
+    else if (gd.state === 'telegraph'){ gd.vx = 0; gd.x += Math.sin(timeNow * 40) * 0.7; if (gd.timer <= 0){ gd.state = 'charge'; gd.timer = 0.75; gd.vy = gd.onGround ? -660 : gd.vy; gd.vx = gd.dir * 305; SFX.roar(); } }
+    else if (gd.state === 'charge'){ if (gd.timer <= 0){ gd.state = 'idle'; gd.timer = 0.9; } }
+    var gmv = moveEntity(gd, dt, false);
+    if (gmv.hitWall){ gd.dir *= -1; gd.vx = gd.dir * 200; }
+    if (overlap(p, gd, 5)){
+      var gstomp = p.vy > 60 && (p.y + p.h) - gd.y < 22;
+      if (gstomp && gd.hurtT <= 0){
+        gd.hp--; gd.hurtT = 0.7; SFX.stomp(); bouncePlayer();
+        burst(gd.x + gd.w / 2, gd.y, 12, '#c8b8ff', 220, 0.5, 4, 400);
+        popup(gd.x + gd.w / 2, gd.y - 14, gd.hp > 0 ? ('Guardian ' + gd.hp + ' left!') : 'GUARDIAN DOWN!', '#ffe66d');
+        if (gd.hp <= 0){ gd.dead = true; earnStarCoins(25); addScore(1000, gd.x + gd.w / 2, gd.y); SFX.fanfare(); burst(gd.x + gd.w / 2, gd.y + 26, 26, '#ffd166', 300, 0.9, 4, 400); }
+      } else if (p.sparkleT > 0){ /* sparkle does not hurt the guardian — stomps only */ }
+      else if (gd.hurtT <= 0.3) hurtPlayer();
+    }
+  }
   /* gate + pit */
-  if (world.gateTx >= 0 && p.x + p.w > world.gateTx * TILE + 12 && p.x < world.gateTx * TILE + 34) levelComplete();
+  world.gateMsgT = Math.max(0, (world.gateMsgT || 0) - dt);
+  if (world.gateTx >= 0 && p.x + p.w > world.gateTx * TILE + 12 && p.x < world.gateTx * TILE + 34){
+    if (world.guardian && !world.guardian.dead){
+      if (world.gateMsgT <= 0){ popup(world.gateTx * TILE + 20, 300, 'The guardian blocks the gate — stomp it 3×!', '#ff5d8f'); world.gateMsgT = 2.5; }
+      p.x = world.gateTx * TILE - p.w - 14;
+    } else levelComplete();
+  }
   if (p.y > ROWS * TILE + 60) die();
   /* camera: smooth follow */
   var target = Math.max(0, Math.min(p.x + p.w / 2 - VIEW_W / 2, world.w * TILE - VIEW_W));
@@ -1058,6 +1338,13 @@ function drawBackground(){
   var g = ctx.createLinearGradient(0, 0, 0, VIEW_H);
   g.addColorStop(0, L.sky[0]); g.addColorStop(1, L.sky[1]);
   ctx.fillStyle = g; ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  if (world.def.world === 1){ /* crystal sparkles */
+    ctx.fillStyle = 'rgba(140,220,255,.8)';
+    for (var ci = 0; ci < 40; ci++){
+      var cxp2 = ((ci * 211.7) % VIEW_W), cyp2 = 300 + ((ci * 57.3) % 150);
+      ctx.save(); ctx.translate(cxp2, cyp2); ctx.rotate(0.78); ctx.fillRect(-4, -1.4, 8, 2.8); ctx.restore();
+    }
+  }
   if (world.idx >= 3){ /* starfield on the summit */
     ctx.fillStyle = 'rgba(255,255,255,.85)';
     for (var i = 0; i < 70; i++){
@@ -1133,6 +1420,11 @@ function drawTile(c, x, y, tx, ty){
   }
 }
 function drawGate(){
+  if (world.guardian && !world.guardian.dead){
+    var bx = world.gateTx * TILE - cam.x - 6;
+    ctx.fillStyle = 'rgba(239,71,111,.35)'; ctx.fillRect(bx, 240, 8, 200);
+    ctx.fillStyle = '#ef476f'; ctx.font = '800 15px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🔒', bx + 4, 232);
+  }
   var gx = world.gateTx * TILE + 17 - cam.x;
   if (gx < -60 || gx > VIEW_W + 60) return;
   ctx.fillStyle = '#9aa3b2'; ctx.fillRect(gx - 3, 66, 6, 374);
@@ -1217,6 +1509,9 @@ function drawItem(it){
     ctx.fillStyle = '#ff9f43';
     for (var i = 0; i < 6; i++){ var a = i * Math.PI / 3 + timeNow * 1.5; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * 8, cy + Math.sin(a) * 8, 6, 0, 7); ctx.fill(); }
     ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.arc(cx, cy, 6.5, 0, 7); ctx.fill();
+  } else if (it.kind === 'glide'){
+    ctx.fillStyle = '#cfe8ff'; ctx.beginPath(); ctx.ellipse(cx, cy + Math.sin(timeNow * 3) * 3, 15, 6, -0.4, 0, 7); ctx.fill();
+    ctx.fillStyle = '#6ec3ff'; ctx.beginPath(); ctx.ellipse(cx + 4, cy + 3 + Math.sin(timeNow * 3) * 3, 10, 4, -0.4, 0, 7); ctx.fill();
   } else {
     ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.arc(cx, cy, 11, 0, 7); ctx.fill();
     ctx.fillStyle = world.def.sky[0]; ctx.beginPath(); ctx.arc(cx + 5, cy - 3, 9, 0, 7); ctx.fill();
@@ -1250,6 +1545,33 @@ function draw(){
     ctx.fillStyle = '#d9a05b'; ctx.fillRect(x, pl.y, pl.w, 5);
     ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(x + 8, pl.y + 9, pl.w - 16, 3);
   });
+  /* springs */
+  world.springs.forEach(function(sp){
+    var sx2 = sp.x - cam.x; if (sx2 < -50 || sx2 > VIEW_W + 50) return;
+    var sq2 = sp.anim > 0 ? 0.45 : 1;
+    ctx.fillStyle = '#37d67a'; rr(sx2, sp.y + 14 * (1 - sq2), sp.w, 14 * sq2, 5); ctx.fill();
+    ctx.fillStyle = '#b8ffd0'; ctx.fillRect(sx2 + 4, sp.y + 14 * (1 - sq2), sp.w - 8, 4);
+    ctx.strokeStyle = '#2a9d5c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(sx2 + 8, sp.y + 14); ctx.lineTo(sx2 + 12, sp.y + 8); ctx.lineTo(sx2 + 20, sp.y + 14); ctx.lineTo(sx2 + 26, sp.y + 8); ctx.stroke();
+  });
+  /* shards */
+  world.shards.forEach(function(sh){
+    if (sh.taken) return;
+    var sx3 = sh.x - cam.x; if (sx3 < -30 || sx3 > VIEW_W + 30) return;
+    var bob = Math.sin(timeNow * 3 + sh.idx * 2) * 4;
+    ctx.save(); ctx.translate(sx3, sh.y + bob); ctx.rotate(Math.sin(timeNow * 2 + sh.idx) * 0.25);
+    drawStar(0, 0, 13, '#ffe66d'); drawStar(0, 0, 6, '#fff7dd'); ctx.restore();
+  });
+  /* guardian */
+  if (world.guardian && !world.guardian.dead){
+    var gd2 = world.guardian, gx2 = gd2.x - cam.x, gy2 = gd2.y;
+    ctx.fillStyle = gd2.state === 'telegraph' ? '#ef476f' : '#7a4fd0';
+    ctx.beginPath(); ctx.ellipse(gx2 + 28, gy2 + 30, 27, 23, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#5b34a6'; ctx.beginPath(); ctx.arc(gx2 + 14, gy2 + 8, 7, 0, 7); ctx.arc(gx2 + 42, gy2 + 8, 7, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(gx2 + 20, gy2 + 26, 5, 0, 7); ctx.arc(gx2 + 36, gy2 + 26, 5, 0, 7); ctx.fill();
+    ctx.fillStyle = '#20242e'; ctx.beginPath(); ctx.arc(gx2 + 20 + gd2.dir * 2, gy2 + 26, 2.6, 0, 7); ctx.arc(gx2 + 36 + gd2.dir * 2, gy2 + 26, 2.6, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffd166'; for (var hi = 0; hi < gd2.hp; hi++) drawStar(gx2 + 14 + hi * 14, gy2 - 10, 5, '#ffd166');
+    if (gd2.hurtT > 0.45){ ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.beginPath(); ctx.ellipse(gx2 + 28, gy2 + 30, 27, 23, 0, 0, 7); ctx.fill(); }
+  }
   world.items.forEach(drawItem);
   world.enemies.forEach(function(e){ if (!e.dead) drawEnemy(e); });
   world.embers.forEach(function(em){
@@ -1285,22 +1607,32 @@ var overlayCard = document.getElementById('overlayCard');
 function showOverlay(html){ overlayCard.innerHTML = html; overlay.hidden = false; }
 function hideOverlay(){ overlay.hidden = true; }
 function showMenu(){
-  state = 'menu';
+  state = 'menu'; SFX.stopAmb();
   var li = levelInfo(save.meta.lifetime);
-  var grid = '';
-  for (var i = 0; i < Math.min(save.unlocked || 1, LEVELS.length); i++)
-    grid += '<button type="button" class="btn" data-lvl="' + i + '">Level ' + (i + 1) + ' — ' + LEVELS[i].name + '<br><small>par ' + fmtTime(LEVELS[i].par) + '</small></button>';
-  showOverlay(
-    '<div style="font-size:2.4rem">⭐</div><h2>Starlight Leap</h2>' +
-    '<p>Run, jump and stomp through <b>4 hand-built levels</b> as Nova the Star Hopper. Bump Glow Blocks, grow with a Sun Berry, toss embers, and bowl shells through critters to reach the star gate.</p>' +
-    '<p><b>Worked example:</b> tap JUMP again right as you land on a Pebble Pup to bounce twice as high — chain stomps to reach the high coins.</p>' +
-    '<p>Best score <b>' + save.best + '</b> · Bank <b>' + save.meta.bank + ' Star Coins</b> · Leap Level <b>' + li.level + '</b></p>' +
-    '<p><button type="button" class="btn primary big" id="ovStart">▶ START</button></p>' +
-    '<div class="lvl-grid">' + grid + '</div>' +
-    '<p style="font-size:.85rem">Arrows / WASD to run · Space to jump (hold = higher) · X / F to toss embers · P pauses. On touch screens use the on-screen pads.</p>');
-  document.getElementById('ovStart').addEventListener('click', function(){ startRun(0); });
+  var unlocked = Math.min(save.unlocked || 1, LEVELS.length);
+  var html = '<div style="font-size:2.4rem">⭐</div><h2>Starlight Leap — World Map</h2>' +
+    '<p>Run, jump and stomp through <b>12 levels in 3 worlds</b> as Nova. Find <b>3 Star Shards</b> per level, beat par for a <b>medal</b>, and stomp the <b>gate guardians</b> in levels 4, 8 and 12.</p>' +
+    '<p>Best <b>' + save.best + '</b> · Bank <b>' + save.meta.bank + ' Star Coins</b> · <b>' + save.meta.gold + ' Gold</b> · Leap Level <b>' + li.level + '</b> · Shards <b>' + totalShards() + '/36</b></p>' +
+    '<p><b>Game completion: ' + completionPct() + '%</b></p>' +
+    '<p><button type="button" class="btn primary big" id="ovStart">▶ START</button></p>';
+  for (var w = 0; w < 3; w++){
+    var trail = worldShardsComplete(w);
+    html += '<h3 style="margin:12px 0 4px;text-align:left;">World ' + (w + 1) + ' — ' + WORLD_NAMES[w] + (trail ? ' · <span style="color:#7bf1a8">hero trail unlocked ✓</span>' : ' · <span style="color:var(--muted)">all shards = hero trail</span>') + '</h3><div class="lvl-grid">';
+    for (var i = w * 4; i < w * 4 + 4; i++){
+      var L = LEVELS[i], locked = i >= unlocked;
+      var sc = shardCountOf(save.progress.shards[i]|0);
+      var badges = (save.progress.cleared[i] ? ' ✓' : '') + ' · ⭐' + sc + '/3' + (save.progress.medals[i] ? ' · 🏅' : '');
+      html += locked
+        ? '<button type="button" class="btn" disabled>🔒 Level ' + (i + 1) + ' — ' + L.name + '</button>'
+        : '<button type="button" class="btn" data-lvl="' + i + '">Level ' + (i + 1) + ' — ' + L.name + '<br><small>par ' + fmtTime(L.par) + badges + (L.guardian ? ' · 👹 guardian' : '') + '</small></button>';
+    }
+    html += '</div>';
+  }
+  html += '<p style="font-size:.85rem">Arrows / WASD to run · Space to jump (hold = higher) · X / F to toss embers · P pauses. On touch screens use the on-screen pads.</p>';
+  showOverlay(html);
+  document.getElementById('ovStart').addEventListener('click', function(){ SFX.init(); startRun(0); });
   var btns = overlayCard.querySelectorAll('[data-lvl]');
-  for (var b = 0; b < btns.length; b++) btns[b].addEventListener('click', function(){ startRun(parseInt(this.getAttribute('data-lvl'), 10)); });
+  for (var b = 0; b < btns.length; b++) btns[b].addEventListener('click', function(){ SFX.init(); startRun(parseInt(this.getAttribute('data-lvl'), 10)); });
   document.getElementById('ovStart').focus();
 }
 function showIntro(respawn){
@@ -1312,7 +1644,7 @@ function showIntro(respawn){
     'Reach the star gate. Par time <b>' + fmtTime(L.par) + '</b> — beat it for a time bonus.</p>' +
     '<p>Lives <b>' + run.lives + '</b> · Coins <b>' + run.coins + '</b> · Score <b>' + run.score + '</b></p>' +
     '<p><button type="button" class="btn primary big" id="ovGo">▶ ' + (respawn ? 'Try again' : 'Leap!') + '</button></p>');
-  document.getElementById('ovGo').addEventListener('click', function(){ hideOverlay(); state = 'play'; });
+  document.getElementById('ovGo').addEventListener('click', function(){ SFX.init(); hideOverlay(); state = 'play'; SFX.startAmb(run.levelIdx); });
   document.getElementById('ovGo').focus();
 }
 function setPause(on){
@@ -1324,9 +1656,10 @@ function setPause(on){
     document.getElementById('ovResume').addEventListener('click', function(){ setPause(false); });
     document.getElementById('ovRestart').addEventListener('click', function(){ hideOverlay(); loadLevel(run.levelIdx, 0); state = 'play'; });
     document.getElementById('ovMenu3').addEventListener('click', showMenu);
+    SFX.stopAmb();
     document.getElementById('pauseBtn').textContent = '▶ Resume';
   } else if (!on && state === 'pause'){
-    hideOverlay(); state = 'play';
+    hideOverlay(); state = 'play'; SFX.init(); SFX.startAmb(run ? run.levelIdx : 0);
     document.getElementById('pauseBtn').textContent = '⏸ Pause';
   }
 }
@@ -1356,6 +1689,71 @@ document.getElementById('shopBtn').addEventListener('click', function(){ renderS
 document.getElementById('shopClose').addEventListener('click', closePanels);
 document.getElementById('boostBtn').addEventListener('click', function(){ renderBoosts(); openPanel('boostPanel'); });
 document.getElementById('boostClose').addEventListener('click', closePanels);
+document.getElementById('mapBtn').addEventListener('click', function(){ if (state === 'play' || state === 'pause'){ SFX.stopAmb(); } showMenu(); });
+function syncMuteBtn(){ document.getElementById('muteBtn').textContent = save.settings.mute ? '🔇 Sound off' : '🔊 Sound on'; }
+document.getElementById('muteBtn').addEventListener('click', function(){
+  save.settings.mute = !save.settings.mute; persist(); SFX.applySettings(); syncMuteBtn();
+});
+syncMuteBtn();
+
+/* ---------- premium Gold items (Gold route OR Star Coins at 150 per Gold) ---------- */
+var GOLD_ITEMS = [
+  { id:'gildedTrail', name:'Gilded Comet Trail', gold:2, desc:'A golden sparkle trail streams behind Nova everywhere.' },
+  { id:'crystalMagnet', name:'Crystal Magnet', gold:3, desc:'Coin magnet radius more than doubles — Cavern crystals pull coins in.' },
+  { id:'skyCape', name:'Sky Cape', gold:4, desc:'Glide any time by holding JUMP while falling — no Feather needed, and you fall even slower.' },
+  { id:'ember3', name:'Ember ×3', gold:5, desc:'Ember Toss throws three bouncing embers at once.' },
+  { id:'heart2', name:'Second Extra Heart', gold:6, desc:'Begin every game with one more life (stacks with Extra Heart Start).' }
+];
+var bankNoteMsg = '';
+function renderBank(){
+  document.getElementById('bankCoins').textContent = save.meta.bank;
+  document.getElementById('bankGold').textContent = save.meta.gold;
+  document.getElementById('bankBonusLine').innerHTML = hasAllShards()
+    ? '🌟 <b>All 36 Star Shards found!</b> Bank bonus active: <b>+10% Gold</b> on conversions of 1,000+ coins (+1 Gold per full 1,000).'
+    : 'Find all <b>36 Star Shards</b> to unlock the Bank bonus: <b>+10% Gold</b> on conversions of 1,000+ coins. You have ' + totalShards() + '/36.';
+  document.getElementById('conv100').disabled = save.meta.bank < 100;
+  document.getElementById('conv1000').disabled = save.meta.bank < 1000;
+  document.getElementById('convMax').disabled = save.meta.bank < 100;
+  document.getElementById('bankNote').textContent = bankNoteMsg;
+  var wrap = document.getElementById('goldItems');
+  var html = '';
+  GOLD_ITEMS.forEach(function(it){
+    var has = owned(it.id), coinCost = it.gold * GOLD_COIN_ALT;
+    html += '<div class="shop-item"><div class="info"><div class="nm">' + it.name + '</div><div class="ds">' + it.desc + '</div></div>' +
+      (has ? '<button type="button" class="btn" disabled>Owned ✓</button>'
+           : '<button type="button" class="btn primary" data-gold="' + it.id + '">Buy — ' + it.gold + ' Gold</button>' +
+             '<button type="button" class="btn" data-goldcoin="' + it.id + '">or ' + coinCost + ' ⭐</button>') + '</div>';
+  });
+  wrap.innerHTML = html;
+  function bind(attr, fn){
+    var bs = wrap.querySelectorAll('[' + attr + ']');
+    for (var i = 0; i < bs.length; i++) bs[i].addEventListener('click', function(){ fn(this.getAttribute(attr)); });
+  }
+  bind('data-gold', function(id){
+    var it = null; GOLD_ITEMS.forEach(function(g){ if (g.id === id) it = g; });
+    if (!it || owned(id)) return;
+    if (save.meta.gold < it.gold){ bankNoteMsg = 'Not enough Gold for ' + it.name + ' — convert Star Coins in the Bank above, or use the Star Coin route.'; renderShop(); return; }
+    save.meta.gold -= it.gold; save.meta.owned[id] = true; persist();
+    bankNoteMsg = '✅ ' + it.name + ' is yours — forever (paid with Gold).'; SFX.power(); renderShop();
+  });
+  bind('data-goldcoin', function(id){
+    var it = null; GOLD_ITEMS.forEach(function(g){ if (g.id === id) it = g; });
+    if (!it || owned(id)) return;
+    var cost = it.gold * GOLD_COIN_ALT;
+    if (save.meta.bank < cost){ bankNoteMsg = 'Not enough Star Coins for ' + it.name + ' — you need ' + (cost - save.meta.bank) + ' more, or pay ' + it.gold + ' Gold instead.'; renderShop(); return; }
+    save.meta.bank -= cost; save.meta.owned[id] = true; persist();
+    bankNoteMsg = '✅ ' + it.name + ' is yours — forever (paid with Star Coins).'; SFX.power(); renderShop();
+  });
+}
+['conv100','conv1000','convMax'].forEach(function(id){
+  document.getElementById(id).addEventListener('click', function(){
+    var amt = id === 'conv100' ? 100 : (id === 'conv1000' ? 1000 : Math.floor(save.meta.bank / 100) * 100);
+    var gain = convertGold(amt);
+    bankNoteMsg = gain > 0 ? ('✅ Converted ' + amt + ' Star Coins into ' + gain + ' Gold.') : 'You need at least 100 banked Star Coins to convert.';
+    if (gain > 0) SFX.shard();
+    renderShop();
+  });
+});
 
 /* ---------- in-game upgrade shop (Star Coins) ---------- */
 var SHOP_ITEMS = [
@@ -1368,6 +1766,7 @@ var SHOP_ITEMS = [
 ];
 var shopNoteMsg = '';
 function renderShop(){
+  renderBank();
   document.getElementById('shopBank').textContent = save.meta.bank;
   var wrap = document.getElementById('shopItems');
   var html = shopNoteMsg ? '<p style="color:var(--accent);font-weight:700">' + shopNoteMsg + '</p>' : '';
@@ -1393,7 +1792,7 @@ function renderShop(){
   });
 }
 /* ---------- boost packs (paid shortcut; links open when payments go live) ---------- */
-var PACK_LINKS = {};   /* STORE_LINKS.packs — one Stripe link per amount, added when payments go live */
+var PACK_LINKS = { 150: 'https://buy.stripe.com/cNi9AV0tu8gl4cWeQ5dnW1Y', 900: 'https://buy.stripe.com/7sY3cxb88bsxaBkbDTdnW1Z', 2000: 'https://buy.stripe.com/aFa7sNgss8glcJs4brdnW20', 4600: 'https://buy.stripe.com/00waEZgss8gl7p823jdnW21' };   /* STORE_LINKS.packs — one Stripe link per amount */
 var BOOST_PACKS = [
   { id:'boost-099', price:'0.99', amount:150 },
   { id:'boost-499', price:'4.99', amount:900 },
@@ -1435,6 +1834,8 @@ function updateHUD(){
   setHud('hudTime', fmtTime(elapsed));
   setHud('hudLevel', run ? (run.levelIdx + 1) + ' · ' + LEVELS[run.levelIdx].name : '—');
   setHud('hudBank', save.meta.bank);
+  setHud('hudGold', save.meta.gold);
+  setHud('hudShards', world ? (shardCountOf(world.shards.filter(function(x){ return x.taken; }).length ? world.shards.reduce(function(a,x){ return a + (x.taken ? 1 : 0); }, 0) : 0) + '/3 · ' + totalShards() + '/36') : (totalShards() + '/36'));
   var li = levelInfo(save.meta.lifetime);
   setHud('levelLabel', 'Leap Level ' + li.level + (li.next ? ' — ' + save.meta.lifetime + ' / ' + li.next + ' Star Coins earned' : ' — max level!'));
   document.getElementById('levelFill').style.width = Math.round(li.frac * 100) + '%';
