@@ -12,49 +12,78 @@
 <meta property="og:url" content="https://www.sglifeinsurance.com/mazemuncher/">
 <meta name="twitter:card" content="summary">
 <style>
+  /* ART DIRECTION — "Neon, but composed": a deliberate limited palette in the
+     spirit of Monument Valley / Mini Metro — few colours, each chosen, used
+     with confidence. Every chrome colour in this file (CSS, injected store
+     CSS, canvas UI text) is one of these eight, or a tint / shade / alpha of
+     one — no ad-hoc hex values. The in-game maze & Gloomie colours are the
+     game's own and live in THEMES / GHOST_DEFS / FRUITS; they are not chrome.
+       Void   #070912  page ground
+       Panel  #141830  cards & chrome surfaces
+       Panel2 #1d2242  raised surfaces
+       Ink    #f2ead8  primary text — warm paper white
+       Muted  #9aa3c7  secondary text
+       Munch  #ffd166  the one accent — gold
+       Berry  #ef476f  danger / Frenzy
+       Mint   #37d67a  success / earned
+     Derivatives: --line #2c3464 (Panel2's border shade), --void #05060f (the
+     canvas field, Void taken deeper), Munch tints --munch-hi #ffe08a /
+     --munch-pale #fff3b0 and shade --munch-lo #f59e0b. */
   :root{
     --bg:#070912; --ink:#f2ead8; --muted:#9aa3c7; --accent:#ffd166;
     --on-accent:#231a04; --panel:#141830; --panel2:#1d2242;
     --ok:#37d67a; --bad:#ef476f;
+    --line:#2c3464; --void:#05060f;
+    --munch-hi:#ffe08a; --munch-pale:#fff3b0; --munch-lo:#f59e0b;
   }
   *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
   body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5;min-height:100vh;overflow-x:hidden;}
   .wrap{max-width:560px;margin:0 auto;padding:0 12px 8px;}
   header{padding:14px 0 0;text-align:center;}
-  .logo{font-size:30px;font-weight:800;letter-spacing:-0.5px;}
+  /* Type system (existing system stack only): one display voice — uppercase,
+     wide-tracked, weight 800 — for the logo, headings and primary actions;
+     quiet tracked capitals for labels; tabular numerals in the HUD so the
+     numbers sit still while they change. */
+  .logo{font-size:25px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;}
   .logo span{color:var(--accent);}
   .pitch{text-align:center;font-size:15px;color:var(--muted);max-width:460px;margin:4px auto;}
   .hud{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:10px 0 4px;}
-  .hud .stat{background:var(--panel);border-radius:12px;padding:6px 11px;font-size:14px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.3);}
-  .hud .stat small{display:block;font-size:10px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;}
-  .level-row{max-width:440px;margin:2px auto 6px;text-align:center;font-size:13px;color:var(--muted);}
+  .hud .stat{background:var(--panel);border-radius:12px;padding:6px 11px;font-size:14px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.3);font-variant-numeric:tabular-nums;}
+  .hud .stat small{display:block;font-size:10px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.14em;}
+  .level-row{max-width:440px;margin:2px auto 6px;text-align:center;font-size:13px;color:var(--muted);letter-spacing:.02em;font-variant-numeric:tabular-nums;}
   .level-bar{height:8px;background:var(--panel);border-radius:99px;overflow:hidden;margin-top:4px;}
   .level-fill{height:100%;background:var(--accent);border-radius:99px;transition:width .4s;}
   #stage{position:relative;width:min(94vw,456px);margin:4px auto;}
-  canvas#game{display:block;width:100%;height:auto;background:#05060f;border-radius:14px;box-shadow:0 0 0 2px #232a52,0 12px 34px rgba(0,0,0,.5);touch-action:none;user-select:none;}
-  #bigOverlay{position:absolute;inset:0;background:rgba(5,6,18,.9);display:flex;align-items:center;justify-content:center;border-radius:14px;z-index:5;padding:16px;}
+  canvas#game{display:block;width:100%;height:auto;background:var(--void);border-radius:14px;box-shadow:0 0 0 2px var(--line),0 12px 34px rgba(0,0,0,.5);touch-action:none;user-select:none;}
+  /* Screen transitions: overlays and panels arrive with a short fade (and a
+     whisper of rise on the card) instead of snapping in. Canvas-side fades
+     for ready / level-clear live in draw(). All of it is disabled under
+     prefers-reduced-motion below. */
+  @keyframes mmFade{from{opacity:0}to{opacity:1}}
+  @keyframes mmRise{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+  #bigOverlay{position:absolute;inset:0;background:rgba(5,6,18,.9);display:flex;align-items:center;justify-content:center;border-radius:14px;z-index:5;padding:16px;animation:mmFade .35s ease both;}
   #bigOverlay[hidden]{display:none;}
-  .ov-card{text-align:center;max-width:400px;}
-  .ov-card h2{font-size:1.65rem;margin:.1em 0 .25em;}
+  .ov-card{text-align:center;max-width:400px;animation:mmRise .38s cubic-bezier(.2,.7,.3,1) both;}
+  .ov-card h2{font-size:1.65rem;margin:.1em 0 .25em;font-weight:800;letter-spacing:.01em;}
   .ov-card p{font-size:.95rem;color:var(--ink);margin:.35em 0;line-height:1.5;}
   .ov-card p.example{background:var(--panel2);border-radius:12px;padding:9px 12px;font-size:.9rem;}
-  .big-start{background:var(--accent);color:var(--on-accent);font-weight:800;border:none;border-radius:999px;padding:18px 46px;font-size:1.45rem;cursor:pointer;min-height:64px;margin-top:12px;box-shadow:0 10px 26px rgba(255,209,102,.35);font-family:inherit;}
+  .big-start{background:var(--accent);color:var(--on-accent);font-weight:800;border:none;border-radius:999px;padding:18px 46px;font-size:1.45rem;cursor:pointer;min-height:64px;margin-top:12px;box-shadow:0 10px 26px rgba(255,209,102,.35);font-family:inherit;letter-spacing:.04em;}
   .big-start:active{transform:scale(.97);}
   .controls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0 4px;}
-  .btn{background:var(--panel);color:var(--ink);border:none;border-radius:999px;padding:11px 18px;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.3);font-family:inherit;touch-action:manipulation;min-height:48px;}
+  .btn{background:var(--panel);color:var(--ink);border:none;border-radius:999px;padding:11px 18px;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.3);font-family:inherit;touch-action:manipulation;min-height:48px;letter-spacing:.02em;}
   .btn:active{transform:scale(.97);}
   .btn.primary{background:var(--accent);color:var(--on-accent);}
   .btn:disabled{opacity:.45;cursor:not-allowed;transform:none;}
-  #msg{text-align:center;min-height:24px;font-size:15px;font-weight:700;color:var(--accent);margin:2px 0;}
+  #msg{text-align:center;min-height:24px;font-size:15px;font-weight:700;color:var(--accent);margin:2px 0;letter-spacing:.01em;}
   #dpad{display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(3,56px);gap:6px;justify-content:center;margin:8px auto 2px;}
-  #dpad button{background:var(--panel2);color:var(--ink);border:1px solid #2c3050;border-radius:14px;font-size:22px;cursor:pointer;touch-action:manipulation;font-family:inherit;}
+  #dpad button{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:14px;font-size:22px;cursor:pointer;touch-action:manipulation;font-family:inherit;}
   #dpad button:active{background:var(--accent);color:var(--on-accent);}
   #dpad .sp{background:transparent;border:none;cursor:default;}
-  .panel{background:var(--panel);border-radius:16px;padding:18px;margin:12px 0;box-shadow:0 2px 10px rgba(0,0,0,.3);font-size:15px;}
-  .panel h3{font-size:18px;margin-bottom:8px;}
+  .panel{background:var(--panel);border-radius:16px;padding:18px;margin:12px 0;box-shadow:0 2px 10px rgba(0,0,0,.3);font-size:15px;animation:mmFade .3s ease both;}
+  .panel h3{font-size:18px;margin-bottom:8px;font-weight:800;letter-spacing:.01em;}
   .panel p{margin-bottom:8px;color:var(--muted);}
   .panel p b{color:var(--ink);}
-  .shop-item{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid #232850;}
+  .shop-item{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);}
   .shop-item:last-child{border-bottom:none;}
   .shop-item .info{flex:1;}
   .shop-item .info .nm{font-weight:800;font-size:16px;}
@@ -63,20 +92,24 @@
   .save-note{font-size:13.5px;color:var(--ok);font-weight:700;}
   .workshop{text-align:center;margin:14px 0 4px;}
   .workshop a{color:var(--accent);font-weight:700;text-decoration:none;}
-  footer{text-align:center;font-size:13px;color:var(--muted);padding:10px 0 22px;}
+  footer{text-align:center;font-size:13px;color:var(--muted);padding:10px 0 22px;letter-spacing:.02em;}
+  @media (prefers-reduced-motion: reduce){
+    #bigOverlay,.ov-card,.panel,#pcMenu,.pc-menu-card,.sg-lock,.sg-panel,.sg-card,.sg-sheet,.sg-toast{animation:none !important;}
+    #flashMsg,.level-fill,.btn,.big-start,#dpad button{transition:none !important;}
+  }
   #flashMsg{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font-size:2rem;font-weight:900;color:var(--accent);text-shadow:0 3px 14px rgba(0,0,0,.7);pointer-events:none;z-index:4;opacity:0;transition:opacity .18s;}
 </style>
 /* PLAYCHROME */
 <style>
 
-#pcPauseBtn{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);right:12px;z-index:6000;width:56px;height:56px;border-radius:50%;border:2px solid rgba(255,255,255,.65);background:rgba(20,16,8,.82);color:#fff;font-size:24px;line-height:1;display:none;align-items:center;justify-content:center;cursor:pointer;touch-action:manipulation;box-shadow:0 4px 14px rgba(0,0,0,.45);}
+#pcPauseBtn{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);right:12px;z-index:6000;width:56px;height:56px;border-radius:50%;border:2px solid rgba(242,234,216,.65);background:rgba(20,24,48,.82);color:var(--ink);font-size:24px;line-height:1;display:none;align-items:center;justify-content:center;cursor:pointer;touch-action:manipulation;box-shadow:0 4px 14px rgba(0,0,0,.45);}
 body.pc-playing #pcPauseBtn{display:flex;}
-#pcMenu{position:fixed;inset:0;z-index:6500;background:rgba(8,6,3,.72);display:flex;align-items:center;justify-content:center;padding:18px;}
+#pcMenu{position:fixed;inset:0;z-index:6500;background:rgba(7,9,18,.72);display:flex;align-items:center;justify-content:center;padding:18px;animation:mmFade .3s ease both;}
 #pcMenu[hidden]{display:none;}
-.pc-menu-card{background:#1d1830;color:#f5efe2;border-radius:18px;padding:20px;width:min(430px,94vw);max-height:88vh;overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,.55);}
-.pc-menu-card h2{margin:0 0 12px;font-size:1.3rem;text-align:center;}
-.pc-menu-btn{display:block;width:100%;min-height:56px;margin:8px 0;padding:12px 16px;font-size:1.05rem;font-weight:700;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:#2e2850;color:#f5efe2;cursor:pointer;text-align:center;}
-.pc-menu-btn.pc-resume{background:#ffd166;color:#231a04;border-color:#ffd166;font-size:1.2rem;min-height:64px;}
+.pc-menu-card{background:var(--panel2);color:var(--ink);border-radius:18px;padding:20px;width:min(430px,94vw);max-height:88vh;overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,.55);animation:mmRise .34s cubic-bezier(.2,.7,.3,1) both;}
+.pc-menu-card h2{margin:0 0 12px;font-size:1.3rem;text-align:center;font-weight:800;letter-spacing:.02em;}
+.pc-menu-btn{display:block;width:100%;min-height:56px;margin:8px 0;padding:12px 16px;font-size:1.05rem;font-weight:700;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;text-align:center;letter-spacing:.02em;font-family:inherit;}
+.pc-menu-btn.pc-resume{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-size:1.2rem;min-height:64px;}
 #startBtn{min-height:84px !important;font-size:1.6rem !important;padding:20px 30px !important;width:100% !important;font-weight:900 !important;letter-spacing:.02em;border-radius:18px !important;box-shadow:0 10px 28px rgba(0,0,0,.4) !important;}
 body.pc-playing footer,body.pc-playing .workshop,body.pc-playing .sg-storebtn{display:none !important;}
 body.pc-playing header{display:none !important;}
@@ -92,7 +125,7 @@ body.pc-playing #msg,body.pc-playing #flashMsg{pointer-events:none !important;}
 body.pc-playing #stage,body.pc-playing #game,body.pc-playing #dpad{touch-action:none;}
 body.pc-playing #dpad{margin-left:auto !important;margin-right:10px !important;justify-content:end;width:max-content;}
 body.pc-playing{touch-action:none;overscroll-behavior:none;}
-#pcStick{position:fixed;left:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);z-index:5900;width:124px;height:124px;border-radius:50%;background:rgba(24,20,44,.55);border:2px solid rgba(255,255,255,.35);display:none;touch-action:none;}
+#pcStick{position:fixed;left:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);z-index:5900;width:124px;height:124px;border-radius:50%;background:rgba(20,24,48,.55);border:2px solid rgba(242,234,216,.35);display:none;touch-action:none;}
 body.pc-playing.pc-state-playing #pcStick{display:block;}
 #pcStickKnob{position:absolute;left:32px;top:32px;width:60px;height:60px;border-radius:50%;background:rgba(255,209,102,.9);box-shadow:0 4px 12px rgba(0,0,0,.45);pointer-events:none;}
 #ovStart{min-height:76px !important;font-size:1.5rem !important;padding:18px 34px !important;}
@@ -100,16 +133,16 @@ body.pc-playing.pc-state-playing #pcStick{display:block;}
 </style>
 <style>
 /* GFX-UPGRADE: polished chrome — gradient panels, glowing stage, sheen buttons */
-body{background:radial-gradient(1200px 700px at 50% -10%, #141b3d 0%, var(--bg) 55%) fixed,var(--bg);}
+body{background:radial-gradient(1200px 700px at 50% -10%, var(--panel) 0%, var(--bg) 55%) fixed,var(--bg);}
 .logo{text-shadow:0 0 18px rgba(255,209,102,.35),0 2px 0 rgba(0,0,0,.35);}
-.hud .stat{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid #2c3464;box-shadow:0 2px 8px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.06);}
-canvas#game{box-shadow:0 0 0 2px #2a3468,0 0 26px rgba(61,90,241,.35),0 12px 34px rgba(0,0,0,.5);}
-.level-fill{background:linear-gradient(90deg,#f59e0b,#ffd166,#fff3b0);box-shadow:0 0 8px rgba(255,209,102,.55);}
-.btn{border:1px solid #2c3464;transition:transform .08s,box-shadow .15s;}
+.hud .stat{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.06);}
+canvas#game{box-shadow:0 0 0 2px var(--line),0 0 26px rgba(61,90,241,.35),0 12px 34px rgba(0,0,0,.5);}
+.level-fill{background:linear-gradient(90deg,var(--munch-lo),var(--accent),var(--munch-pale));box-shadow:0 0 8px rgba(255,209,102,.55);}
+.btn{border:1px solid var(--line);transition:transform .08s,box-shadow .15s;}
 .btn:hover{box-shadow:0 4px 14px rgba(0,0,0,.4);}
-.btn.primary{background:linear-gradient(180deg,#ffe08a,#ffd166);box-shadow:0 6px 18px rgba(255,209,102,.3);}
-.panel{border:1px solid #262c52;}
-.big-start{background:linear-gradient(180deg,#ffe08a,#ffd166);transition:transform .08s;}
+.btn.primary{background:linear-gradient(180deg,var(--munch-hi),var(--accent));box-shadow:0 6px 18px rgba(255,209,102,.3);}
+.panel{border:1px solid var(--line);}
+.big-start{background:linear-gradient(180deg,var(--munch-hi),var(--accent));transition:transform .08s;}
 #dpad button{transition:background .1s,color .1s;}
 .shop-item .buy.primary{box-shadow:0 4px 12px rgba(255,209,102,.25);}
 </style>
@@ -384,23 +417,23 @@ canvas#game{box-shadow:0 0 0 2px #2a3468,0 0 26px rgba(61,90,241,.35),0 12px 34p
   ready(function(){
     var css = document.createElement('style');
     css.textContent =
-      '.sg-lock{position:fixed;inset:0;z-index:99999;background:rgba(8,10,20,.93);display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto}' +
-      '.sg-card{background:#171a2e;color:#f2ead8;border:1px solid #3a3f63;border-radius:18px;max-width:440px;width:100%;padding:28px 24px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.5);font-family:inherit}' +
-      '.sg-card h2{margin:.2em 0 .1em;font-size:1.7rem}.sg-card h3{margin:.4em 0;font-size:1.25rem}' +
+      '.sg-lock{position:fixed;inset:0;z-index:99999;background:rgba(7,9,18,.93);display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto;animation:mmFade .3s ease both}' +
+      '.sg-card{background:#141830;color:#f2ead8;border:1px solid #2c3464;border-radius:18px;max-width:440px;width:100%;padding:28px 24px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.5);font-family:inherit;animation:mmRise .34s cubic-bezier(.2,.7,.3,1) both}' +
+      '.sg-card h2{margin:.2em 0 .1em;font-size:1.7rem;letter-spacing:.01em}.sg-card h3{margin:.4em 0;font-size:1.25rem}' +
       '.sg-price{font-size:2rem;font-weight:800;color:#ffd166;margin:.15em 0}' +
       '.sg-card ul{text-align:left;margin:14px auto;max-width:340px;line-height:1.65;padding-left:20px}' +
-      '.sg-btn{display:inline-block;background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:14px 30px;font-size:1.08rem;cursor:pointer;min-height:48px}' +
+      '.sg-btn{display:inline-block;background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:14px 30px;font-size:1.08rem;cursor:pointer;min-height:48px;letter-spacing:.03em}' +
       '.sg-btn[disabled]{opacity:.55;cursor:default}' +
       '.sg-note{font-size:.88rem;opacity:.85;margin-top:12px;line-height:1.5}' +
       '.sg-storebtn{position:fixed;right:12px;bottom:12px;z-index:9000;background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:12px 18px;font-size:1rem;cursor:pointer;box-shadow:0 8px 22px rgba(0,0,0,.35)}' +
-      '.sg-panel{position:fixed;inset:0;z-index:9500;background:rgba(8,10,20,.88);display:flex;align-items:flex-start;justify-content:center;padding:22px 14px;overflow:auto}' +
-      '.sg-sheet{background:#171a2e;color:#f2ead8;border:1px solid #3a3f63;border-radius:18px;max-width:520px;width:100%;padding:22px 20px;font-family:inherit}' +
-      '.sg-item{display:flex;gap:12px;align-items:center;justify-content:space-between;border-top:1px solid #2c3050;padding:12px 0}' +
+      '.sg-panel{position:fixed;inset:0;z-index:9500;background:rgba(7,9,18,.88);display:flex;align-items:flex-start;justify-content:center;padding:22px 14px;overflow:auto;animation:mmFade .3s ease both}' +
+      '.sg-sheet{background:#141830;color:#f2ead8;border:1px solid #2c3464;border-radius:18px;max-width:520px;width:100%;padding:22px 20px;font-family:inherit;animation:mmRise .34s cubic-bezier(.2,.7,.3,1) both}' +
+      '.sg-item{display:flex;gap:12px;align-items:center;justify-content:space-between;border-top:1px solid #2c3464;padding:12px 0}' +
       '.sg-item .nm{font-weight:700}.sg-item .ds{font-size:.88rem;opacity:.85;line-height:1.45}' +
       '.sg-buy{background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:10px 16px;cursor:pointer;white-space:nowrap;min-height:44px}' +
-      '.sg-owned{background:#2c3050;color:#9fe8b1;font-weight:700;border:none;border-radius:999px;padding:10px 16px;white-space:nowrap}' +
-      '.sg-close{background:#2c3050;color:#f2ead8;border:none;border-radius:999px;padding:10px 20px;cursor:pointer;font-weight:700}' +
-      '.sg-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:9600;background:#1e3a24;color:#c9f5d2;border:1px solid #3f7a4d;border-radius:12px;padding:12px 18px;font-weight:700;box-shadow:0 10px 26px rgba(0,0,0,.4);max-width:92vw;text-align:center}';
+      '.sg-owned{background:#1d2242;color:#37d67a;font-weight:700;border:none;border-radius:999px;padding:10px 16px;white-space:nowrap}' +
+      '.sg-close{background:#1d2242;color:#f2ead8;border:none;border-radius:999px;padding:10px 20px;cursor:pointer;font-weight:700}' +
+      '.sg-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:9600;background:rgba(55,214,122,.14);color:#c9f5d2;border:1px solid #37d67a;border-radius:12px;padding:12px 18px;font-weight:700;box-shadow:0 10px 26px rgba(0,0,0,.4);max-width:92vw;text-align:center;animation:mmFade .3s ease both}';
     document.head.appendChild(css);
 
     /* OWNER TEST UNLOCK toast — direct for the test link, via a one-shot
@@ -437,7 +470,7 @@ canvas#game{box-shadow:0 0 0 2px #2a3468,0 0 26px rgba(61,90,241,.35),0 12px 34p
         '<p class="sg-note" id="sgUnlockNote">Your unlock saves on this device the moment you come back from checkout — even if you close the tab, it is never lost. Everything in the game can also be earned by playing; buying is only a shortcut, never a requirement.</p>' +
         '<p class="sg-note" style="margin-top:16px"><a href="#" id="sgOwnerLink" style="color:inherit;font-size:.82rem;opacity:.65">Owner test code</a></p>' +
         '<div id="sgOwnerBox" hidden style="margin-top:6px">' +
-          '<input type="text" id="sgOwnerCode" placeholder="Test code" autocomplete="off" style="padding:10px 12px;border-radius:10px;border:1px solid #3a3f63;background:#10132a;color:#f2ead8;font-size:.95rem;max-width:190px"> ' +
+          '<input type="text" id="sgOwnerCode" placeholder="Test code" autocomplete="off" style="padding:10px 12px;border-radius:10px;border:1px solid #2c3464;background:#070912;color:#f2ead8;font-size:.95rem;max-width:190px"> ' +
           '<button type="button" class="sg-close" id="sgOwnerBtn">Unlock testing</button>' +
           '<p class="sg-note" id="sgOwnerMsg"></p>' +
         '</div>' +
@@ -1240,6 +1273,9 @@ function update(dt){
 
 /* ---------- drawing ---------- */
 var cv = null, ctx = null, T = 24;
+/* Canvas UI text uses the same system stack as the page chrome (see the type
+   system note in the CSS) — one voice on screen and in the DOM. */
+var UI_FONT = '-apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 /* GFX: the static maze (layered background + neon-brick walls + door) is
    pre-rendered ONCE per layout/theme to an offscreen canvas — the per-frame
    cost is a single drawImage, keeping 60fps on modest phones. Ambient life
@@ -1420,7 +1456,7 @@ function draw(){
   /* popups — now with a dark outline so scores read over bright walls */
   popups.forEach(function(pp){
     ctx.globalAlpha = Math.max(0, 1 - pp.t / 1.1);
-    ctx.font = '800 13px sans-serif'; ctx.textAlign = 'center';
+    ctx.font = '800 13px ' + UI_FONT; ctx.textAlign = 'center';
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,6,18,0.75)';
     ctx.strokeText(pp.text, pp.x * T, pp.y * T);
     ctx.fillStyle = pp.color;
@@ -1428,14 +1464,33 @@ function draw(){
   });
   ctx.globalAlpha = 1;
   ctx.restore();
+  /* Screen fades (presentation only — no timers or state change): the maze
+     gently veils over as a level clears, the veil lifts as the next level's
+     READY! fades in, and READY! itself fades out into play. Skipped entirely
+     under prefers-reduced-motion. */
+  var mmReduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if (!mmReduced && state === 'levelclear'){
+    ctx.fillStyle = 'rgba(5,6,18,' + (0.55 * (1 - Math.max(0, clearTimer) / 1.2)).toFixed(3) + ')';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+  }
+  if (!mmReduced && state === 'playing' && readyTimer > 1.45){
+    ctx.fillStyle = 'rgba(5,6,18,' + (0.55 * (readyTimer - 1.45) / 0.55).toFixed(3) + ')';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+  }
   if (state === 'playing' && readyTimer > 0){
-    ctx.fillStyle = '#ffd166'; ctx.font = '900 26px sans-serif'; ctx.textAlign = 'center';
+    ctx.globalAlpha = mmReduced ? 1 : Math.min(1, (2 - readyTimer) / 0.25, Math.max(0, readyTimer / 0.45));
+    ctx.fillStyle = '#ffd166'; ctx.font = '900 26px ' + UI_FONT; ctx.textAlign = 'center';
+    try { ctx.letterSpacing = '3px'; } catch (e) {}
     ctx.fillText('READY!', cv.width / 2, (PLAYER_START.y - 1) * T);
+    try { ctx.letterSpacing = '0px'; } catch (e) {}
+    ctx.globalAlpha = 1;
   }
   if (state === 'paused'){
     ctx.fillStyle = 'rgba(5,6,18,.72)'; ctx.fillRect(0, 0, cv.width, cv.height);
-    ctx.fillStyle = '#ffd166'; ctx.font = '900 30px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffd166'; ctx.font = '900 30px ' + UI_FONT; ctx.textAlign = 'center';
+    try { ctx.letterSpacing = '4px'; } catch (e) {}
     ctx.fillText('PAUSED', cv.width / 2, cv.height / 2);
+    try { ctx.letterSpacing = '0px'; } catch (e) {}
   }
 }
 function drawPlayer(now){
