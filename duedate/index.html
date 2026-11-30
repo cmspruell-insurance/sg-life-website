@@ -212,6 +212,31 @@ body::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z-index:9
 #appsfx-toggle{position:fixed;right:14px;bottom:14px;z-index:9999;width:44px;height:44px;border-radius:50%;border:1px solid rgba(30,25,20,.14);background:var(--card,#fff);color:inherit;box-shadow:0 8px 22px rgba(31,27,20,.22);font-size:19px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:.92}
 #appsfx-toggle:hover{opacity:1}
 </style>
+<style id="looks-2026-workerA">
+/* ==== looks-2026 (Worker A): one primary action, one accent (teal), consistent pills ==== */
+body{font-size:17px;line-height:1.6}
+section{padding:56px 0}
+.btn{border-radius:999px;padding:16px 28px;font-weight:700;min-height:56px;display:inline-flex;align-items:center;justify-content:center}
+.nav a.cta{background:transparent;border:1.5px solid var(--line);box-shadow:none}
+.chip{background:#fff;border:1.5px solid var(--line);color:#40605C}
+.type-row button,.fcard button{border-radius:999px;padding:12px 20px;min-height:56px}
+.paste-box{margin:22px auto 0;max-width:480px;text-align:left;background:#fff;border:1.5px solid var(--line);border-radius:18px;padding:16px 18px}
+.paste-box h4{font-size:.82rem;text-transform:uppercase;letter-spacing:.09em;color:#8AA39D;margin-bottom:8px;text-align:center}
+.paste-box textarea{width:100%;font:inherit;font-size:.98rem;border:2px solid var(--line);border-radius:14px;padding:12px 14px;min-height:88px;resize:vertical;background:var(--paper)}
+.paste-box textarea:focus{outline:none;border-color:var(--teal)}
+.paste-lead{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.paste-lead .pl-label{font-size:.9rem;font-weight:800;color:var(--teal)}
+.lead-chip{background:#fff;border:1.5px solid var(--line);color:#40605C;font:inherit;font-weight:800;font-size:.9rem;padding:8px 14px;border-radius:999px;cursor:pointer;min-height:44px}
+.lead-chip[aria-pressed="true"]{background:var(--teal);color:#fff;border-color:var(--teal)}
+.paste-find{width:100%;background:var(--teal);color:#fff;border:none;border-radius:999px;padding:16px 28px;font:inherit;font-weight:700;min-height:56px;cursor:pointer}
+.paste-msg{font-size:.92rem;color:#6B857F;margin-top:10px;min-height:1.3em}
+.paste-card{background:var(--teal-soft);border:2px solid #BFE0D9;border-radius:16px;padding:14px 16px;margin-top:12px}
+.paste-card .pd-date{font-weight:900;color:var(--teal);font-size:1.05rem}
+.paste-card .pd-snip{color:#40605C;font-size:.93rem;font-style:italic;margin:4px 0 10px}
+.paste-card .pd-confirm{background:var(--teal);color:#fff;border:none;border-radius:999px;padding:12px 22px;font:inherit;font-weight:800;min-height:48px;cursor:pointer}
+.paste-card .pd-confirm[disabled]{background:#fff;color:var(--teal);cursor:default}
+@media (max-width:560px){section{padding:40px 0}}
+</style>
 </head>
 <body>
 <nav class="ux-nav" aria-label="Page navigation"><span class="ux-brand">DueDate</span><span class="ux-links"><a href="#ux-how">How it works</a><a href="#ux-price">Pricing</a><a href="#ux-faq">FAQ</a><a class="ux-join" href="https://docs.google.com/forms/d/e/1FAIpQLScnfpBCtXWKJHx8JkfH7G-yKTw4IdNX5RxUMLGfJuZGA8ZvCQ/viewform">Watch my dates — free</a></span></nav>
@@ -267,6 +292,19 @@ body::before{content:"";position:fixed;top:0;left:0;right:0;height:3px;z-index:9
         <div class="cov-label">Your coverage — in every DueDate message</div>
         <div class="cov-line" id="coverageLine"></div>
         <div class="cov-count" id="coverageCount"></div>
+      </div>
+      <div class="paste-box" id="pasteBox">
+        <h4>Or paste a letter, email, or date</h4>
+        <textarea id="pasteText" placeholder="Paste anything with a date in it — a renewal letter, an email, a note. DueDate finds the dates; you confirm each one." aria-label="Paste text containing dates"></textarea>
+        <div class="paste-lead" role="group" aria-label="Reminder lead times">
+          <span class="pl-label">Remind me:</span>
+          <button type="button" class="lead-chip" data-days="30" aria-pressed="true">30 days before</button>
+          <button type="button" class="lead-chip" data-days="7" aria-pressed="true">7 days before</button>
+          <button type="button" class="lead-chip" data-days="1" aria-pressed="true">1 day before</button>
+        </div>
+        <button type="button" class="paste-find" id="pasteFind">Find dates</button>
+        <p class="paste-msg" id="pasteMsg" role="status"></p>
+        <div id="pasteResults"></div>
       </div>
     </div>
   </div>
@@ -677,12 +715,17 @@ function parseSpoken(raw){
     var when = p.hasYear ? (MONTH_NAMES[p.date.getMonth()] + ' ' + p.date.getFullYear()) : (MONTH_NAMES[p.date.getMonth()] + ' ' + p.date.getDate());
     li.innerHTML = '<b></b><span></span>';
     li.querySelector('b').textContent = p.item;
-    li.querySelector('span').textContent = when + ' · first heads-up ' + p.headsStr;
+    if(p.leadDays && p.leadDays.length){
+      var rem = p.leadDays.map(function(d){ var rd = new Date(p.date.getTime()); rd.setDate(rd.getDate() - d); return MONTH_NAMES[rd.getMonth()] + ' ' + rd.getDate() + ', ' + rd.getFullYear(); });
+      li.querySelector('span').textContent = when + ' · reminders: ' + rem.join(' · ');
+    } else {
+      li.querySelector('span').textContent = when + ' · first heads-up ' + p.headsStr;
+    }
     watchUl.appendChild(li);
     var cat = p.category || categoryForItem(p.item);
     if(cat) watchedCats[cat] = 1;
     if(!restoring){
-      savedItems.push({item:p.item, verb:p.verb, dateStr:p.dateStr, headsStr:p.headsStr, hasYear:p.hasYear, dateISO:p.date.toISOString(), category:cat || null});
+      savedItems.push({item:p.item, verb:p.verb, dateStr:p.dateStr, headsStr:p.headsStr, hasYear:p.hasYear, dateISO:p.date.toISOString(), category:cat || null, leadDays:(p.leadDays && p.leadDays.length) ? p.leadDays.slice() : null});
       saveWatchlist();
     }
     var cb = document.getElementById('watchClear'); if(cb) cb.style.display = 'block';
@@ -746,7 +789,7 @@ function parseSpoken(raw){
     restoring = true;
     stored.forEach(function(r){
       savedItems.push(r);
-      addToWatchlist({item:r.item, verb:r.verb, dateStr:r.dateStr, headsStr:r.headsStr, hasYear:r.hasYear, date:new Date(r.dateISO), category:r.category || undefined});
+      addToWatchlist({item:r.item, verb:r.verb, dateStr:r.dateStr, headsStr:r.headsStr, hasYear:r.hasYear, date:new Date(r.dateISO), category:r.category || undefined, leadDays:r.leadDays || undefined});
     });
     restoring = false;
     var cb = document.getElementById('watchClear');
@@ -759,6 +802,75 @@ function parseSpoken(raw){
         renderCoverage();
       });
     }
+  })();
+  // Paste-a-date extraction: find date candidates in pasted text, confirm each into the same watchlist store.
+  (function(){
+    var findBtn = document.getElementById('pasteFind'), area = document.getElementById('pasteText'),
+        results = document.getElementById('pasteResults'), msg = document.getElementById('pasteMsg');
+    if(!findBtn || !area || !results) return;
+    var leadChips = document.querySelectorAll('#pasteBox .lead-chip');
+    for(var c=0;c<leadChips.length;c++){
+      leadChips[c].addEventListener('click', function(){
+        this.setAttribute('aria-pressed', this.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
+      });
+    }
+    function chosenLeads(){
+      var out = [];
+      for(var c=0;c<leadChips.length;c++){ if(leadChips[c].getAttribute('aria-pressed') === 'true') out.push(parseInt(leadChips[c].getAttribute('data-days'),10)); }
+      out.sort(function(a,b){ return b-a; });
+      return out.length ? out : [7];
+    }
+    function validDate(y, mo, d){ if(mo<0||mo>11||d<1||d>31) return null; var dt = new Date(y, mo, d); if(dt.getFullYear()!==y||dt.getMonth()!==mo||dt.getDate()!==d) return null; return dt; }
+    function extract(text){
+      var found = [], seen = {};
+      function push(dt, idx, raw){
+        if(!dt) return;
+        var key = dt.toDateString() + '|' + idx;
+        if(seen[key]) return; seen[key] = 1;
+        var s = Math.max(0, idx - 42), e = Math.min(text.length, idx + raw.length + 42);
+        found.push({ date: dt, raw: raw, snippet: (s>0?'\u2026':'') + text.slice(s, e).replace(/\s+/g,' ').trim() + (e<text.length?'\u2026':'') });
+      }
+      var m, re;
+      re = /\b(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})\b/g;
+      while((m = re.exec(text))){ var y = parseInt(m[3],10); if(y < 100) y += 2000; push(validDate(y, parseInt(m[1],10)-1, parseInt(m[2],10)), m.index, m[0]); }
+      re = /\b(\d{4})-(\d{2})-(\d{2})\b/g;
+      while((m = re.exec(text))){ push(validDate(parseInt(m[1],10), parseInt(m[2],10)-1, parseInt(m[3],10)), m.index, m[0]); }
+      var names = Object.keys(MONTHS).sort(function(a,b){ return b.length-a.length; }).join('|');
+      re = new RegExp('\\b(' + names + ')\\s+(\\d{1,2})(?:st|nd|rd|th)?\\s*,\\s*(\\d{4})\\b', 'gi');
+      while((m = re.exec(text))){ push(validDate(parseInt(m[3],10), MONTHS[m[1].toLowerCase()], parseInt(m[2],10)), m.index, m[0]); }
+      re = new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(' + names + ')\\s+(\\d{4})\\b', 'gi');
+      while((m = re.exec(text))){ push(validDate(parseInt(m[3],10), MONTHS[m[2].toLowerCase()], parseInt(m[1],10)), m.index, m[0]); }
+      found.sort(function(a,b){ return a.date - b.date; });
+      return found;
+    }
+    findBtn.addEventListener('click', function(){
+      var text = area.value || '';
+      results.innerHTML = '';
+      if(!text.trim()){ msg.textContent = 'Paste a letter, email, or note first — then tap Find dates.'; return; }
+      var cands = extract(text);
+      if(!cands.length){ msg.textContent = 'No dates found in that text. Look for formats like 03/14/2027, March 14, 2027, 14 March 2027, or 2027-03-14.'; return; }
+      msg.textContent = 'Found ' + cands.length + (cands.length===1 ? ' date' : ' dates') + ' — confirm each one you want watched.';
+      cands.forEach(function(cand){
+        var card = document.createElement('div');
+        card.className = 'paste-card';
+        var norm = MONTH_NAMES[cand.date.getMonth()] + ' ' + cand.date.getDate() + ', ' + cand.date.getFullYear();
+        card.innerHTML = '<div class="pd-date"></div><p class="pd-snip"></p><button type="button" class="pd-confirm">Confirm — watch this date</button>';
+        card.querySelector('.pd-date').textContent = norm;
+        card.querySelector('.pd-snip').textContent = '\u201C' + cand.snippet + '\u201D';
+        card.querySelector('.pd-confirm').addEventListener('click', function(){
+          var leads = chosenLeads();
+          var parsed = parseSpoken(cand.snippet);
+          var item = 'Date from pasted text', verb = 'is on';
+          if(parsed && parsed.date.toDateString() === cand.date.toDateString() && parsed.item !== 'That date'){ item = parsed.item; verb = parsed.verb; }
+          var heads = new Date(cand.date.getTime()); heads.setDate(heads.getDate() - 90);
+          addToWatchlist({ item:item, verb:verb, date:cand.date, hasYear:true,
+            dateStr: norm, headsStr: MONTH_NAMES[heads.getMonth()] + ' ' + heads.getFullYear(), leadDays: leads });
+          this.disabled = true;
+          this.textContent = '\u2713 Watching — reminders ' + leads.map(function(d){ return d + 'd'; }).join(', ') + ' before';
+        });
+        results.appendChild(card);
+      });
+    });
   })();
   renderCoverage();
   var found = document.querySelectorAll('[data-found]');
