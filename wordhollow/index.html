@@ -458,12 +458,17 @@ function findWord(word){
 var WONDER_PER_WORD = 10, WONDER_SET_BONUS = 25;
 var HINT_COST = 15;
 /* ---- Wonder packs (mirror of Word Stones' Rune packs: same ladder, renamed) ----
-   STRIPE LINKS PENDING: PACK_LINKS values are null until the parent supplies the
-   Stripe Payment Link URLs. Slot format: { <amount>: '<stripe url>' } — each link
-   must redirect back to this page with ?pack=<amount> appended (e.g. ?pack=900)
-   so the credit lands on return. While a slot is null, that pack renders in an
-   honest pending state and crediting safely no-ops. */
-var PACK_LINKS = { 150: null, 900: null, 2000: null, 4600: null };
+   PAYMENT LINKS: each tier's Stripe Payment Link URL lives in PACK_LINKS.
+   Keys are the pack amounts; each Stripe link redirects back to this page
+   with ?pack=<amount> appended (e.g. ?pack=900) so the credit lands on return.
+   All four tiers are live (FL Bean); the "opens when payments go live" panel
+   remains only as a fallback for a tier whose link is ever emptied. */
+var PACK_LINKS = {
+  150: 'https://buy.stripe.com/14AbJ3a442W1fVEfU9dnW0G',
+  900: 'https://buy.stripe.com/3cIfZj0tu68d7p8fU9dnW0H',
+  2000: 'https://buy.stripe.com/14A8wRekk7chbFo37ndnW0I',
+  4600: 'https://buy.stripe.com/3cIaEZ5NOdAF6l4eQ5dnW0J'
+};
 var BOOST_PACKS = [
   { id:'wonder-099',  price:'0.99',  amount:150 },
   { id:'wonder-499',  price:'4.99',  amount:900 },
@@ -1194,9 +1199,11 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   for (var mr=0; mr<musicRadios.length; mr++){ (function(radio){ radio.addEventListener('change', function(){ soundSettings.music = parseInt(radio.value,10)||0; storeSound(soundSettings); if (soundSettings.music>0) ensureAudio(); applyMusic(); }); })(musicRadios[mr]); }
 
   /* ---- boosts: paid Wonder packs (shortcut only — everything is earnable) ----
-     PACK_LINKS / BOOST_PACKS live in the logic block. STRIPE LINKS PENDING:
-     while a tier's link is null, its button shows the honest pending state
-     and checkout opens the "opens when payments go live" panel — no dead ends. */
+     PACK_LINKS / BOOST_PACKS live in the logic block. All four tiers are live:
+     every pack button is a real Buy button and checkout opens its Stripe link
+     directly (the link redirects back here with ?pack=<amount> appended, so
+     the credit lands on return). The "opens when payments go live" panel
+     remains only as a fallback for a tier whose link is ever emptied. */
   function renderBoosts(){
     var wrap = $('boostItems'); if (!wrap) return;
     wrap.innerHTML = '';
@@ -1206,8 +1213,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       info.innerHTML = '<div class="nm">' + pack.amount + ' ' + THEME.currency + (pack.tag ? ' <span style="color:var(--accent);">· ' + pack.tag + '</span>' : '') + '</div>' +
         '<div class="ds">Goes straight into your bank and spends exactly like earned ' + THEME.currency + '.</div>';
       var btn = document.createElement('button');
-      btn.type = 'button'; btn.className = 'btn buy' + (PACK_LINKS[pack.amount] ? ' primary' : ' unavailable');
-      btn.textContent = PACK_LINKS[pack.amount] ? ('Buy — $' + pack.price) : ('$' + pack.price + ' — coming soon');
+      btn.type = 'button'; btn.className = 'btn buy primary';
+      btn.textContent = 'Buy — $' + pack.price;
       btn.setAttribute('data-boost-pack', pack.id);
       btn.addEventListener('click', function(){ boostCheckout(pack); });
       row.appendChild(info); row.appendChild(btn);
