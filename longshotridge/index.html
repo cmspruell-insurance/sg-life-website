@@ -25,6 +25,7 @@ button.primary{background:linear-gradient(180deg,#ffe08a,#f5bd45);color:#231a04;
 #btnFire{background:linear-gradient(180deg,#e0473f,#a11d24);min-width:104px;font-size:1.1rem;box-shadow:0 4px 12px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.35)}
 #btnPause{min-height:56px}
 button{touch-action:manipulation}
+[hidden]{display:none!important} /* rescue: .modal/.sg-panel set display:flex, which silently defeats the hidden attribute - modals could never close */
 @media(pointer:coarse){.touchbtns{display:flex}}
 #shopPacks button,#boostItems button{background:#ffd166;color:#231a04}
 .meter{height:10px;background:#2c3050;border-radius:99px;overflow:hidden;min-width:120px;flex:1}
@@ -40,6 +41,10 @@ body.pc-playing #btnHow,body.pc-playing #btnMute{display:none!important}
 body.pc-playing .sg-storebtn{display:none!important}
 body.pc-playing #hud span{pointer-events:none!important}
 body.pc-playing #cv{touch-action:none}
+.card{max-height:94vh;overflow:auto;margin:auto} /* rescue: a tall card on a short phone must scroll, never push START off-screen */
+.modal{overflow:auto}
+body.pc-playing .pc-info{display:none!important} /* rescue: compact HUD during play - bank/gold/level/mode/rifle are pause-menu info */
+@media(pointer:coarse){body.pc-playing #zoomLbl,body.pc-playing #btnReload2{display:none!important}} /* rescue: touch has a ZOOM button and a RELOAD button; drop the desktop duplicates so the controls bar stays one row */
 #pcMenu{position:fixed;inset:0;background:rgba(5,8,5,.86);display:none;align-items:center;justify-content:center;z-index:6500;padding:16px}
 #pcMenu.pc-open{display:flex}
 #pcMenu .pc-card{background:#17251a;border:1px solid #3a5a3c;border-radius:18px;max-width:480px;width:100%;padding:24px;text-align:center;line-height:1.55;max-height:92vh;overflow:auto}
@@ -47,10 +52,10 @@ body.pc-playing #cv{touch-action:none}
 #pcMenu .pc-grid button,#pcMenu #pcResume{width:100%}
 #pcMenu #pcResume{background:#ffd166;color:#231a04;font-size:1.15rem;min-height:56px}
 #pcPackNote{color:#ffd166;font-weight:700;min-height:1.2em}
-#pcStick{position:fixed;left:14px;bottom:calc(76px + env(safe-area-inset-bottom));width:124px;height:124px;border-radius:50%;background:rgba(23,37,26,.35);border:2px solid rgba(238,243,228,.4);z-index:6000;display:none;touch-action:none;box-sizing:border-box}
+#pcStick{position:fixed;left:14px;bottom:calc(92px + env(safe-area-inset-bottom));width:124px;height:124px;border-radius:50%;background:rgba(23,37,26,.35);border:2px solid rgba(238,243,228,.4);z-index:6000;display:none;touch-action:none;box-sizing:border-box}
 body.pc-playing:not(.pc-paused) #pcStick{display:block}
 #pcStickKnob{position:absolute;left:50%;top:50%;width:56px;height:56px;border-radius:50%;background:rgba(255,209,102,.85);transform:translate(-50%,-50%);pointer-events:none}
-#pcZoom{position:fixed;right:14px;bottom:calc(88px + env(safe-area-inset-bottom));width:64px;height:64px;border-radius:50%;background:#2c4630;color:#eef3e4;border:2px solid rgba(238,243,228,.4);font-weight:800;font-size:12px;z-index:6000;display:none;touch-action:none;cursor:pointer}
+#pcZoom{position:fixed;right:14px;bottom:calc(104px + env(safe-area-inset-bottom));width:64px;height:64px;border-radius:50%;background:#2c4630;color:#eef3e4;border:2px solid rgba(238,243,228,.4);font-weight:800;font-size:12px;z-index:6000;display:none;touch-action:none;cursor:pointer}
 body.pc-playing:not(.pc-paused) #pcZoom{display:block}
 </style>
 </head>
@@ -688,19 +693,27 @@ function fire(now){
   kickT=1; /* scope kick */
   var sw=swayAt(now/1000);
   var cx=W/2+sw.x, cy=H/2+sw.y;
-  /* Impact point in WORLD coords: impact markers are drawn inside the scope transform, so store where the bullet truly lands on the range. (Before the Fun Pass they were stored in screen coords and rendered displaced whenever aim was off-centre - misses taught the wrong lesson.) */
+  /* SCREEN-SPACE hit test (playability rescue): judge the shot where the player SEES it. draw() renders
+     each target at centre + (zoom/2) * (world + aimShift - centre); the old test compared the crosshair
+     against RAW world coords and ignored aim entirely, so a target visually centred under the reticle
+     still missed - only targets spawning near raw centre could ever be hit. Wind pushes the BULLET:
+     the impact lands downwind of the crosshair, so you aim INTO the wind, as the tutorial teaches. */
   var sc=zoom/2, shx=(0.5-aimX)*W*0.5, shy=(0.5-aimY)*H*0.5;
-  var wx=W/2+(cx-W/2)/sc-shx, wy=H/2+(cy-H/2)/sc-shy;
   /* nearest target within its padded radius wins; CEASE FIRE boards keep their exact visual radius. Also track the nearest miss for near/far classification. */
-  var hit=null, hitNorm=1e9, nearNorm=1e9, nearDx=0, nearDy=0, pad=hitPad();
+  var hit=null, hitNorm=1e9, nearNorm=1e9, nearDx=0, nearDy=0, pad=hitPad(), nearIx=cx, hitIx=cx;
   targets.forEach(function(t){
-    var tx=t.x*W, ty=t.y*H, tr=t.r*devicePixelRatio*(zoom/2);
-    var drift=windDriftPx(effWind()*curRifle().wind,t.dist)*(zoom/2)*devicePixelRatio*0.35;
-    var d=Math.hypot(cx-(tx+drift), cy-ty);
-    if(d/tr<nearNorm){ nearNorm=d/tr; nearDx=cx-(tx+drift); nearDy=cy-ty; }
+    var sx=W/2+sc*((t.x*W)+shx-W/2), sy=H/2+sc*((t.y*H)+shy-H/2);
+    var tr=t.r*devicePixelRatio*sc;
+    var drift=windDriftPx(effWind()*curRifle().wind,t.dist)*sc*devicePixelRatio*0.35;
+    var tix=cx+drift;
+    var d=Math.hypot(tix-sx, cy-sy);
+    if(d/tr<nearNorm){ nearNorm=d/tr; nearDx=tix-sx; nearDy=cy-sy; nearIx=tix; }
     var lim = t.type==='noshoot' ? tr : tr*pad;
-    if(d<lim && d/tr<hitNorm){ hit=t; hitNorm=d/tr; }
+    if(d<lim && d/tr<hitNorm){ hit=t; hitNorm=d/tr; hitIx=tix; }
   });
+  /* Impact marker in WORLD coords (markers render inside the scope transform): invert the transform on
+     the true impact point, wind drift included, so the X teaches where the bullet really went. */
+  var ix=hit?hitIx:nearIx, wx=W/2+(ix-W/2)/sc-shx, wy=H/2+(cy-H/2)/sc-shy;
   Snd.shot(hit?hit.dist:200);
   tracer={x1:W/2,y1:H,x2:cx,y2:cy,life:0.08};
   for(var i=0;i<10;i++) addParticle({x:cx,y:cy,vx:(Math.random()-0.5)*3,vy:-Math.random()*2-0.5,life:0.5,c:'#d8c9a0',r:2+Math.random()*3});
@@ -910,8 +923,15 @@ function loop(now){
 }
 /* input */
 function setAim(e){ var r=cv.getBoundingClientRect(); var x=(e.touches?e.touches[0].clientX:e.clientX)-r.left, y=(e.touches?e.touches[0].clientY:e.clientY)-r.top; aimX=x/r.width; aimY=y/r.height; }
-cv.addEventListener('mousemove',setAim); cv.addEventListener('touchmove',function(e){e.preventDefault();setAim(e);},{passive:false});
-cv.addEventListener('pointerdown',function(e){ setAim(e); if(curMode()==='satellite'){ fire(performance.now()); return; } if(e.pointerType==='mouse') fire(performance.now()); /* touch: the aim drag NEVER fires - FIRE is the dedicated button only (spec S11.3); satellite keeps tap-to-designate, its core verb, with the 0.5s delay */ });
+cv.addEventListener('mousemove',setAim);
+var dragAnchor=null; /* rescue: touch aim drags are RELATIVE - the view must never jump to wherever the finger happens to land */
+cv.addEventListener('touchmove',function(e){ e.preventDefault(); var t0=e.touches&&e.touches[0]; if(dragAnchor&&t0){ var r=cv.getBoundingClientRect(); aimX=Math.max(0,Math.min(1,dragAnchor.ax+(t0.clientX-dragAnchor.x)/Math.max(1,r.width))); aimY=Math.max(0,Math.min(1,dragAnchor.ay+(t0.clientY-dragAnchor.y)/Math.max(1,r.height))); } else setAim(e); },{passive:false});
+cv.addEventListener('touchend',function(){ dragAnchor=null; });
+cv.addEventListener('touchcancel',function(){ dragAnchor=null; });
+cv.addEventListener('pointerup',function(){ dragAnchor=null; });
+cv.addEventListener('pointerdown',function(e){
+  if(e.pointerType==='touch' && curMode()!=='satellite'){ dragAnchor={x:e.clientX,y:e.clientY,ax:aimX,ay:aimY}; return; } /* anchor only: no aim jump, no fire */
+  setAim(e); if(curMode()==='satellite'){ fire(performance.now()); return; } if(e.pointerType==='mouse') fire(performance.now()); /* touch: the aim drag NEVER fires - FIRE is the dedicated button only (spec S11.3); satellite keeps tap-to-designate, its core verb, with the 0.5s delay */ });
 addEventListener('wheel',function(){ if(state==='play') toggleZoom(); },{passive:true});
 addEventListener('keydown',function(e){
   if(e.code==='Space'){ e.preventDefault(); fire(performance.now()); }
@@ -975,6 +995,8 @@ resize(); syncHud(); refreshModeUI(); requestAnimationFrame(loop);
   /* tag the Best / hub-links bar so it can hide during play */
   var bars=document.querySelectorAll('#wrap .bar');
   for(var i=0;i<bars.length;i++){ if(bars[i].querySelector('a[href*="/apps/"]')) bars[i].classList.add('pc-hubbar'); }
+  /* rescue: tag the passive HUD readouts so play can compact them away (see .pc-info CSS) */
+  ['hBank','hGold','hLevel','hMode','hRifle'].forEach(function(id){ var b=$(id); if(b && b.parentElement) b.parentElement.classList.add('pc-info'); });
   /* --- pause-menu proxies --- */
   var grid=$('pcProxies');
   function addProxy(label,fn){
@@ -1023,8 +1045,8 @@ resize(); syncHud(); refreshModeUI(); requestAnimationFrame(loop);
   function dispatchAim(){
     var r=cv.getBoundingClientRect();
     if(!r || !r.width) r={left:0,top:0,width:window.innerWidth||800,height:window.innerHeight||600};
-    var nx=Math.max(0,Math.min(1, baseX + sDx*0.35));
-    var ny=Math.max(0,Math.min(1, baseY + sDy*0.35));
+    var nx=Math.max(0,Math.min(1, baseX + sDx*0.55)); /* rescue: 0.55 throw - one full stick push crosses the whole field from centre */
+    var ny=Math.max(0,Math.min(1, baseY + sDy*0.55));
     var ev=new MouseEvent('mousemove',{clientX:r.left+nx*r.width, clientY:r.top+ny*r.height, bubbles:true});
     cv.dispatchEvent(ev);
   }
