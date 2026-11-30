@@ -413,6 +413,267 @@
 </div>
 
 <script>
+/* ============================================================================
+   STORE MODULE — $6.99 full-game unlock + direct-buy upgrade shelf +
+   pending-purchase fallback. Injected before the game's own script so all
+   crediting lands in localStorage BEFORE the game loads its save.
+   Crediting rules (never double-credit):
+     - A purchase is credited when proven by the Stripe return URL param
+       (?pack= / ?item= / ?unlock=1) together with its pending record, OR by
+       the paid-return marker the /thankyou/ page writes after a real payment,
+       OR (first sighting only) by a bare return param.
+     - A pending record with NO return param and NO marker was an abandoned
+       checkout — it is discarded UNcredited. Nothing paid is ever lost, and
+       nothing unpaid is ever credited.
+   ============================================================================ */
+(function(){
+  var CFG = {
+    name: 'Wonder Stones',
+    saveKey: 'wonderstones-save-v1',
+    altKeys: ['wonderstones-profile-v1', 'wonderstones-sound-v1'],
+    perks: ['The whole game — every level, mode and board', 'Unlimited play, forever — no lives, no energy, no timers', 'Your progress, items and purchases save automatically', 'Yours forever on this device — one payment, no subscription'],
+    defaultSave: function(){ return { best:0, meta:{ bank:0, lifetime:0, owned:{}, undoTokens:0 }, lvl:1, daily:{ lastKey:null, streak:0, results:{} }, run:null }; },
+    items: [
+    { id:'tray', name:'Extra Tray Slot', price:'6.99', desc:'See 4 pieces at a time instead of 3, from your next deal on.', effects:[{ owned:'tray' }] },
+    { id:'bomb', name:'Bomb Stone', price:'4.99', desc:'Unlocks the Bomb Stone — a rare 1×1 piece that blasts a 3×3 area clear.', effects:[{ owned:'bomb' }] },
+    { id:'comboCharm', name:'Combo Charm', price:'3.99', desc:'+50% Wonder from multi-line combo clears, forever.', effects:[{ owned:'comboCharm' }] },
+    { id:'secondCharm', name:'Second Chance Charm', price:'2.99', desc:'Your once-a-round Second Chance costs nothing, forever.', effects:[{ owned:'secondCharm' }] },
+    { id:'rerollCharm', name:'Reroll Charm', price:'1.99', desc:'3 free rerolls every round instead of 1, and extra rerolls cost half.', effects:[{ owned:'rerollCharm' }] },
+    { id:'undoPack', name:'Undo Tokens ×3', price:'0.99', desc:'Three Undo tokens. Undo returns your last placed piece to the tray.', repeatable:true, effects:[{ meta:'undoTokens', add:3 }] },
+    { id:'undoBundle', name:'Undo Tokens ×15', price:'3.99', desc:'Fifteen Undo tokens — a deep bench for long rounds.', repeatable:true, tag:'Best Value', effects:[{ meta:'undoTokens', add:15 }] }
+    ]
+  };
+  var STORE_LINKS = {
+    /* UNLOCK_LINK: the $6.99 full-game unlock — Stripe link whose redirect returns ?unlock=1 */
+    unlock: '', /* UNLOCK_LINK */
+    /* ITEM LINKS: one Stripe link per item id — each redirect returns ?item=<id> */
+    items: { tray: '', bomb: '', comboCharm: '', secondCharm: '', rerollCharm: '', undoPack: '', undoBundle: '' }
+  };
+  var LS = null;
+  try { LS = window.localStorage; } catch(e){}
+  if (!LS) return;
+  function get(k){ try { return LS.getItem(k); } catch(e){ return null; } }
+  function set(k, v){ try { LS.setItem(k, v); } catch(e){} }
+  function del(k){ try { LS.removeItem(k); } catch(e){} }
+  function parseObj(s, fb){ try { var v = JSON.parse(s); return (v && typeof v === 'object') ? v : fb; } catch(e){ return fb; } }
+
+  var SAVE_KEY = CFG.saveKey;
+  var UNLOCK_KEY = SAVE_KEY + ':unlock-v1';
+  var PENDING_KEY = SAVE_KEY + ':pending-v1';
+  var slug = '';
+  try { slug = (location.pathname.split('/')[1] || ''); } catch(e){}
+  var MARKER_KEY = 'store-paid:' + slug;
+  var PACK_AMOUNTS = [150, 900, 2000, 4600];
+  var PACK_BY_PRICE = { '0.99':150, '4.99':900, '9.99':2000, '19.99':4600 };
+  var itemById = {};
+  CFG.items.forEach(function(it){ itemById[it.id] = it; });
+
+  /* ---------- unlock record / grandfathering ---------- */
+  var unlockRec = parseObj(get(UNLOCK_KEY), null);
+  if (!unlockRec){
+    var hasSave = !!get(SAVE_KEY);
+    if (!hasSave && CFG.altKeys) for (var i = 0; i < CFG.altKeys.length; i++){ if (get(CFG.altKeys[i])){ hasSave = true; break; } }
+    unlockRec = hasSave ? { state:'unlocked', via:'grandfather', receipts:{} }
+                        : { state:'locked', receipts:{} };
+    set(UNLOCK_KEY, JSON.stringify(unlockRec));
+  }
+  if (!unlockRec.receipts) unlockRec.receipts = {};
+  var unlocked = unlockRec.state === 'unlocked';
+
+  /* ---------- credit sources: URL params (P), thank-you marker (M), pending (D) ---------- */
+  var params = null;
+  try { params = new URLSearchParams(location.search); } catch(e){}
+  var P = {};
+  if (params){ ['pack','item','unlock'].forEach(function(k){ var v = params.get(k); if (v) P[k] = v; }); }
+  var M = parseObj(get(MARKER_KEY), {});
+  var D = parseObj(get(PENDING_KEY), {});
+  var hadMarker = !!get(MARKER_KEY);
+
+  var saveObj = null, dirty = false;
+  function loadSaveObj(){
+    if (saveObj) return saveObj;
+    saveObj = parseObj(get(SAVE_KEY), null);
+    if (!saveObj) saveObj = CFG.defaultSave ? CFG.defaultSave() : {};
+    if (!saveObj.meta || typeof saveObj.meta !== 'object') saveObj.meta = {};
+    if (!saveObj.meta.owned || typeof saveObj.meta.owned !== 'object') saveObj.meta.owned = {};
+    return saveObj;
+  }
+  function creditPack(amt){ var s = loadSaveObj(); s.meta.bank = (s.meta.bank|0) + amt; dirty = true; }
+  function creditItem(id){
+    var it = itemById[id]; if (!it) return;
+    var s = loadSaveObj();
+    it.effects.forEach(function(ef){
+      if (ef.owned){
+        if (ef.rank){ var cur = s.meta.owned[ef.owned]; s.meta.owned[ef.owned] = ((cur === true) ? 1 : (cur|0)) + 1; }
+        else s.meta.owned[ef.owned] = true;
+      } else if (ef.meta){ s.meta[ef.meta] = (s.meta[ef.meta]|0) + (ef.add|0); }
+    });
+    dirty = true;
+  }
+  function creditUnlock(){ unlocked = true; unlockRec.state = 'unlocked'; unlockRec.via = 'purchase'; }
+
+  var creditedNotes = [];
+  function resolve(kind, id, applyFn){
+    var k = kind + ':' + id;
+    var inP = (kind === 'pack' && P.pack === String(id)) || (kind === 'item' && P.item === id) || (kind === 'unlock' && P.unlock === '1');
+    var inM = (kind === 'pack' && M.pack === String(id)) || (kind === 'item' && M.item === id) || (kind === 'unlock' && M.unlock === '1');
+    var inD = !!D[k];
+    var credit = false;
+    if (inM) credit = true;                       /* thank-you marker = proof of payment */
+    else if (inP && inD) credit = true;           /* Stripe return for a purchase started here */
+    else if (inP && !unlockRec.receipts[k]) credit = true;  /* first-sighting bare return */
+    if (credit){ applyFn(); unlockRec.receipts[k] = 1; creditedNotes.push(k); }
+    if (inD) delete D[k];                          /* pending resolved either way — never twice */
+  }
+
+  /* packs */
+  var packIds = {};
+  if (P.pack && PACK_AMOUNTS.indexOf(parseInt(P.pack, 10)) >= 0) packIds[P.pack] = 1;
+  if (M.pack && PACK_AMOUNTS.indexOf(parseInt(M.pack, 10)) >= 0) packIds[M.pack] = 1;
+  Object.keys(D).forEach(function(k){ if (k.indexOf('pack:') === 0) packIds[k.slice(5)] = 1; });
+  Object.keys(packIds).forEach(function(amt){ resolve('pack', amt, function(){ creditPack(parseInt(amt, 10)); }); });
+  /* items */
+  var itemIds = {};
+  if (P.item && itemById[P.item]) itemIds[P.item] = 1;
+  if (M.item && itemById[M.item]) itemIds[M.item] = 1;
+  Object.keys(D).forEach(function(k){ if (k.indexOf('item:') === 0 && itemById[k.slice(5)]) itemIds[k.slice(5)] = 1; });
+  Object.keys(itemIds).forEach(function(id){ resolve('item', id, function(){ creditItem(id); }); });
+  /* unlock */
+  if (P.unlock === '1' || M.unlock === '1' || D['unlock:1']) resolve('unlock', '1', creditUnlock);
+
+  if (dirty) set(SAVE_KEY, JSON.stringify(saveObj));
+  del(PENDING_KEY);                                  /* every pending record was resolved above */
+  if (hadMarker) del(MARKER_KEY);
+  set(UNLOCK_KEY, JSON.stringify(unlockRec));
+
+  /* strip the crediting params so the game's own handlers cannot double-credit;
+     unrelated params (challenge links etc.) are preserved. */
+  if (params && (P.pack || P.item || P.unlock)){
+    try {
+      var kept = [];
+      params.forEach(function(v, k){ if (k !== 'pack' && k !== 'item' && k !== 'unlock') kept.push(encodeURIComponent(k) + '=' + encodeURIComponent(v)); });
+      history.replaceState(null, '', location.pathname + (kept.length ? '?' + kept.join('&') : '') + location.hash);
+    } catch(e){}
+  }
+
+  function writePending(kind, id){
+    var d = parseObj(get(PENDING_KEY), {});
+    d[kind + ':' + id] = { ts: Date.now() };
+    set(PENDING_KEY, JSON.stringify(d));
+  }
+  /* the game's own pack buttons: record a pending pack before it navigates to Stripe */
+  if (CFG.items.length){
+    document.addEventListener('click', function(ev){
+      var t = ev.target;
+      if (!t || !t.closest) return;
+      var btn = t.closest('[data-boost-pack]') || t.closest('#boostItems button, #shopPacks button');
+      if (!btn) return;
+      var m = /\$(\d+\.\d{2})/.exec(btn.textContent || '');
+      if (m && PACK_BY_PRICE[m[1]]) writePending('pack', String(PACK_BY_PRICE[m[1]]));
+    }, true);
+  }
+
+  /* ---------- DOM: unlock gate + store shelf ---------- */
+  function ready(fn){ if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn); else fn(); }
+  ready(function(){
+    var css = document.createElement('style');
+    css.textContent =
+      '.sg-lock{position:fixed;inset:0;z-index:99999;background:rgba(8,10,20,.93);display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto}' +
+      '.sg-card{background:#171a2e;color:#f2ead8;border:1px solid #3a3f63;border-radius:18px;max-width:440px;width:100%;padding:28px 24px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.5);font-family:inherit}' +
+      '.sg-card h2{margin:.2em 0 .1em;font-size:1.7rem}.sg-card h3{margin:.4em 0;font-size:1.25rem}' +
+      '.sg-price{font-size:2rem;font-weight:800;color:#ffd166;margin:.15em 0}' +
+      '.sg-card ul{text-align:left;margin:14px auto;max-width:340px;line-height:1.65;padding-left:20px}' +
+      '.sg-btn{display:inline-block;background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:14px 30px;font-size:1.08rem;cursor:pointer;min-height:48px}' +
+      '.sg-btn[disabled]{opacity:.55;cursor:default}' +
+      '.sg-note{font-size:.88rem;opacity:.85;margin-top:12px;line-height:1.5}' +
+      '.sg-storebtn{position:fixed;right:12px;bottom:12px;z-index:9000;background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:12px 18px;font-size:1rem;cursor:pointer;box-shadow:0 8px 22px rgba(0,0,0,.35)}' +
+      '.sg-panel{position:fixed;inset:0;z-index:9500;background:rgba(8,10,20,.88);display:flex;align-items:flex-start;justify-content:center;padding:22px 14px;overflow:auto}' +
+      '.sg-sheet{background:#171a2e;color:#f2ead8;border:1px solid #3a3f63;border-radius:18px;max-width:520px;width:100%;padding:22px 20px;font-family:inherit}' +
+      '.sg-item{display:flex;gap:12px;align-items:center;justify-content:space-between;border-top:1px solid #2c3050;padding:12px 0}' +
+      '.sg-item .nm{font-weight:700}.sg-item .ds{font-size:.88rem;opacity:.85;line-height:1.45}' +
+      '.sg-buy{background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:10px 16px;cursor:pointer;white-space:nowrap;min-height:44px}' +
+      '.sg-owned{background:#2c3050;color:#9fe8b1;font-weight:700;border:none;border-radius:999px;padding:10px 16px;white-space:nowrap}' +
+      '.sg-close{background:#2c3050;color:#f2ead8;border:none;border-radius:999px;padding:10px 20px;cursor:pointer;font-weight:700}' +
+      '.sg-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:9600;background:#1e3a24;color:#c9f5d2;border:1px solid #3f7a4d;border-radius:12px;padding:12px 18px;font-weight:700;box-shadow:0 10px 26px rgba(0,0,0,.4);max-width:92vw;text-align:center}';
+    document.head.appendChild(css);
+
+    if (creditedNotes.length){
+      var toast = document.createElement('div');
+      toast.className = 'sg-toast';
+      toast.textContent = '✅ Thank you! Your purchase was credited and saved.';
+      document.body.appendChild(toast);
+      setTimeout(function(){ if (toast.parentNode) toast.parentNode.removeChild(toast); }, 6000);
+    }
+
+    if (!unlocked){
+      var lock = document.createElement('div');
+      lock.className = 'sg-lock';
+      var perks = CFG.perks.map(function(p){ return '<li>' + p + '</li>'; }).join('');
+      lock.innerHTML = '<div class="sg-card">' +
+        '<div style="font-size:2.4rem">🔓</div>' +
+        '<h2>' + CFG.name + '</h2>' +
+        '<div class="sg-price">$6.99</div>' +
+        '<p style="margin:0">Unlock the full game — one payment, yours forever.<br>No subscription, no ads, no timers.</p>' +
+        '<ul>' + perks + '</ul>' +
+        '<button type="button" class="sg-btn" id="sgUnlockBtn">Unlock — $6.99</button>' +
+        '<p class="sg-note" id="sgUnlockNote">Your unlock saves on this device the moment you come back from checkout — even if you close the tab, it is never lost. Everything in the game can also be earned by playing; buying is only a shortcut, never a requirement.</p>' +
+        '</div>';
+      document.body.appendChild(lock);
+      document.addEventListener('keydown', function(ev){ ev.stopPropagation(); }, true);
+      document.getElementById('sgUnlockBtn').addEventListener('click', function(){
+        if (STORE_LINKS.unlock){ writePending('unlock', '1'); window.location.href = STORE_LINKS.unlock; }
+        else document.getElementById('sgUnlockNote').textContent = 'Payments open very soon — the unlock button goes live the moment checkout does. Thanks for your patience!';
+      });
+      return;
+    }
+
+    if (!CFG.items.length) return;
+    var sbtn = document.createElement('button');
+    sbtn.type = 'button'; sbtn.className = 'sg-storebtn'; sbtn.textContent = '🛒 Store';
+    document.body.appendChild(sbtn);
+    var panel = null;
+    function ownedCount(id){ var s = parseObj(get(SAVE_KEY), null); if (!s || !s.meta || !s.meta.owned) return 0; var v = s.meta.owned[id]; return v === true ? 1 : (v|0); }
+    function metaCount(f){ var s = parseObj(get(SAVE_KEY), null); if (!s || !s.meta) return 0; return s.meta[f]|0; }
+    function renderPanel(){
+      var sheet = panel.querySelector('.sg-sheet');
+      var html = '<h3 style="margin:.1em 0 .3em">🛒 ' + CFG.name + ' Store — upgrades, right now</h3>' +
+        '<p style="margin:.2em 0 6px;font-size:.92rem;opacity:.9">Buy the actual upgrades with real money — no pack-opening, no waiting. <b>Everything here can also be earned by playing</b>; buying is only a shortcut, never a requirement. Consumables are repeatable — buy as many times as you want. Purchases save automatically and are never lost.</p>';
+      CFG.items.forEach(function(it){
+        var owned = false, label = '';
+        if (it.rankOf){ var n = ownedCount(it.rankOf); label = n ? ('Rank ' + n + ' owned') : ''; }
+        else if (it.effects.length === 1 && it.effects[0].owned && !it.effects[0].rank){ owned = ownedCount(it.effects[0].owned) > 0; }
+        else if (it.effects.length === 1 && it.effects[0].meta){ label = 'You have ' + metaCount(it.effects[0].meta); }
+        html += '<div class="sg-item"><div><div class="nm">' + it.name + (it.tag ? ' <span style="color:#ffd166">· ' + it.tag + '</span>' : '') + '</div>' +
+          '<div class="ds">' + it.desc + (it.repeatable ? ' <i>Repeatable — buy as many times as you want.</i>' : '') + (label ? '<br><b>' + label + '</b>' : '') + '</div></div>' +
+          (owned ? '<button type="button" class="sg-owned" disabled>Owned ✓</button>'
+                 : '<button type="button" class="sg-buy" data-sg-item="' + it.id + '">Buy — $' + it.price + '</button>') + '</div>';
+      });
+      html += '<p class="sg-note" id="sgStoreNote"></p><button type="button" class="sg-close" id="sgStoreClose">Close</button>';
+      sheet.innerHTML = html;
+      sheet.querySelector('#sgStoreClose').addEventListener('click', function(){ panel.hidden = true; });
+      var buys = sheet.querySelectorAll('[data-sg-item]');
+      for (var i = 0; i < buys.length; i++) buys[i].addEventListener('click', function(){
+        var id = this.getAttribute('data-sg-item');
+        var link = STORE_LINKS.items[id];
+        if (link){ writePending('item', id); window.location.href = link; }
+        else sheet.querySelector('#sgStoreNote').textContent = 'That item opens when payments go live — and it can be earned by playing in the meantime.';
+      });
+    }
+    sbtn.addEventListener('click', function(){
+      if (!panel){
+        panel = document.createElement('div');
+        panel.className = 'sg-panel';
+        panel.innerHTML = '<div class="sg-sheet"></div>';
+        document.body.appendChild(panel);
+      }
+      panel.hidden = false;
+      renderPanel();
+    });
+  });
+})();
+
+</script>
+<script>
 'use strict';
 var THEME = {"currency": "Wonder", "saveKey": "wonderstones-save-v1", "palette": ["#d90429", "#0a9396", "#4361ee", "#ffb703", "#8338ec", "#2ec4b6", "#ff5d8f", "#fb8500"], "bombColor": "#212529"};
 
