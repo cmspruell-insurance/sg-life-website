@@ -1,0 +1,1473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Starlight Leap — a side-scrolling platform adventure</title>
+<meta name="description" content="Run, jump and stomp through 4 hand-built levels with Nova the Star Hopper. Bump Glow Blocks, toss embers, bowl shells through critters, and bank Star Coins that never reset.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⭐</text></svg>">
+<meta property="og:title" content="Starlight Leap — a side-scrolling platform adventure">
+<meta property="og:description" content="A code-drawn platformer: 4 levels, 3 critter types, power-ups, moving platforms and a Star Coin bank that never resets.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://www.sglifeinsurance.com/starlightleap/">
+<meta name="twitter:card" content="summary">
+<style>
+  :root{
+    --bg:#0d1026; --ink:#f2ead8; --muted:#a7add6; --accent:#ffd166; --on-accent:#231a04;
+    --panel:#171a2e; --line:#3a3f63; --ok:#37d67a; --bad:#ef476f;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5;min-height:100vh;}
+  .wrap{max-width:1020px;margin:0 auto;padding:0 10px 8px;}
+  header{padding:10px 0 0;text-align:center;}
+  .logo{font-size:26px;font-weight:800;letter-spacing:-.5px;}
+  .logo span{color:var(--accent);}
+  .hud{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:8px 0 4px;}
+  .hud .stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:5px 11px;font-size:14px;font-weight:700;}
+  .hud .stat small{display:block;font-size:10px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;}
+  .level-row{max-width:520px;margin:2px auto 6px;text-align:center;font-size:13px;color:var(--muted);}
+  .level-bar{height:8px;background:var(--panel);border-radius:99px;overflow:hidden;margin-top:4px;border:1px solid var(--line);}
+  .level-fill{height:100%;background:var(--accent);border-radius:99px;transition:width .4s;}
+  #stage{position:relative;width:100%;max-width:1000px;margin:0 auto;border-radius:14px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.45);background:#101736;}
+  canvas#game{display:block;width:100%;height:auto;touch-action:none;user-select:none;-webkit-user-select:none;}
+  .controls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0 4px;}
+  .btn{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:11px 18px;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit;touch-action:manipulation;min-height:48px;}
+  .btn:active{transform:scale(.97);}
+  .btn.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent);}
+  .btn.big{font-size:22px;padding:16px 44px;border-radius:16px;box-shadow:0 8px 24px rgba(255,209,102,.35);}
+  .btn:disabled{opacity:.45;cursor:not-allowed;transform:none;}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin:12px 0;font-size:15px;}
+  .panel h3{font-size:18px;margin-bottom:8px;}
+  .panel p{margin-bottom:8px;color:var(--muted);}
+  .panel p b{color:var(--ink);}
+  .shop-item{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);}
+  .shop-item:last-child{border-bottom:none;}
+  .shop-item .info{flex:1;}
+  .shop-item .info .nm{font-weight:800;font-size:16px;}
+  .shop-item .info .ds{font-size:13px;color:var(--muted);}
+  .save-note{font-size:13.5px;color:var(--ok);font-weight:700;}
+  #overlay{position:fixed;inset:0;background:rgba(5,6,16,.72);display:flex;align-items:center;justify-content:center;z-index:60;padding:16px;}
+  #overlay[hidden]{display:none;}
+  .overlay-card{background:var(--panel);border:1px solid var(--line);color:var(--ink);border-radius:18px;max-width:520px;width:100%;padding:26px 24px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.5);max-height:92vh;overflow:auto;}
+  .overlay-card h2{font-size:1.7rem;margin:.15em 0 .25em;}
+  .overlay-card p{color:var(--muted);margin-bottom:8px;}
+  .overlay-card p b{color:var(--ink);}
+  .lvl-grid{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0;}
+  .tally{margin:10px auto;text-align:left;max-width:300px;font-size:16px;}
+  .tally div{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed var(--line);}
+  .tally div:last-child{border-bottom:none;font-weight:800;color:var(--accent);}
+  /* touch controls */
+  #touch{position:absolute;left:0;right:0;bottom:0;display:none;justify-content:space-between;padding:0 10px calc(10px + env(safe-area-inset-bottom));pointer-events:none;z-index:5;}
+  #touch .cluster{display:flex;gap:10px;pointer-events:none;}
+  .tbtn{pointer-events:auto;width:62px;height:62px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(10,12,30,.45);color:#fff;font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none;}
+  .tbtn.on{background:rgba(255,209,102,.65);color:#231a04;}
+  .tbtn small{font-size:10px;display:block;}
+  @media (pointer:coarse){ #touch{display:flex;} }
+  .workshop{text-align:center;margin:14px 0 4px;}
+  .workshop a{color:var(--accent);font-weight:700;text-decoration:none;}
+  footer{text-align:center;color:var(--muted);font-size:13.5px;padding:8px 0 18px;}
+  footer a{color:var(--accent);font-weight:700;text-decoration:none;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">⭐ Starlight <span>Leap</span></div>
+    <div class="hud">
+      <div class="stat"><small>Score</small><span id="hudScore">0</span></div>
+      <div class="stat"><small>Coins</small><span id="hudCoins">0</span></div>
+      <div class="stat"><small>Lives</small><span id="hudLives">3</span></div>
+      <div class="stat"><small>Time</small><span id="hudTime">0:00</span></div>
+      <div class="stat"><small>Level</small><span id="hudLevel">—</span></div>
+      <div class="stat"><small>Star Coins bank</small><span id="hudBank">0</span></div>
+    </div>
+    <div class="level-row"><span id="levelLabel">Leap Level 1</span><div class="level-bar"><div class="level-fill" id="levelFill" style="width:0%"></div></div></div>
+  </header>
+
+  <div id="stage">
+    <canvas id="game" width="960" height="480"></canvas>
+    <div id="touch">
+      <div class="cluster">
+        <div class="tbtn" id="tLeft">◀</div>
+        <div class="tbtn" id="tRight">▶</div>
+      </div>
+      <div class="cluster">
+        <div class="tbtn" id="tB">B<small>throw</small></div>
+        <div class="tbtn" id="tA">A<small>jump</small></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button type="button" class="btn primary" id="pauseBtn">⏸ Pause</button>
+    <button type="button" class="btn" id="howBtn">❓ How to play</button>
+    <button type="button" class="btn" id="shopBtn">⬆ Upgrades</button>
+    <button type="button" class="btn" id="boostBtn">⚡ Star Coin packs</button>
+    <button type="button" class="btn" id="restartBtn">↺ Restart level</button>
+  </div>
+
+  <div class="panel" id="howPanel" hidden>
+    <h3>❓ How to play — Starlight Leap</h3>
+    <p><b>Run &amp; jump</b> with ← → (or A / D). <b>Jump</b> with Space, ↑ or W — hold it to jump higher, tap it for a hop. Reach the <b>star gate</b> at the end of each level before par time for a bonus.</p>
+    <p><b>Bump Glow Blocks from below</b> for coins and power-ups: a <b>Sun Berry</b> makes Nova big (one extra hit), an <b>Ember Flower</b> lets big Nova throw bouncing embers with <b>X</b> or <b>F</b>, and a <b>Moon Sparkle</b> makes her untouchable for a few seconds. Big Nova smashes brick blocks by bumping them.</p>
+    <p><b>Worked example:</b> tap JUMP again right as you land on a Pebble Pup to bounce twice as high — chain stomps like that to reach high coins. Stomp a Shellback Snail twice and its shell flies off bowling through every critter in its path.</p>
+    <p><b>Coins:</b> 100 coins = an extra life. Every coin, stomp and level you finish also earns <b>Star Coins</b> for your bank — the bank <b>never resets</b>, and Star Coins buy permanent upgrades. Small Nova hit = a lost life; big Nova hit = shrink. Don't fall in the pits!</p>
+    <button type="button" class="btn primary" id="howClose">Got it — back to the game</button>
+  </div>
+
+  <div class="panel" id="shopPanel" hidden>
+    <h3>⬆ Upgrade Shop — spend your Star Coins</h3>
+    <p>Permanent upgrades last forever. Your bank: <b><span id="shopBank">0</span> Star Coins</b></p>
+    <p class="save-note">💾 Your items and progress save automatically.</p>
+    <div id="shopItems"></div>
+    <button type="button" class="btn" id="shopClose" style="margin-top:12px;">Close shop</button>
+  </div>
+
+  <div class="panel" id="boostPanel" hidden>
+    <h3>⚡ Boosts — Star Coin packs</h3>
+    <p>Short on Star Coins? Boost packs top up your bank with the same Star Coins you earn by playing — they spend on the upgrade shop exactly the same way. <b>Buying is only a shortcut, never a requirement</b> — everything here can be earned by playing.</p>
+    <p><b>Honest bit:</b> bought Star Coins spend like earned ones but do <b>not</b> raise your Leap Level — only Star Coins earned by playing count toward it.</p>
+    <p class="save-note">💾 Purchased Star Coins are saved to your bank the moment they land.</p>
+    <div id="boostItems"></div>
+    <p id="boostNote" style="color:var(--accent);font-weight:700;"></p>
+    <button type="button" class="btn" id="boostClose" style="margin-top:12px;">Close</button>
+  </div>
+
+  <section class="workshop">
+    <p class="workshop-main"><a href="https://www.sglifeinsurance.com/apps/">More Life Apps</a> · <a href="https://www.sglifeinsurance.com/games/">Play Games</a></p>
+  </section>
+  <footer>Starlight Leap — an original code-drawn platform adventure.<br>Made in Las Vegas.</footer>
+</div>
+
+<div id="overlay">
+  <div class="overlay-card" id="overlayCard"></div>
+</div>
+
+<script>
+/* ============================================================================
+   STORE MODULE — $6.99 full-game unlock + direct-buy upgrade shelf +
+   pending-purchase fallback. Injected before the game's own script so all
+   crediting lands in localStorage BEFORE the game loads its save.
+   Crediting rules (never double-credit):
+     - A purchase is credited when proven by the Stripe return URL param
+       (?pack= / ?item= / ?unlock=1) together with its pending record, OR by
+       the paid-return marker the /thankyou/ page writes after a real payment,
+       OR (first sighting only) by a bare return param.
+     - A pending record with NO return param and NO marker was an abandoned
+       checkout — it is discarded UNcredited. Nothing paid is ever lost, and
+       nothing unpaid is ever credited.
+   ============================================================================ */
+(function(){
+  var CFG = {
+    name: 'Starlight Leap',
+    saveKey: 'starlightleap-save-v1',
+    altKeys: [],
+    perks: ['All 4 hand-built levels — Dawn Meadow, Bramble Hollow, Ember Ridge and Starlight Summit', 'Unlimited play, forever — your Star Coins bank never resets', 'Power-ups, upgrades and level progress save automatically', 'Yours forever on this device — one payment, no subscription'],
+    defaultSave: function(){ return { best:0, meta:{ bank:0, lifetime:0, owned:{} }, game:null }; },
+    items: [
+    { id:'boots', name:'Spring Boots', price:'2.99', desc:'+10% jump height on every jump, forever — reach ledges that used to be just out of reach.', effects:[{ owned:'boots' }] },
+    { id:'magnet', name:'Magnet Charm', price:'1.99', desc:'Coins drift toward Nova from a full tile away. Grab the ones you used to just miss.', effects:[{ owned:'magnet' }] },
+    { id:'heart', name:'Extra Heart Start', price:'3.99', desc:'Begin every game with 4 lives instead of 3.', effects:[{ owned:'heart' }] },
+    { id:'ember2', name:'Ember ×2', price:'4.99', desc:'Ember Toss throws two bouncing embers at once instead of one.', effects:[{ owned:'ember2' }] },
+    { id:'feather', name:'Feather Fall', price:'2.99', desc:'Hold JUMP while falling to glide — cross the widest pits with style.', effects:[{ owned:'feather' }] },
+    { id:'golden', name:'Golden Touch', price:'4.99', desc:'+25% Star Coins on everything you earn by playing, forever.', effects:[{ owned:'golden' }] }
+    ]
+  };
+  var STORE_LINKS = {
+    /* UNLOCK_LINK: the $6.99 full-game unlock — Stripe link whose redirect returns ?unlock=1 */
+    unlock: '', /* UNLOCK_LINK */
+    /* ITEM LINKS: one Stripe link per item id — each redirect returns ?item=<id> */
+    items: { boots: '', magnet: '', heart: '', ember2: '', feather: '', golden: '' },
+    /* PACK LINKS: one Stripe link per pack amount — each redirect returns ?pack=<amount> */
+    packs: {}
+  };
+  var LS = null;
+  try { LS = window.localStorage; } catch(e){}
+  if (!LS) return;
+  function get(k){ try { return LS.getItem(k); } catch(e){ return null; } }
+  function set(k, v){ try { LS.setItem(k, v); } catch(e){} }
+  function del(k){ try { LS.removeItem(k); } catch(e){} }
+  function parseObj(s, fb){ try { var v = JSON.parse(s); return (v && typeof v === 'object') ? v : fb; } catch(e){ return fb; } }
+
+  var SAVE_KEY = CFG.saveKey;
+  var UNLOCK_KEY = SAVE_KEY + ':unlock-v1';
+  var PENDING_KEY = SAVE_KEY + ':pending-v1';
+  var slug = '';
+  try { slug = (location.pathname.split('/')[1] || ''); } catch(e){}
+  var MARKER_KEY = 'store-paid:' + slug;
+  var PACK_AMOUNTS = [150, 900, 2000, 4600];
+  var PACK_BY_PRICE = { '0.99':150, '4.99':900, '9.99':2000, '19.99':4600 };
+  var itemById = {};
+  CFG.items.forEach(function(it){ itemById[it.id] = it; });
+
+  /* ---------- unlock record / grandfathering ---------- */
+  var unlockRec = parseObj(get(UNLOCK_KEY), null);
+  if (!unlockRec){
+    var hasSave = !!get(SAVE_KEY);
+    if (!hasSave && CFG.altKeys) for (var i = 0; i < CFG.altKeys.length; i++){ if (get(CFG.altKeys[i])){ hasSave = true; break; } }
+    unlockRec = hasSave ? { state:'unlocked', via:'grandfather', receipts:{} }
+                        : { state:'locked', receipts:{} };
+    set(UNLOCK_KEY, JSON.stringify(unlockRec));
+  }
+  if (!unlockRec.receipts) unlockRec.receipts = {};
+  var unlocked = unlockRec.state === 'unlocked';
+
+  /* ---------- credit sources: URL params (P), thank-you marker (M), pending (D) ---------- */
+  var params = null;
+  try { params = new URLSearchParams(location.search); } catch(e){}
+  var P = {};
+  if (params){ ['pack','item','unlock'].forEach(function(k){ var v = params.get(k); if (v) P[k] = v; }); }
+  var M = parseObj(get(MARKER_KEY), {});
+  var D = parseObj(get(PENDING_KEY), {});
+  var hadMarker = !!get(MARKER_KEY);
+
+  var saveObj = null, dirty = false;
+  function loadSaveObj(){
+    if (saveObj) return saveObj;
+    saveObj = parseObj(get(SAVE_KEY), null);
+    if (!saveObj) saveObj = CFG.defaultSave ? CFG.defaultSave() : {};
+    if (!saveObj.meta || typeof saveObj.meta !== 'object') saveObj.meta = {};
+    if (!saveObj.meta.owned || typeof saveObj.meta.owned !== 'object') saveObj.meta.owned = {};
+    return saveObj;
+  }
+  function creditPack(amt){ var s = loadSaveObj(); s.meta.bank = (s.meta.bank|0) + amt; dirty = true; }
+  function creditItem(id){
+    var it = itemById[id]; if (!it) return;
+    var s = loadSaveObj();
+    it.effects.forEach(function(ef){
+      if (ef.owned){
+        if (ef.rank){ var cur = s.meta.owned[ef.owned]; s.meta.owned[ef.owned] = ((cur === true) ? 1 : (cur|0)) + 1; }
+        else s.meta.owned[ef.owned] = true;
+      } else if (ef.meta){ s.meta[ef.meta] = (s.meta[ef.meta]|0) + (ef.add|0); }
+    });
+    dirty = true;
+  }
+  function creditUnlock(){ unlocked = true; unlockRec.state = 'unlocked'; unlockRec.via = 'purchase'; }
+
+  var creditedNotes = [];
+  function resolve(kind, id, applyFn){
+    var k = kind + ':' + id;
+    var inP = (kind === 'pack' && P.pack === String(id)) || (kind === 'item' && P.item === id) || (kind === 'unlock' && P.unlock === '1');
+    var inM = (kind === 'pack' && M.pack === String(id)) || (kind === 'item' && M.item === id) || (kind === 'unlock' && M.unlock === '1');
+    var inD = !!D[k];
+    var credit = false;
+    if (inM) credit = true;                       /* thank-you marker = proof of payment */
+    else if (inP && inD) credit = true;           /* Stripe return for a purchase started here */
+    else if (inP && !unlockRec.receipts[k]) credit = true;  /* first-sighting bare return */
+    if (credit){ applyFn(); unlockRec.receipts[k] = 1; creditedNotes.push(k); }
+    if (inD) delete D[k];                          /* pending resolved either way — never twice */
+  }
+
+  /* packs */
+  var packIds = {};
+  if (P.pack && PACK_AMOUNTS.indexOf(parseInt(P.pack, 10)) >= 0) packIds[P.pack] = 1;
+  if (M.pack && PACK_AMOUNTS.indexOf(parseInt(M.pack, 10)) >= 0) packIds[M.pack] = 1;
+  Object.keys(D).forEach(function(k){ if (k.indexOf('pack:') === 0) packIds[k.slice(5)] = 1; });
+  Object.keys(packIds).forEach(function(amt){ resolve('pack', amt, function(){ creditPack(parseInt(amt, 10)); }); });
+  /* items */
+  var itemIds = {};
+  if (P.item && itemById[P.item]) itemIds[P.item] = 1;
+  if (M.item && itemById[M.item]) itemIds[M.item] = 1;
+  Object.keys(D).forEach(function(k){ if (k.indexOf('item:') === 0 && itemById[k.slice(5)]) itemIds[k.slice(5)] = 1; });
+  Object.keys(itemIds).forEach(function(id){ resolve('item', id, function(){ creditItem(id); }); });
+  /* unlock */
+  if (P.unlock === '1' || M.unlock === '1' || D['unlock:1']) resolve('unlock', '1', creditUnlock);
+
+  if (dirty) set(SAVE_KEY, JSON.stringify(saveObj));
+  del(PENDING_KEY);                                  /* every pending record was resolved above */
+  if (hadMarker) del(MARKER_KEY);
+  set(UNLOCK_KEY, JSON.stringify(unlockRec));
+
+  /* strip the crediting params so the game's own handlers cannot double-credit;
+     unrelated params (challenge links etc.) are preserved. */
+  if (params && (P.pack || P.item || P.unlock)){
+    try {
+      var kept = [];
+      params.forEach(function(v, k){ if (k !== 'pack' && k !== 'item' && k !== 'unlock') kept.push(encodeURIComponent(k) + '=' + encodeURIComponent(v)); });
+      history.replaceState(null, '', location.pathname + (kept.length ? '?' + kept.join('&') : '') + location.hash);
+    } catch(e){}
+  }
+
+  function writePending(kind, id){
+    var d = parseObj(get(PENDING_KEY), {});
+    d[kind + ':' + id] = { ts: Date.now() };
+    set(PENDING_KEY, JSON.stringify(d));
+  }
+  /* the game's own pack buttons: record a pending pack before it navigates to Stripe */
+  if (CFG.items.length){
+    document.addEventListener('click', function(ev){
+      var t = ev.target;
+      if (!t || !t.closest) return;
+      var btn = t.closest('[data-boost-pack]') || t.closest('#boostItems button, #shopPacks button');
+      if (!btn) return;
+      var m = /\$(\d+\.\d{2})/.exec(btn.textContent || '');
+      if (m && PACK_BY_PRICE[m[1]]) writePending('pack', String(PACK_BY_PRICE[m[1]]));
+    }, true);
+  }
+
+  /* ---------- DOM: unlock gate + store shelf ---------- */
+  function ready(fn){ if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn); else fn(); }
+  ready(function(){
+    var css = document.createElement('style');
+    css.textContent =
+      '.sg-lock{position:fixed;inset:0;z-index:99999;background:rgba(8,10,20,.93);display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto}' +
+      '.sg-card{background:#171a2e;color:#f2ead8;border:1px solid #3a3f63;border-radius:18px;max-width:440px;width:100%;padding:28px 24px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.5);font-family:inherit}' +
+      '.sg-card h2{margin:.2em 0 .1em;font-size:1.7rem}.sg-card h3{margin:.4em 0;font-size:1.25rem}' +
+      '.sg-price{font-size:2rem;font-weight:800;color:#ffd166;margin:.15em 0}' +
+      '.sg-card ul{text-align:left;margin:14px auto;max-width:340px;line-height:1.65;padding-left:20px}' +
+      '.sg-btn{display:inline-block;background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:14px 30px;font-size:1.08rem;cursor:pointer;min-height:48px}' +
+      '.sg-btn[disabled]{opacity:.55;cursor:default}' +
+      '.sg-note{font-size:.88rem;opacity:.85;margin-top:12px;line-height:1.5}' +
+      '.sg-storebtn{position:fixed;right:12px;bottom:12px;z-index:9000;background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:12px 18px;font-size:1rem;cursor:pointer;box-shadow:0 8px 22px rgba(0,0,0,.35)}' +
+      '.sg-panel{position:fixed;inset:0;z-index:9500;background:rgba(8,10,20,.88);display:flex;align-items:flex-start;justify-content:center;padding:22px 14px;overflow:auto}' +
+      '.sg-sheet{background:#171a2e;color:#f2ead8;border:1px solid #3a3f63;border-radius:18px;max-width:520px;width:100%;padding:22px 20px;font-family:inherit}' +
+      '.sg-item{display:flex;gap:12px;align-items:center;justify-content:space-between;border-top:1px solid #2c3050;padding:12px 0}' +
+      '.sg-item .nm{font-weight:700}.sg-item .ds{font-size:.88rem;opacity:.85;line-height:1.45}' +
+      '.sg-buy{background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:10px 16px;cursor:pointer;white-space:nowrap;min-height:44px}' +
+      '.sg-owned{background:#2c3050;color:#9fe8b1;font-weight:700;border:none;border-radius:999px;padding:10px 16px;white-space:nowrap}' +
+      '.sg-close{background:#2c3050;color:#f2ead8;border:none;border-radius:999px;padding:10px 20px;cursor:pointer;font-weight:700}' +
+      '.sg-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:9600;background:#1e3a24;color:#c9f5d2;border:1px solid #3f7a4d;border-radius:12px;padding:12px 18px;font-weight:700;box-shadow:0 10px 26px rgba(0,0,0,.4);max-width:92vw;text-align:center}';
+    document.head.appendChild(css);
+
+    if (creditedNotes.length){
+      var toast = document.createElement('div');
+      toast.className = 'sg-toast';
+      toast.textContent = '✅ Thank you! Your purchase was credited and saved.';
+      document.body.appendChild(toast);
+      setTimeout(function(){ if (toast.parentNode) toast.parentNode.removeChild(toast); }, 6000);
+    }
+
+    if (!unlocked){
+      var lock = document.createElement('div');
+      lock.className = 'sg-lock';
+      var perks = CFG.perks.map(function(p){ return '<li>' + p + '</li>'; }).join('');
+      lock.innerHTML = '<div class="sg-card">' +
+        '<div style="font-size:2.4rem">🔓</div>' +
+        '<h2>' + CFG.name + '</h2>' +
+        '<div class="sg-price">$6.99</div>' +
+        '<p style="margin:0">Unlock the full game — one payment, yours forever.<br>No subscription, no ads, no timers.</p>' +
+        '<ul>' + perks + '</ul>' +
+        '<button type="button" class="sg-btn" id="sgUnlockBtn">Unlock — $6.99</button>' +
+        '<p class="sg-note" id="sgUnlockNote">Your unlock saves on this device the moment you come back from checkout — even if you close the tab, it is never lost. Everything in the game can also be earned by playing; buying is only a shortcut, never a requirement.</p>' +
+        '</div>';
+      document.body.appendChild(lock);
+      document.addEventListener('keydown', function(ev){ ev.stopPropagation(); }, true);
+      document.getElementById('sgUnlockBtn').addEventListener('click', function(){
+        if (STORE_LINKS.unlock){ writePending('unlock', '1'); window.location.href = STORE_LINKS.unlock; }
+        else document.getElementById('sgUnlockNote').textContent = 'Payments open very soon — the unlock button goes live the moment checkout does. Thanks for your patience!';
+      });
+      return;
+    }
+
+    if (!CFG.items.length) return;
+    var sbtn = document.createElement('button');
+    sbtn.type = 'button'; sbtn.className = 'sg-storebtn'; sbtn.textContent = '🛒 Store';
+    document.body.appendChild(sbtn);
+    var panel = null;
+    function ownedCount(id){ var s = parseObj(get(SAVE_KEY), null); if (!s || !s.meta || !s.meta.owned) return 0; var v = s.meta.owned[id]; return v === true ? 1 : (v|0); }
+    function metaCount(f){ var s = parseObj(get(SAVE_KEY), null); if (!s || !s.meta) return 0; return s.meta[f]|0; }
+    function renderPanel(){
+      var sheet = panel.querySelector('.sg-sheet');
+      var html = '<h3 style="margin:.1em 0 .3em">🛒 ' + CFG.name + ' Store — upgrades, right now</h3>' +
+        '<p style="margin:.2em 0 6px;font-size:.92rem;opacity:.9">Buy the actual upgrades with real money — no pack-opening, no waiting. <b>Everything here can also be earned by playing</b>; buying is only a shortcut, never a requirement. Consumables are repeatable — buy as many times as you want. Purchases save automatically and are never lost.</p>';
+      CFG.items.forEach(function(it){
+        var owned = false, label = '';
+        if (it.rankOf){ var n = ownedCount(it.rankOf); label = n ? ('Rank ' + n + ' owned') : ''; }
+        else if (it.effects.length === 1 && it.effects[0].owned && !it.effects[0].rank){ owned = ownedCount(it.effects[0].owned) > 0; }
+        else if (it.effects.length === 1 && it.effects[0].meta){ label = 'You have ' + metaCount(it.effects[0].meta); }
+        html += '<div class="sg-item"><div><div class="nm">' + it.name + (it.tag ? ' <span style="color:#ffd166">· ' + it.tag + '</span>' : '') + '</div>' +
+          '<div class="ds">' + it.desc + (it.repeatable ? ' <i>Repeatable — buy as many times as you want.</i>' : '') + (label ? '<br><b>' + label + '</b>' : '') + '</div></div>' +
+          (owned ? '<button type="button" class="sg-owned" disabled>Owned ✓</button>'
+                 : '<button type="button" class="sg-buy" data-sg-item="' + it.id + '">Buy — $' + it.price + '</button>') + '</div>';
+      });
+      html += '<p class="sg-note" id="sgStoreNote"></p><button type="button" class="sg-close" id="sgStoreClose">Close</button>';
+      sheet.innerHTML = html;
+      sheet.querySelector('#sgStoreClose').addEventListener('click', function(){ panel.hidden = true; });
+      var buys = sheet.querySelectorAll('[data-sg-item]');
+      for (var i = 0; i < buys.length; i++) buys[i].addEventListener('click', function(){
+        var id = this.getAttribute('data-sg-item');
+        var link = STORE_LINKS.items[id];
+        if (link){ writePending('item', id); window.location.href = link; }
+        else sheet.querySelector('#sgStoreNote').textContent = 'That item opens when payments go live — and it can be earned by playing in the meantime.';
+      });
+    }
+    sbtn.addEventListener('click', function(){
+      if (!panel){
+        panel = document.createElement('div');
+        panel.className = 'sg-panel';
+        panel.innerHTML = '<div class="sg-sheet"></div>';
+        document.body.appendChild(panel);
+      }
+      panel.hidden = false;
+      renderPanel();
+    });
+  });
+})();
+</script>
+
+<script>
+'use strict';
+/* ============================================================================
+   STARLIGHT LEAP — an original code-drawn side-scrolling platformer.
+   Hero: Nova the Star Hopper. Critters: Pebble Pup (walker), Shellback Snail
+   (shelled crawler), Moon Hopper (bouncer). Power-ups: Sun Berry, Ember
+   Flower, Moon Sparkle. All art is drawn on canvas; no assets, no audio.
+   ============================================================================ */
+var SAVE_KEY = 'starlightleap-save-v1';
+var TILE = 40, VIEW_W = 960, VIEW_H = 480, ROWS = 12;
+
+/* ---------- save: same shape the store module uses; preserve unknown fields ---------- */
+function loadSave(){
+  var s = null;
+  try { s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch(e){}
+  if (!s || typeof s !== 'object') s = { best:0, meta:{ bank:0, lifetime:0, owned:{} }, game:null };
+  if (!s.meta || typeof s.meta !== 'object') s.meta = { bank:0, lifetime:0, owned:{} };
+  if (typeof s.meta.bank !== 'number') s.meta.bank = 0;
+  if (typeof s.meta.lifetime !== 'number') s.meta.lifetime = 0;
+  if (!s.meta.owned || typeof s.meta.owned !== 'object') s.meta.owned = {};
+  if (typeof s.best !== 'number') s.best = 0;
+  if (typeof s.unlocked !== 'number') s.unlocked = 1;
+  return s;
+}
+var save = loadSave();
+function persist(){ try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch(e){} }
+function owned(id){ return !!save.meta.owned[id]; }
+
+/* ---------- Leap Level: from lifetime earned only (bought coins never count) ---------- */
+var LEVEL_STEPS = [0, 50, 150, 300, 500, 800, 1200, 1700, 2300, 3000, 4000, 5500, 7500, 10000];
+function levelInfo(lifetime){
+  var lvl = 1;
+  for (var i = 0; i < LEVEL_STEPS.length; i++) if (lifetime >= LEVEL_STEPS[i]) lvl = i + 1;
+  var cur = LEVEL_STEPS[lvl - 1] || 0;
+  var next = (lvl - 1 < LEVEL_STEPS.length - 1) ? LEVEL_STEPS[lvl] : null;
+  return { level: lvl, cur: cur, next: next, frac: next ? (lifetime - cur) / (next - cur) : 1 };
+}
+
+/* ---------- pure tally math (also exercised by the test harness) ---------- */
+function tallyBonus(parSec, elapsedSec){ return Math.max(0, Math.floor(parSec - elapsedSec)) * 50; }
+function starCoinsForLevel(parSec, elapsedSec, coinsCollected){
+  return 25 + coinsCollected + Math.max(0, Math.floor(parSec - elapsedSec));
+}
+function fmtTime(sec){
+  sec = Math.max(0, Math.floor(sec));
+  return Math.floor(sec / 60) + ':' + ('0' + (sec % 60)).slice(-2);
+}
+
+/* ---------- earn Star Coins (playing only — this is what raises Leap Level) ---------- */
+function earnStarCoins(n){
+  if (n <= 0) return 0;
+  if (owned('golden')) n = Math.round(n * 1.25);
+  save.meta.bank += n;
+  save.meta.lifetime += n;
+  persist();
+  return n;
+}
+
+/* ============================================================================
+   LEVELS — tile legend:
+   '#' ground  '=' ledge  'L' hollow log  'B' brick  '?' Glow Block (coin)
+   '!' Glow Block (power-up)  '*' Glow Block (Moon Sparkle)  'C' coin
+   '@' start  'F' star gate  'w' Pebble Pup  's' Shellback Snail  'h' Moon Hopper
+   ============================================================================ */
+var LEVELS = [
+  { name:"Dawn Meadow", par:90, sky:["#79c4f2","#d8f3ff"], ground:[[0,19],[23,45],[49,83]], dirt:"#7a4a21", platforms:[],
+    rows:[
+      '....................................................................................',
+      '....................................................................................',
+      '....................................................................................',
+      '....................................................................................',
+      '........................CCCC........................................................',
+      '........................====........................................................',
+      '.................................B?B!B..............CCCC..........?.................',
+      '....................................................====.......L....................',
+      '.............L......CCC.......................CCC..............L....................',
+      '..@..........L................w.........s.................w....L......w.........F...',
+      '####################...#######################...###################################',
+      '####################...#######################...###################################'
+    ] },
+  { name:"Bramble Hollow", par:110, sky:["#3b2d5c","#9a6bb5"], ground:[[0,15],[20,38],[43,60],[65,95]], dirt:"#5d3a1e", platforms:[],
+    rows:[
+      '................................................................................................',
+      '................................................................................................',
+      '................................................................................................',
+      '....................................................................*...........................',
+      '..................................................................CCCCC.........................',
+      '..................................................................=====.........................',
+      '........................B?B.................CCCCC...!B?.............................B?B.........',
+      '........====................L...............=====...............................................',
+      '................CCCC........L..........CCCC..................CCCC.............L.................',
+      '..@.........w...............L.s...................h.......w.............s.....L.........w...F...',
+      '################....###################....##################....###############################',
+      '################....###################....##################....###############################'
+    ] },
+  { name:"Ember Ridge", par:130, sky:["#2b1a2e","#e0653a"], ground:[[0,14],[20,34],[40,58],[66,84],[90,109]], dirt:"#4a2f1d", platforms:[{"tx":60,"ty":8,"w":3,"axis":"x","range":3,"speed":1.1},{"tx":86,"ty":6,"w":3,"axis":"y","range":3,"speed":0.9}],
+    rows:[
+      '..............................................................................................................',
+      '..............................................................................................................',
+      '..............................................................................................................',
+      '..............................................................................................................',
+      '......................CCCCC...................................................................................',
+      '......................=====...................................................................................',
+      '........................!B?...............CCB?B.............CCCCC.....*B........................==?==.........',
+      '..........................................=====...L...........................................................',
+      '...............CCCCC...............CCCCC..........L.....................................................L.....',
+      '..@.......w.................s..................w..L....h..................s....w...............h......w.L..F..',
+      '###############.....###############.....###################.......###################.....####################',
+      '###############.....###############.....###################.......###################.....####################'
+    ] },
+  { name:"Starlight Summit", par:150, sky:["#0b1030","#26336e"], ground:[[0,12],[18,32],[38,52],[58,72],[79,95],[101,119]], dirt:"#2a2140", platforms:[{"tx":73,"ty":8,"w":3,"axis":"x","range":3,"speed":1.3},{"tx":97,"ty":5,"w":3,"axis":"y","range":3,"speed":1.1},{"tx":40,"ty":5,"w":3,"axis":"x","range":4,"speed":1.5}],
+    rows:[
+      '........................................................................................................................',
+      '........................................................................................................................',
+      '........................................................................................................................',
+      '........................................................................................................................',
+      '.......................................C.C.C.C....................................CCCCCC................................',
+      '..................................................................................======................................',
+      '......................?B!....................B*B..............?.....................!B..................==?==...........',
+      '....................=====.....L.............................=====...............................................L.......',
+      '.............CCCCC............L..CCCCC...............CCCCC..........L...........................................L.......',
+      '..@.....w.................s...L.............h.....w...............s.L.h.............w.....s...................h.L..wF...',
+      '#############.....###############.....###############.....###############......#################.....###################',
+      '#############.....###############.....###############.....###############......#################.....###################'
+    ] }
+];
+
+/* ============================================================================
+   ENGINE
+   ============================================================================ */
+var canvas = document.getElementById('game');
+var ctx = canvas.getContext('2d');
+var SOLID = { '#':1, '=':1, 'L':1, 'B':1, '?':1, '!':1, '*':1, 'u':1 };
+var GRAV = 2100;
+
+var state = 'menu';           /* menu | intro | play | pause | tally | over */
+var run = null;               /* { levelIdx, score, coins, lives } */
+var world = null;             /* built per level attempt */
+var cam = { x: 0 };
+var elapsed = 0;              /* seconds in current level attempt */
+var timeNow = 0;
+
+var player = null;
+function newPlayer(x, y, form){
+  return { x:x, y:y, w:26, h:30, vx:0, vy:0, face:1, form:form||0,
+    onGround:false, coyote:0, jumpBuf:0, jumpCut:true, chain:0,
+    hurtT:0, sparkleT:0, throwCd:0, squashT:0, gliding:false, plat:null };
+}
+function setForm(f){
+  var feet = player.y + player.h;
+  player.form = f;
+  if (f === 0){ player.w = 26; player.h = 30; } else { player.w = 30; player.h = 54; }
+  player.y = feet - player.h;
+}
+
+/* ---------- particles (pooled, capped ~350) ---------- */
+var PMAX = 350, particles = [], pIdx = 0;
+for (var pi = 0; pi < PMAX; pi++) particles.push({ on:false, x:0, y:0, vx:0, vy:0, life:0, max:1, size:3, color:'#fff', grav:0 });
+function spawnP(x, y, vx, vy, life, size, color, grav){
+  var p = particles[pIdx]; pIdx = (pIdx + 1) % PMAX;
+  p.on = true; p.x = x; p.y = y; p.vx = vx; p.vy = vy; p.life = life; p.max = life; p.size = size; p.color = color; p.grav = grav || 0;
+}
+function burst(x, y, n, color, speed, life, size, grav){
+  for (var i = 0; i < n; i++){
+    var a = Math.random() * Math.PI * 2, s = (0.3 + Math.random() * 0.7) * (speed || 160);
+    spawnP(x, y, Math.cos(a) * s, Math.sin(a) * s - 60, (life || 0.5) * (0.6 + Math.random() * 0.7), size || 3, color, grav || 500);
+  }
+}
+var popups = [];
+function popup(x, y, text, color){ popups.push({ x:x, y:y, text:text, life:0.9, color:color || '#ffd166' }); if (popups.length > 24) popups.shift(); }
+
+/* ---------- world building ---------- */
+function buildWorld(levelIdx){
+  var L = LEVELS[levelIdx];
+  var grid = [], coins = [], enemies = [], spawn = { x: 80, y: 300 }, gateTx = -1;
+  for (var y = 0; y < ROWS; y++){
+    var row = (L.rows[y] || '').split('');
+    while (row.length < L.rows[0].length) row.push('.');
+    grid.push(row);
+    for (var x = 0; x < row.length; x++){
+      var c = row[x];
+      if (c === 'C'){ coins.push({ bx:x * TILE + 20, by:y * TILE + 20, ox:0, oy:0, taken:false }); grid[y][x] = '.'; }
+      else if (c === '@'){ spawn = { x:x * TILE + 7, y:(y + 1) * TILE - 30 }; grid[y][x] = '.'; }
+      else if (c === 'F'){ gateTx = x; grid[y][x] = '.'; }
+      else if (c === 'w' || c === 's' || c === 'h'){
+        enemies.push(newEnemy(c, x * TILE + 4, (y + 1) * TILE - 28));
+        grid[y][x] = '.';
+      }
+    }
+  }
+  var plats = (L.platforms || []).map(function(p){
+    return { bx:p.tx * TILE, by:p.ty * TILE, w:p.w * TILE, h:16, axis:p.axis, range:p.range * TILE,
+             speed:p.speed, t:Math.random() * 6.28, x:p.tx * TILE, y:p.ty * TILE, dx:0, dy:0 };
+  });
+  return { idx:levelIdx, def:L, grid:grid, w:L.rows[0].length, coins:coins, enemies:enemies,
+           items:[], embers:[], plats:plats, spawn:spawn, gateTx:gateTx, bumps:{}, done:false };
+}
+function newEnemy(kind, x, y){
+  var e = { kind:kind, x:x, y:y, vx:0, vy:0, dead:false, onGround:false, state:'walk', timer:0, dir:-1, hopWait:0.4 };
+  if (kind === 'w'){ e.w = 32; e.h = 28; e.vx = -55; }
+  if (kind === 's'){ e.w = 34; e.h = 26; e.vx = -38; }
+  if (kind === 'h'){ e.w = 30; e.h = 30; e.vx = 0; }
+  e.y = y + (30 - e.h);
+  return e;
+}
+function tileAt(tx, ty){
+  if (tx < 0) return '#';
+  if (ty < 0 || ty >= ROWS || tx >= world.w) return '.';
+  return world.grid[ty][tx];
+}
+function isSolid(tx, ty){ return !!SOLID[tileAt(tx, ty)]; }
+
+/* ---------- AABB vs tile movement ---------- */
+function moveEntity(e, dt, isPlayer){
+  var result = { hitHead:null, hitWall:false };
+  /* X axis, in small steps */
+  var steps = Math.max(1, Math.ceil(Math.abs(e.vx * dt) / 18));
+  var sdt = dt / steps;
+  for (var s = 0; s < steps; s++){
+    e.x += e.vx * sdt;
+    if (e.vx > 0){
+      var txr = Math.floor((e.x + e.w) / TILE);
+      for (var ty = Math.floor(e.y / TILE); ty <= Math.floor((e.y + e.h - 1) / TILE); ty++)
+        if (isSolid(txr, ty)){ e.x = txr * TILE - e.w - 0.01; result.hitWall = true; break; }
+    } else if (e.vx < 0){
+      var txl = Math.floor(e.x / TILE);
+      for (var ty2 = Math.floor(e.y / TILE); ty2 <= Math.floor((e.y + e.h - 1) / TILE); ty2++)
+        if (isSolid(txl, ty2)){ e.x = (txl + 1) * TILE + 0.01; result.hitWall = true; break; }
+    }
+  }
+  /* Y axis */
+  e.onGround = false;
+  steps = Math.max(1, Math.ceil(Math.abs(e.vy * dt) / 18));
+  sdt = dt / steps;
+  for (var s2 = 0; s2 < steps; s2++){
+    e.y += e.vy * sdt;
+    if (e.vy > 0){
+      var tyb = Math.floor((e.y + e.h) / TILE);
+      for (var tx = Math.floor(e.x / TILE); tx <= Math.floor((e.x + e.w - 1) / TILE); tx++)
+        if (isSolid(tx, tyb)){ e.y = tyb * TILE - e.h - 0.01; e.vy = 0; e.onGround = true; break; }
+    } else if (e.vy < 0){
+      var tyt = Math.floor(e.y / TILE);
+      var best = null, bestD = 1e9;
+      for (var tx2 = Math.floor(e.x / TILE); tx2 <= Math.floor((e.x + e.w - 1) / TILE); tx2++)
+        if (isSolid(tx2, tyt)){
+          var d = Math.abs((tx2 * TILE + TILE / 2) - (e.x + e.w / 2));
+          if (d < bestD){ bestD = d; best = { tx:tx2, ty:tyt }; }
+        }
+      if (best){ e.y = (tyt + 1) * TILE + 0.01; e.vy = 0; result.hitHead = best; }
+    }
+    if (result.hitHead) break;
+  }
+  return result;
+}
+
+/* ---------- scoring / economy hooks ---------- */
+function addScore(n, x, y){ run.score += n; if (x !== undefined) popup(x, y, '+' + n); }
+function collectCoin(x, y){
+  run.coins++;
+  addScore(200, x, y - 10);
+  earnStarCoins(1);
+  burst(x, y, 6, '#ffd166', 120, 0.4, 3, 300);
+  if (run.coins >= 100){ run.coins -= 100; run.lives++; popup(x, y - 34, '1UP!', '#37d67a'); }
+}
+
+/* ---------- blocks ---------- */
+function bumpBlock(tx, ty){
+  var c = tileAt(tx, ty), cx = tx * TILE + 20, cy = ty * TILE;
+  if (c === '?' || c === '!' || c === '*'){
+    world.grid[ty][tx] = 'u';
+    world.bumps[tx + ',' + ty] = 0.0001;
+    if (c === '?'){ collectCoin(cx, cy - 6); }
+    else {
+      var kind = (c === '*') ? 'sparkle' : (player.form === 0 ? 'berry' : 'flower');
+      world.items.push({ kind:kind, x:tx * TILE + 5, y:ty * TILE - 30, w:30, h:30, vx:0, vy:0, emerge:0.6, onGround:false, dir:1 });
+      popup(cx, cy - 8, kind === 'berry' ? 'Sun Berry!' : (kind === 'flower' ? 'Ember Flower!' : 'Moon Sparkle!'), '#ffe66d');
+    }
+  } else if (c === 'B'){
+    if (player.form > 0){
+      world.grid[ty][tx] = '.';
+      addScore(50, cx, cy);
+      burst(cx, cy + 20, 10, '#c96f3f', 220, 0.6, 4, 700);
+    } else {
+      world.bumps[tx + ',' + ty] = 0.0001;
+    }
+  } else if (SOLID[c]){
+    world.bumps[tx + ',' + ty] = 0.0001;
+  }
+}
+
+/* ---------- damage / death ---------- */
+function hurtPlayer(){
+  if (player.sparkleT > 0 || player.hurtT > 0 || state !== 'play') return;
+  if (player.form > 0){
+    setForm(player.form - 1);
+    player.hurtT = 2;
+    burst(player.x + player.w / 2, player.y + player.h / 2, 12, '#ffb703', 200, 0.5, 3, 400);
+  } else die();
+}
+function die(){
+  if (state !== 'play') return;
+  run.lives--;
+  burst(player.x + player.w / 2, player.y + player.h / 2, 18, '#ef476f', 260, 0.7, 4, 500);
+  if (run.lives <= 0){ gameOver(); return; }
+  var keepForm = 0;
+  loadLevel(run.levelIdx, keepForm);
+  showIntro(true);
+}
+
+/* ---------- level flow ---------- */
+function loadLevel(idx, keepForm){
+  world = buildWorld(idx);
+  elapsed = 0;
+  player = newPlayer(world.spawn.x, world.spawn.y, keepForm || 0);
+  if (keepForm) setForm(keepForm);
+  cam.x = Math.max(0, Math.min(player.x - 200, world.w * TILE - VIEW_W));
+  popups.length = 0;
+}
+function startRun(idx){
+  run = { levelIdx:idx, score:0, coins:0, lives: owned('heart') ? 4 : 3 };
+  loadLevel(idx, 0);
+  showIntro(false);
+}
+function levelComplete(){
+  if (world.done) return;
+  world.done = true;
+  state = 'tally';
+  var L = world.def;
+  var coinBonus = run.coins * 10;
+  var tBonus = tallyBonus(L.par, elapsed);
+  run.score += coinBonus + tBonus;
+  var stars = earnStarCoins(starCoinsForLevel(L.par, elapsed, run.coins));
+  if (run.levelIdx + 2 > (save.unlocked || 1)){ save.unlocked = run.levelIdx + 2; }
+  if (run.score > save.best) save.best = run.score;
+  persist();
+  burst(player.x + player.w / 2, player.y, 30, '#ffd166', 300, 0.9, 4, 400);
+  var last = run.levelIdx >= LEVELS.length - 1;
+  showOverlay(
+    '<div style="font-size:2.2rem">🎉</div><h2>' + L.name + ' clear!</h2>' +
+    '<div class="tally">' +
+    '<div><span>Time</span><span>' + fmtTime(elapsed) + ' (par ' + fmtTime(L.par) + ')</span></div>' +
+    '<div><span>Coins × 10</span><span>+' + coinBonus + '</span></div>' +
+    '<div><span>Time bonus</span><span>+' + tBonus + '</span></div>' +
+    '<div><span>Star Coins earned</span><span>+' + stars + ' ⭐</span></div>' +
+    '<div><span>Score</span><span>' + run.score + '</span></div></div>' +
+    (last ? '<p><b>You finished every level — Starlight Champion!</b></p>' : '') +
+    '<p>' + (last
+      ? '<button type="button" class="btn primary big" id="ovAgain">▶ Play again</button>'
+      : '<button type="button" class="btn primary big" id="ovNext">▶ Next level</button>') + '</p>' +
+    '<p><button type="button" class="btn" id="ovMenu">Level select</button></p>');
+  document.getElementById(last ? 'ovAgain' : 'ovNext').addEventListener('click', function(){
+    if (last) startRun(0);
+    else { run.levelIdx++; loadLevel(run.levelIdx, player.form); showIntro(false); }
+  });
+  document.getElementById('ovMenu').addEventListener('click', showMenu);
+}
+function gameOver(){
+  state = 'over';
+  if (run && run.score > save.best){ save.best = run.score; }
+  persist();
+  showOverlay(
+    '<div style="font-size:2.2rem">💫</div><h2>Game over</h2>' +
+    '<p>Score <b>' + (run ? run.score : 0) + '</b> · Best <b>' + save.best + '</b></p>' +
+    '<p>Your Star Coins bank is safe — it never resets. Spend it on upgrades and leap again.</p>' +
+    '<p><button type="button" class="btn primary big" id="ovAgain">▶ Play again</button></p>' +
+    '<p><button type="button" class="btn" id="ovMenu">Level select</button></p>');
+  document.getElementById('ovAgain').addEventListener('click', function(){ startRun(0); });
+  document.getElementById('ovMenu').addEventListener('click', showMenu);
+}
+
+/* ============================================================================
+   INPUT
+   ============================================================================ */
+var keys = { left:false, right:false, jump:false, run:false };
+var throwQueued = false;
+var JUMP_KEYS = { ' ':1, 'ArrowUp':1, 'w':1, 'W':1 };
+var GAME_KEYS = { ' ':1, 'ArrowUp':1, 'ArrowDown':1, 'ArrowLeft':1, 'ArrowRight':1, 'w':1, 'a':1, 's':1, 'd':1, 'W':1, 'A':1, 'S':1, 'D':1 };
+document.addEventListener('keydown', function(e){
+  if (GAME_KEYS[e.key]) e.preventDefault();
+  if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+  if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+  if (e.key === 'Shift') keys.run = true;
+  if (e.key === 'x' || e.key === 'X' || e.key === 'f' || e.key === 'F'){ if (!e.repeat) throwQueued = true; }
+  if (JUMP_KEYS[e.key]){
+    if (!keys.jump && player) player.jumpBuf = 0.12;   /* jump buffering */
+    keys.jump = true;
+  }
+  if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape')){
+    if (state === 'play') setPause(true);
+    else if (state === 'pause') setPause(false);
+  }
+});
+document.addEventListener('keyup', function(e){
+  if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+  if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+  if (e.key === 'Shift') keys.run = false;
+  if (JUMP_KEYS[e.key]) keys.jump = false;
+});
+function bindTouch(id, down, up){
+  var el = document.getElementById(id);
+  function on(e){ e.preventDefault(); el.classList.add('on'); down(); }
+  function off(e){ e.preventDefault(); el.classList.remove('on'); up(); }
+  el.addEventListener('pointerdown', on);
+  el.addEventListener('pointerup', off);
+  el.addEventListener('pointerleave', off);
+  el.addEventListener('pointercancel', off);
+}
+bindTouch('tLeft', function(){ keys.left = true; }, function(){ keys.left = false; });
+bindTouch('tRight', function(){ keys.right = true; }, function(){ keys.right = false; });
+bindTouch('tA', function(){ if (player) player.jumpBuf = 0.12; keys.jump = true; }, function(){ keys.jump = false; });
+bindTouch('tB', function(){ throwQueued = true; keys.run = true; }, function(){ keys.run = false; });
+
+/* ============================================================================
+   UPDATE
+   ============================================================================ */
+function approach(v, target, step){ return v < target ? Math.min(v + step, target) : Math.max(v - step, target); }
+function overlap(a, b, inset){
+  var i = inset || 0;
+  return a.x + i < b.x + b.w - i && a.x + a.w - i > b.x + i && a.y + i < b.y + b.h - i && a.y + a.h - i > b.y + i;
+}
+var STOMP_PTS = [100, 200, 400, 800];
+function bouncePlayer(){
+  player.vy = keys.jump ? -790 : -440;
+  player.jumpCut = true;
+  player.plat = null;
+}
+function killEnemy(e, pts, star){
+  e.dead = true;
+  addScore(pts, e.x + e.w / 2, e.y);
+  if (star) earnStarCoins(star);
+  burst(e.x + e.w / 2, e.y + e.h / 2, 10, '#c8b8ff', 200, 0.5, 3, 500);
+}
+function stompEnemy(e){
+  player.chain = Math.min(player.chain + 1, 4);
+  if (e.kind === 's' && e.state === 'walk'){
+    e.state = 'shell'; e.timer = 9; e.vx = 0;
+    e.y += (e.h - 20); e.h = 20;
+    addScore(100, e.x + e.w / 2, e.y);
+    popup(e.x + e.w / 2, e.y - 16, 'Shell!', '#9fe8b1');
+  } else if (e.kind === 's' && e.state === 'shellmove'){
+    e.state = 'shell'; e.timer = 9; e.vx = 0;
+    addScore(100, e.x + e.w / 2, e.y);
+  } else {
+    killEnemy(e, STOMP_PTS[Math.min(player.chain - 1, 3)], 2);
+  }
+  bouncePlayer();
+}
+function kickShell(e, dir){
+  e.state = 'shellmove'; e.dir = dir; e.vx = dir * 430; e.grace = 0.15;
+  e.x += dir * 8;
+  addScore(100, e.x + e.w / 2, e.y);
+  burst(e.x + e.w / 2, e.y + 10, 6, '#9fe8b1', 140, 0.35, 3, 300);
+}
+function throwEmbers(){
+  var n = owned('ember2') ? 2 : 1;
+  if (world.embers.length + n > 6) n = 6 - world.embers.length;
+  for (var i = 0; i < n; i++){
+    world.embers.push({ x: player.x + player.w / 2 - 7 + player.face * 14, y: player.y + 12,
+      w:14, h:14, vx: player.face * (390 - i * 40), vy: -70 - i * 90, life: 3, onGround:false });
+  }
+  if (n > 0) player.throwCd = 0.28;
+}
+
+function update(dt){
+  elapsed += dt;
+  var p = player;
+  /* platforms */
+  world.plats.forEach(function(pl){
+    var off = Math.sin(pl.t) * pl.range;
+    pl.t += dt * pl.speed * (pl.axis === 'x' ? 0.55 : 0.45);
+    var nx = pl.bx + (pl.axis === 'x' ? off : 0);
+    var ny = pl.by + (pl.axis === 'y' ? off : 0);
+    pl.dx = nx - pl.x; pl.dy = ny - pl.y; pl.x = nx; pl.y = ny;
+  });
+  /* carry */
+  if (p.plat){
+    p.x += p.plat.dx; p.y += p.plat.dy;
+    if (p.x + p.w < p.plat.x || p.x > p.plat.x + p.plat.w) p.plat = null;
+  }
+  /* horizontal run: acceleration / deceleration */
+  var maxSpeed = keys.run ? 345 : 245;
+  var dir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+  if (dir !== 0){
+    p.vx = approach(p.vx, dir * maxSpeed, (p.onGround ? 2600 : 1700) * dt);
+    p.face = dir;
+  } else {
+    p.vx = approach(p.vx, 0, (p.onGround ? 2800 : 500) * dt);
+  }
+  /* coyote time + buffered jump */
+  p.coyote = p.onGround ? 0.1 : Math.max(0, p.coyote - dt);
+  p.jumpBuf = Math.max(0, p.jumpBuf - dt);
+  if (p.jumpBuf > 0 && (p.onGround || p.coyote > 0)){
+    p.vy = -(owned('boots') ? 880 : 800);       /* Spring Boots: +10% jump */
+    p.jumpBuf = 0; p.coyote = 0; p.jumpCut = false; p.plat = null; p.onGround = false;
+    burst(p.x + p.w / 2, p.y + p.h, 5, '#ffffff', 90, 0.3, 2, 200);
+  }
+  /* variable jump height */
+  if (!keys.jump && !p.jumpCut && p.vy < 0){ p.vy *= 0.45; p.jumpCut = true; }
+  /* gravity + Feather Fall glide */
+  p.vy += GRAV * dt;
+  p.gliding = false;
+  if (owned('feather') && keys.jump && p.vy > 60 && !p.onGround){
+    p.vy = Math.min(p.vy, 58); p.gliding = true;
+    if (Math.random() < 0.35) spawnP(p.x + p.w / 2, p.y + p.h, -p.face * 30, 20, 0.4, 3, '#cfe8ff', 0);
+  }
+  if (p.vy > 1150) p.vy = 1150;
+  var vyBefore = p.vy, wasGround = p.onGround;
+  var mv = moveEntity(p, dt, true);
+  if (mv.hitHead) bumpBlock(mv.hitHead.tx, mv.hitHead.ty);
+  /* moving-platform landing */
+  if (!p.onGround && p.vy >= 0){
+    for (var i = 0; i < world.plats.length; i++){
+      var pl = world.plats[i];
+      if (p.x + p.w > pl.x + 2 && p.x < pl.x + pl.w - 2 && Math.abs((p.y + p.h) - pl.y) < 15){
+        p.y = pl.y - p.h; p.vy = 0; p.onGround = true; p.plat = pl; break;
+      }
+    }
+  }
+  if (!p.onGround) p.plat = null;
+  if (p.onGround && !wasGround){
+    p.chain = 0;
+    if (vyBefore > 520){ p.squashT = 0.13; burst(p.x + p.w / 2, p.y + p.h, 6, '#d8c9a3', 110, 0.35, 3, 250); }
+  }
+  p.squashT = Math.max(0, p.squashT - dt);
+  p.hurtT = Math.max(0, p.hurtT - dt);
+  p.sparkleT = Math.max(0, p.sparkleT - dt);
+  p.throwCd = Math.max(0, p.throwCd - dt);
+  if (p.sparkleT > 0 && Math.random() < 0.5)
+    spawnP(p.x + Math.random() * p.w, p.y + Math.random() * p.h, 0, -40, 0.45, 3, ['#ffd166','#ff5d8f','#7bf1a8','#6ec3ff'][Math.floor(Math.random() * 4)], 0);
+  /* embers */
+  if (throwQueued){
+    throwQueued = false;
+    if (p.form === 2 && p.throwCd <= 0) throwEmbers();
+  }
+  for (var ei = world.embers.length - 1; ei >= 0; ei--){
+    var em = world.embers[ei];
+    em.life -= dt;
+    em.vy += 950 * dt;
+    var wasFalling = em.vy > 0;
+    var emv = moveEntity(em, dt, false);
+    if (em.onGround && wasFalling) em.vy = -330;
+    if (emv.hitWall) em.vx = -em.vx;
+    if (Math.random() < 0.6) spawnP(em.x + 7, em.y + 7, -em.vx * 0.1, -30, 0.3, 3, '#ff9f43', 0);
+    var hit = false;
+    for (var ej = 0; ej < world.enemies.length; ej++){
+      var en = world.enemies[ej];
+      if (!en.dead && overlap(em, en, 0)){ killEnemy(en, 200, 1); hit = true; break; }
+    }
+    if (hit || em.life <= 0){ burst(em.x + 7, em.y + 7, 6, '#ff9f43', 130, 0.35, 3, 300); world.embers.splice(ei, 1); }
+  }
+  /* coins: collect + Magnet Charm drift */
+  var pcx = p.x + p.w / 2, pcy = p.y + p.h / 2;
+  world.coins.forEach(function(cn){
+    if (cn.taken) return;
+    var cx = cn.bx + cn.ox, cy = cn.by + cn.oy;
+    var dx = pcx - cx, dy = pcy - cy, d = Math.sqrt(dx * dx + dy * dy);
+    if (owned('magnet') && d < 66 && d > 1){ cn.ox += dx / d * 260 * dt; cn.oy += dy / d * 260 * dt; cx = cn.bx + cn.ox; cy = cn.by + cn.oy; d = Math.sqrt((pcx - cx) * (pcx - cx) + (pcy - cy) * (pcy - cy)); }
+    if (d < 30){ cn.taken = true; collectCoin(cx, cy); }
+  });
+  /* power-up items */
+  for (var ii = world.items.length - 1; ii >= 0; ii--){
+    var it = world.items[ii];
+    if (it.emerge > 0){ it.emerge -= dt; it.y -= 26 * dt; }
+    else {
+      it.vy += GRAV * dt;
+      if (it.kind === 'berry' || it.kind === 'sparkle') it.vx = it.dir * (it.kind === 'sparkle' ? 95 : 60);
+      var imv = moveEntity(it, dt, false);
+      if (imv.hitWall) it.dir *= -1;
+    }
+    if (overlap(p, it, 2)){
+      if (it.kind === 'berry'){ if (p.form === 0){ setForm(1); popup(pcx, p.y - 8, 'BIG!', '#ffb703'); } else addScore(500, pcx, p.y); }
+      if (it.kind === 'flower'){ setForm(2); popup(pcx, p.y - 8, 'EMBER POWER!', '#ff9f43'); }
+      if (it.kind === 'sparkle'){ p.sparkleT = 8; popup(pcx, p.y - 8, 'SPARKLE!', '#ffe66d'); }
+      burst(pcx, pcy, 12, '#ffe66d', 180, 0.5, 3, 200);
+      world.items.splice(ii, 1);
+    } else if (it.y > ROWS * TILE + 60) world.items.splice(ii, 1);
+  }
+  /* enemies */
+  world.enemies.forEach(function(e){
+    if (e.dead) return;
+    if (e.x < cam.x - 260 || e.x > cam.x + VIEW_W + 320) return;
+    e.grace = Math.max(0, (e.grace || 0) - dt);
+    if (e.state === 'shell'){
+      e.timer -= dt;
+      if (e.timer <= 0){ e.state = 'walk'; e.h = 26; e.y -= 6; e.vx = e.dir * 38; }
+    } else if (e.state === 'shellmove'){
+      e.vy += GRAV * dt;
+      var smv = moveEntity(e, dt, false);
+      if (smv.hitWall){ e.dir *= -1; e.vx = e.dir * 430; }
+      world.enemies.forEach(function(o){
+        if (o !== e && !o.dead && overlap(e, o, 2)) killEnemy(o, 200, 1);
+      });
+    } else if (e.kind === 'h'){
+      e.vy += GRAV * dt;
+      if (e.onGround){
+        e.hopWait -= dt; e.vx = 0;
+        if (e.hopWait <= 0){ e.vy = -640; e.vx = e.dir * 105; e.hopWait = 0.45 + Math.random() * 0.45; }
+      }
+      var hmv = moveEntity(e, dt, false);
+      if (hmv.hitWall) e.dir *= -1;
+    } else {
+      e.vy += GRAV * dt;
+      var wmv = moveEntity(e, dt, false);
+      if (wmv.hitWall){ e.dir *= -1; }
+      e.vx = e.dir * (e.kind === 'w' ? 55 : 38);
+      if (e.onGround){
+        var aheadTx = e.dir > 0 ? Math.floor((e.x + e.w + 3) / TILE) : Math.floor((e.x - 3) / TILE);
+        var belowTy = Math.floor((e.y + e.h + 6) / TILE);
+        if (!isSolid(aheadTx, belowTy) && belowTy < ROWS) e.dir *= -1;
+      }
+    }
+    /* player contact */
+    if (overlap(p, e, 5)){
+      var stomp = p.vy > 60 && (p.y + p.h) - e.y < 20;
+      if (e.state === 'shell'){
+        kickShell(e, (e.x + e.w / 2) < pcx ? -1 : 1);
+        if (stomp) bouncePlayer();
+      } else if (e.state === 'shellmove'){
+        if (stomp) stompEnemy(e);
+        else if (e.grace <= 0){ if (p.sparkleT > 0) killEnemy(e, 100, 1); else hurtPlayer(); }
+      } else if (stomp){
+        stompEnemy(e);
+      } else if (p.sparkleT > 0){
+        killEnemy(e, 100, 1);
+      } else hurtPlayer();
+    }
+  });
+  /* gate + pit */
+  if (world.gateTx >= 0 && p.x + p.w > world.gateTx * TILE + 12 && p.x < world.gateTx * TILE + 34) levelComplete();
+  if (p.y > ROWS * TILE + 60) die();
+  /* camera: smooth follow */
+  var target = Math.max(0, Math.min(p.x + p.w / 2 - VIEW_W / 2, world.w * TILE - VIEW_W));
+  cam.x += (target - cam.x) * Math.min(1, dt * 6);
+}
+
+/* ============================================================================
+   RENDER — everything code-drawn on canvas
+   ============================================================================ */
+function rr(x, y, w, h, r){ ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function drawStar(cx, cy, r, color){
+  ctx.fillStyle = color; ctx.beginPath();
+  for (var i = 0; i < 10; i++){
+    var ang = -Math.PI / 2 + i * Math.PI / 5, rad = i % 2 ? r * 0.45 : r;
+    var px = cx + Math.cos(ang) * rad, py = cy + Math.sin(ang) * rad;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath(); ctx.fill();
+}
+function drawBackground(){
+  var L = world.def;
+  var g = ctx.createLinearGradient(0, 0, 0, VIEW_H);
+  g.addColorStop(0, L.sky[0]); g.addColorStop(1, L.sky[1]);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  if (world.idx >= 3){ /* starfield on the summit */
+    ctx.fillStyle = 'rgba(255,255,255,.85)';
+    for (var i = 0; i < 70; i++){
+      var sx = ((i * 173.3) % VIEW_W), sy = ((i * 97.7) % 300);
+      ctx.globalAlpha = 0.35 + 0.4 * Math.abs(Math.sin(timeNow * 1.5 + i));
+      ctx.fillRect(sx, sy, 2, 2);
+    }
+    ctx.globalAlpha = 1;
+  }
+  /* parallax hills */
+  ctx.fillStyle = 'rgba(30,60,40,.35)';
+  for (var h = 0; h < 10; h++){
+    var hx = h * 340 - (cam.x * 0.35) % 340;
+    ctx.beginPath(); ctx.ellipse(hx + 120, 470, 190, 120, 0, Math.PI, 0); ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(20,45,30,.45)';
+  for (var h2 = 0; h2 < 10; h2++){
+    var hx2 = h2 * 260 - (cam.x * 0.6) % 260;
+    ctx.beginPath(); ctx.ellipse(hx2 + 80, 480, 140, 84, 0, Math.PI, 0); ctx.fill();
+  }
+  /* clouds */
+  ctx.fillStyle = 'rgba(255,255,255,.75)';
+  for (var c = 0; c < 8; c++){
+    var cxp = c * 300 - (cam.x * 0.2) % 300 + 40, cyp = 46 + (c % 3) * 34;
+    ctx.beginPath(); ctx.ellipse(cxp, cyp, 34, 13, 0, 0, 7); ctx.ellipse(cxp + 24, cyp + 3, 24, 10, 0, 0, 7); ctx.fill();
+  }
+}
+function bumpDy(tx, ty){
+  var t = world.bumps[tx + ',' + ty];
+  if (!t) return 0;
+  return -Math.sin(Math.min(t / 0.2, 1) * Math.PI) * 9;
+}
+function drawTile(c, x, y, tx, ty){
+  var dy = bumpDy(tx, ty);
+  y += dy;
+  if (c === '#'){
+    ctx.fillStyle = world.def.dirt; ctx.fillRect(x, y, TILE, TILE);
+    ctx.fillStyle = 'rgba(0,0,0,.15)'; ctx.fillRect(x + 6, y + 22, 7, 7); ctx.fillRect(x + 24, y + 30, 6, 6);
+    if (!isSolid(tx, ty - 1)){
+      ctx.fillStyle = world.def.ground; ctx.fillRect(x, y, TILE, 13);
+      ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fillRect(x, y, TILE, 4);
+    }
+  } else if (c === '='){
+    ctx.fillStyle = '#8a5a2b'; ctx.fillRect(x + 3, y + 10, 5, 30); ctx.fillRect(x + 32, y + 10, 5, 30);
+    ctx.fillStyle = '#a9743f'; rr(x, y, TILE, 14, 5); ctx.fill();
+    ctx.fillStyle = '#d9a05b'; ctx.fillRect(x, y, TILE, 5);
+  } else if (c === 'L'){
+    ctx.fillStyle = '#8a5a2b'; ctx.fillRect(x, y, TILE, TILE);
+    ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fillRect(x + 9, y, 4, TILE); ctx.fillRect(x + 27, y, 4, TILE);
+    if (!isSolid(tx, ty - 1)){
+      ctx.fillStyle = '#d9b078'; ctx.beginPath(); ctx.ellipse(x + 20, y + 4, 19, 6, 0, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#a9743f'; ctx.beginPath(); ctx.ellipse(x + 20, y + 4, 10, 3, 0, 0, 7); ctx.stroke();
+    }
+  } else if (c === 'B'){
+    ctx.fillStyle = '#c96f3f'; rr(x + 1, y + 1, TILE - 2, TILE - 2, 4); ctx.fill();
+    ctx.strokeStyle = 'rgba(90,40,15,.55)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x, y + 13); ctx.lineTo(x + TILE, y + 13); ctx.moveTo(x, y + 27); ctx.lineTo(x + TILE, y + 27);
+    ctx.moveTo(x + 20, y); ctx.lineTo(x + 20, y + 13); ctx.moveTo(x + 10, y + 13); ctx.lineTo(x + 10, y + 27); ctx.moveTo(x + 30, y + 13); ctx.lineTo(x + 30, y + 27); ctx.moveTo(x + 20, y + 27); ctx.lineTo(x + 20, y + TILE); ctx.stroke();
+  } else if (c === '?' || c === '!' || c === '*'){
+    var pulse = 0.75 + 0.25 * Math.sin(timeNow * 4 + tx);
+    ctx.fillStyle = '#e8a812'; rr(x + 2, y + 2, TILE - 4, TILE - 4, 8); ctx.fill();
+    ctx.fillStyle = '#ffd166'; rr(x + 5, y + 5, TILE - 10, TILE - 10, 6); ctx.fill();
+    ctx.globalAlpha = pulse;
+    ctx.fillStyle = '#fff7dd'; ctx.font = '800 22px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    if (c === '?') ctx.fillText('?', x + 20, y + 21);
+    else if (c === '!') ctx.fillText('!', x + 20, y + 21);
+    else drawStar(x + 20, y + 20, 10, '#fff7dd');
+    ctx.globalAlpha = 1;
+  } else if (c === 'u'){
+    ctx.fillStyle = '#8a6d4f'; rr(x + 2, y + 2, TILE - 4, TILE - 4, 8); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,.3)';
+    [[9,9],[31,9],[9,31],[31,31]].forEach(function(d){ ctx.beginPath(); ctx.arc(x + d[0], y + d[1], 2.4, 0, 7); ctx.fill(); });
+  }
+}
+function drawGate(){
+  var gx = world.gateTx * TILE + 17 - cam.x;
+  if (gx < -60 || gx > VIEW_W + 60) return;
+  ctx.fillStyle = '#9aa3b2'; ctx.fillRect(gx - 3, 66, 6, 374);
+  ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.moveTo(gx + 3, 74); ctx.lineTo(gx + 34, 84); ctx.lineTo(gx + 3, 94); ctx.closePath(); ctx.fill();
+  var tw = 1 + 0.12 * Math.sin(timeNow * 3);
+  ctx.save(); ctx.translate(gx, 52); ctx.scale(tw, tw); drawStar(0, 0, 15, '#ffd166'); ctx.restore();
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(gx, 444, 26, 7, 0, 0, 7); ctx.fill();
+}
+function drawPlayer(){
+  var p = player;
+  var cx = p.x + p.w / 2 - cam.x, feet = p.y + p.h;
+  var sx = 1, sy = 1;
+  if (p.squashT > 0){ sy = 0.76; sx = 1.2; }
+  else if (!p.onGround){ var st = Math.min(Math.abs(p.vy) / 4200, 0.13); sy = 1 + st; sx = 1 - st; }
+  ctx.save();
+  ctx.translate(cx, feet);
+  ctx.scale(p.face * sx * (p.w / 26), sy * (p.h / 30));
+  if (p.hurtT > 0 && Math.floor(timeNow * 12) % 2 === 0) ctx.globalAlpha = 0.35;
+  var shirt = p.form === 2 ? '#ff9f43' : '#e63946';
+  var walk = (p.onGround && Math.abs(p.vx) > 20) ? Math.sin(timeNow * 16) * 2 : 0;
+  ctx.fillStyle = '#5b3a1e';
+  ctx.fillRect(-11, -4 + Math.max(0, walk), 8, 4); ctx.fillRect(3, -4 + Math.max(0, -walk), 8, 4);
+  ctx.fillStyle = '#3a6bd8'; ctx.fillRect(-9, -14, 18, 11);
+  ctx.fillStyle = shirt; ctx.fillRect(-10, -24, 20, 11);
+  ctx.fillStyle = '#ffcf9f'; ctx.fillRect(-13, -22 + Math.abs(walk) * 0.6, 4, 8); ctx.fillRect(9, -22 - Math.abs(walk) * 0.6, 4, 8);
+  ctx.fillStyle = '#ffcf9f'; ctx.beginPath(); ctx.arc(0, -27, 6.6, 0, 7); ctx.fill();
+  ctx.fillStyle = shirt; ctx.beginPath(); ctx.arc(0, -28.5, 6.6, Math.PI, 0); ctx.fill();
+  ctx.fillRect(0, -30.5, 11, 3);
+  drawStar(-2.5, -29, 2.6, '#ffd166');
+  ctx.fillStyle = '#20242e'; ctx.fillRect(3.4, -27.5, 2.2, 2.6);
+  ctx.restore();
+  if (p.sparkleT > 0){
+    for (var i = 0; i < 3; i++){
+      var a = timeNow * 5 + i * 2.1;
+      drawStar(cx + Math.cos(a) * (p.w * 0.8), feet - p.h / 2 + Math.sin(a) * (p.h * 0.6), 4.5, ['#ffd166','#ff5d8f','#7bf1a8'][i]);
+    }
+  }
+  if (p.gliding){ ctx.fillStyle = 'rgba(207,232,255,.9)'; ctx.beginPath(); ctx.ellipse(cx - p.face * 16, feet - p.h - 2, 9, 4, -0.5 * p.face, 0, 7); ctx.fill(); }
+}
+function drawEnemy(e){
+  var x = e.x - cam.x, y = e.y, cx = x + e.w / 2, feet = y + e.h;
+  if (e.kind === 'w'){
+    ctx.fillStyle = '#8d99ae'; ctx.beginPath(); ctx.ellipse(cx, feet - 12, 16, 13, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#6c7686';
+    ctx.beginPath(); ctx.arc(cx - 9, feet - 24, 5, 0, 7); ctx.arc(cx + 9, feet - 24, 5, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx + e.dir * 6 - 3, feet - 14, 3, 0, 7); ctx.arc(cx + e.dir * 6 + 4, feet - 14, 3, 0, 7); ctx.fill();
+    ctx.fillStyle = '#20242e'; ctx.beginPath(); ctx.arc(cx + e.dir * 6 - 3, feet - 14, 1.5, 0, 7); ctx.arc(cx + e.dir * 6 + 4, feet - 14, 1.5, 0, 7); ctx.fill();
+    ctx.fillStyle = '#5b6472'; ctx.fillRect(cx - 13, feet - 3, 9, 3); ctx.fillRect(cx + 4, feet - 3, 9, 3);
+  } else if (e.kind === 's'){
+    if (e.state === 'walk'){
+      ctx.fillStyle = '#7bc96f'; rr(x + 2, feet - 12, e.w - 4, 12, 6); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + e.dir * 13, feet - 14, 6, 0, 7); ctx.fill();
+      ctx.fillStyle = '#20242e'; ctx.beginPath(); ctx.arc(cx + e.dir * 15, feet - 16, 1.6, 0, 7); ctx.fill();
+      ctx.fillStyle = '#b5651d'; ctx.beginPath(); ctx.arc(cx - e.dir * 4, feet - 15, 11, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#7a3f0e'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx - e.dir * 4, feet - 15, 6, 0.5, 4.5); ctx.stroke();
+    } else {
+      var wob = (e.state === 'shell' && e.timer < 2) ? Math.sin(timeNow * 18) * 2 : 0;
+      ctx.save(); ctx.translate(cx + wob, feet - 10);
+      if (e.state === 'shellmove') ctx.rotate(e.x * 0.05 * e.dir);
+      ctx.fillStyle = '#b5651d'; ctx.beginPath(); ctx.arc(0, 0, 13, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#7a3f0e'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, 0, 8, 0.3, 4.2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, 3.5, 1.2, 5.6); ctx.stroke();
+      ctx.restore();
+    }
+  } else if (e.kind === 'h'){
+    var sq = e.onGround ? 0.82 : 1.08;
+    ctx.save(); ctx.translate(cx, feet); ctx.scale(1 / sq, sq);
+    ctx.fillStyle = '#9b5de5'; ctx.beginPath(); ctx.ellipse(0, -13, 14, 12, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-5, -26, 4, 0, 7); ctx.arc(5, -26, 4, 0, 7); ctx.fill();
+    ctx.fillStyle = '#20242e'; ctx.beginPath(); ctx.arc(-5 + e.dir, -26, 2, 0, 7); ctx.arc(5 + e.dir, -26, 2, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#7a3fb8'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-10, -4); ctx.lineTo(-16, 0); ctx.moveTo(10, -4); ctx.lineTo(16, 0); ctx.stroke();
+    ctx.restore();
+  }
+}
+function drawItem(it){
+  var cx = it.x + 15 - cam.x, cy = it.y + 15;
+  if (it.kind === 'berry'){
+    ctx.fillStyle = '#e63946'; ctx.beginPath(); ctx.arc(cx, cy + 2, 12, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.arc(cx - 4, cy - 2, 4, 0, 7); ctx.fill();
+    ctx.fillStyle = '#37d67a'; ctx.beginPath(); ctx.ellipse(cx + 3, cy - 11, 7, 3.6, -0.5, 0, 7); ctx.fill();
+  } else if (it.kind === 'flower'){
+    ctx.fillStyle = '#ff9f43';
+    for (var i = 0; i < 6; i++){ var a = i * Math.PI / 3 + timeNow * 1.5; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * 8, cy + Math.sin(a) * 8, 6, 0, 7); ctx.fill(); }
+    ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.arc(cx, cy, 6.5, 0, 7); ctx.fill();
+  } else {
+    ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.arc(cx, cy, 11, 0, 7); ctx.fill();
+    ctx.fillStyle = world.def.sky[0]; ctx.beginPath(); ctx.arc(cx + 5, cy - 3, 9, 0, 7); ctx.fill();
+    drawStar(cx - 9, cy - 10, 4, '#ffe66d'); drawStar(cx + 10, cy + 9, 3.4, '#ffe66d');
+  }
+}
+function draw(){
+  if (!world) return;
+  ctx.clearRect(0, 0, VIEW_W, VIEW_H);
+  drawBackground();
+  var tx0 = Math.max(0, Math.floor(cam.x / TILE) - 1), tx1 = Math.min(world.w - 1, tx0 + 26);
+  for (var ty = 0; ty < ROWS; ty++)
+    for (var tx = tx0; tx <= tx1; tx++){
+      var c = world.grid[ty][tx];
+      if (c !== '.') drawTile(c, tx * TILE - cam.x, ty * TILE, tx, ty);
+    }
+  drawGate();
+  /* coins */
+  world.coins.forEach(function(cn){
+    if (cn.taken) return;
+    var cx = cn.bx + cn.ox - cam.x, cy = cn.by + cn.oy;
+    if (cx < -20 || cx > VIEW_W + 20) return;
+    var sq = Math.abs(Math.cos(timeNow * 4 + cn.bx * 0.04)) * 0.65 + 0.35;
+    ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.ellipse(cx, cy, 9 * sq, 10, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffedb0'; ctx.beginPath(); ctx.ellipse(cx, cy, 5 * sq, 6, 0, 0, 7); ctx.fill();
+  });
+  /* moving platforms */
+  world.plats.forEach(function(pl){
+    var x = pl.x - cam.x;
+    ctx.fillStyle = '#8a5a2b'; rr(x, pl.y, pl.w, pl.h, 6); ctx.fill();
+    ctx.fillStyle = '#d9a05b'; ctx.fillRect(x, pl.y, pl.w, 5);
+    ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(x + 8, pl.y + 9, pl.w - 16, 3);
+  });
+  world.items.forEach(drawItem);
+  world.enemies.forEach(function(e){ if (!e.dead) drawEnemy(e); });
+  world.embers.forEach(function(em){
+    var cx = em.x + 7 - cam.x, cy = em.y + 7, fl = 1 + Math.sin(timeNow * 30 + em.x) * 0.15;
+    ctx.fillStyle = '#ff6b35'; ctx.beginPath(); ctx.arc(cx, cy, 8 * fl, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.arc(cx, cy, 4 * fl, 0, 7); ctx.fill();
+  });
+  if (player && state !== 'menu') drawPlayer();
+  /* particles */
+  particles.forEach(function(pt){
+    if (!pt.on) return;
+    ctx.globalAlpha = Math.max(0, pt.life / pt.max);
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(pt.x - cam.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+  });
+  ctx.globalAlpha = 1;
+  /* popups */
+  ctx.font = '800 17px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  popups.forEach(function(pp){
+    ctx.globalAlpha = Math.min(1, pp.life * 2);
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,16,4,.8)';
+    ctx.strokeText(pp.text, pp.x - cam.x, pp.y);
+    ctx.fillStyle = pp.color; ctx.fillText(pp.text, pp.x - cam.x, pp.y);
+  });
+  ctx.globalAlpha = 1;
+}
+
+/* ============================================================================
+   OVERLAYS & PANELS
+   ============================================================================ */
+var overlay = document.getElementById('overlay');
+var overlayCard = document.getElementById('overlayCard');
+function showOverlay(html){ overlayCard.innerHTML = html; overlay.hidden = false; }
+function hideOverlay(){ overlay.hidden = true; }
+function showMenu(){
+  state = 'menu';
+  var li = levelInfo(save.meta.lifetime);
+  var grid = '';
+  for (var i = 0; i < Math.min(save.unlocked || 1, LEVELS.length); i++)
+    grid += '<button type="button" class="btn" data-lvl="' + i + '">Level ' + (i + 1) + ' — ' + LEVELS[i].name + '<br><small>par ' + fmtTime(LEVELS[i].par) + '</small></button>';
+  showOverlay(
+    '<div style="font-size:2.4rem">⭐</div><h2>Starlight Leap</h2>' +
+    '<p>Run, jump and stomp through <b>4 hand-built levels</b> as Nova the Star Hopper. Bump Glow Blocks, grow with a Sun Berry, toss embers, and bowl shells through critters to reach the star gate.</p>' +
+    '<p><b>Worked example:</b> tap JUMP again right as you land on a Pebble Pup to bounce twice as high — chain stomps to reach the high coins.</p>' +
+    '<p>Best score <b>' + save.best + '</b> · Bank <b>' + save.meta.bank + ' Star Coins</b> · Leap Level <b>' + li.level + '</b></p>' +
+    '<p><button type="button" class="btn primary big" id="ovStart">▶ START</button></p>' +
+    '<div class="lvl-grid">' + grid + '</div>' +
+    '<p style="font-size:.85rem">Arrows / WASD to run · Space to jump (hold = higher) · X / F to toss embers · P pauses. On touch screens use the on-screen pads.</p>');
+  document.getElementById('ovStart').addEventListener('click', function(){ startRun(0); });
+  var btns = overlayCard.querySelectorAll('[data-lvl]');
+  for (var b = 0; b < btns.length; b++) btns[b].addEventListener('click', function(){ startRun(parseInt(this.getAttribute('data-lvl'), 10)); });
+  document.getElementById('ovStart').focus();
+}
+function showIntro(respawn){
+  state = 'intro';
+  var L = LEVELS[run.levelIdx];
+  showOverlay(
+    '<div style="font-size:2rem">🌟</div><h2>Level ' + (run.levelIdx + 1) + ' — ' + L.name + '</h2>' +
+    '<p>' + (respawn ? 'Ouch — one life down. <b>' + run.lives + (run.lives === 1 ? ' life' : ' lives') + ' left.</b> ' : '') +
+    'Reach the star gate. Par time <b>' + fmtTime(L.par) + '</b> — beat it for a time bonus.</p>' +
+    '<p>Lives <b>' + run.lives + '</b> · Coins <b>' + run.coins + '</b> · Score <b>' + run.score + '</b></p>' +
+    '<p><button type="button" class="btn primary big" id="ovGo">▶ ' + (respawn ? 'Try again' : 'Leap!') + '</button></p>');
+  document.getElementById('ovGo').addEventListener('click', function(){ hideOverlay(); state = 'play'; });
+  document.getElementById('ovGo').focus();
+}
+function setPause(on){
+  if (on && state === 'play'){
+    state = 'pause';
+    showOverlay('<h2>⏸ Paused</h2><p>Take a breath — the meadow waits.</p>' +
+      '<p><button type="button" class="btn primary big" id="ovResume">▶ Resume</button></p>' +
+      '<p><button type="button" class="btn" id="ovRestart">↺ Restart level</button> <button type="button" class="btn" id="ovMenu3">Level select</button></p>');
+    document.getElementById('ovResume').addEventListener('click', function(){ setPause(false); });
+    document.getElementById('ovRestart').addEventListener('click', function(){ hideOverlay(); loadLevel(run.levelIdx, 0); state = 'play'; });
+    document.getElementById('ovMenu3').addEventListener('click', showMenu);
+    document.getElementById('pauseBtn').textContent = '▶ Resume';
+  } else if (!on && state === 'pause'){
+    hideOverlay(); state = 'play';
+    document.getElementById('pauseBtn').textContent = '⏸ Pause';
+  }
+}
+document.getElementById('pauseBtn').addEventListener('click', function(){
+  if (state === 'play') setPause(true); else if (state === 'pause') setPause(false);
+});
+document.getElementById('restartBtn').addEventListener('click', function(){
+  if (run && (state === 'play' || state === 'pause')){ hideOverlay(); loadLevel(run.levelIdx, 0); state = 'play'; document.getElementById('pauseBtn').textContent = '⏸ Pause'; }
+});
+/* panels: opening one pauses the game; closing resumes */
+var panelPause = false;
+function hidePanels(){ ['howPanel','shopPanel','boostPanel'].forEach(function(id){ document.getElementById(id).hidden = true; }); }
+function openPanel(id){
+  var wasHidden = document.getElementById(id).hidden;
+  hidePanels();
+  if (!wasHidden){ closePanels(); return; }
+  document.getElementById(id).hidden = false;
+  if (state === 'play'){ state = 'pause'; panelPause = true; }
+}
+function closePanels(){
+  hidePanels();
+  if (panelPause && state === 'pause'){ state = 'play'; panelPause = false; }
+}
+document.getElementById('howBtn').addEventListener('click', function(){ openPanel('howPanel'); });
+document.getElementById('howClose').addEventListener('click', closePanels);
+document.getElementById('shopBtn').addEventListener('click', function(){ renderShop(); openPanel('shopPanel'); });
+document.getElementById('shopClose').addEventListener('click', closePanels);
+document.getElementById('boostBtn').addEventListener('click', function(){ renderBoosts(); openPanel('boostPanel'); });
+document.getElementById('boostClose').addEventListener('click', closePanels);
+
+/* ---------- in-game upgrade shop (Star Coins) ---------- */
+var SHOP_ITEMS = [
+  { id:'magnet', name:'Magnet Charm', cost:250, desc:'Coins drift toward Nova from a full tile away.' },
+  { id:'boots', name:'Spring Boots', cost:300, desc:'+10% jump height on every jump, forever.' },
+  { id:'feather', name:'Feather Fall', cost:350, desc:'Hold JUMP while falling to glide across wide pits.' },
+  { id:'heart', name:'Extra Heart Start', cost:500, desc:'Begin every game with 4 lives instead of 3.' },
+  { id:'ember2', name:'Ember ×2', cost:600, desc:'Ember Toss throws two bouncing embers at once.' },
+  { id:'golden', name:'Golden Touch', cost:750, desc:'+25% Star Coins on everything you earn by playing.' }
+];
+var shopNoteMsg = '';
+function renderShop(){
+  document.getElementById('shopBank').textContent = save.meta.bank;
+  var wrap = document.getElementById('shopItems');
+  var html = shopNoteMsg ? '<p style="color:var(--accent);font-weight:700">' + shopNoteMsg + '</p>' : '';
+  SHOP_ITEMS.forEach(function(it){
+    var has = owned(it.id);
+    html += '<div class="shop-item"><div class="info"><div class="nm">' + it.name + '</div><div class="ds">' + it.desc + '</div></div>' +
+      (has ? '<button type="button" class="btn" disabled>Owned ✓</button>'
+           : '<button type="button" class="btn primary" data-shop="' + it.id + '">Buy — ' + it.cost + ' ⭐</button>') + '</div>';
+  });
+  wrap.innerHTML = html;
+  var buys = wrap.querySelectorAll('[data-shop]');
+  for (var i = 0; i < buys.length; i++) buys[i].addEventListener('click', function(){
+    var id = this.getAttribute('data-shop');
+    var it = null;
+    SHOP_ITEMS.forEach(function(s){ if (s.id === id) it = s; });
+    if (!it || owned(id)) return;
+    if (save.meta.bank < it.cost){ shopNoteMsg = 'Not enough Star Coins for ' + it.name + ' — you need ' + (it.cost - save.meta.bank) + ' more. Coins, stomps and level clears all pay Star Coins.'; renderShop(); return; }
+    save.meta.bank -= it.cost;
+    save.meta.owned[id] = true;
+    persist();
+    shopNoteMsg = '✅ ' + it.name + ' is yours — forever.';
+    renderShop();
+  });
+}
+/* ---------- boost packs (paid shortcut; links open when payments go live) ---------- */
+var PACK_LINKS = {};   /* STORE_LINKS.packs — one Stripe link per amount, added when payments go live */
+var BOOST_PACKS = [
+  { id:'boost-099', price:'0.99', amount:150 },
+  { id:'boost-499', price:'4.99', amount:900 },
+  { id:'boost-999', price:'9.99', amount:2000, tag:'Best Value' },
+  { id:'boost-1999', price:'19.99', amount:4600 }
+];
+function renderBoosts(){
+  var wrap = document.getElementById('boostItems');
+  wrap.innerHTML = '';
+  BOOST_PACKS.forEach(function(pack){
+    var row = document.createElement('div');
+    row.className = 'shop-item';
+    var info = document.createElement('div');
+    info.className = 'info';
+    info.innerHTML = '<div class="nm">' + pack.amount + ' Star Coins' + (pack.tag ? ' <span style="color:var(--accent)">· ' + pack.tag + '</span>' : '') + '</div>' +
+      '<div class="ds">Goes straight into your bank and spends exactly like earned Star Coins.</div>';
+    var btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'btn buy primary';
+    btn.textContent = 'Buy — $' + pack.price;
+    btn.setAttribute('data-boost-pack', pack.id);
+    btn.addEventListener('click', function(){
+      var link = PACK_LINKS[pack.amount];
+      if (link){ window.location.href = link; return; }
+      document.getElementById('boostNote').textContent =
+        'The ' + pack.amount + ' Star Coins pack ($' + pack.price + ') opens when payments go live — everything here can also be earned by playing. Buying is only a shortcut, never a requirement.';
+    });
+    row.appendChild(info); row.appendChild(btn);
+    wrap.appendChild(row);
+  });
+}
+
+/* ---------- HUD ---------- */
+var hudCache = {};
+function setHud(id, v){ if (hudCache[id] !== v){ hudCache[id] = v; document.getElementById(id).textContent = v; } }
+function updateHUD(){
+  setHud('hudScore', run ? run.score : 0);
+  setHud('hudCoins', run ? run.coins : 0);
+  setHud('hudLives', run ? run.lives : (owned('heart') ? 4 : 3));
+  setHud('hudTime', fmtTime(elapsed));
+  setHud('hudLevel', run ? (run.levelIdx + 1) + ' · ' + LEVELS[run.levelIdx].name : '—');
+  setHud('hudBank', save.meta.bank);
+  var li = levelInfo(save.meta.lifetime);
+  setHud('levelLabel', 'Leap Level ' + li.level + (li.next ? ' — ' + save.meta.lifetime + ' / ' + li.next + ' Star Coins earned' : ' — max level!'));
+  document.getElementById('levelFill').style.width = Math.round(li.frac * 100) + '%';
+}
+
+/* ============================================================================
+   MAIN LOOP & BOOT
+   ============================================================================ */
+var lastTs = 0;
+function frame(ts){
+  requestAnimationFrame(frame);
+  var dt = Math.min(0.033, lastTs ? (ts - lastTs) / 1000 : 0.016);
+  lastTs = ts;
+  if (state === 'play') update(dt);
+  if (state !== 'pause'){
+    timeNow += dt;
+    if (world){
+      for (var k in world.bumps){ world.bumps[k] += dt; if (world.bumps[k] > 0.2) delete world.bumps[k]; }
+    }
+    for (var i = popups.length - 1; i >= 0; i--){ popups[i].y -= 42 * dt; popups[i].life -= dt; if (popups[i].life <= 0) popups.splice(i, 1); }
+    particles.forEach(function(pt){
+      if (!pt.on) return;
+      pt.life -= dt; if (pt.life <= 0){ pt.on = false; return; }
+      pt.vy += pt.grav * dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+    });
+  }
+  draw();
+  updateHUD();
+}
+persist();               /* create the save on first visit so progress & grandfathering stick */
+loadLevel(0, 0);         /* menu backdrop */
+showMenu();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

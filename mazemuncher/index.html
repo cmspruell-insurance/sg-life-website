@@ -1,0 +1,1100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Maze Muncher — chase the Gloomies, bank the Munch</title>
+<meta name="description" content="Munch every dot in the maze, dodge the four Gloomies, flip the hunt with power pellets and bank Munch that never resets. A fast little maze-chase that keeps what you earn.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🟡</text></svg>">
+<meta property="og:title" content="Maze Muncher — chase the Gloomies, bank the Munch">
+<meta property="og:description" content="Munch every dot, dodge the four Gloomies, flip the hunt with power pellets and bank Munch that never resets.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://www.sglifeinsurance.com/mazemuncher/">
+<meta name="twitter:card" content="summary">
+<style>
+  :root{
+    --bg:#070912; --ink:#f2ead8; --muted:#9aa3c7; --accent:#ffd166;
+    --on-accent:#231a04; --panel:#141830; --panel2:#1d2242;
+    --ok:#37d67a; --bad:#ef476f;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5;min-height:100vh;overflow-x:hidden;}
+  .wrap{max-width:560px;margin:0 auto;padding:0 12px 8px;}
+  header{padding:14px 0 0;text-align:center;}
+  .logo{font-size:30px;font-weight:800;letter-spacing:-0.5px;}
+  .logo span{color:var(--accent);}
+  .pitch{text-align:center;font-size:15px;color:var(--muted);max-width:460px;margin:4px auto;}
+  .hud{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:10px 0 4px;}
+  .hud .stat{background:var(--panel);border-radius:12px;padding:6px 11px;font-size:14px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.3);}
+  .hud .stat small{display:block;font-size:10px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;}
+  .level-row{max-width:440px;margin:2px auto 6px;text-align:center;font-size:13px;color:var(--muted);}
+  .level-bar{height:8px;background:var(--panel);border-radius:99px;overflow:hidden;margin-top:4px;}
+  .level-fill{height:100%;background:var(--accent);border-radius:99px;transition:width .4s;}
+  #stage{position:relative;width:min(94vw,456px);margin:4px auto;}
+  canvas#game{display:block;width:100%;height:auto;background:#05060f;border-radius:14px;box-shadow:0 0 0 2px #232a52,0 12px 34px rgba(0,0,0,.5);touch-action:none;user-select:none;}
+  #bigOverlay{position:absolute;inset:0;background:rgba(5,6,18,.9);display:flex;align-items:center;justify-content:center;border-radius:14px;z-index:5;padding:16px;}
+  #bigOverlay[hidden]{display:none;}
+  .ov-card{text-align:center;max-width:400px;}
+  .ov-card h2{font-size:1.65rem;margin:.1em 0 .25em;}
+  .ov-card p{font-size:.95rem;color:var(--ink);margin:.35em 0;line-height:1.5;}
+  .ov-card p.example{background:var(--panel2);border-radius:12px;padding:9px 12px;font-size:.9rem;}
+  .big-start{background:var(--accent);color:var(--on-accent);font-weight:800;border:none;border-radius:999px;padding:18px 46px;font-size:1.45rem;cursor:pointer;min-height:64px;margin-top:12px;box-shadow:0 10px 26px rgba(255,209,102,.35);font-family:inherit;}
+  .big-start:active{transform:scale(.97);}
+  .controls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0 4px;}
+  .btn{background:var(--panel);color:var(--ink);border:none;border-radius:999px;padding:11px 18px;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.3);font-family:inherit;touch-action:manipulation;min-height:48px;}
+  .btn:active{transform:scale(.97);}
+  .btn.primary{background:var(--accent);color:var(--on-accent);}
+  .btn:disabled{opacity:.45;cursor:not-allowed;transform:none;}
+  #msg{text-align:center;min-height:24px;font-size:15px;font-weight:700;color:var(--accent);margin:2px 0;}
+  #dpad{display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(3,56px);gap:6px;justify-content:center;margin:8px auto 2px;}
+  #dpad button{background:var(--panel2);color:var(--ink);border:1px solid #2c3050;border-radius:14px;font-size:22px;cursor:pointer;touch-action:manipulation;font-family:inherit;}
+  #dpad button:active{background:var(--accent);color:var(--on-accent);}
+  #dpad .sp{background:transparent;border:none;cursor:default;}
+  .panel{background:var(--panel);border-radius:16px;padding:18px;margin:12px 0;box-shadow:0 2px 10px rgba(0,0,0,.3);font-size:15px;}
+  .panel h3{font-size:18px;margin-bottom:8px;}
+  .panel p{margin-bottom:8px;color:var(--muted);}
+  .panel p b{color:var(--ink);}
+  .shop-item{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid #232850;}
+  .shop-item:last-child{border-bottom:none;}
+  .shop-item .info{flex:1;}
+  .shop-item .info .nm{font-weight:800;font-size:16px;}
+  .shop-item .info .ds{font-size:13px;color:var(--muted);}
+  .shop-item .buy{white-space:nowrap;}
+  .save-note{font-size:13.5px;color:var(--ok);font-weight:700;}
+  .workshop{text-align:center;margin:14px 0 4px;}
+  .workshop a{color:var(--accent);font-weight:700;text-decoration:none;}
+  footer{text-align:center;font-size:13px;color:var(--muted);padding:10px 0 22px;}
+  #flashMsg{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font-size:2rem;font-weight:900;color:var(--accent);text-shadow:0 3px 14px rgba(0,0,0,.7);pointer-events:none;z-index:4;opacity:0;transition:opacity .18s;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">Maze <span>Muncher</span></div>
+    <p class="pitch">Munch every dot, dodge the Gloomies, flip the hunt — and bank Munch that never resets.</p>
+  </header>
+
+  <div class="hud">
+    <div class="stat"><small>Score</small><span id="score">0</span></div>
+    <div class="stat"><small>Best</small><span id="best">0</span></div>
+    <div class="stat"><small>Level</small><span id="lvl">1</span></div>
+    <div class="stat"><small>Lives</small><span id="lives">●●●</span></div>
+    <div class="stat"><small>Munch bank</small><span id="bank">0</span></div>
+  </div>
+  <div class="level-row"><span id="levelLabel">Muncher Level 1</span><div class="level-bar"><div class="level-fill" id="levelFill" style="width:0%"></div></div></div>
+
+  <div id="stage">
+    <canvas id="game" width="456" height="504"></canvas>
+    <div id="flashMsg"></div>
+    <div id="bigOverlay">
+      <div class="ov-card" id="ovCard"></div>
+    </div>
+  </div>
+  <div id="msg">Ready when you are!</div>
+
+  <div id="dpad" aria-label="Direction pad">
+    <span class="sp"></span><button type="button" data-dir="up" aria-label="Up">▲</button><span class="sp"></span>
+    <button type="button" data-dir="left" aria-label="Left">◀</button><span class="sp"></span><button type="button" data-dir="right" aria-label="Right">▶</button>
+    <span class="sp"></span><button type="button" data-dir="down" aria-label="Down">▼</button><span class="sp"></span>
+  </div>
+
+  <div class="controls">
+    <button type="button" class="btn primary" id="startBtn">▶ Start</button>
+    <button type="button" class="btn" id="pauseBtn">⏸ Pause</button>
+    <button type="button" class="btn" id="howBtn">❓ How to play</button>
+    <button type="button" class="btn" id="shopBtn">⬆ Shop</button>
+  </div>
+
+  <div class="panel" id="howPanel" hidden>
+    <h3>❓ How to play</h3>
+    <p>🟡 <b>Munch every dot</b> in the maze to clear the level. Arrow keys, WASD, swipe, or the on-screen pad all steer — tap a direction early and you'll turn the moment you can.</p>
+    <p>👻 <b>Four Gloomies</b> hunt you, each its own way: Rascal chases you head-on, Rosie cuts you off, Bolt swings wide off Rascal, and Shylo backs off when he gets close.</p>
+    <p class="example">⭐ <b>Worked example:</b> eat a glowing power pellet, then chase the blue Gloomie before it flashes back — blue Gloomies are worth 200, then 400, 800, 1600 in a row!</p>
+    <p>🍓 A <b>Star Berry</b> pops up mid-maze after 70 and 160 munches — grab it fast for bonus points. Every point you score is also <b>Munch</b> in your bank, and your bank <b>never resets</b>.</p>
+    <button type="button" class="btn" id="howClose">Close</button>
+  </div>
+
+  <div class="panel" id="shopPanel" hidden>
+    <h3>⬆ Upgrade Shop — spend your Munch</h3>
+    <p>Permanent upgrades last forever. Your bank: <b><span id="shopBank">0</span> Munch</b></p>
+    <p class="save-note">💾 Your items and progress save automatically.</p>
+    <div id="shopItems"></div>
+    <h3 style="margin-top:16px;">⚡ Munch packs</h3>
+    <p>Short on Munch? Packs top up your bank with the same Munch you earn by playing. <b>Buying is only a shortcut, never a requirement</b> — everything here can be earned by playing. Bought Munch spends like earned Munch but does <b>not</b> raise your Muncher Level.</p>
+    <div id="shopPacks"></div>
+    <p class="save-note" id="packNote"></p>
+    <button type="button" class="btn" id="shopClose" style="margin-top:12px;">Close shop</button>
+  </div>
+
+  <section class="workshop">
+    <p class="workshop-main"><a href="https://www.sglifeinsurance.com/apps/">More Life Apps</a> · <a href="https://www.sglifeinsurance.com/games/">Play Games</a></p>
+  </section>
+  <footer>Maze Muncher — a speedy little maze-chase that keeps what you earn.<br>Made in Las Vegas.</footer>
+</div>
+
+<script>
+/* ============================================================================
+   STORE MODULE — $6.99 full-game unlock + direct-buy upgrade shelf +
+   pending-purchase fallback. Injected before the game's own script so all
+   crediting lands in localStorage BEFORE the game loads its save.
+   Crediting rules (never double-credit):
+     - A purchase is credited when proven by the Stripe return URL param
+       (?pack= / ?item= / ?unlock=1) together with its pending record, OR by
+       the paid-return marker the /thankyou/ page writes after a real payment,
+       OR (first sighting only) by a bare return param.
+     - A pending record with NO return param and NO marker was an abandoned
+       checkout — it is discarded UNcredited. Nothing paid is ever lost, and
+       nothing unpaid is ever credited.
+   ============================================================================ */
+(function(){
+  var CFG = {
+    name: 'Maze Muncher',
+    saveKey: 'mazemuncher-save-v1',
+    altKeys: [],
+    perks: ['The whole game — every level, every maze, all four Gloomies', 'Unlimited play, forever — no energy, no timers', 'Your Munch bank, items and purchases save automatically', 'Yours forever on this device — one payment, no subscription'],
+    defaultSave: function(){ return { best:0, meta:{ bank:0, lifetime:0, owned:{} }, game:null }; },
+    items: [
+    { id:'berryMagnet', name:'Berry Magnet', price:'1.99', desc:'The Star Berry slowly drifts toward you while it is on the maze.', effects:[{ owned:'berryMagnet' }] },
+    { id:'longFright', name:'Long Fright', price:'2.99', desc:'Power pellets keep the Gloomies frightened 2 seconds longer.', effects:[{ owned:'longFright' }] },
+    { id:'speedBoots', name:'Speed Boots', price:'2.99', desc:'You move 8% faster, every level, forever.', effects:[{ owned:'speedBoots' }] },
+    { id:'magnetSnacks', name:'Magnet Snacks', price:'3.99', desc:'Dots right next to you (1 tile) get munched automatically.', effects:[{ owned:'magnetSnacks' }] },
+    { id:'goldenGut', name:'Golden Gut', price:'3.99', desc:'Eaten Gloomies are worth double points.', effects:[{ owned:'goldenGut' }] },
+    { id:'extraLife', name:'Extra Life Charm', price:'4.99', desc:'Start every game with 4 lives instead of 3.', effects:[{ owned:'extraLife' }] }
+    ]
+  };
+  var STORE_LINKS = {
+    /* UNLOCK_LINK: the $6.99 full-game unlock — Stripe link whose redirect returns ?unlock=1 */
+    unlock: '', /* UNLOCK_LINK */
+    /* ITEM LINKS: one Stripe link per item id — each redirect returns ?item=<id> */
+    items: { berryMagnet: '', longFright: '', speedBoots: '', magnetSnacks: '', goldenGut: '', extraLife: '' },
+    /* PACK LINKS: one Stripe link per pack amount — each redirect returns ?pack=<amount> */
+    packs: {} /* PACK_LINKS */
+  };
+  var LS = null;
+  try { LS = window.localStorage; } catch(e){}
+  if (!LS) return;
+  function get(k){ try { return LS.getItem(k); } catch(e){ return null; } }
+  function set(k, v){ try { LS.setItem(k, v); } catch(e){} }
+  function del(k){ try { LS.removeItem(k); } catch(e){} }
+  function parseObj(s, fb){ try { var v = JSON.parse(s); return (v && typeof v === 'object') ? v : fb; } catch(e){ return fb; } }
+
+  var SAVE_KEY = CFG.saveKey;
+  var UNLOCK_KEY = SAVE_KEY + ':unlock-v1';
+  var PENDING_KEY = SAVE_KEY + ':pending-v1';
+  var slug = '';
+  try { slug = (location.pathname.split('/')[1] || ''); } catch(e){}
+  var MARKER_KEY = 'store-paid:' + slug;
+  var PACK_AMOUNTS = [150, 900, 2000, 4600];
+  var PACK_BY_PRICE = { '0.99':150, '4.99':900, '9.99':2000, '19.99':4600 };
+  var itemById = {};
+  CFG.items.forEach(function(it){ itemById[it.id] = it; });
+
+  /* ---------- unlock record / grandfathering ---------- */
+  var unlockRec = parseObj(get(UNLOCK_KEY), null);
+  if (!unlockRec){
+    var hasSave = !!get(SAVE_KEY);
+    if (!hasSave && CFG.altKeys) for (var i = 0; i < CFG.altKeys.length; i++){ if (get(CFG.altKeys[i])){ hasSave = true; break; } }
+    unlockRec = hasSave ? { state:'unlocked', via:'grandfather', receipts:{} }
+                        : { state:'locked', receipts:{} };
+    set(UNLOCK_KEY, JSON.stringify(unlockRec));
+  }
+  if (!unlockRec.receipts) unlockRec.receipts = {};
+  var unlocked = unlockRec.state === 'unlocked';
+
+  /* ---------- credit sources: URL params (P), thank-you marker (M), pending (D) ---------- */
+  var params = null;
+  try { params = new URLSearchParams(location.search); } catch(e){}
+  var P = {};
+  if (params){ ['pack','item','unlock'].forEach(function(k){ var v = params.get(k); if (v) P[k] = v; }); }
+  var M = parseObj(get(MARKER_KEY), {});
+  var D = parseObj(get(PENDING_KEY), {});
+  var hadMarker = !!get(MARKER_KEY);
+
+  var saveObj = null, dirty = false;
+  function loadSaveObj(){
+    if (saveObj) return saveObj;
+    saveObj = parseObj(get(SAVE_KEY), null);
+    if (!saveObj) saveObj = CFG.defaultSave ? CFG.defaultSave() : {};
+    if (!saveObj.meta || typeof saveObj.meta !== 'object') saveObj.meta = {};
+    if (!saveObj.meta.owned || typeof saveObj.meta.owned !== 'object') saveObj.meta.owned = {};
+    return saveObj;
+  }
+  function creditPack(amt){ var s = loadSaveObj(); s.meta.bank = (s.meta.bank|0) + amt; dirty = true; }
+  function creditItem(id){
+    var it = itemById[id]; if (!it) return;
+    var s = loadSaveObj();
+    it.effects.forEach(function(ef){
+      if (ef.owned){
+        if (ef.rank){ var cur = s.meta.owned[ef.owned]; s.meta.owned[ef.owned] = ((cur === true) ? 1 : (cur|0)) + 1; }
+        else s.meta.owned[ef.owned] = true;
+      } else if (ef.meta){ s.meta[ef.meta] = (s.meta[ef.meta]|0) + (ef.add|0); }
+    });
+    dirty = true;
+  }
+  function creditUnlock(){ unlocked = true; unlockRec.state = 'unlocked'; unlockRec.via = 'purchase'; }
+
+  var creditedNotes = [];
+  function resolve(kind, id, applyFn){
+    var k = kind + ':' + id;
+    var inP = (kind === 'pack' && P.pack === String(id)) || (kind === 'item' && P.item === id) || (kind === 'unlock' && P.unlock === '1');
+    var inM = (kind === 'pack' && M.pack === String(id)) || (kind === 'item' && M.item === id) || (kind === 'unlock' && M.unlock === '1');
+    var inD = !!D[k];
+    var credit = false;
+    if (inM) credit = true;                       /* thank-you marker = proof of payment */
+    else if (inP && inD) credit = true;           /* Stripe return for a purchase started here */
+    else if (inP && !unlockRec.receipts[k]) credit = true;  /* first-sighting bare return */
+    if (credit){ applyFn(); unlockRec.receipts[k] = 1; creditedNotes.push(k); }
+    if (inD) delete D[k];                          /* pending resolved either way — never twice */
+  }
+
+  /* packs */
+  var packIds = {};
+  if (P.pack && PACK_AMOUNTS.indexOf(parseInt(P.pack, 10)) >= 0) packIds[P.pack] = 1;
+  if (M.pack && PACK_AMOUNTS.indexOf(parseInt(M.pack, 10)) >= 0) packIds[M.pack] = 1;
+  Object.keys(D).forEach(function(k){ if (k.indexOf('pack:') === 0) packIds[k.slice(5)] = 1; });
+  Object.keys(packIds).forEach(function(amt){ resolve('pack', amt, function(){ creditPack(parseInt(amt, 10)); }); });
+  /* items */
+  var itemIds = {};
+  if (P.item && itemById[P.item]) itemIds[P.item] = 1;
+  if (M.item && itemById[M.item]) itemIds[M.item] = 1;
+  Object.keys(D).forEach(function(k){ if (k.indexOf('item:') === 0 && itemById[k.slice(5)]) itemIds[k.slice(5)] = 1; });
+  Object.keys(itemIds).forEach(function(id){ resolve('item', id, function(){ creditItem(id); }); });
+  /* unlock */
+  if (P.unlock === '1' || M.unlock === '1' || D['unlock:1']) resolve('unlock', '1', creditUnlock);
+
+  if (dirty) set(SAVE_KEY, JSON.stringify(saveObj));
+  del(PENDING_KEY);                                  /* every pending record was resolved above */
+  if (hadMarker) del(MARKER_KEY);
+  set(UNLOCK_KEY, JSON.stringify(unlockRec));
+
+  /* strip the crediting params so the game's own handlers cannot double-credit;
+     unrelated params (challenge links etc.) are preserved. */
+  if (params && (P.pack || P.item || P.unlock)){
+    try {
+      var kept = [];
+      params.forEach(function(v, k){ if (k !== 'pack' && k !== 'item' && k !== 'unlock') kept.push(encodeURIComponent(k) + '=' + encodeURIComponent(v)); });
+      history.replaceState(null, '', location.pathname + (kept.length ? '?' + kept.join('&') : '') + location.hash);
+    } catch(e){}
+  }
+
+  function writePending(kind, id){
+    var d = parseObj(get(PENDING_KEY), {});
+    d[kind + ':' + id] = { ts: Date.now() };
+    set(PENDING_KEY, JSON.stringify(d));
+  }
+  /* the game's own pack buttons: record a pending pack before it navigates to Stripe */
+  if (CFG.items.length){
+    document.addEventListener('click', function(ev){
+      var t = ev.target;
+      if (!t || !t.closest) return;
+      var btn = t.closest('[data-boost-pack]') || t.closest('#boostItems button, #shopPacks button');
+      if (!btn) return;
+      var m = /\$(\d+\.\d{2})/.exec(btn.textContent || '');
+      if (m && PACK_BY_PRICE[m[1]]) writePending('pack', String(PACK_BY_PRICE[m[1]]));
+    }, true);
+  }
+
+  /* ---------- DOM: unlock gate + store shelf ---------- */
+  function ready(fn){ if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn); else fn(); }
+  ready(function(){
+    var css = document.createElement('style');
+    css.textContent =
+      '.sg-lock{position:fixed;inset:0;z-index:99999;background:rgba(8,10,20,.93);display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto}' +
+      '.sg-card{background:#171a2e;color:#f2ead8;border:1px solid #3a3f63;border-radius:18px;max-width:440px;width:100%;padding:28px 24px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.5);font-family:inherit}' +
+      '.sg-card h2{margin:.2em 0 .1em;font-size:1.7rem}.sg-card h3{margin:.4em 0;font-size:1.25rem}' +
+      '.sg-price{font-size:2rem;font-weight:800;color:#ffd166;margin:.15em 0}' +
+      '.sg-card ul{text-align:left;margin:14px auto;max-width:340px;line-height:1.65;padding-left:20px}' +
+      '.sg-btn{display:inline-block;background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:14px 30px;font-size:1.08rem;cursor:pointer;min-height:48px}' +
+      '.sg-btn[disabled]{opacity:.55;cursor:default}' +
+      '.sg-note{font-size:.88rem;opacity:.85;margin-top:12px;line-height:1.5}' +
+      '.sg-storebtn{position:fixed;right:12px;bottom:12px;z-index:9000;background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:12px 18px;font-size:1rem;cursor:pointer;box-shadow:0 8px 22px rgba(0,0,0,.35)}' +
+      '.sg-panel{position:fixed;inset:0;z-index:9500;background:rgba(8,10,20,.88);display:flex;align-items:flex-start;justify-content:center;padding:22px 14px;overflow:auto}' +
+      '.sg-sheet{background:#171a2e;color:#f2ead8;border:1px solid #3a3f63;border-radius:18px;max-width:520px;width:100%;padding:22px 20px;font-family:inherit}' +
+      '.sg-item{display:flex;gap:12px;align-items:center;justify-content:space-between;border-top:1px solid #2c3050;padding:12px 0}' +
+      '.sg-item .nm{font-weight:700}.sg-item .ds{font-size:.88rem;opacity:.85;line-height:1.45}' +
+      '.sg-buy{background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:10px 16px;cursor:pointer;white-space:nowrap;min-height:44px}' +
+      '.sg-owned{background:#2c3050;color:#9fe8b1;font-weight:700;border:none;border-radius:999px;padding:10px 16px;white-space:nowrap}' +
+      '.sg-close{background:#2c3050;color:#f2ead8;border:none;border-radius:999px;padding:10px 20px;cursor:pointer;font-weight:700}' +
+      '.sg-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:9600;background:#1e3a24;color:#c9f5d2;border:1px solid #3f7a4d;border-radius:12px;padding:12px 18px;font-weight:700;box-shadow:0 10px 26px rgba(0,0,0,.4);max-width:92vw;text-align:center}';
+    document.head.appendChild(css);
+
+    if (creditedNotes.length){
+      var toast = document.createElement('div');
+      toast.className = 'sg-toast';
+      toast.textContent = '✅ Thank you! Your purchase was credited and saved.';
+      document.body.appendChild(toast);
+      setTimeout(function(){ if (toast.parentNode) toast.parentNode.removeChild(toast); }, 6000);
+    }
+
+    if (!unlocked){
+      var lock = document.createElement('div');
+      lock.className = 'sg-lock';
+      var perks = CFG.perks.map(function(p){ return '<li>' + p + '</li>'; }).join('');
+      lock.innerHTML = '<div class="sg-card">' +
+        '<div style="font-size:2.4rem">🔓</div>' +
+        '<h2>' + CFG.name + '</h2>' +
+        '<div class="sg-price">$6.99</div>' +
+        '<p style="margin:0">Unlock the full game — one payment, yours forever.<br>No subscription, no ads, no timers.</p>' +
+        '<ul>' + perks + '</ul>' +
+        '<button type="button" class="sg-btn" id="sgUnlockBtn">Unlock — $6.99</button>' +
+        '<p class="sg-note" id="sgUnlockNote">Your unlock saves on this device the moment you come back from checkout — even if you close the tab, it is never lost. Everything in the game can also be earned by playing; buying is only a shortcut, never a requirement.</p>' +
+        '</div>';
+      document.body.appendChild(lock);
+      document.addEventListener('keydown', function(ev){ ev.stopPropagation(); }, true);
+      document.getElementById('sgUnlockBtn').addEventListener('click', function(){
+        if (STORE_LINKS.unlock){ writePending('unlock', '1'); window.location.href = STORE_LINKS.unlock; }
+        else document.getElementById('sgUnlockNote').textContent = 'Payments open very soon — the unlock button goes live the moment checkout does. Thanks for your patience!';
+      });
+      return;
+    }
+
+    if (!CFG.items.length) return;
+    var sbtn = document.createElement('button');
+    sbtn.type = 'button'; sbtn.className = 'sg-storebtn'; sbtn.textContent = '🛒 Store';
+    document.body.appendChild(sbtn);
+    var panel = null;
+    function ownedCount(id){ var s = parseObj(get(SAVE_KEY), null); if (!s || !s.meta || !s.meta.owned) return 0; var v = s.meta.owned[id]; return v === true ? 1 : (v|0); }
+    function metaCount(f){ var s = parseObj(get(SAVE_KEY), null); if (!s || !s.meta) return 0; return s.meta[f]|0; }
+    function renderPanel(){
+      var sheet = panel.querySelector('.sg-sheet');
+      var html = '<h3 style="margin:.1em 0 .3em">🛒 ' + CFG.name + ' Store — upgrades, right now</h3>' +
+        '<p style="margin:.2em 0 6px;font-size:.92rem;opacity:.9">Buy the actual upgrades with real money — no pack-opening, no waiting. <b>Everything here can also be earned by playing</b>; buying is only a shortcut, never a requirement. Consumables are repeatable — buy as many times as you want. Purchases save automatically and are never lost.</p>';
+      CFG.items.forEach(function(it){
+        var owned = false, label = '';
+        if (it.rankOf){ var n = ownedCount(it.rankOf); label = n ? ('Rank ' + n + ' owned') : ''; }
+        else if (it.effects.length === 1 && it.effects[0].owned && !it.effects[0].rank){ owned = ownedCount(it.effects[0].owned) > 0; }
+        else if (it.effects.length === 1 && it.effects[0].meta){ label = 'You have ' + metaCount(it.effects[0].meta); }
+        html += '<div class="sg-item"><div><div class="nm">' + it.name + (it.tag ? ' <span style="color:#ffd166">· ' + it.tag + '</span>' : '') + '</div>' +
+          '<div class="ds">' + it.desc + (it.repeatable ? ' <i>Repeatable — buy as many times as you want.</i>' : '') + (label ? '<br><b>' + label + '</b>' : '') + '</div></div>' +
+          (owned ? '<button type="button" class="sg-owned" disabled>Owned ✓</button>'
+                 : '<button type="button" class="sg-buy" data-sg-item="' + it.id + '">Buy — $' + it.price + '</button>') + '</div>';
+      });
+      html += '<p class="sg-note" id="sgStoreNote"></p><button type="button" class="sg-close" id="sgStoreClose">Close</button>';
+      sheet.innerHTML = html;
+      sheet.querySelector('#sgStoreClose').addEventListener('click', function(){ panel.hidden = true; });
+      var buys = sheet.querySelectorAll('[data-sg-item]');
+      for (var i = 0; i < buys.length; i++) buys[i].addEventListener('click', function(){
+        var id = this.getAttribute('data-sg-item');
+        var link = STORE_LINKS.items[id];
+        if (link){ writePending('item', id); window.location.href = link; }
+        else sheet.querySelector('#sgStoreNote').textContent = 'That item opens when payments go live — and it can be earned by playing in the meantime.';
+      });
+    }
+    sbtn.addEventListener('click', function(){
+      if (!panel){
+        panel = document.createElement('div');
+        panel.className = 'sg-panel';
+        panel.innerHTML = '<div class="sg-sheet"></div>';
+        document.body.appendChild(panel);
+      }
+      panel.hidden = false;
+      renderPanel();
+    });
+  });
+})();
+
+</script>
+<script>
+'use strict';
+/* ================= Maze Muncher =================
+   Original maze-chase. All art code-drawn on canvas. Save shape is shared
+   with the STORE MODULE above: { best, meta:{ bank, lifetime, owned }, game }
+   Currency: Munch — every point scored is banked AND counted in lifetime.
+   Bank NEVER resets. Muncher Level comes from lifetime earned only. */
+
+/* PURE-LOGIC-START — maze data + Gloomie targeting (node-testable, no DOM) */
+var MAZE_ROWS = [
+  '###################',
+  '#........#........#',
+  '#o##.###.#.###.##o#',
+  '#.................#',
+  '#.##.#.#####.#.##.#',
+  '#....#...#...#....#',
+  '####.###.#.###.####',
+  '####.#.......#.####',
+  '####.#.##-##.#.####',
+  '       #GGG#       ',
+  '####.#.#####.#.####',
+  '####.#.......#.####',
+  '####.#.#####.#.####',
+  '#........#........#',
+  '#.##.###.#.###.##.#',
+  '#o.#.....P.....#.o#',
+  '##.#.#.#####.#.#.##',
+  '#....#...#...#....#',
+  '#.######.#.######.#',
+  '#.................#',
+  '###################'
+];
+var MW = 19, MH = 21;
+var DOOR = { x: 9, y: 8 };
+var HOUSE = { x: 9, y: 9 };
+var PLAYER_START = { x: 9, y: 15 };
+var BERRY_TILE = { x: 9, y: 11 };
+function mazeChar(x, y){ if (x < 0 || x >= MW || y < 0 || y >= MH) return ' '; return MAZE_ROWS[y].charAt(x); }
+function isWallTile(x, y){ return mazeChar(x, y) === '#'; }
+/* (1) direct chaser — targets the player's tile */
+function targetChaser(player){ return { x: player.tx, y: player.ty }; }
+/* (2) ambusher — targets 4 tiles ahead of the player's direction */
+function targetAmbusher(player){
+  return { x: player.tx + player.dir.x * 4, y: player.ty + player.dir.y * 4 };
+}
+/* (3) flanker — pivot 2 tiles ahead of the player, doubled off the chaser */
+function targetFlanker(player, chaser){
+  var px = player.tx + player.dir.x * 2, py = player.ty + player.dir.y * 2;
+  return { x: px * 2 - chaser.tx, y: py * 2 - chaser.ty };
+}
+/* (4) shy one — chases until within ~8 tiles, then retreats to its corner */
+function targetShy(ghost, player, corner){
+  var dx = ghost.tx - player.tx, dy = ghost.ty - player.ty;
+  if (dx * dx + dy * dy > 64) return { x: player.tx, y: player.ty };
+  return { x: corner.x, y: corner.y };
+}
+/* PURE-LOGIC-END */
+
+var SAVE_KEY = 'mazemuncher-save-v1';
+var DIRS = { up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } };
+var DIR_LIST = [DIRS.up, DIRS.left, DIRS.down, DIRS.right];
+
+var SHOP_ITEMS = [
+  { id: 'berryMagnet', name: 'Berry Magnet', cost: 600, price: '1.99', desc: 'The Star Berry slowly drifts toward you while it is on the maze.' },
+  { id: 'longFright', name: 'Long Fright', cost: 800, price: '2.99', desc: 'Power pellets keep the Gloomies frightened 2 seconds longer.' },
+  { id: 'speedBoots', name: 'Speed Boots', cost: 800, price: '2.99', desc: 'You move 8% faster, every level, forever.' },
+  { id: 'magnetSnacks', name: 'Magnet Snacks', cost: 1000, price: '3.99', desc: 'Dots right next to you (1 tile) get munched automatically.' },
+  { id: 'goldenGut', name: 'Golden Gut', cost: 1200, price: '3.99', desc: 'Eaten Gloomies are worth double points.' },
+  { id: 'extraLife', name: 'Extra Life Charm', cost: 1500, price: '4.99', desc: 'Start every game with 4 lives instead of 3.' }
+];
+/* PACK_LINKS: Stripe links land here per amount — empty = payments not live yet */
+var PACK_LINKS = {};
+var BOOST_PACKS = [
+  { id: 'boost-099', price: '0.99', amount: 150 },
+  { id: 'boost-499', price: '4.99', amount: 900 },
+  { id: 'boost-999', price: '9.99', amount: 2000, tag: 'Best Value' },
+  { id: 'boost-1999', price: '19.99', amount: 4600 }
+];
+
+/* ---------- save ---------- */
+function loadSave(){
+  var s = null;
+  try { s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) {}
+  if (!s || typeof s !== 'object') s = { best: 0, meta: { bank: 0, lifetime: 0, owned: {} }, game: null };
+  if (typeof s.best !== 'number') s.best = 0;
+  if (!s.meta || typeof s.meta !== 'object') s.meta = { bank: 0, lifetime: 0, owned: {} };
+  if (typeof s.meta.bank !== 'number') s.meta.bank = 0;
+  if (typeof s.meta.lifetime !== 'number') s.meta.lifetime = 0;
+  if (!s.meta.owned || typeof s.meta.owned !== 'object') s.meta.owned = {};
+  if (!('game' in s)) s.game = null;
+  return s;
+}
+var save = loadSave();
+var meta = save.meta;
+function persist(){ try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
+function owned(id){ return !!meta.owned[id]; }
+function levelInfo(lifetime){
+  var lvl = 1, acc = 0, need = 1000;
+  while (lifetime >= acc + need){ acc += need; lvl++; need = 1000 + (lvl - 1) * 750; }
+  return { level: lvl, into: lifetime - acc, need: need };
+}
+
+/* ---------- maze state ---------- */
+var dots = [];           /* MH x MW: 0 none, 1 dot, 2 power */
+var dotsLeft = 0, dotsEaten = 0;
+function buildMaze(){
+  dots = []; dotsLeft = 0; dotsEaten = 0;
+  for (var y = 0; y < MH; y++){
+    var row = [];
+    for (var x = 0; x < MW; x++){
+      var c = mazeChar(x, y);
+      if (c === '.'){ row.push(1); dotsLeft++; }
+      else if (c === 'o'){ row.push(2); dotsLeft++; }
+      else row.push(0);
+    }
+    dots.push(row);
+  }
+}
+function walkable(x, y, forGhost, gstate){
+  if (y < 0 || y >= MH) return false;
+  if (x < 0 || x >= MW) return y === 9; /* tunnel row */
+  var c = mazeChar(x, y);
+  if (c === '#') return false;
+  if (c === '-'){ return !!(forGhost && (gstate === 'leaving' || gstate === 'entering' || gstate === 'eyes')); }
+  if (c === 'G'){ return !!forGhost; }
+  return true;
+}
+
+/* ---------- entities ---------- */
+function mkPlayer(){
+  return { x: PLAYER_START.x + 0.5, y: PLAYER_START.y + 0.5, dir: { x: -1, y: 0 }, want: { x: -1, y: 0 }, speed: 7.4, halted: false, decided: -1, mouth: 0 };
+}
+var GHOST_DEFS = [
+  { name: 'Rascal', color: '#ef476f', corner: { x: 17, y: 1 }, kind: 'chaser', homeX: 9.5, release: 0 },
+  { name: 'Rosie', color: '#ff70a6', corner: { x: 1, y: 1 }, kind: 'ambusher', homeX: 8.5, release: 0.6 },
+  { name: 'Bolt', color: '#00c2d1', corner: { x: 17, y: 19 }, kind: 'flanker', homeX: 10.5, release: 4 },
+  { name: 'Shylo', color: '#ff9f1c', corner: { x: 1, y: 19 }, kind: 'shy', homeX: 9.5, release: 9 }
+];
+function mkGhost(def, idx){
+  return { def: def, idx: idx, x: def.homeX, y: HOUSE.y + 0.5, dir: { x: 0, y: -1 }, speed: 6.9,
+    state: idx === 0 ? 'leaving' : 'inhouse', halted: false, decided: -1, bob: Math.random() * 6.28, frightFlash: false };
+}
+var player = mkPlayer();
+var ghosts = [];
+
+/* ---------- game state ---------- */
+var state = 'ready'; /* ready | playing | paused | dying | levelclear | gameover */
+var score = 0, lives = 3, level = 1, extraLifeGiven = false;
+var frightTimer = 0, ghostChain = 0, modeIdx = 0, modeTimer = 0, houseTimer = 0;
+var berry = null, berrySpawned = [false, false];
+var deathTimer = 0, clearTimer = 0, readyTimer = 0, dotStreak = 0;
+var MODES = [ ['scatter', 7], ['chase', 20], ['scatter', 7], ['chase', 20], ['scatter', 5], ['chase', 20], ['scatter', 5], ['chase', Infinity] ];
+function curMode(){ return MODES[Math.min(modeIdx, MODES.length - 1)][0]; }
+function frightDuration(){ return Math.max(1.4, 6.5 - (level - 1) * 0.7) + (owned('longFright') ? 2 : 0); }
+function berryPoints(){ return [100, 300, 500, 700, 1000][Math.min(level, 5) - 1]; }
+
+/* ---------- fx: particles + popups (pooled, capped) ---------- */
+var particles = [], popups = [];
+function spawnParticles(x, y, color, n, spd){
+  for (var i = 0; i < n; i++){
+    if (particles.length >= 350) particles.shift();
+    var a = Math.random() * 6.283, s = (0.4 + Math.random() * 0.6) * (spd || 3);
+    particles.push({ x: x, y: y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.45 + Math.random() * 0.3, t: 0, color: color, r: 0.05 + Math.random() * 0.07 });
+  }
+}
+function popup(x, y, text, color){ popups.push({ x: x, y: y, text: text, color: color || '#ffd166', t: 0 }); if (popups.length > 12) popups.shift(); }
+
+/* ---------- scoring / Munch ---------- */
+var flashEl = null;
+function flashMsg(t){ if (!flashEl) return; flashEl.textContent = t; flashEl.style.opacity = '1'; setTimeout(function(){ flashEl.style.opacity = '0'; }, 650); }
+function addScore(n, x, y){
+  score += n;
+  meta.bank += n; meta.lifetime += n;
+  if (!extraLifeGiven && score >= 10000){ extraLifeGiven = true; lives++; popup(player.x, player.y - 1, 'EXTRA LIFE!', '#37d67a'); flashMsg('EXTRA LIFE!'); }
+  if (score > save.best){ save.best = score; }
+  persist(); refreshHud();
+}
+
+/* ---------- flow ---------- */
+function resetPositions(){
+  player = mkPlayer();
+  ghosts = GHOST_DEFS.map(mkGhost);
+  frightTimer = 0; ghostChain = 0; houseTimer = 0; berry = null;
+}
+function startGame(){
+  save = loadSave(); meta = save.meta;
+  score = 0; level = 1; extraLifeGiven = false;
+  lives = owned('extraLife') ? 4 : 3;
+  buildMaze(); resetPositions();
+  modeIdx = 0; modeTimer = 0;
+  berrySpawned = [false, false];
+  state = 'playing'; readyTimer = 1.1;
+  hideOverlay(); refreshHud(); say('Go! Munch every dot — watch out for the Gloomies!');
+}
+function nextLevel(){
+  level++; buildMaze(); resetPositions();
+  modeIdx = 0; modeTimer = 0; berrySpawned = [false, false];
+  state = 'playing'; readyTimer = 1.1; refreshHud();
+  say('Level ' + level + ' — faster Gloomies, shorter fright. Go!');
+}
+function die(){
+  state = 'dying'; deathTimer = 1.5;
+  spawnParticles(player.x, player.y, '#ffd166', 26, 4);
+}
+function afterDeath(){
+  lives--; refreshHud();
+  if (lives <= 0){
+    state = 'gameover';
+    if (score > save.best) save.best = score;
+    persist();
+    showOverlay(gameOverHtml());
+    say('Game over — final score ' + score + '.');
+  } else {
+    resetPositions(); modeIdx = 0; modeTimer = 0;
+    state = 'playing'; readyTimer = 1.1;
+    say('Ouch! ' + lives + (lives === 1 ? ' life' : ' lives') + ' left.');
+  }
+}
+
+/* ---------- movement core ---------- */
+function tileOf(e){ return { tx: Math.floor(e.x), ty: Math.floor(e.y) }; }
+function advance(e, dt, decideFn, forGhost){
+  var dist = e.speed * dt, guard = 0;
+  while (dist > 0.0001 && guard++ < 6){
+    var tx = Math.floor(e.x), ty = Math.floor(e.y);
+    var cx = tx + 0.5, cy = ty + 0.5;
+    var toC = e.dir.x !== 0 ? (cx - e.x) * e.dir.x : (cy - e.y) * e.dir.y;
+    if (toC > 0.0001){
+      var d = Math.min(dist, toC);
+      e.x += e.dir.x * d; e.y += e.dir.y * d; dist -= d;
+      if (d >= toC - 0.0001){ decideFn(e, tx, ty); if (e.halted){ e.halted = false; return; } }
+    } else if (toC < -0.0001){
+      var d2 = Math.min(dist, 1 + toC);
+      e.x += e.dir.x * d2; e.y += e.dir.y * d2; dist -= d2;
+    } else {
+      decideFn(e, tx, ty);
+      if (e.halted){ e.halted = false; return; }
+      var d3 = Math.min(dist, 1);
+      e.x += e.dir.x * d3; e.y += e.dir.y * d3; dist -= d3;
+    }
+    if (e.x < -0.4){ e.x += MW; }
+    if (e.x > MW - 0.6){ e.x -= MW; }
+  }
+}
+function playerDecide(p, tx, ty){
+  var w = p.want;
+  if ((w.x !== p.dir.x || w.y !== p.dir.y) && walkable(tx + w.x, ty + w.y, false)){
+    p.dir = { x: w.x, y: w.y }; return;
+  }
+  if (!walkable(tx + p.dir.x, ty + p.dir.y, false)) p.halted = true;
+}
+function ghostTarget(g){
+  var pt = tileOf(player), pd = { tx: pt.tx, ty: pt.ty, dir: player.dir };
+  if (g.state === 'eyes') return { x: DOOR.x, y: DOOR.y - 1 };
+  if (curMode() === 'scatter' && frightTimer <= 0) return g.def.corner;
+  if (g.def.kind === 'chaser') return targetChaser(pd);
+  if (g.def.kind === 'ambusher') return targetAmbusher(pd);
+  if (g.def.kind === 'flanker'){ var c = tileOf(ghosts[0]); return targetFlanker(pd, { tx: c.tx, ty: c.ty }); }
+  var gt = tileOf(g);
+  return targetShy({ tx: gt.tx, ty: gt.ty }, pd, g.def.corner);
+}
+function ghostDecide(g, tx, ty){
+  if (g.state === 'inhouse'){ g.halted = true; return; }
+  if (g.state === 'leaving'){
+    if (tx === DOOR.x && ty === DOOR.y - 1){ g.state = 'active'; }
+    else if (tx !== HOUSE.x){ g.dir = tx < HOUSE.x ? { x: 1, y: 0 } : { x: -1, y: 0 }; if (!walkable(tx + g.dir.x, ty + g.dir.y, true, g.state)) g.dir = { x: 0, y: -1 }; }
+    else g.dir = { x: 0, y: -1 };
+    return;
+  }
+  if (g.state === 'entering'){
+    if (ty >= HOUSE.y){ g.state = 'leaving'; g.dir = { x: 0, y: -1 }; }
+    else g.dir = { x: 0, y: 1 };
+    return;
+  }
+  if (g.state === 'eyes' && tx === DOOR.x && ty === DOOR.y - 1){ g.state = 'entering'; g.dir = { x: 0, y: 1 }; return; }
+  var opts = [];
+  for (var i = 0; i < DIR_LIST.length; i++){
+    var d = DIR_LIST[i];
+    if (d.x === -g.dir.x && d.y === -g.dir.y) continue;
+    if (walkable(tx + d.x, ty + d.y, true, g.state)) opts.push(d);
+  }
+  if (!opts.length){ g.dir = { x: -g.dir.x, y: -g.dir.y }; return; }
+  if (frightTimer > 0 && g.state === 'active'){ g.dir = opts[Math.floor(Math.random() * opts.length)]; return; }
+  var tgt = ghostTarget(g), best = null, bestD = Infinity;
+  for (var j = 0; j < opts.length; j++){
+    var nx = tx + opts[j].x, ny = ty + opts[j].y;
+    var dd = (nx - tgt.x) * (nx - tgt.x) + (ny - tgt.y) * (ny - tgt.y);
+    if (dd < bestD){ bestD = dd; best = opts[j]; }
+  }
+  g.dir = { x: best.x, y: best.y };
+}
+function ghostSpeed(g){
+  var t = tileOf(g);
+  var inTunnel = t.ty === 9 && (t.tx < 5 || t.tx > 13);
+  var base = 6.9 + (level - 1) * 0.3;
+  if (g.state === 'eyes') return base * 1.7;
+  if (g.state === 'entering' || g.state === 'leaving') return base * 1.15;
+  if (frightTimer > 0) return base * 0.55;
+  if (inTunnel) return base * 0.6;
+  return Math.min(base, playerSpeed() * 0.97);
+}
+function playerSpeed(){
+  var s = 7.4 + (level - 1) * 0.3;
+  if (frightTimer > 0) s *= 1.04;
+  if (owned('speedBoots')) s *= 1.08;
+  return s;
+}
+
+/* ---------- eating ---------- */
+function eatAt(tx, ty){
+  if (tx < 0 || tx >= MW || ty < 0 || ty >= MH) return;
+  var v = dots[ty][tx];
+  if (!v) return;
+  dots[ty][tx] = 0; dotsLeft--; dotsEaten++; dotStreak++;
+  if (v === 1){
+    addScore(10);
+    spawnParticles(tx + 0.5, ty + 0.5, '#ffe9a8', 2, 1.6);
+    if (dotStreak % 15 === 0){ var words = ['CHOMP!', 'MUNCH!', 'YUM!', 'NOM NOM!']; popup(tx + 0.5, ty, words[Math.floor(Math.random() * words.length)]); }
+  } else {
+    addScore(50);
+    frightTimer = frightDuration(); ghostChain = 0;
+    ghosts.forEach(function(g){ if (g.state === 'active'){ g.dir = { x: -g.dir.x, y: -g.dir.y }; } });
+    spawnParticles(tx + 0.5, ty + 0.5, '#7ee8fa', 14, 3.4);
+    popup(tx + 0.5, ty, 'POWER!', '#7ee8fa'); flashMsg('POWER! Hunt the blue Gloomies!');
+  }
+  if (!berrySpawned[0] && dotsEaten >= 70){ berrySpawned[0] = true; spawnBerry(); }
+  if (!berrySpawned[1] && dotsEaten >= 160){ berrySpawned[1] = true; spawnBerry(); }
+  if (dotsLeft <= 0){ state = 'levelclear'; clearTimer = 1.8; flashMsg('LEVEL CLEAR!'); }
+}
+function spawnBerry(){
+  berry = { x: BERRY_TILE.x + 0.5, y: BERRY_TILE.y + 0.5, t: 9.5 };
+  popup(berry.x, berry.y - 0.6, 'STAR BERRY!', '#ff5d8f');
+}
+function magnetEat(){
+  if (!owned('magnetSnacks')) return;
+  var t = tileOf(player);
+  for (var i = 0; i < DIR_LIST.length; i++) eatAt(t.tx + DIR_LIST[i].x, t.ty + DIR_LIST[i].y);
+}
+
+/* ---------- update ---------- */
+var lastTs = 0;
+function update(dt){
+  /* particles & popups always animate */
+  for (var i = particles.length - 1; i >= 0; i--){ var p = particles[i]; p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.t >= p.life) particles.splice(i, 1); }
+  for (var j = popups.length - 1; j >= 0; j--){ popups[j].t += dt; popups[j].y -= dt * 0.7; if (popups[j].t > 1.1) popups.splice(j, 1); }
+  if (state === 'dying'){ deathTimer -= dt; if (deathTimer <= 0) afterDeath(); return; }
+  if (state === 'levelclear'){ clearTimer -= dt; if (clearTimer <= 0) nextLevel(); return; }
+  if (state !== 'playing') return;
+  if (readyTimer > 0){ readyTimer -= dt; return; }
+
+  /* mode waves */
+  if (frightTimer > 0){
+    frightTimer -= dt;
+    if (frightTimer <= 0){ frightTimer = 0; ghostChain = 0; }
+  } else {
+    modeTimer += dt;
+    var dur = MODES[Math.min(modeIdx, MODES.length - 1)][1];
+    if (modeTimer >= dur && modeIdx < MODES.length - 1){
+      modeIdx++; modeTimer = 0;
+      ghosts.forEach(function(g){ if (g.state === 'active') g.dir = { x: -g.dir.x, y: -g.dir.y }; });
+    }
+  }
+  houseTimer += dt;
+
+  player.speed = playerSpeed();
+  player.mouth += dt * 10;
+  advance(player, dt, playerDecide, false);
+  var pt = tileOf(player);
+  eatAt(pt.tx, pt.ty);
+  magnetEat();
+
+  /* berry */
+  if (berry){
+    berry.t -= dt;
+    if (berry.t <= 0) berry = null;
+    else {
+      if (owned('berryMagnet')){
+        var bx = Math.floor(berry.x), by = Math.floor(berry.y);
+        var dx = player.x - berry.x, dy = player.y - berry.y;
+        var stepB = 0.85 * dt;
+        if (Math.abs(dx) > 0.05 && walkable(bx + (dx > 0 ? 1 : -1), by, false)) berry.x += Math.sign(dx) * Math.min(stepB, Math.abs(dx));
+        else if (Math.abs(dy) > 0.05 && walkable(bx, by + (dy > 0 ? 1 : -1), false)) berry.y += Math.sign(dy) * Math.min(stepB, Math.abs(dy));
+      }
+      if (Math.abs(berry.x - player.x) < 0.55 && Math.abs(berry.y - player.y) < 0.55){
+        var bp = berryPoints();
+        addScore(bp, berry.x, berry.y);
+        popup(berry.x, berry.y - 0.5, '+' + bp, '#ff5d8f');
+        spawnParticles(berry.x, berry.y, '#ff5d8f', 14, 3);
+        berry = null;
+      }
+    }
+  }
+
+  /* ghosts */
+  ghosts.forEach(function(g){
+    g.bob += dt * 4;
+    if (g.state === 'inhouse'){
+      if (houseTimer >= g.def.release){ g.state = 'leaving'; }
+      return;
+    }
+    g.speed = ghostSpeed(g);
+    advance(g, dt, ghostDecide, true);
+  });
+
+  /* collisions */
+  for (var k = 0; k < ghosts.length; k++){
+    var gh = ghosts[k];
+    if (gh.state !== 'active' && gh.state !== 'leaving') continue;
+    var ddx = gh.x - player.x, ddy = gh.y - player.y;
+    if (ddx * ddx + ddy * ddy < 0.30){
+      if (frightTimer > 0 && gh.state === 'active'){
+        var pts = 200 * Math.pow(2, Math.min(ghostChain, 3));
+        if (owned('goldenGut')) pts *= 2;
+        ghostChain++;
+        gh.state = 'eyes';
+        addScore(pts);
+        popup(gh.x, gh.y - 0.6, pts + '!', '#7ee8fa');
+        spawnParticles(gh.x, gh.y, gh.def.color, 16, 3.6);
+        flashMsg(gh.def.name + ' munched! +' + pts);
+      } else if (gh.state === 'active'){
+        die(); return;
+      }
+    }
+  }
+}
+
+/* ---------- drawing ---------- */
+var cv = null, ctx = null, T = 24;
+function draw(){
+  if (!ctx) return;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = '#05060f'; ctx.fillRect(0, 0, cv.width, cv.height);
+  /* walls */
+  for (var y = 0; y < MH; y++) for (var x = 0; x < MW; x++){
+    if (!isWallTile(x, y)) continue;
+    var px = x * T, py = y * T;
+    ctx.fillStyle = '#1b2450';
+    ctx.fillRect(px + 1.5, py + 1.5, T - 3, T - 3);
+    ctx.strokeStyle = '#3d5af1'; ctx.lineWidth = 1.6;
+    ctx.strokeRect(px + 3.5, py + 3.5, T - 7, T - 7);
+  }
+  /* door */
+  ctx.fillStyle = '#ff9ecb';
+  ctx.fillRect(DOOR.x * T + 2, DOOR.y * T + T / 2 - 2, T - 4, 4);
+  /* dots */
+  var now = performance.now() / 1000;
+  for (var y2 = 0; y2 < MH; y2++) for (var x2 = 0; x2 < MW; x2++){
+    var v = dots[y2] ? dots[y2][x2] : 0;
+    if (!v) continue;
+    var cx = x2 * T + T / 2, cy = y2 * T + T / 2;
+    if (v === 1){ ctx.fillStyle = '#ffe9a8'; ctx.beginPath(); ctx.arc(cx, cy, 2.6, 0, 6.283); ctx.fill(); }
+    else { var r = 6.4 + Math.sin(now * 5 + x2) * 1.6; ctx.fillStyle = '#aef3ff'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 6.283); ctx.fill(); ctx.fillStyle = 'rgba(174,243,255,.25)'; ctx.beginPath(); ctx.arc(cx, cy, r + 4, 0, 6.283); ctx.fill(); }
+  }
+  /* berry — a little star berry, code-drawn */
+  if (berry){
+    var bx = berry.x * T, by = berry.y * T + Math.sin(now * 4) * 2;
+    ctx.fillStyle = '#ff5d8f';
+    ctx.beginPath(); ctx.arc(bx, by, 7, 0, 6.283); ctx.fill();
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath();
+    for (var s = 0; s < 5; s++){
+      var a = -1.57 + s * 1.2566, a2 = a + 0.628;
+      ctx.lineTo(bx + Math.cos(a) * 4.6, by + Math.sin(a) * 4.6);
+      ctx.lineTo(bx + Math.cos(a2) * 2, by + Math.sin(a2) * 2);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#37d67a'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(bx, by - 7); ctx.quadraticCurveTo(bx + 3, by - 11, bx + 6, by - 10); ctx.stroke();
+  }
+  /* ghosts */
+  ghosts.forEach(function(g){ drawGhost(g, now); });
+  /* player */
+  if (state !== 'dying' || deathTimer > 0.6) drawPlayer(now);
+  else drawDeath();
+  /* particles */
+  particles.forEach(function(p){
+    ctx.globalAlpha = Math.max(0, 1 - p.t / p.life);
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x * T, p.y * T, p.r * T, 0, 6.283); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+  /* popups */
+  popups.forEach(function(pp){
+    ctx.globalAlpha = Math.max(0, 1 - pp.t / 1.1);
+    ctx.fillStyle = pp.color; ctx.font = '800 13px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(pp.text, pp.x * T, pp.y * T);
+  });
+  ctx.globalAlpha = 1;
+  if (state === 'playing' && readyTimer > 0){
+    ctx.fillStyle = '#ffd166'; ctx.font = '900 26px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('READY!', cv.width / 2, (PLAYER_START.y - 1) * T);
+  }
+  if (state === 'paused'){
+    ctx.fillStyle = 'rgba(5,6,18,.72)'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = '#ffd166'; ctx.font = '900 30px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('PAUSED', cv.width / 2, cv.height / 2);
+  }
+}
+function drawPlayer(now){
+  var px = player.x * T, py = player.y * T, r = T * 0.62;
+  var ang = Math.atan2(player.dir.y, player.dir.x);
+  var bite = (Math.abs(Math.sin(player.mouth)) * 0.28 + 0.04) * Math.PI;
+  if (player.dir.x === 0 && player.dir.y === 0) bite = 0.15;
+  ctx.fillStyle = '#ffd60a';
+  ctx.beginPath();
+  ctx.moveTo(px, py);
+  ctx.arc(px, py, r, ang + bite, ang + 6.283 - bite);
+  ctx.closePath(); ctx.fill();
+  var ex = px + Math.cos(ang - 1.2) * r * 0.45, ey = py + Math.sin(ang - 1.2) * r * 0.45;
+  ctx.fillStyle = '#231a04'; ctx.beginPath(); ctx.arc(ex, ey, 2, 0, 6.283); ctx.fill();
+}
+function drawDeath(){
+  var p = 1 - Math.max(0, deathTimer) / 0.6; /* 0..1 */
+  var px = player.x * T, py = player.y * T, r = T * 0.62 * (1 - p * 0.85);
+  ctx.fillStyle = '#ffd60a';
+  ctx.beginPath();
+  ctx.moveTo(px, py);
+  ctx.arc(px, py, Math.max(r, 0.5), -Math.PI / 2 + p * 2.6, -Math.PI / 2 + 6.283 - p * 2.6);
+  ctx.closePath(); ctx.fill();
+}
+function drawGhost(g, now){
+  var bobY = g.state === 'inhouse' ? Math.sin(g.bob) * 3 : 0;
+  var px = g.x * T, py = g.y * T + bobY, r = T * 0.60;
+  var frightened = frightTimer > 0 && g.state === 'active';
+  var flashing = frightened && frightTimer < 2 && Math.floor(now * 4) % 2 === 0;
+  if (g.state !== 'eyes' && g.state !== 'entering'){
+    ctx.fillStyle = frightened ? (flashing ? '#f8f7ff' : '#2438d8') : g.def.color;
+    ctx.beginPath();
+    ctx.arc(px, py, r, Math.PI, 0);
+    var wave = Math.floor(now * 8) % 2;
+    ctx.lineTo(px + r, py + r * 0.85);
+    for (var i = 0; i < 4; i++){
+      var fx = px + r - (i + 0.5) * (2 * r / 4);
+      ctx.lineTo(fx + (2 * r / 8), py + r * 0.85 - ((i + wave) % 2 ? 4 : 0));
+      ctx.lineTo(fx - (2 * r / 8), py + r * 0.85);
+    }
+    ctx.closePath(); ctx.fill();
+  }
+  if (frightened){
+    ctx.fillStyle = flashing ? '#ef476f' : '#ffd9c0';
+    ctx.beginPath(); ctx.arc(px - 4.5, py - 2, 2.4, 0, 6.283); ctx.arc(px + 4.5, py - 2, 2.4, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = flashing ? '#ef476f' : '#ffd9c0'; ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(px - 6, py + 6);
+    for (var w = 0; w < 4; w++) ctx.lineTo(px - 6 + (w + 0.5) * 3, py + 6 + (w % 2 ? -2.4 : 2.4));
+    ctx.lineTo(px + 6, py + 6); ctx.stroke();
+  } else {
+    var lx = g.dir.x * 2.2, ly = g.dir.y * 2.2;
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(px - 4.5 + lx, py - 3 + ly, 3.6, 0, 6.283); ctx.arc(px + 4.5 + lx, py - 3 + ly, 3.6, 0, 6.283); ctx.fill();
+    ctx.fillStyle = '#2438d8';
+    ctx.beginPath(); ctx.arc(px - 4.5 + lx * 1.7, py - 3 + ly * 1.7, 2, 0, 6.283); ctx.arc(px + 4.5 + lx * 1.7, py - 3 + ly * 1.7, 2, 0, 6.283); ctx.fill();
+  }
+}
+function loop(ts){
+  var dt = Math.min(0.05, (ts - lastTs) / 1000 || 0);
+  lastTs = ts;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+/* ---------- HUD / panels ---------- */
+function $(id){ return document.getElementById(id); }
+function say(t){ var m = $('msg'); if (m) m.textContent = t; }
+function refreshHud(){
+  if ($('score')) $('score').textContent = score;
+  if ($('best')) $('best').textContent = Math.max(save.best, score);
+  if ($('lvl')) $('lvl').textContent = level;
+  if ($('lives')) $('lives').textContent = lives > 0 ? '●'.repeat(Math.min(lives, 6)) : '—';
+  if ($('bank')) $('bank').textContent = meta.bank;
+  if ($('shopBank')) $('shopBank').textContent = meta.bank;
+  var li = levelInfo(meta.lifetime);
+  if ($('levelLabel')) $('levelLabel').textContent = 'Muncher Level ' + li.level + ' — ' + li.into + ' / ' + li.need + ' Munch to next';
+  if ($('levelFill')) $('levelFill').style.width = Math.min(100, Math.round(li.into / li.need * 100)) + '%';
+}
+function hidePanels(except){
+  ['howPanel', 'shopPanel'].forEach(function(id){ var el = $(id); if (el && id !== except) el.hidden = true; });
+}
+
+/* ---------- overlays ---------- */
+function showOverlay(html){ var o = $('bigOverlay'); $('ovCard').innerHTML = html; o.hidden = false; wireOverlay(); }
+function hideOverlay(){ $('bigOverlay').hidden = true; }
+function startHtml(){
+  return '<div style="font-size:2.6rem">🟡👻</div>' +
+    '<h2>Maze Muncher</h2>' +
+    '<p>Munch every dot to clear the maze. Four Gloomies hunt you — each one thinks differently!</p>' +
+    '<p class="example">⭐ Eat a glowing pellet, then chase the blue Gloomie before it flashes back — blue Gloomies pay 200, 400, 800, 1600 in a row.</p>' +
+    '<p>Steer with arrows, WASD, swipe, or the pad below. Every point is Munch in a bank that never resets.</p>' +
+    '<button type="button" class="big-start" id="ovStart">▶ START</button>';
+}
+function gameOverHtml(){
+  return '<div style="font-size:2.6rem">👻</div>' +
+    '<h2>Game Over!</h2>' +
+    '<p>The Gloomies got you. Final score: <b>' + score + '</b><br>Best: <b>' + save.best + '</b> · Level reached: <b>' + level + '</b></p>' +
+    '<p>Your Munch bank keeps every point: <b>' + meta.bank + ' Munch</b>. It never resets.</p>' +
+    '<button type="button" class="big-start" id="ovStart">▶ PLAY AGAIN</button>';
+}
+function wireOverlay(){
+  var b = $('ovStart');
+  if (b) b.addEventListener('click', function(){ startGame(); });
+}
+
+/* ---------- pause / how-to ---------- */
+var wasPlayingBeforeHow = false;
+function togglePause(force){
+  if (state === 'playing' && force !== false){ state = 'paused'; $('pauseBtn').textContent = '▶ Resume'; say('Paused — press P or Resume to keep munching.'); }
+  else if (state === 'paused'){ state = 'playing'; $('pauseBtn').textContent = '⏸ Pause'; say('Go!'); }
+}
+function openHow(){
+  wasPlayingBeforeHow = state === 'playing';
+  if (wasPlayingBeforeHow) togglePause(true);
+  hidePanels('howPanel'); $('howPanel').hidden = false;
+  $('howPanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+/* ---------- shop (earn with Munch + packs row) ---------- */
+function renderShop(){
+  var wrap = $('shopItems'); if (!wrap) return;
+  wrap.innerHTML = '';
+  SHOP_ITEMS.forEach(function(it){
+    var row = document.createElement('div'); row.className = 'shop-item';
+    var info = document.createElement('div'); info.className = 'info';
+    info.innerHTML = '<div class="nm">' + it.name + '</div><div class="ds">' + it.desc + '</div>';
+    var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn buy';
+    if (owned(it.id)){ btn.textContent = 'Owned ✓'; btn.disabled = true; btn.classList.add('primary'); }
+    else if (meta.bank >= it.cost){ btn.textContent = 'Buy — ' + it.cost + ' Munch'; btn.classList.add('primary'); }
+    else { btn.textContent = 'Need ' + (it.cost - meta.bank) + ' more Munch'; }
+    btn.addEventListener('click', function(){
+      save = loadSave(); meta = save.meta;
+      if (owned(it.id)) return;
+      if (meta.bank < it.cost){ say('You need ' + (it.cost - meta.bank) + ' more Munch for ' + it.name + ' — keep munching!'); renderShop(); refreshHud(); return; }
+      meta.bank -= it.cost; meta.owned[it.id] = true; persist();
+      say('🎉 ' + it.name + ' is yours forever!'); renderShop(); refreshHud();
+    });
+    row.appendChild(info); row.appendChild(btn); wrap.appendChild(row);
+  });
+  var pw = $('shopPacks'); if (!pw) return;
+  pw.innerHTML = '';
+  BOOST_PACKS.forEach(function(pack){
+    var row = document.createElement('div'); row.className = 'shop-item';
+    var info = document.createElement('div'); info.className = 'info';
+    info.innerHTML = '<div class="nm">' + pack.amount + ' Munch' + (pack.tag ? ' <span style="color:var(--accent)">· ' + pack.tag + '</span>' : '') + '</div><div class="ds">Goes straight into your bank and spends exactly like earned Munch. $' + pack.price + '</div>';
+    var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn buy primary';
+    btn.textContent = 'Buy — $' + pack.price;
+    btn.setAttribute('data-boost-pack', pack.id);
+    btn.addEventListener('click', function(){
+      var link = (typeof STORE_LINKS !== 'undefined' && STORE_LINKS.packs) ? STORE_LINKS.packs[pack.amount] : PACK_LINKS[pack.amount];
+      if (link){ window.location.href = link; return; }
+      $('packNote').textContent = 'The ' + pack.amount + ' Munch pack ($' + pack.price + ') opens when payments go live — everything here can also be earned by playing.';
+    });
+    row.appendChild(info); row.appendChild(btn); pw.appendChild(row);
+  });
+  refreshHud();
+}
+
+/* ---------- input ---------- */
+function setWant(d){ player.want = { x: d.x, y: d.y }; }
+document.addEventListener('keydown', function(ev){
+  var k = ev.key;
+  if (k === 'ArrowUp' || k === 'w' || k === 'W'){ setWant(DIRS.up); ev.preventDefault(); }
+  else if (k === 'ArrowDown' || k === 's' || k === 'S'){ setWant(DIRS.down); ev.preventDefault(); }
+  else if (k === 'ArrowLeft' || k === 'a' || k === 'A'){ setWant(DIRS.left); ev.preventDefault(); }
+  else if (k === 'ArrowRight' || k === 'd' || k === 'D'){ setWant(DIRS.right); ev.preventDefault(); }
+  else if (k === 'p' || k === 'P' || k === 'Escape'){ if (state === 'playing' || state === 'paused') togglePause(); }
+  else if (k === ' ' || k === 'Enter'){ if (state === 'ready' || state === 'gameover'){ startGame(); ev.preventDefault(); } }
+});
+document.querySelectorAll('#dpad button[data-dir]').forEach(function(b){
+  var d = DIRS[b.getAttribute('data-dir')];
+  b.addEventListener('pointerdown', function(ev){ ev.preventDefault(); setWant(d); });
+});
+/* swipe */
+var touchStart = null;
+function onTouchStart(ev){ var t = ev.changedTouches[0]; touchStart = { x: t.clientX, y: t.clientY }; }
+function onTouchEnd(ev){
+  if (!touchStart) return;
+  var t = ev.changedTouches[0];
+  var dx = t.clientX - touchStart.x, dy = t.clientY - touchStart.y;
+  touchStart = null;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+  if (Math.abs(dx) > Math.abs(dy)) setWant(dx > 0 ? DIRS.right : DIRS.left);
+  else setWant(dy > 0 ? DIRS.down : DIRS.up);
+}
+
+/* ---------- boot ---------- */
+document.addEventListener('DOMContentLoaded', function(){
+  cv = $('game'); ctx = cv.getContext('2d'); flashEl = $('flashMsg');
+  buildMaze(); resetPositions();
+  showOverlay(startHtml());
+  refreshHud(); renderShop();
+  $('startBtn').addEventListener('click', function(){ if (state === 'paused') togglePause(false); else startGame(); });
+  $('pauseBtn').addEventListener('click', function(){ togglePause(); });
+  $('howBtn').addEventListener('click', openHow);
+  $('howClose').addEventListener('click', function(){ $('howPanel').hidden = true; });
+  $('shopBtn').addEventListener('click', function(){ save = loadSave(); meta = save.meta; hidePanels('shopPanel'); $('shopPanel').hidden = false; renderShop(); $('shopPanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
+  $('shopClose').addEventListener('click', function(){ $('shopPanel').hidden = true; });
+  cv.addEventListener('touchstart', onTouchStart, { passive: true });
+  cv.addEventListener('touchend', onTouchEnd, { passive: true });
+  requestAnimationFrame(loop);
+});
+
+</script>
+</body>
+</html>

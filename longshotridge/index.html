@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Longshot Ridge — a sport-shooting range game that banks your Marks</title>
+<meta name="description" content="A sport-shooting range game: scope, sway, breath and wind. Hit bullseye plates at 50–400m, dodge the CEASE FIRE boards, and bank Marks that never reset.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>">
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#0b120c;color:#eef3e4;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
+#wrap{position:fixed;inset:0;display:flex;flex-direction:column}
+#hud{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:6px 10px;background:#101a10;font-size:.9rem;flex-wrap:wrap;z-index:5}
+#hud b{color:#ffd166}
+button{cursor:pointer;border:none;border-radius:999px;font-weight:800;min-height:44px;padding:10px 18px;background:#2c4630;color:#eef3e4}
+button.primary{background:#ffd166;color:#231a04;font-size:1.25rem;padding:16px 42px}
+#cv{flex:1;width:100%;display:block;touch-action:none;background:#87a96b}
+.bar{display:flex;gap:8px;align-items:center;padding:6px 10px;background:#101a10;flex-wrap:wrap;z-index:5}
+.bar a{color:#ffd166}
+.modal{position:fixed;inset:0;background:rgba(5,8,5,.88);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
+.card{background:#17251a;border:1px solid #3a5a3c;border-radius:18px;max-width:520px;width:100%;padding:24px;text-align:center;line-height:1.55}
+.card h1{font-size:2rem;margin:.2em 0}.card h2{margin:.2em 0}
+.touchbtns{display:none;gap:8px}
+@media(pointer:coarse){.touchbtns{display:flex}}
+#shopPacks button,#boostItems button{background:#ffd166;color:#231a04}
+.meter{height:10px;background:#2c3050;border-radius:99px;overflow:hidden;min-width:120px;flex:1}
+.meter i{display:block;height:100%;background:#ffd166}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="hud">
+    <span>🎯 <b>Longshot Ridge</b></span>
+    <span>Score <b id="hScore">0</b></span><span>Round <b id="hRound">–/3</b></span>
+    <span>⏱ <b id="hTime">60</b></span><span>Combo <b id="hCombo">×1</b></span>
+    <span>Ammo <b id="hAmmo">5/5</b></span><span>🌬 Wind <b id="hWind">0</b></span>
+    <span>Marks <b id="hBank">0</b></span><span>Level <b id="hLevel">1</b></span>
+    <button id="btnHow" type="button">How to play</button>
+    <button id="btnPause" type="button">⏸ Pause</button>
+  </div>
+  <canvas id="cv"></canvas>
+  <div class="bar">
+    <span style="font-size:.85rem">Breath</span><div class="meter"><i id="breathBar" style="width:100%"></i></div>
+    <span id="zoomLbl" style="font-size:.85rem">Zoom 2× — Z / wheel to toggle</span>
+    <div class="touchbtns">
+      <button id="btnBreath" type="button">🫁 BREATH</button>
+      <button id="btnFire" type="button">🔴 FIRE</button>
+      <button id="btnReload" type="button">↻ RELOAD</button>
+    </div>
+    <button id="btnReload2" type="button">↻ Reload (R)</button>
+  </div>
+  <div class="bar" id="shopPacks">
+    <span><b>Marks packs:</b></span>
+    <button type="button" data-boost-pack="150">$0.99 · 150 Marks</button>
+    <button type="button" data-boost-pack="900">$4.99 · 900 Marks</button>
+    <button type="button" data-boost-pack="2000">$9.99 · 2000 Marks</button>
+    <button type="button" data-boost-pack="4600">$19.99 · 4600 Marks</button>
+    <span id="packNote" style="font-size:.85rem;opacity:.85"></span>
+  </div>
+  <div class="bar">
+    <span>Best: <b id="hBest">0</b></span>
+    <span style="margin-left:auto"><a href="https://www.sglifeinsurance.com/apps/">More Life Apps</a> · <a href="https://www.sglifeinsurance.com/games/">Play Games</a></span>
+  </div>
+</div>
+
+<div class="modal" id="startModal">
+  <div class="card">
+    <div style="font-size:2.6rem">🎯</div><h1>Longshot Ridge</h1>
+    <p>A sport-shooting range on a hillside. Scope the paper &amp; steel targets, mind the wind, hold your breath — and never hit a red CEASE FIRE board.</p>
+    <p style="margin:12px 0"><b>Example:</b> Wind says 3 → aim one dot INTO the wind at long range, hold BREATH, then fire.</p>
+    <button class="primary" id="btnStart" type="button">▶ START</button>
+    <p style="font-size:.88rem;opacity:.85;margin-top:10px">Move mouse / drag to aim · Click or Space fires · Shift = breath · R reloads · Z or wheel = zoom · P/Esc pauses</p>
+  </div>
+</div>
+<div class="modal" id="howModal" hidden>
+  <div class="card"><h2>How to play</h2>
+    <p>Pop-up bullseye plates appear at 50–400m. Closer rings score more, farther targets multiply more.</p>
+    <p>Wind drifts every shot sideways by distance — hold off into the wind. Red CEASE FIRE boards and range flags are NO-SHOOT: hitting one costs points and breaks your combo.</p>
+    <p><b>Example:</b> Wind says 3 → aim one dot INTO the wind at long range, hold BREATH, then fire.</p>
+    <p>60 seconds a round, 3 rounds, harder each round. Golden plates are brief and worth big points.</p>
+    <button class="primary" id="btnHowClose" type="button">Got it</button>
+  </div>
+</div>
+<div class="modal" id="endModal" hidden>
+  <div class="card"><h2 id="endTitle">Match over</h2><p id="endText"></p>
+    <button class="primary" id="btnAgain" type="button">▶ Play again</button></div>
+</div>
+<script>
+/* ============================================================================
+   STORE MODULE — $6.99 full-game unlock + direct-buy upgrade shelf +
+   pending-purchase fallback. Injected before the game's own script so all
+   crediting lands in localStorage BEFORE the game loads its save.
+   Crediting rules (never double-credit):
+     - A purchase is credited when proven by the Stripe return URL param
+       (?pack= / ?item= / ?unlock=1) together with its pending record, OR by
+       the paid-return marker the /thankyou/ page writes after a real payment,
+       OR (first sighting only) by a bare return param.
+     - A pending record with NO return param and NO marker was an abandoned
+       checkout — it is discarded UNcredited. Nothing paid is ever lost, and
+       nothing unpaid is ever credited.
+   ============================================================================ */
+(function(){
+  var CFG = {
+    name: 'Longshot Ridge',
+    saveKey: 'longshotridge-save-v1',
+    altKeys: [],
+    perks: ['The whole game — every round, range and difficulty', 'Unlimited play, forever — no lives, no energy, no timers', 'Your progress, items and purchases save automatically', 'Yours forever on this device — one payment, no subscription'],
+    defaultSave: function(){ return { best:0, meta:{ bank:0, lifetime:0, owned:{} }, game:null }; },
+    items: [
+    { id:'steadyGrip', name:'Steady Grip', price:'3.99', desc:'25% less scope sway, forever.', effects:[{ owned:'steadyGrip' }] },
+    { id:'bigLungs', name:'Big Lungs', price:'2.99', desc:'+50% breath meter, forever.', effects:[{ owned:'bigLungs' }] },
+    { id:'rangeFinder', name:'Range Finder', price:'2.99', desc:'Shows the exact distance on every target card, forever.', effects:[{ owned:'rangeFinder' }] },
+    { id:'fastBolt', name:'Fast Bolt', price:'3.99', desc:'Bolt cycles in 0.65s instead of 0.9s, forever.', effects:[{ owned:'fastBolt' }] },
+    { id:'windReader', name:'Wind Reader', price:'4.99', desc:'Shows the exact wind-drift dots right on the reticle, forever.', effects:[{ owned:'windReader' }] },
+    { id:'goldenEye', name:'Golden Eye', price:'4.99', desc:'+25% Marks earned from every match, forever.', effects:[{ owned:'goldenEye' }] }
+    ]
+  };
+  var STORE_LINKS = {
+    /* UNLOCK_LINK: the $6.99 full-game unlock — Stripe link whose redirect returns ?unlock=1 */
+    unlock: '', /* UNLOCK_LINK */
+    /* ITEM LINKS: one Stripe link per item id — each redirect returns ?item=<id> */
+    items: { steadyGrip: '', bigLungs: '', rangeFinder: '', fastBolt: '', windReader: '', goldenEye: '' },
+    packs: {}
+  };
+  var LS = null;
+  try { LS = window.localStorage; } catch(e){}
+  if (!LS) return;
+  function get(k){ try { return LS.getItem(k); } catch(e){ return null; } }
+  function set(k, v){ try { LS.setItem(k, v); } catch(e){} }
+  function del(k){ try { LS.removeItem(k); } catch(e){} }
+  function parseObj(s, fb){ try { var v = JSON.parse(s); return (v && typeof v === 'object') ? v : fb; } catch(e){ return fb; } }
+
+  var SAVE_KEY = CFG.saveKey;
+  var UNLOCK_KEY = SAVE_KEY + ':unlock-v1';
+  var PENDING_KEY = SAVE_KEY + ':pending-v1';
+  var slug = '';
+  try { slug = (location.pathname.split('/')[1] || ''); } catch(e){}
+  var MARKER_KEY = 'store-paid:' + slug;
+  var PACK_AMOUNTS = [150, 900, 2000, 4600];
+  var PACK_BY_PRICE = { '0.99':150, '4.99':900, '9.99':2000, '19.99':4600 };
+  var itemById = {};
+  CFG.items.forEach(function(it){ itemById[it.id] = it; });
+
+  /* ---------- unlock record / grandfathering ---------- */
+  var unlockRec = parseObj(get(UNLOCK_KEY), null);
+  if (!unlockRec){
+    var hasSave = !!get(SAVE_KEY);
+    if (!hasSave && CFG.altKeys) for (var i = 0; i < CFG.altKeys.length; i++){ if (get(CFG.altKeys[i])){ hasSave = true; break; } }
+    unlockRec = hasSave ? { state:'unlocked', via:'grandfather', receipts:{} }
+                        : { state:'locked', receipts:{} };
+    set(UNLOCK_KEY, JSON.stringify(unlockRec));
+  }
+  if (!unlockRec.receipts) unlockRec.receipts = {};
+  var unlocked = unlockRec.state === 'unlocked';
+
+  /* ---------- credit sources: URL params (P), thank-you marker (M), pending (D) ---------- */
+  var params = null;
+  try { params = new URLSearchParams(location.search); } catch(e){}
+  var P = {};
+  if (params){ ['pack','item','unlock'].forEach(function(k){ var v = params.get(k); if (v) P[k] = v; }); }
+  var M = parseObj(get(MARKER_KEY), {});
+  var D = parseObj(get(PENDING_KEY), {});
+  var hadMarker = !!get(MARKER_KEY);
+
+  var saveObj = null, dirty = false;
+  function loadSaveObj(){
+    if (saveObj) return saveObj;
+    saveObj = parseObj(get(SAVE_KEY), null);
+    if (!saveObj) saveObj = CFG.defaultSave ? CFG.defaultSave() : {};
+    if (!saveObj.meta || typeof saveObj.meta !== 'object') saveObj.meta = {};
+    if (!saveObj.meta.owned || typeof saveObj.meta.owned !== 'object') saveObj.meta.owned = {};
+    return saveObj;
+  }
+  function creditPack(amt){ var s = loadSaveObj(); s.meta.bank = (s.meta.bank|0) + amt; dirty = true; }
+  function creditItem(id){
+    var it = itemById[id]; if (!it) return;
+    var s = loadSaveObj();
+    it.effects.forEach(function(ef){
+      if (ef.owned){
+        if (ef.rank){ var cur = s.meta.owned[ef.owned]; s.meta.owned[ef.owned] = ((cur === true) ? 1 : (cur|0)) + 1; }
+        else s.meta.owned[ef.owned] = true;
+      } else if (ef.meta){ s.meta[ef.meta] = (s.meta[ef.meta]|0) + (ef.add|0); }
+    });
+    dirty = true;
+  }
+  function creditUnlock(){ unlocked = true; unlockRec.state = 'unlocked'; unlockRec.via = 'purchase'; }
+
+  var creditedNotes = [];
+  function resolve(kind, id, applyFn){
+    var k = kind + ':' + id;
+    var inP = (kind === 'pack' && P.pack === String(id)) || (kind === 'item' && P.item === id) || (kind === 'unlock' && P.unlock === '1');
+    var inM = (kind === 'pack' && M.pack === String(id)) || (kind === 'item' && M.item === id) || (kind === 'unlock' && M.unlock === '1');
+    var inD = !!D[k];
+    var credit = false;
+    if (inM) credit = true;                       /* thank-you marker = proof of payment */
+    else if (inP && inD) credit = true;           /* Stripe return for a purchase started here */
+    else if (inP && !unlockRec.receipts[k]) credit = true;  /* first-sighting bare return */
+    if (credit){ applyFn(); unlockRec.receipts[k] = 1; creditedNotes.push(k); }
+    if (inD) delete D[k];                          /* pending resolved either way — never twice */
+  }
+
+  /* packs */
+  var packIds = {};
+  if (P.pack && PACK_AMOUNTS.indexOf(parseInt(P.pack, 10)) >= 0) packIds[P.pack] = 1;
+  if (M.pack && PACK_AMOUNTS.indexOf(parseInt(M.pack, 10)) >= 0) packIds[M.pack] = 1;
+  Object.keys(D).forEach(function(k){ if (k.indexOf('pack:') === 0) packIds[k.slice(5)] = 1; });
+  Object.keys(packIds).forEach(function(amt){ resolve('pack', amt, function(){ creditPack(parseInt(amt, 10)); }); });
+  /* items */
+  var itemIds = {};
+  if (P.item && itemById[P.item]) itemIds[P.item] = 1;
+  if (M.item && itemById[M.item]) itemIds[M.item] = 1;
+  Object.keys(D).forEach(function(k){ if (k.indexOf('item:') === 0 && itemById[k.slice(5)]) itemIds[k.slice(5)] = 1; });
+  Object.keys(itemIds).forEach(function(id){ resolve('item', id, function(){ creditItem(id); }); });
+  /* unlock */
+  if (P.unlock === '1' || M.unlock === '1' || D['unlock:1']) resolve('unlock', '1', creditUnlock);
+
+  if (dirty) set(SAVE_KEY, JSON.stringify(saveObj));
+  del(PENDING_KEY);                                  /* every pending record was resolved above */
+  if (hadMarker) del(MARKER_KEY);
+  set(UNLOCK_KEY, JSON.stringify(unlockRec));
+
+  /* strip the crediting params so the game's own handlers cannot double-credit;
+     unrelated params (challenge links etc.) are preserved. */
+  if (params && (P.pack || P.item || P.unlock)){
+    try {
+      var kept = [];
+      params.forEach(function(v, k){ if (k !== 'pack' && k !== 'item' && k !== 'unlock') kept.push(encodeURIComponent(k) + '=' + encodeURIComponent(v)); });
+      history.replaceState(null, '', location.pathname + (kept.length ? '?' + kept.join('&') : '') + location.hash);
+    } catch(e){}
+  }
+
+  function writePending(kind, id){
+    var d = parseObj(get(PENDING_KEY), {});
+    d[kind + ':' + id] = { ts: Date.now() };
+    set(PENDING_KEY, JSON.stringify(d));
+  }
+  /* the game's own pack buttons: record a pending pack before it navigates to Stripe */
+  if (CFG.items.length){
+    document.addEventListener('click', function(ev){
+      var t = ev.target;
+      if (!t || !t.closest) return;
+      var btn = t.closest('[data-boost-pack]') || t.closest('#boostItems button, #shopPacks button');
+      if (!btn) return;
+      var m = /\$(\d+\.\d{2})/.exec(btn.textContent || '');
+      if (m && PACK_BY_PRICE[m[1]]) writePending('pack', String(PACK_BY_PRICE[m[1]]));
+    }, true);
+  }
+
+  /* ---------- DOM: unlock gate + store shelf ---------- */
+  function ready(fn){ if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn); else fn(); }
+  ready(function(){
+    var css = document.createElement('style');
+    css.textContent =
+      '.sg-lock{position:fixed;inset:0;z-index:99999;background:rgba(8,10,20,.93);display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto}' +
+      '.sg-card{background:#171a2e;color:#f2ead8;border:1px solid #3a3f63;border-radius:18px;max-width:440px;width:100%;padding:28px 24px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.5);font-family:inherit}' +
+      '.sg-card h2{margin:.2em 0 .1em;font-size:1.7rem}.sg-card h3{margin:.4em 0;font-size:1.25rem}' +
+      '.sg-price{font-size:2rem;font-weight:800;color:#ffd166;margin:.15em 0}' +
+      '.sg-card ul{text-align:left;margin:14px auto;max-width:340px;line-height:1.65;padding-left:20px}' +
+      '.sg-btn{display:inline-block;background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:14px 30px;font-size:1.08rem;cursor:pointer;min-height:48px}' +
+      '.sg-btn[disabled]{opacity:.55;cursor:default}' +
+      '.sg-note{font-size:.88rem;opacity:.85;margin-top:12px;line-height:1.5}' +
+      '.sg-storebtn{position:fixed;right:12px;bottom:12px;z-index:9000;background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:12px 18px;font-size:1rem;cursor:pointer;box-shadow:0 8px 22px rgba(0,0,0,.35)}' +
+      '.sg-panel{position:fixed;inset:0;z-index:9500;background:rgba(8,10,20,.88);display:flex;align-items:flex-start;justify-content:center;padding:22px 14px;overflow:auto}' +
+      '.sg-sheet{background:#171a2e;color:#f2ead8;border:1px solid #3a3f63;border-radius:18px;max-width:520px;width:100%;padding:22px 20px;font-family:inherit}' +
+      '.sg-item{display:flex;gap:12px;align-items:center;justify-content:space-between;border-top:1px solid #2c3050;padding:12px 0}' +
+      '.sg-item .nm{font-weight:700}.sg-item .ds{font-size:.88rem;opacity:.85;line-height:1.45}' +
+      '.sg-buy{background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:10px 16px;cursor:pointer;white-space:nowrap;min-height:44px}' +
+      '.sg-owned{background:#2c3050;color:#9fe8b1;font-weight:700;border:none;border-radius:999px;padding:10px 16px;white-space:nowrap}' +
+      '.sg-close{background:#2c3050;color:#f2ead8;border:none;border-radius:999px;padding:10px 20px;cursor:pointer;font-weight:700}' +
+      '.sg-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:9600;background:#1e3a24;color:#c9f5d2;border:1px solid #3f7a4d;border-radius:12px;padding:12px 18px;font-weight:700;box-shadow:0 10px 26px rgba(0,0,0,.4);max-width:92vw;text-align:center}';
+    document.head.appendChild(css);
+
+    if (creditedNotes.length){
+      var toast = document.createElement('div');
+      toast.className = 'sg-toast';
+      toast.textContent = '✅ Thank you! Your purchase was credited and saved.';
+      document.body.appendChild(toast);
+      setTimeout(function(){ if (toast.parentNode) toast.parentNode.removeChild(toast); }, 6000);
+    }
+
+    if (!unlocked){
+      var lock = document.createElement('div');
+      lock.className = 'sg-lock';
+      var perks = CFG.perks.map(function(p){ return '<li>' + p + '</li>'; }).join('');
+      lock.innerHTML = '<div class="sg-card">' +
+        '<div style="font-size:2.4rem">🔓</div>' +
+        '<h2>' + CFG.name + '</h2>' +
+        '<div class="sg-price">$6.99</div>' +
+        '<p style="margin:0">Unlock the full game — one payment, yours forever.<br>No subscription, no ads, no timers.</p>' +
+        '<ul>' + perks + '</ul>' +
+        '<button type="button" class="sg-btn" id="sgUnlockBtn">Unlock — $6.99</button>' +
+        '<p class="sg-note" id="sgUnlockNote">Your unlock saves on this device the moment you come back from checkout — even if you close the tab, it is never lost. Everything in the game can also be earned by playing; buying is only a shortcut, never a requirement.</p>' +
+        '</div>';
+      document.body.appendChild(lock);
+      document.addEventListener('keydown', function(ev){ ev.stopPropagation(); }, true);
+      document.getElementById('sgUnlockBtn').addEventListener('click', function(){
+        if (STORE_LINKS.unlock){ writePending('unlock', '1'); window.location.href = STORE_LINKS.unlock; }
+        else document.getElementById('sgUnlockNote').textContent = 'Payments open very soon — the unlock button goes live the moment checkout does. Thanks for your patience!';
+      });
+      return;
+    }
+
+    if (!CFG.items.length) return;
+    var sbtn = document.createElement('button');
+    sbtn.type = 'button'; sbtn.className = 'sg-storebtn'; sbtn.textContent = '🛒 Store';
+    document.body.appendChild(sbtn);
+    var panel = null;
+    function ownedCount(id){ var s = parseObj(get(SAVE_KEY), null); if (!s || !s.meta || !s.meta.owned) return 0; var v = s.meta.owned[id]; return v === true ? 1 : (v|0); }
+    function metaCount(f){ var s = parseObj(get(SAVE_KEY), null); if (!s || !s.meta) return 0; return s.meta[f]|0; }
+    function renderPanel(){
+      var sheet = panel.querySelector('.sg-sheet');
+      var html = '<h3 style="margin:.1em 0 .3em">🛒 ' + CFG.name + ' Store — upgrades, right now</h3>' +
+        '<p style="margin:.2em 0 6px;font-size:.92rem;opacity:.9">Buy the actual upgrades with real money — no pack-opening, no waiting. <b>Everything here can also be earned by playing</b>; buying is only a shortcut, never a requirement. Consumables are repeatable — buy as many times as you want. Purchases save automatically and are never lost.</p>';
+      CFG.items.forEach(function(it){
+        var owned = false, label = '';
+        if (it.rankOf){ var n = ownedCount(it.rankOf); label = n ? ('Rank ' + n + ' owned') : ''; }
+        else if (it.effects.length === 1 && it.effects[0].owned && !it.effects[0].rank){ owned = ownedCount(it.effects[0].owned) > 0; }
+        else if (it.effects.length === 1 && it.effects[0].meta){ label = 'You have ' + metaCount(it.effects[0].meta); }
+        html += '<div class="sg-item"><div><div class="nm">' + it.name + (it.tag ? ' <span style="color:#ffd166">· ' + it.tag + '</span>' : '') + '</div>' +
+          '<div class="ds">' + it.desc + (it.repeatable ? ' <i>Repeatable — buy as many times as you want.</i>' : '') + (label ? '<br><b>' + label + '</b>' : '') + '</div></div>' +
+          (owned ? '<button type="button" class="sg-owned" disabled>Owned ✓</button>'
+                 : '<button type="button" class="sg-buy" data-sg-item="' + it.id + '">Buy — $' + it.price + '</button>') + '</div>';
+      });
+      html += '<p class="sg-note" id="sgStoreNote"></p><button type="button" class="sg-close" id="sgStoreClose">Close</button>';
+      sheet.innerHTML = html;
+      sheet.querySelector('#sgStoreClose').addEventListener('click', function(){ panel.hidden = true; });
+      var buys = sheet.querySelectorAll('[data-sg-item]');
+      for (var i = 0; i < buys.length; i++) buys[i].addEventListener('click', function(){
+        var id = this.getAttribute('data-sg-item');
+        var link = STORE_LINKS.items[id];
+        if (link){ writePending('item', id); window.location.href = link; }
+        else sheet.querySelector('#sgStoreNote').textContent = 'That item opens when payments go live — and it can be earned by playing in the meantime.';
+      });
+    }
+    sbtn.addEventListener('click', function(){
+      if (!panel){
+        panel = document.createElement('div');
+        panel.className = 'sg-panel';
+        panel.innerHTML = '<div class="sg-sheet"></div>';
+        document.body.appendChild(panel);
+      }
+      panel.hidden = false;
+      renderPanel();
+    });
+  });
+})();
+
+
+</script>
+<script>
+'use strict';
+/*PURE*/
+function ringScore(norm){ if(norm<=0.25) return {pts:100,label:'BULLSEYE'}; if(norm<=0.55) return {pts:50,label:'INNER'}; if(norm<=0.85) return {pts:25,label:'OUTER'}; if(norm<=1.0) return {pts:10,label:'EDGE'}; return {pts:0,label:'MISS'}; }
+function windDriftPx(wind, distM){ return wind * (distM/100) * 3; } /* px at 2x zoom scale; sign follows wind */
+function comboMult(combo){ return 1 + 0.25*Math.max(0, Math.min(combo,12)-1); }
+function distMult(distM){ return 0.5 + distM/100; } /* 50m=1.0 ... 400m=4.5 */
+function gradeFor(score){ if(score>=6000) return 'Master Marksman'; if(score>=4500) return 'Marksman'; if(score>=3000) return 'Sharpshooter'; if(score>=1500) return 'Rifleman'; return 'Range Cadet'; }
+function levelFor(lifetime){ return 1 + Math.floor(Math.sqrt(Math.max(0,lifetime)/100)); }
+/*/PURE*/
+
+var SAVE_KEY='longshotridge-save-v1';
+function loadSave(){ try{ var s=JSON.parse(localStorage.getItem(SAVE_KEY)); if(s&&typeof s==='object'){ if(!s.meta) s.meta={bank:0,lifetime:0,owned:{}}; if(!s.meta.owned) s.meta.owned={}; return s; } }catch(e){} return {best:0,meta:{bank:0,lifetime:0,owned:{}},game:null}; }
+var save=loadSave();
+function persist(){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }catch(e){} }
+function owned(id){ return !!save.meta.owned[id]; }
+
+var cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+var W=0,H=0; function resize(){ W=cv.width=cv.clientWidth*devicePixelRatio; H=cv.height=cv.clientHeight*devicePixelRatio; } addEventListener('resize',resize);
+
+var state='menu', paused=false, round=0, timeLeft=60, score=0, combo=0, shots=0;
+var ammo=5, boltT=0, reloadT=0, breath=100, exhausted=false, holdingBreath=false;
+var aimX=0.5, aimY=0.5, zoom=2, wind=0, windTimer=0, spawnT=0, lastT=0;
+var targets=[], particles=[], popups=[], tracer=null, impacts=[];
+function pool(n){ /* pooled particles, cap ~350 */ }
+function addParticle(p){ if(particles.length>=350) particles.shift(); particles.push(p); }
+
+function newTarget(){
+  var r=round||1;
+  var roll=Math.random();
+  var type='bull';
+  if(roll<0.14) type='noshoot'; else if(roll<0.20) type='gold'; else if(roll<0.48) type='moving';
+  var dist=Math.round((50+Math.random()*350)/10)*10;
+  var t={type:type, dist:dist, x:0.12+Math.random()*0.76, y:0.38+Math.random()*0.34,
+    r: Math.max(14, 46 - dist/12) * (type==='gold'?0.55:1) * (1-(r-1)*0.08),
+    vx: type==='moving' ? (Math.random()<0.5?-1:1)*(0.02+Math.random()*0.03)*(1+(r-1)*0.4) : 0,
+    life: type==='gold'?2.2: 6+Math.random()*3, maxLife:6, cardT:0};
+  t.maxLife=t.life; targets.push(t);
+}
+function swayAmp(){ var a = zoom===4?16:10; if(owned('steadyGrip')) a*=0.75; if(holdingBreath&&!exhausted) a*=0.3; if(exhausted) a*=1.6; return a; }
+function swayAt(t){ var a=swayAmp(); var sx=Math.sin(t*1.3)*a + Math.sin(t*0.7+2)*a*0.4; var sy=Math.sin(t*1.7+1)*a*0.7; if(zoom===4) { sx+=Math.sin(t*7)*1.6; sy+=Math.cos(t*7)*1.2; } return {x:sx,y:sy}; } /* heartbeat pulse at high zoom */
+
+function startMatch(){ save=loadSave(); score=0; round=1; combo=0; startRound(); document.getElementById('startModal').hidden=true; document.getElementById('endModal').hidden=true; state='play'; paused=false; }
+function startRound(){ timeLeft=60; ammo=5; boltT=0; reloadT=0; breath=100; exhausted=false; targets=[]; spawnT=0; wind=Math.round((Math.random()*6-3))*(1+round*0.5); if(wind===0) wind=2; windTimer=8; for(var i=0;i<3+round;i++) newTarget(); }
+function endRound(){ if(round>=3){ endMatch(); } else { round++; popup('ROUND '+round, W/2,H*0.3,'#ffd166',34); startRound(); } }
+function endMatch(){
+  state='over';
+  var marks=Math.floor(score/10); if(owned('goldenEye')) marks=Math.floor(marks*1.25);
+  save.meta.bank+=marks; save.meta.lifetime+=marks; if(score>save.best) save.best=score; persist();
+  document.getElementById('endText').textContent='Score '+score+' · Grade: '+gradeFor(score)+' · +'+marks+' Marks banked (bank never resets). Best: '+save.best;
+  document.getElementById('endModal').hidden=false; syncHud();
+}
+function popup(txt,x,y,c,sz){ popups.push({txt:txt,x:x,y:y,c:c||'#fff',sz:sz||22,life:1.2}); if(popups.length>12) popups.shift(); }
+function reload(){ if(reloadT>0||ammo===5) return; reloadT=1.6; }
+function fire(now){
+  if(state!=='play'||paused||boltT>0||reloadT>0) return;
+  if(ammo<=0){ reload(); return; }
+  ammo--; shots++; boltT = owned('fastBolt')?0.65:0.9;
+  var sw=swayAt(now/1000);
+  var cx=W/2+sw.x, cy=H/2+sw.y;
+  /* find target whose centre is nearest within its radius, accounting wind drift per target */
+  var hit=null, hitNorm=1e9, hitDrift=0;
+  targets.forEach(function(t){
+    var tx=t.x*W, ty=t.y*H, tr=t.r*devicePixelRatio*(zoom/2);
+    var drift=windDriftPx(wind,t.dist)*(zoom/2)*devicePixelRatio*0.35;
+    var d=Math.hypot(cx-(tx+drift), cy-ty);
+    if(d<tr && d/tr<hitNorm){ hit=t; hitNorm=d/tr; hitDrift=drift; }
+  });
+  tracer={x1:W/2,y1:H,x2:cx,y2:cy,life:0.08};
+  for(var i=0;i<10;i++) addParticle({x:cx,y:cy,vx:(Math.random()-0.5)*3,vy:-Math.random()*2-0.5,life:0.5,c:'#d8c9a0',r:2+Math.random()*3});
+  if(!hit){ combo=0; impacts.push({x:cx,y:cy,life:3,label:'miss'}); popup('MISS',cx,cy-30,'#ccc',20); return; }
+  impacts.push({x:cx,y:cy,life:3,label:hit.type}); if(impacts.length>20) impacts.shift();
+  targets.splice(targets.indexOf(hit),1);
+  if(hit.type==='noshoot'){ score=Math.max(0,score-150); combo=0; popup('NO-SHOOT! −150',cx,cy-34,'#ff5d5d',26); return; }
+  var rs=ringScore(hitNorm);
+  combo++;
+  var pts=Math.round((hit.type==='gold'?300:rs.pts) * distMult(hit.dist) * comboMult(combo) / 4);
+  score+=pts;
+  popup((hit.type==='gold'?'GOLDEN PLATE':rs.label)+' +'+pts+(combo>1?' ×'+combo:''), cx, cy-34, hit.type==='gold'?'#ffd700':'#7CFC98', 24);
+  for(var j=0;j<16;j++) addParticle({x:cx,y:cy,vx:(Math.random()-0.5)*5,vy:(Math.random()-0.5)*5,life:0.6,c:'#ffd166',r:2});
+}
+function toggleZoom(){ zoom = zoom===2?4:2; document.getElementById('zoomLbl').textContent='Zoom '+zoom+'× — Z / wheel to toggle'; }
+function setPause(p){ if(state!=='play') return; paused=p; if(paused) popup('PAUSED',W/2,H/2,'#fff',36); }
+
+function draw(now){
+  var t=now/1000;
+  ctx.clearRect(0,0,W,H);
+  /* hillside range (unscoped backdrop) */
+  var g=ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,'#9fc7e8'); g.addColorStop(0.45,'#87a96b'); g.addColorStop(1,'#5b7a45'); ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#6d8f57'; ctx.beginPath(); ctx.moveTo(0,H*0.55); ctx.lineTo(W*0.3,H*0.4); ctx.lineTo(W*0.65,H*0.52); ctx.lineTo(W,H*0.42); ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.fill();
+  /* scope view: darkened outside circle */
+  var cx=W/2, cy=H/2, R=Math.min(W,H)*0.46;
+  ctx.save(); ctx.beginPath(); ctx.arc(cx,cy,R,0,7); ctx.clip();
+  ctx.translate(cx,cy); ctx.scale(zoom/2,zoom/2); ctx.translate(-cx,-cy);
+  /* shift world by aim */
+  ctx.save(); ctx.translate((0.5-aimX)*W*0.5,(0.5-aimY)*H*0.5);
+  targets.forEach(function(tg){
+    var tx=tg.x*W, ty=tg.y*H, tr=tg.r*devicePixelRatio;
+    ctx.fillStyle='#8a6d3b'; ctx.fillRect(tx-3,ty,tr*0+6, H*0.1); /* post */
+    if(tg.type==='noshoot'){
+      ctx.fillStyle='#c1272d'; ctx.fillRect(tx-tr,ty-tr*0.7,tr*2,tr*1.4);
+      ctx.fillStyle='#fff'; ctx.font='bold '+(tr*0.5)+'px sans-serif'; ctx.textAlign='center'; ctx.fillText(tg.x<0.5&&Math.random()<0?'':'CEASE FIRE',tx,ty+tr*0.18);
+    } else {
+      var cols=tg.type==='gold'?['#ffd700','#fff3b0','#ffd700','#b8860b']:['#fff','#e33','#fff','#e33'];
+      for(var i=3;i>=0;i--){ ctx.fillStyle=cols[i]; ctx.beginPath(); ctx.arc(tx,ty,tr*(0.3+i*0.23),0,7); ctx.fill(); }
+      ctx.fillStyle='#111'; ctx.beginPath(); ctx.arc(tx,ty,tr*0.08,0,7); ctx.fill();
+    }
+    /* range card */
+    ctx.fillStyle='rgba(0,0,0,.65)'; ctx.fillRect(tx-tr,ty-tr-26*devicePixelRatio,tr*2,20*devicePixelRatio);
+    ctx.fillStyle='#fff'; ctx.font=(11*devicePixelRatio)+'px sans-serif'; ctx.textAlign='center';
+    ctx.fillText(owned('rangeFinder')? tg.dist+'m' : (tg.dist<=100?'SHORT':tg.dist<=250?'MID':'LONG'), tx, ty-tr-12*devicePixelRatio);
+  });
+  /* impact markers */
+  impacts.forEach(function(im){ ctx.strokeStyle='#ffeb3b'; ctx.beginPath(); ctx.moveTo(im.x-8,im.y-8); ctx.lineTo(im.x+8,im.y+8); ctx.moveTo(im.x+8,im.y-8); ctx.lineTo(im.x-8,im.y+8); ctx.stroke(); });
+  ctx.restore();
+  /* wind flag */
+  ctx.fillStyle='#333'; ctx.fillRect(W*0.08,H*0.3,3,H*0.18);
+  ctx.fillStyle='#ff8c42'; ctx.beginPath(); var fl=Math.abs(wind)*8*devicePixelRatio; ctx.moveTo(W*0.08,H*0.3); ctx.lineTo(W*0.08+(wind>=0?fl:-fl),H*0.3+8); ctx.lineTo(W*0.08,H*0.3+16); ctx.fill();
+  ctx.restore();
+  /* dark outside scope + glint */
+  ctx.fillStyle='rgba(0,0,0,.82)'; ctx.beginPath(); ctx.rect(0,0,W,H); ctx.arc(cx,cy,R,0,7,true); ctx.fill();
+  ctx.strokeStyle='rgba(255,255,255,.25)'; ctx.beginPath(); ctx.arc(cx- R*0.3,cy-R*0.35,R*0.18,3.4,4.4); ctx.stroke();
+  /* reticle with sway */
+  var sw=swayAt(t), rx=cx+sw.x, ry=cy+sw.y;
+  ctx.strokeStyle='#111'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(cx,cy,R,0,7); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(rx-R,ry); ctx.lineTo(rx+R,ry); ctx.moveTo(rx,ry-R); ctx.lineTo(rx,ry+R); ctx.stroke();
+  for(var d=-3;d<=3;d++){ if(!d) continue; ctx.beginPath(); ctx.arc(rx+d*R*0.09,ry,3,0,7); ctx.fillStyle='#111'; ctx.fill(); }
+  if(owned('windReader')){ var driftDots=wind*(2.5); ctx.fillStyle='#e33'; ctx.beginPath(); ctx.arc(rx - driftDots*R*0.09/3, ry-14,4,0,7); ctx.fill(); ctx.font='12px sans-serif'; ctx.textAlign='center'; ctx.fillText('drift',rx - driftDots*R*0.09/3, ry-22); }
+  ctx.fillStyle='#111'; ctx.beginPath(); ctx.arc(rx,ry,2.5,0,7); ctx.fill();
+  if(tracer&&tracer.life>0){ ctx.strokeStyle='rgba(255,240,180,.9)'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(tracer.x1,tracer.y1); ctx.lineTo(tracer.x2,tracer.y2); ctx.stroke(); }
+  particles.forEach(function(p){ ctx.globalAlpha=Math.max(0,p.life*1.6); ctx.fillStyle=p.c; ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,7); ctx.fill(); }); ctx.globalAlpha=1;
+  popups.forEach(function(p){ ctx.globalAlpha=Math.min(1,p.life); ctx.fillStyle=p.c; ctx.font='bold '+p.sz*devicePixelRatio+'px sans-serif'; ctx.textAlign='center'; ctx.fillText(p.txt,p.x,p.y); }); ctx.globalAlpha=1;
+  if(reloadT>0){ ctx.fillStyle='#fff'; ctx.font='bold 26px sans-serif'; ctx.textAlign='center'; ctx.fillText('RELOADING…',cx,cy+R*0.6); }
+  if(paused){ ctx.fillStyle='rgba(0,0,0,.5)'; ctx.fillRect(0,0,W,H); ctx.fillStyle='#fff'; ctx.font='bold 36px sans-serif'; ctx.textAlign='center'; ctx.fillText('PAUSED',cx,cy); }
+}
+function syncHud(){
+  document.getElementById('hScore').textContent=score;
+  document.getElementById('hRound').textContent=(round||'–')+'/3';
+  document.getElementById('hTime').textContent=Math.ceil(timeLeft);
+  document.getElementById('hCombo').textContent='×'+comboMult(combo).toFixed(2).replace(/\.?0+$/,'');
+  document.getElementById('hAmmo').textContent=ammo+'/5';
+  document.getElementById('hWind').textContent=(wind>0?'→ ':wind<0?'← ':'')+Math.abs(wind);
+  document.getElementById('hBank').textContent=save.meta.bank;
+  document.getElementById('hLevel').textContent=levelFor(save.meta.lifetime);
+  document.getElementById('hBest').textContent=save.best;
+  document.getElementById('breathBar').style.width=Math.max(0,breath)+'%';
+}
+function loop(now){
+  requestAnimationFrame(loop);
+  var dt=Math.min(0.05,(now-lastT)/1000||0); lastT=now;
+  if(state==='play'&&!paused){
+    timeLeft-=dt; if(timeLeft<=0){ endRound(); }
+    boltT=Math.max(0,boltT-dt); reloadT=Math.max(0,reloadT-dt); if(reloadT>0&&reloadT-dt<=0) {}
+    if(reloadT===0&&window._wasReloading){ ammo=5; window._wasReloading=false; }
+    if(reloadT>0) window._wasReloading=true;
+    var maxB=owned('bigLungs')?150:100;
+    if(holdingBreath&&!exhausted){ breath-=25*dt; if(breath<=0){ breath=0; exhausted=true; } }
+    else { breath+=20*dt; if(breath>maxB) breath=maxB; if(exhausted&&breath>30) exhausted=false; }
+    breath=Math.min(breath,maxB);
+    windTimer-=dt; if(windTimer<=0){ windTimer=8; wind=Math.max(-6,Math.min(6, wind+Math.round(Math.random()*4-2))); if(!wind) wind=1; }
+    spawnT-=dt; if(spawnT<=0){ spawnT=Math.max(0.7,1.8-round*0.3); if(targets.length<5+round) newTarget(); }
+    targets.forEach(function(tg){ tg.life-=dt; tg.x+=tg.vx*dt; if(tg.x<0.06||tg.x>0.94) tg.vx*=-1; });
+    targets=targets.filter(function(tg){ return tg.life>0; });
+    particles.forEach(function(p){ p.x+=p.vx; p.y+=p.vy; p.life-=dt; }); particles=particles.filter(function(p){return p.life>0;});
+    popups.forEach(function(p){ p.y-=20*dt; p.life-=dt; }); popups=popups.filter(function(p){return p.life>0;});
+    impacts.forEach(function(im){ im.life-=dt; }); impacts=impacts.filter(function(im){return im.life>0;});
+    if(tracer) tracer.life-=dt;
+    syncHud();
+  }
+  draw(now);
+}
+/* input */
+function setAim(e){ var r=cv.getBoundingClientRect(); var x=(e.touches?e.touches[0].clientX:e.clientX)-r.left, y=(e.touches?e.touches[0].clientY:e.clientY)-r.top; aimX=x/r.width; aimY=y/r.height; }
+cv.addEventListener('mousemove',setAim); cv.addEventListener('touchmove',function(e){e.preventDefault();setAim(e);},{passive:false});
+cv.addEventListener('click',function(){ fire(performance.now()); });
+addEventListener('wheel',function(){ if(state==='play') toggleZoom(); },{passive:true});
+addEventListener('keydown',function(e){
+  if(e.code==='Space'){ e.preventDefault(); fire(performance.now()); }
+  else if(e.key==='Shift') holdingBreath=true;
+  else if(e.key==='r'||e.key==='R') reload();
+  else if(e.key==='z'||e.key==='Z') toggleZoom();
+  else if(e.key==='p'||e.key==='P'||e.key==='Escape') setPause(!paused);
+});
+addEventListener('keyup',function(e){ if(e.key==='Shift') holdingBreath=false; });
+document.getElementById('btnFire').addEventListener('click',function(){ fire(performance.now()); });
+document.getElementById('btnReload').addEventListener('click',reload);
+document.getElementById('btnReload2').addEventListener('click',reload);
+var bb=document.getElementById('btnBreath');
+bb.addEventListener('touchstart',function(e){e.preventDefault();holdingBreath=true;},{passive:false});
+bb.addEventListener('touchend',function(){holdingBreath=false;});
+bb.addEventListener('mousedown',function(){holdingBreath=true;}); bb.addEventListener('mouseup',function(){holdingBreath=false;});
+document.getElementById('btnStart').addEventListener('click',startMatch);
+document.getElementById('btnAgain').addEventListener('click',startMatch);
+document.getElementById('btnPause').addEventListener('click',function(){ setPause(!paused); });
+document.getElementById('btnHow').addEventListener('click',function(){ setPause(true); document.getElementById('howModal').hidden=false; });
+document.getElementById('btnHowClose').addEventListener('click',function(){ document.getElementById('howModal').hidden=true; setPause(false); });
+document.querySelectorAll('[data-boost-pack]').forEach(function(b){ b.addEventListener('click',function(){ document.getElementById('packNote').textContent='Marks packs open when payments go live — every Mark can be earned by playing.'; }); });
+resize(); syncHud(); requestAnimationFrame(loop);
+
+</script>
+</body>
+</html>

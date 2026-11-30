@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Kart Rush — drift, boost and battle through 4 original tracks</title>
+<meta name="description" content="Kart Rush: a free browser kart racer. Drift for boosts, grab item boxes, dodge peel traps and race 7 rivals across 4 original tracks. Bank Bolts that never reset.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏎️</text></svg>">
+<meta property="og:title" content="Kart Rush — a pocket kart racer">
+<meta property="og:description" content="Drift boosts, item boxes, peel traps and 4 original tracks. Your Bolts never reset.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://www.sglifeinsurance.com/kartrush/">
+<style>
+:root{--bg:#0b1020;--ink:#f4f1e6;--muted:#a7b0c8;--accent:#ffd166;--on-accent:#231a04;--panel:#171c33;--ok:#37d67a;--bad:#ef476f}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);height:100dvh;overflow:hidden;overscroll-behavior:none}
+.wrap{height:100dvh;display:flex;flex-direction:column}
+header{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(6px + env(safe-area-inset-top)) 10px 6px;background:rgba(11,16,32,.97);border-bottom:1px solid rgba(167,176,200,.16);z-index:30}
+.logo{font-size:20px;font-weight:800;white-space:nowrap}.logo span{color:var(--accent)}
+.chip{background:var(--panel);border-radius:999px;padding:6px 10px;font-size:12px;font-weight:800;white-space:nowrap}
+.btn{background:var(--panel);color:var(--ink);border:none;border-radius:999px;padding:9px 13px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;min-height:44px}
+.btn.primary{background:var(--accent);color:var(--on-accent)}
+.btn:active{transform:scale(.97)}
+#stage{position:relative;flex:1 1 auto;min-height:0;width:100%;overflow:hidden;background:#000}
+#gameCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
+#hud{position:absolute;top:8px;left:8px;right:8px;display:flex;gap:5px;flex-wrap:wrap;pointer-events:none;z-index:5}
+#hud .stat{background:rgba(8,10,22,.72);border:1px solid rgba(244,241,230,.14);border-radius:999px;padding:4px 9px;font-size:12px;font-weight:800;white-space:nowrap}
+#hud .stat small{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+#posBig{position:absolute;top:52px;right:12px;font-size:44px;font-weight:900;color:#fff;text-shadow:0 3px 0 rgba(0,0,0,.45);z-index:5;pointer-events:none}
+#itemSlot{position:absolute;top:108px;right:12px;z-index:5;background:rgba(8,10,22,.75);border:2px solid var(--accent);border-radius:14px;padding:6px 10px;font-size:13px;font-weight:800;min-width:86px;text-align:center}
+#progressBar{position:absolute;left:50%;transform:translateX(-50%);bottom:8px;width:min(520px,72vw);height:10px;background:rgba(8,10,22,.7);border-radius:99px;z-index:5;pointer-events:none}
+#progressBar .dot{position:absolute;top:50%;width:10px;height:10px;border-radius:50%;transform:translate(-50%,-50%);border:1.5px solid #fff}
+#wrongWay{position:absolute;top:34%;left:50%;transform:translate(-50%,-50%);font-size:30px;font-weight:900;color:var(--bad);text-shadow:0 2px 0 #000;z-index:6;display:none;pointer-events:none}
+#centerMsg{position:absolute;top:26%;left:50%;transform:translate(-50%,-50%);font-size:52px;font-weight:900;color:#fff;text-shadow:0 4px 0 rgba(0,0,0,.5);z-index:6;pointer-events:none;text-align:center}
+.controls{flex:0 0 auto;display:flex;gap:6px;align-items:center;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:rgba(11,16,32,.98);border-top:1px solid rgba(167,176,200,.16);overflow-x:auto;z-index:40}
+.touch{display:none;position:absolute;bottom:26px;left:0;right:0;z-index:8;pointer-events:none;justify-content:space-between;padding:0 10px}
+.touch .grp{display:flex;gap:8px;pointer-events:auto}
+.tbtn{width:62px;height:62px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(10,14,28,.55);color:#fff;font-size:12px;font-weight:900;touch-action:none;user-select:none;-webkit-user-select:none}
+.tbtn.on{background:rgba(255,209,102,.75);color:#231a04}
+@media(pointer:coarse){.touch{display:flex}}
+.overlay{position:fixed;inset:0;background:rgba(4,6,14,.78);display:flex;align-items:center;justify-content:center;z-index:60;padding:16px;overflow:auto}
+.overlay[hidden]{display:none}
+.card{background:var(--panel);border-radius:20px;padding:24px 22px;max-width:460px;width:100%;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.5);max-height:92dvh;overflow:auto}
+.card h2{font-size:26px;margin-bottom:6px}.card p{color:var(--muted);font-size:14.5px;margin-bottom:8px}.card p b{color:var(--ink)}
+.card .btn{display:block;width:100%;margin-top:9px}
+.btn.start-big{font-size:21px;padding:16px;min-height:58px}
+select{background:#0e1430;color:var(--ink);border:1px solid #39406b;border-radius:10px;padding:10px;width:100%;font-size:15px;margin-top:6px;font-family:inherit}
+table.stand{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+table.stand td,table.stand th{padding:5px 6px;border-bottom:1px solid #2b3257;text-align:left}
+.packs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.packs button{background:#232a4d;color:var(--ink);border:1px solid #39406b;border-radius:12px;padding:12px 6px;font-weight:800;cursor:pointer;font-family:inherit;min-height:48px}
+footer{flex:0 0 auto;text-align:center;font-size:12.5px;color:var(--muted);padding:5px 8px calc(5px + env(safe-area-inset-bottom));background:rgba(11,16,32,.97)}
+footer a{color:var(--accent);font-weight:700;text-decoration:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="logo">Kart <span>Rush</span></div>
+  <div style="display:flex;gap:6px;align-items:center">
+    <span class="chip">🔩 Bolts: <span id="bankChip">0</span></span>
+    <span class="chip" id="lvlChip">Lv 1</span>
+    <button type="button" class="btn" id="helpBtn">? How to play</button>
+    <button type="button" class="btn" id="pauseBtn">⏸ Pause</button>
+  </div>
+</header>
+
+<div id="stage">
+  <canvas id="gameCanvas" width="960" height="600"></canvas>
+  <div id="hud">
+    <span class="stat"><small>Pos</small> <span id="hudPos">8th</span></span>
+    <span class="stat"><small>Lap</small> <span id="hudLap">1/3</span></span>
+    <span class="stat"><small>Time</small> <span id="hudTime">0:00.0</span></span>
+    <span class="stat"><small>Lap</small> <span id="hudLapTime">—</span></span>
+    <span class="stat"><small>Best</small> <span id="hudBest">—</span></span>
+    <span class="stat"><small>Speed</small> <span id="hudSpeed">0</span></span>
+  </div>
+  <div id="posBig">8th</div>
+  <div id="itemSlot">🎁 — empty —</div>
+  <div id="wrongWay">⚠ WRONG WAY!</div>
+  <div id="centerMsg"></div>
+  <div id="progressBar"></div>
+  <div class="touch" id="touchBar">
+    <div class="grp">
+      <button type="button" class="tbtn" id="tLeft">◀</button>
+      <button type="button" class="tbtn" id="tRight">▶</button>
+    </div>
+    <div class="grp">
+      <button type="button" class="tbtn" id="tItem">ITEM</button>
+      <button type="button" class="tbtn" id="tDrift">DRIFT</button>
+      <button type="button" class="tbtn" id="tBrake">BRAKE</button>
+      <button type="button" class="tbtn" id="tGas">GAS</button>
+    </div>
+  </div>
+</div>
+
+<div class="controls">
+  <button type="button" class="btn primary" id="startBtn">▶ Start Race</button>
+  <button type="button" class="btn" id="modeBtn">Mode: Single Race</button>
+  <button type="button" class="btn" id="boostBtn">⚡ Bolts Packs</button>
+  <span style="font-size:11.5px;color:var(--muted);white-space:nowrap">Arrows/WASD drive · Shift/Space drift · E/Enter item · P pause</span>
+</div>
+
+<div class="overlay" id="startOverlay">
+  <div class="card">
+    <div style="font-size:2.6rem">🏎️💨</div>
+    <h2>Kart Rush</h2>
+    <p>Race 7 rivals over <b>3 laps</b>. Drift corners to charge a boost, grab <b>🎁 item boxes</b>, and watch out for peel traps. Finish high to bank <b>🔩 Bolts</b> — they never reset.</p>
+    <p><b>Worked example:</b> Hold <b>DRIFT</b> through the long bend until the sparks turn <b>orange</b>, then let go for a super boost.</p>
+    <p><b>Rocket start:</b> tap and hold the throttle right as the last light is about to go green — too early and you stall!</p>
+    <label style="display:block;text-align:left;font-size:13px;font-weight:700">Track
+      <select id="trackSel">
+        <option value="0">🌻 Sunny Meadows</option>
+        <option value="1">⚓ Harbor Hairpins</option>
+        <option value="2">🏜️ Canyon Dash</option>
+        <option value="3">🌃 Neon Night Circuit</option>
+      </select></label>
+    <label style="display:block;text-align:left;font-size:13px;font-weight:700;margin-top:6px">Mode
+      <select id="modeSel">
+        <option value="single">Single Race</option>
+        <option value="champ">Championship — all 4 tracks</option>
+      </select></label>
+    <button type="button" class="btn primary start-big" id="bigStart">🏁 START RACE</button>
+    <button type="button" class="btn" id="howBtn">How to play</button>
+  </div>
+</div>
+
+<div class="overlay" id="helpOverlay" hidden>
+  <div class="card">
+    <h2>How to play</h2>
+    <p><b>Drive:</b> ↑/W throttle · ↓/S brake &amp; reverse · ←→/AD steer. On touch screens use the on-screen pedals and buttons.</p>
+    <p><b>Drift:</b> hold <b>Shift or Space</b> while steering into a corner. Blue sparks = mini-turbo, orange sparks = super-turbo — release drift to boost.</p>
+    <p><b>Items:</b> drive through a 🎁 box, then press <b>E or Enter</b>: Turbo Berry (boost), Peel Trap (drop behind), Bubble Shield (blocks one hit), Comet Coat (invincible + fast), Seeker Acorn (homes in on the kart ahead).</p>
+    <p><b>Example:</b> Hold DRIFT through the long bend until the sparks turn orange, then let go for a super boost.</p>
+    <button type="button" class="btn primary" id="helpClose">Got it — back to the race</button>
+  </div>
+</div>
+
+<div class="overlay" id="pauseOverlay" hidden>
+  <div class="card">
+    <h2>⏸ Paused</h2>
+    <p>Take a breath. Your race is right where you left it.</p>
+    <button type="button" class="btn primary" id="resumeBtn">▶ Resume</button>
+    <button type="button" class="btn" id="pauseHelpBtn">? How to play</button>
+    <button type="button" class="btn" id="quitBtn">Quit to menu</button>
+  </div>
+</div>
+
+<div class="overlay" id="resultOverlay" hidden>
+  <div class="card" id="resultCard"></div>
+</div>
+
+<div class="overlay" id="packsOverlay" hidden>
+  <div class="card">
+    <h2>⚡ Bolts Packs</h2>
+    <p>Short on Bolts? Packs top up the same Bolts you earn by racing. <b>Buying is only a shortcut, never a requirement</b> — everything can be earned by playing.</p>
+    <div class="packs" id="shopPacks">
+      <button type="button" data-boost-pack="150">$0.99 · 150 Bolts</button>
+      <button type="button" data-boost-pack="900">$4.99 · 900 Bolts</button>
+      <button type="button" data-boost-pack="2000">$9.99 · 2000 Bolts</button>
+      <button type="button" data-boost-pack="4600">$19.99 · 4600 Bolts</button>
+    </div>
+    <p id="packNote" style="margin-top:10px"></p>
+    <button type="button" class="btn" id="packsClose">Close</button>
+  </div>
+</div>
+
+<footer>
+  <a href="https://www.sglifeinsurance.com/apps/">More Life Apps</a> · <a href="https://www.sglifeinsurance.com/games/">Play Games</a> — every app and game, in one place.
+</footer>
+</div>
+
+<script>
+/* ============================================================================
+   STORE MODULE — $6.99 full-game unlock + direct-buy upgrade shelf +
+   pending-purchase fallback. Injected before the game's own script so all
+   crediting lands in localStorage BEFORE the game loads its save.
+   Crediting rules (never double-credit):
+     - A purchase is credited when proven by the Stripe return URL param
+       (?pack= / ?item= / ?unlock=1) together with its pending record, OR by
+       the paid-return marker the /thankyou/ page writes after a real payment,
+       OR (first sighting only) by a bare return param.
+     - A pending record with NO return param and NO marker was an abandoned
+       checkout — it is discarded UNcredited. Nothing paid is ever lost, and
+       nothing unpaid is ever credited.
+   ============================================================================ */
+(function(){
+  var CFG = {
+    name: 'Kart Rush',
+    saveKey: 'kartrush-save-v1',
+    altKeys: [],
+    perks: ['The whole game — all 4 tracks and Championship mode', 'Unlimited racing, forever — no lives, no energy, no timers', 'Your Bolts, upgrades and progress save automatically', 'Yours forever on this device — one payment, no subscription'],
+    defaultSave: function(){ return { best:0, meta:{ bank:0, lifetime:0, owned:{} }, game:null }; },
+    items: [
+    { id:'gripTires', name:'Grip Tires', price:'4.99', desc:'Less drift slide and faster cornering — carry more speed through bends.', effects:[{ owned:'gripTires' }] },
+    { id:'bigTank', name:'Big Tank', price:'3.99', desc:'Turbo Berry boosts last about 50% longer.', effects:[{ owned:'bigTank' }] },
+    { id:'luckyBox', name:'Lucky Box', price:'3.99', desc:'Better item-box odds — more Seekers and Comet Coats when you need them.', effects:[{ owned:'luckyBox' }] },
+    { id:'featherFrame', name:'Feather Frame', price:'2.99', desc:'A lighter frame: noticeably faster acceleration off the line and out of corners.', effects:[{ owned:'featherFrame' }] },
+    { id:'secondShield', name:'Second Shield', price:'2.99', desc:'Your Bubble Shield can stack — it blocks two hits instead of one.', effects:[{ owned:'secondShield' }] },
+    { id:'goldWrench', name:'Golden Wrench', price:'1.99', desc:'+25% Bolts earned from every race, lap, boost and item hit, forever.', effects:[{ owned:'goldWrench' }] }
+    ]
+  };
+  var STORE_LINKS = {
+    /* UNLOCK_LINK: the $6.99 full-game unlock — Stripe link whose redirect returns ?unlock=1 */
+    unlock: '', /* UNLOCK_LINK */
+    /* ITEM LINKS: one Stripe link per item id — each redirect returns ?item=<id> */
+    items: { gripTires: '', bigTank: '', luckyBox: '', featherFrame: '', secondShield: '', goldWrench: '' }, /* UNLOCK_LINK */
+    packs: {} /* UNLOCK_LINK */
+  };
+  var LS = null;
+  try { LS = window.localStorage; } catch(e){}
+  if (!LS) return;
+  function get(k){ try { return LS.getItem(k); } catch(e){ return null; } }
+  function set(k, v){ try { LS.setItem(k, v); } catch(e){} }
+  function del(k){ try { LS.removeItem(k); } catch(e){} }
+  function parseObj(s, fb){ try { var v = JSON.parse(s); return (v && typeof v === 'object') ? v : fb; } catch(e){ return fb; } }
+
+  var SAVE_KEY = CFG.saveKey;
+  var UNLOCK_KEY = SAVE_KEY + ':unlock-v1';
+  var PENDING_KEY = SAVE_KEY + ':pending-v1';
+  var slug = '';
+  try { slug = (location.pathname.split('/')[1] || ''); } catch(e){}
+  var MARKER_KEY = 'store-paid:' + slug;
+  var PACK_AMOUNTS = [150, 900, 2000, 4600];
+  var PACK_BY_PRICE = { '0.99':150, '4.99':900, '9.99':2000, '19.99':4600 };
+  var itemById = {};
+  CFG.items.forEach(function(it){ itemById[it.id] = it; });
+
+  /* ---------- unlock record / grandfathering ---------- */
+  var unlockRec = parseObj(get(UNLOCK_KEY), null);
+  if (!unlockRec){
+    var hasSave = !!get(SAVE_KEY);
+    if (!hasSave && CFG.altKeys) for (var i = 0; i < CFG.altKeys.length; i++){ if (get(CFG.altKeys[i])){ hasSave = true; break; } }
+    unlockRec = hasSave ? { state:'unlocked', via:'grandfather', receipts:{} }
+                        : { state:'locked', receipts:{} };
+    set(UNLOCK_KEY, JSON.stringify(unlockRec));
+  }
+  if (!unlockRec.receipts) unlockRec.receipts = {};
+  var unlocked = unlockRec.state === 'unlocked';
+
+  /* ---------- credit sources: URL params (P), thank-you marker (M), pending (D) ---------- */
+  var params = null;
+  try { params = new URLSearchParams(location.search); } catch(e){}
+  var P = {};
+  if (params){ ['pack','item','unlock'].forEach(function(k){ var v = params.get(k); if (v) P[k] = v; }); }
+  var M = parseObj(get(MARKER_KEY), {});
+  var D = parseObj(get(PENDING_KEY), {});
+  var hadMarker = !!get(MARKER_KEY);
+
+  var saveObj = null, dirty = false;
+  function loadSaveObj(){
+    if (saveObj) return saveObj;
+    saveObj = parseObj(get(SAVE_KEY), null);
+    if (!saveObj) saveObj = CFG.defaultSave ? CFG.defaultSave() : {};
+    if (!saveObj.meta || typeof saveObj.meta !== 'object') saveObj.meta = {};
+    if (!saveObj.meta.owned || typeof saveObj.meta.owned !== 'object') saveObj.meta.owned = {};
+    return saveObj;
+  }
+  function creditPack(amt){ var s = loadSaveObj(); s.meta.bank = (s.meta.bank|0) + amt; dirty = true; }
+  function creditItem(id){
+    var it = itemById[id]; if (!it) return;
+    var s = loadSaveObj();
+    it.effects.forEach(function(ef){
+      if (ef.owned){
+        if (ef.rank){ var cur = s.meta.owned[ef.owned]; s.meta.owned[ef.owned] = ((cur === true) ? 1 : (cur|0)) + 1; }
+        else s.meta.owned[ef.owned] = true;
+      } else if (ef.meta){ s.meta[ef.meta] = (s.meta[ef.meta]|0) + (ef.add|0); }
+    });
+    dirty = true;
+  }
+  function creditUnlock(){ unlocked = true; unlockRec.state = 'unlocked'; unlockRec.via = 'purchase'; }
+
+  var creditedNotes = [];
+  function resolve(kind, id, applyFn){
+    var k = kind + ':' + id;
+    var inP = (kind === 'pack' && P.pack === String(id)) || (kind === 'item' && P.item === id) || (kind === 'unlock' && P.unlock === '1');
+    var inM = (kind === 'pack' && M.pack === String(id)) || (kind === 'item' && M.item === id) || (kind === 'unlock' && M.unlock === '1');
+    var inD = !!D[k];
+    var credit = false;
+    if (inM) credit = true;                       /* thank-you marker = proof of payment */
+    else if (inP && inD) credit = true;           /* Stripe return for a purchase started here */
+    else if (inP && !unlockRec.receipts[k]) credit = true;  /* first-sighting bare return */
+    if (credit){ applyFn(); unlockRec.receipts[k] = 1; creditedNotes.push(k); }
+    if (inD) delete D[k];                          /* pending resolved either way — never twice */
+  }
+
+  /* packs */
+  var packIds = {};
+  if (P.pack && PACK_AMOUNTS.indexOf(parseInt(P.pack, 10)) >= 0) packIds[P.pack] = 1;
+  if (M.pack && PACK_AMOUNTS.indexOf(parseInt(M.pack, 10)) >= 0) packIds[M.pack] = 1;
+  Object.keys(D).forEach(function(k){ if (k.indexOf('pack:') === 0) packIds[k.slice(5)] = 1; });
+  Object.keys(packIds).forEach(function(amt){ resolve('pack', amt, function(){ creditPack(parseInt(amt, 10)); }); });
+  /* items */
+  var itemIds = {};
+  if (P.item && itemById[P.item]) itemIds[P.item] = 1;
+  if (M.item && itemById[M.item]) itemIds[M.item] = 1;
+  Object.keys(D).forEach(function(k){ if (k.indexOf('item:') === 0 && itemById[k.slice(5)]) itemIds[k.slice(5)] = 1; });
+  Object.keys(itemIds).forEach(function(id){ resolve('item', id, function(){ creditItem(id); }); });
+  /* unlock */
+  if (P.unlock === '1' || M.unlock === '1' || D['unlock:1']) resolve('unlock', '1', creditUnlock);
+
+  if (dirty) set(SAVE_KEY, JSON.stringify(saveObj));
+  del(PENDING_KEY);                                  /* every pending record was resolved above */
+  if (hadMarker) del(MARKER_KEY);
+  set(UNLOCK_KEY, JSON.stringify(unlockRec));
+
+  /* strip the crediting params so the game's own handlers cannot double-credit;
+     unrelated params (challenge links etc.) are preserved. */
+  if (params && (P.pack || P.item || P.unlock)){
+    try {
+      var kept = [];
+      params.forEach(function(v, k){ if (k !== 'pack' && k !== 'item' && k !== 'unlock') kept.push(encodeURIComponent(k) + '=' + encodeURIComponent(v)); });
+      history.replaceState(null, '', location.pathname + (kept.length ? '?' + kept.join('&') : '') + location.hash);
+    } catch(e){}
+  }
+
+  function writePending(kind, id){
+    var d = parseObj(get(PENDING_KEY), {});
+    d[kind + ':' + id] = { ts: Date.now() };
+    set(PENDING_KEY, JSON.stringify(d));
+  }
+  /* the game's own pack buttons: record a pending pack before it navigates to Stripe */
+  if (CFG.items.length){
+    document.addEventListener('click', function(ev){
+      var t = ev.target;
+      if (!t || !t.closest) return;
+      var btn = t.closest('[data-boost-pack]') || t.closest('#boostItems button, #shopPacks button');
+      if (!btn) return;
+      var m = /\$(\d+\.\d{2})/.exec(btn.textContent || '');
+      if (m && PACK_BY_PRICE[m[1]]) writePending('pack', String(PACK_BY_PRICE[m[1]]));
+    }, true);
+  }
+
+  /* ---------- DOM: unlock gate + store shelf ---------- */
+  function ready(fn){ if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn); else fn(); }
+  ready(function(){
+    var css = document.createElement('style');
+    css.textContent =
+      '.sg-lock{position:fixed;inset:0;z-index:99999;background:rgba(8,10,20,.93);display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto}' +
+      '.sg-card{background:#171a2e;color:#f2ead8;border:1px solid #3a3f63;border-radius:18px;max-width:440px;width:100%;padding:28px 24px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.5);font-family:inherit}' +
+      '.sg-card h2{margin:.2em 0 .1em;font-size:1.7rem}.sg-card h3{margin:.4em 0;font-size:1.25rem}' +
+      '.sg-price{font-size:2rem;font-weight:800;color:#ffd166;margin:.15em 0}' +
+      '.sg-card ul{text-align:left;margin:14px auto;max-width:340px;line-height:1.65;padding-left:20px}' +
+      '.sg-btn{display:inline-block;background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:14px 30px;font-size:1.08rem;cursor:pointer;min-height:48px}' +
+      '.sg-btn[disabled]{opacity:.55;cursor:default}' +
+      '.sg-note{font-size:.88rem;opacity:.85;margin-top:12px;line-height:1.5}' +
+      '.sg-storebtn{position:fixed;right:12px;bottom:12px;z-index:9000;background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:12px 18px;font-size:1rem;cursor:pointer;box-shadow:0 8px 22px rgba(0,0,0,.35)}' +
+      '.sg-panel{position:fixed;inset:0;z-index:9500;background:rgba(8,10,20,.88);display:flex;align-items:flex-start;justify-content:center;padding:22px 14px;overflow:auto}' +
+      '.sg-sheet{background:#171a2e;color:#f2ead8;border:1px solid #3a3f63;border-radius:18px;max-width:520px;width:100%;padding:22px 20px;font-family:inherit}' +
+      '.sg-item{display:flex;gap:12px;align-items:center;justify-content:space-between;border-top:1px solid #2c3050;padding:12px 0}' +
+      '.sg-item .nm{font-weight:700}.sg-item .ds{font-size:.88rem;opacity:.85;line-height:1.45}' +
+      '.sg-buy{background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:10px 16px;cursor:pointer;white-space:nowrap;min-height:44px}' +
+      '.sg-owned{background:#2c3050;color:#9fe8b1;font-weight:700;border:none;border-radius:999px;padding:10px 16px;white-space:nowrap}' +
+      '.sg-close{background:#2c3050;color:#f2ead8;border:none;border-radius:999px;padding:10px 20px;cursor:pointer;font-weight:700}' +
+      '.sg-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:9600;background:#1e3a24;color:#c9f5d2;border:1px solid #3f7a4d;border-radius:12px;padding:12px 18px;font-weight:700;box-shadow:0 10px 26px rgba(0,0,0,.4);max-width:92vw;text-align:center}';
+    document.head.appendChild(css);
+
+    if (creditedNotes.length){
+      var toast = document.createElement('div');
+      toast.className = 'sg-toast';
+      toast.textContent = '✅ Thank you! Your purchase was credited and saved.';
+      document.body.appendChild(toast);
+      setTimeout(function(){ if (toast.parentNode) toast.parentNode.removeChild(toast); }, 6000);
+    }
+
+    if (!unlocked){
+      var lock = document.createElement('div');
+      lock.className = 'sg-lock';
+      var perks = CFG.perks.map(function(p){ return '<li>' + p + '</li>'; }).join('');
+      lock.innerHTML = '<div class="sg-card">' +
+        '<div style="font-size:2.4rem">🔓</div>' +
+        '<h2>' + CFG.name + '</h2>' +
+        '<div class="sg-price">$6.99</div>' +
+        '<p style="margin:0">Unlock the full game — one payment, yours forever.<br>No subscription, no ads, no timers.</p>' +
+        '<ul>' + perks + '</ul>' +
+        '<button type="button" class="sg-btn" id="sgUnlockBtn">Unlock — $6.99</button>' +
+        '<p class="sg-note" id="sgUnlockNote">Your unlock saves on this device the moment you come back from checkout — even if you close the tab, it is never lost. Everything in the game can also be earned by playing; buying is only a shortcut, never a requirement.</p>' +
+        '</div>';
+      document.body.appendChild(lock);
+      document.addEventListener('keydown', function(ev){ ev.stopPropagation(); }, true);
+      document.getElementById('sgUnlockBtn').addEventListener('click', function(){
+        if (STORE_LINKS.unlock){ writePending('unlock', '1'); window.location.href = STORE_LINKS.unlock; }
+        else document.getElementById('sgUnlockNote').textContent = 'Payments open very soon — the unlock button goes live the moment checkout does. Thanks for your patience!';
+      });
+      return;
+    }
+
+    if (!CFG.items.length) return;
+    var sbtn = document.createElement('button');
+    sbtn.type = 'button'; sbtn.className = 'sg-storebtn'; sbtn.textContent = '🛒 Store';
+    document.body.appendChild(sbtn);
+    var panel = null;
+    function ownedCount(id){ var s = parseObj(get(SAVE_KEY), null); if (!s || !s.meta || !s.meta.owned) return 0; var v = s.meta.owned[id]; return v === true ? 1 : (v|0); }
+    function metaCount(f){ var s = parseObj(get(SAVE_KEY), null); if (!s || !s.meta) return 0; return s.meta[f]|0; }
+    function renderPanel(){
+      var sheet = panel.querySelector('.sg-sheet');
+      var html = '<h3 style="margin:.1em 0 .3em">🛒 ' + CFG.name + ' Store — upgrades, right now</h3>' +
+        '<p style="margin:.2em 0 6px;font-size:.92rem;opacity:.9">Buy the actual upgrades with real money — no pack-opening, no waiting. <b>Everything here can also be earned by playing</b>; buying is only a shortcut, never a requirement. Consumables are repeatable — buy as many times as you want. Purchases save automatically and are never lost.</p>';
+      CFG.items.forEach(function(it){
+        var owned = false, label = '';
+        if (it.rankOf){ var n = ownedCount(it.rankOf); label = n ? ('Rank ' + n + ' owned') : ''; }
+        else if (it.effects.length === 1 && it.effects[0].owned && !it.effects[0].rank){ owned = ownedCount(it.effects[0].owned) > 0; }
+        else if (it.effects.length === 1 && it.effects[0].meta){ label = 'You have ' + metaCount(it.effects[0].meta); }
+        html += '<div class="sg-item"><div><div class="nm">' + it.name + (it.tag ? ' <span style="color:#ffd166">· ' + it.tag + '</span>' : '') + '</div>' +
+          '<div class="ds">' + it.desc + (it.repeatable ? ' <i>Repeatable — buy as many times as you want.</i>' : '') + (label ? '<br><b>' + label + '</b>' : '') + '</div></div>' +
+          (owned ? '<button type="button" class="sg-owned" disabled>Owned ✓</button>'
+                 : '<button type="button" class="sg-buy" data-sg-item="' + it.id + '">Buy — $' + it.price + '</button>') + '</div>';
+      });
+      html += '<p class="sg-note" id="sgStoreNote"></p><button type="button" class="sg-close" id="sgStoreClose">Close</button>';
+      sheet.innerHTML = html;
+      sheet.querySelector('#sgStoreClose').addEventListener('click', function(){ panel.hidden = true; });
+      var buys = sheet.querySelectorAll('[data-sg-item]');
+      for (var i = 0; i < buys.length; i++) buys[i].addEventListener('click', function(){
+        var id = this.getAttribute('data-sg-item');
+        var link = STORE_LINKS.items[id];
+        if (link){ writePending('item', id); window.location.href = link; }
+        else sheet.querySelector('#sgStoreNote').textContent = 'That item opens when payments go live — and it can be earned by playing in the meantime.';
+      });
+    }
+    sbtn.addEventListener('click', function(){
+      if (!panel){
+        panel = document.createElement('div');
+        panel.className = 'sg-panel';
+        panel.innerHTML = '<div class="sg-sheet"></div>';
+        document.body.appendChild(panel);
+      }
+      panel.hidden = false;
+      renderPanel();
+    });
+  });
+})();
+
+</script>
+
+<script>
+'use strict';
+/* ================= Kart Rush — pseudo-3D segment racer =================
+   Pure-logic helpers (also exercised by the node harness):
+   championshipPoints(pos), computePositions(progressArray). */
+function championshipPoints(pos){ var T=[10,8,6,5,4,3,2,1]; return (pos>=1&&pos<=8)?T[pos-1]:0; }
+function finishBolts(pos){ var T=[100,80,65,50,40,30,20,15]; return (pos>=1&&pos<=8)?T[pos-1]:10; }
+function computePositions(prog){ var order=prog.map(function(p,i){return i;}).sort(function(a,b){return prog[b]-prog[a];}); var pos=new Array(prog.length); order.forEach(function(idx,rank){ pos[idx]=rank+1; }); return pos; }
+function levelFromLifetime(l){ return 1+Math.floor(Math.pow(l||0,0.42)/3); }
+
+/* ---------- save (same shape the STORE MODULE uses) ---------- */
+var SAVE_KEY='kartrush-save-v1';
+var save;
+function loadSave(){ try{ save=JSON.parse(localStorage.getItem(SAVE_KEY))||null; }catch(e){ save=null; }
+  if(!save||typeof save!=='object') save={ best:0, meta:{ bank:0, lifetime:0, owned:{} }, game:null };
+  if(!save.meta) save.meta={ bank:0, lifetime:0, owned:{} };
+  if(typeof save.meta.bank!=='number') save.meta.bank=0;
+  if(typeof save.meta.lifetime!=='number') save.meta.lifetime=0;
+  if(!save.meta.owned) save.meta.owned={};
+  return save; }
+function persist(){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }catch(e){} }
+loadSave();
+function owned(id){ return !!save.meta.owned[id]; }
+function earn(n,why){ if(n<=0) return; if(owned('goldWrench')) n=Math.round(n*1.25); save.meta.bank+=n; save.meta.lifetime+=n; persist(); refreshChips(); popup('+'+n+' 🔩 '+(why||''),'#ffd166'); }
+function refreshChips(){ document.getElementById('bankChip').textContent=save.meta.bank; document.getElementById('lvlChip').textContent='Lv '+levelFromLifetime(save.meta.lifetime)+' · '+save.meta.lifetime+' earned'; }
+refreshChips();
+
+/* ---------- tracks ---------- */
+var SEG=200, RUMBLE=3;
+var TRACKS=[
+ { name:'Sunny Meadows', sky:'#7ec8f7', sky2:'#cfeeff', ground:'#58b368', groundAlt:'#4da75e', road:'#6b6f78', roadAlt:'#646873', lane:'#f5f5f5', edge:'#ffffff', edgeAlt:'#e23b3b', fog:'#bfe6ff', night:false,
+   sections:[[30,0,0],[40,20,0],[25,0,10],[45,-30,0],[30,0,-12],[50,45,0],[35,-15,6],[40,0,0],[30,25,-8],[45,-40,0],[30,0,0]] },
+ { name:'Harbor Hairpins', sky:'#8fd0e8', sky2:'#e6f7ff', ground:'#c2b280', groundAlt:'#b3a273', road:'#5d616b', roadAlt:'#565a64', lane:'#ffe9a8', edge:'#ffffff', edgeAlt:'#2b6cb0', fog:'#dff3fa', night:false,
+   sections:[[25,0,0],[30,70,0],[20,-70,0],[30,80,8],[25,0,0],[30,-80,-6],[20,60,0],[30,-60,0],[25,0,10],[35,90,0],[25,-90,0],[30,0,0]] },
+ { name:'Canyon Dash', sky:'#f7b267', sky2:'#ffe3b3', ground:'#c97b4a', groundAlt:'#bd7142', road:'#7a6a5f', roadAlt:'#726357', lane:'#ffe9c9', edge:'#f4e1c1', edgeAlt:'#8d3b1f', fog:'#ffd9a8', night:false,
+   sections:[[35,0,0],[40,15,25],[30,-20,-20],[45,35,15],[30,0,-25],[40,-45,0],[35,20,20],[30,-15,-15],[40,0,0],[35,30,10],[30,0,0]] },
+ { name:'Neon Night Circuit', sky:'#0d1030', sky2:'#23265e', ground:'#1c2140', groundAlt:'#181d38', road:'#333850', roadAlt:'#2f344a', lane:'#7df9ff', edge:'#ff5da2', edgeAlt:'#7df9ff', fog:'#23265e', night:true,
+   sections:[[30,0,0],[40,50,0],[25,-50,8],[40,65,-8],[30,0,0],[40,-65,0],[25,40,12],[40,-40,-12],[30,55,0],[35,0,0],[30,-30,0],[35,0,0]] }
+];
+function buildTrack(def){
+  var segs=[];
+  function add(len,curve,dy){ var n=segs.length; for(var i=0;i<len;i++){ var s={ index:n+i, curve:curve, y:0, yPrev:0, sprites:[], boxes:false, karts:[] };
+    var prev=segs.length? segs[segs.length-1].y : 0; s.yPrev=prev; s.y=prev+dy*(i+1)/len; segs.push(s);} }
+  def.sections.forEach(function(sc){ add(sc[0], sc[1], (sc[2]||0)*SEG*0.06); });
+  /* smooth y: recompute cumulative from dy per section done inline above is jumpy; do a smoothing pass */
+  for(var i=1;i<segs.length;i++){ segs[i].y = segs[i].y*0.5 + segs[i-1].y*0.5 + (segs[i].y-segs[i].yPrev)*0; }
+  var total=segs.length;
+  for(var b=0;b<total;b+=Math.floor(total/9)){ var s=segs[b%total]; if(b>0) s.boxes=true; }
+  /* roadside sprites: simple shapes, stored as {off, kind} */
+  for(var j=0;j<total;j+=7){ segs[j].sprites.push({ off:(j%14<7?-1:1)*(1.6+((j*37)%10)/6), kind:(j>>3)%3 }); }
+  return { def:def, segs:segs, length: total*SEG };
+}
+
+/* ---------- canvas ---------- */
+var cv=document.getElementById('gameCanvas'), ctx=cv.getContext('2d');
+var W=960,H=600;
+function fitCanvas(){ var st=document.getElementById('stage'); var r=st.getBoundingClientRect(); var dpr=Math.min(2,window.devicePixelRatio||1); cv.width=Math.max(480,Math.floor(r.width*dpr)); cv.height=Math.max(320,Math.floor(r.height*dpr)); W=cv.width; H=cv.height; }
+window.addEventListener('resize',fitCanvas);
+
+/* ---------- particles (pooled, cap 350) ---------- */
+var MAXP=350, parts=[];
+function spawn(x,y,vx,vy,life,color,size){ if(parts.length>=MAXP) parts.shift(); parts.push({x:x,y:y,vx:vx,vy:vy,life:life,max:life,color:color,size:size}); }
+function stepParts(dt){ for(var i=parts.length-1;i>=0;i--){ var p=parts[i]; p.life-=dt; if(p.life<=0){ parts.splice(i,1); continue; } p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=160*dt; } }
+function drawParts(){ parts.forEach(function(p){ ctx.globalAlpha=Math.max(0,p.life/p.max); ctx.fillStyle=p.color; ctx.fillRect(p.x,p.y,p.size,p.size); }); ctx.globalAlpha=1; }
+
+/* ---------- popups ---------- */
+var pops=[];
+function popup(txt,color){ pops.push({txt:txt,color:color||'#fff',t:0}); if(pops.length>5) pops.shift(); }
+function drawPops(dt){ ctx.textAlign='center'; pops=pops.filter(function(p){ return p.t<1.4; }); pops.forEach(function(p,i){ p.t+=dt; ctx.globalAlpha=Math.max(0,1-p.t/1.4); ctx.font='900 '+(26)+'px system-ui'; ctx.fillStyle=p.color; ctx.strokeStyle='rgba(0,0,0,.6)'; ctx.lineWidth=4; var y=H*0.42-i*34-p.t*22; ctx.strokeText(p.txt,W/2,y); ctx.fillText(p.txt,W/2,y); }); ctx.globalAlpha=1; }
+
+/* ---------- karts ---------- */
+var COLORS=['#e63946','#457b9d','#2a9d8f','#f4a261','#8338ec','#ff5d8f','#4361ee','#8ac926'];
+var NAMES=['You','Pip','Marble','Bo','Wren','Doc','Ziggy','Nova'];
+var MAXSPEED=SEG*62, ACCEL=MAXSPEED/4.2, BRAKE=-MAXSPEED*1.1, DECEL=-MAXSPEED/6, OFFROAD_DECEL=-MAXSPEED/1.4, OFFROAD_MAX=MAXSPEED/3.4;
+var ITEMS=['berry','peel','shield','comet','seeker'];
+var ITEM_LABEL={ berry:'🍓 Turbo Berry', peel:'🍌 Peel Trap', shield:'🫧 Bubble Shield', comet:'☄️ Comet Coat', seeker:'🌰 Seeker Acorn' };
+function makeKart(i,isPlayer){ return { idx:i, isPlayer:!!isPlayer, name:NAMES[i], color:COLORS[i], z:0, x:(i%4-1.5)*0.42, speed:0, lap:1, finished:false, finishTime:0, item:null, shield:0, shieldHits:0, comet:0, boostT:0, spin:0, stall:0, drift:0, driftCharge:0, driftDir:0, aiOff:(Math.random()*1.1-0.55), aiSkill:0.9+Math.random()*0.16, itemTimer:2+Math.random()*5, bestLap:0, lapStart:0, lastLap:0, wrongWay:false, chain:0, progress:0 }; }
+
+/* ---------- race state ---------- */
+var G={ state:'menu', track:null, trackIdx:0, karts:[], player:null, cameraZ:0, raceTime:0, countdown:0, cdHold:0, cdEarly:false, mode:'single', champRace:0, champPoints:[0,0,0,0,0,0,0,0], peels:[], seekers:[], raceBolts:0, lastTs:0, paused:false, startedAt:0 };
+var keys={};
+function totalLaps(){ return 3; }
+
+function startRace(trackIdx){
+  G.trackIdx=trackIdx; G.track=buildTrack(TRACKS[trackIdx]);
+  G.karts=[]; for(var i=0;i<8;i++) G.karts.push(makeKart(i,i===0));
+  G.player=G.karts[0];
+  G.karts.forEach(function(k,i){ k.z=(Math.floor(i/2))* -SEG*1.2 - (i%2)*SEG*0.4; k.x=(i%2? 0.32:-0.32); k.lapStart=0; });
+  G.peels=[]; G.seekers=[]; G.raceTime=0; G.countdown=3.999; G.cdHold=0; G.cdEarly=false; G.raceBolts=0; G.state='countdown'; G.paused=false;
+  document.getElementById('startOverlay').hidden=true; document.getElementById('resultOverlay').hidden=true; document.getElementById('pauseOverlay').hidden=true;
+  updateItemSlot(); fitCanvas();
+}
+function kartProgress(k){ return (k.lap-1)*G.track.length + k.z; }
+function positions(){ return computePositions(G.karts.map(kartProgress)); }
+function playerPos(){ return positions()[0]; }
+
+function grantItem(k){
+  if(k.item) return;
+  var roll=Math.random(); var pool;
+  var lucky= k.isPlayer && owned('luckyBox');
+  var pos=positions()[k.idx];
+  if(pos<=2) pool=[['peel',.34],['shield',.30],['berry',.24],['seeker',.08],['comet',.04]];
+  else if(pos>=7) pool=[['berry',.26],['seeker',.26],['comet',lucky?.20:.14],['shield',.18],['peel',.10]];
+  else pool=[['berry',.26],['peel',.24],['shield',.22],['seeker',.16],['comet',lucky?.16:.12]];
+  var acc=0; for(var i=0;i<pool.length;i++){ acc+=pool[i][1]; if(roll<=acc){ k.item=pool[i][0]; break; } }
+  if(!k.item) k.item='berry';
+  if(k.isPlayer){ updateItemSlot(); popup('Got: '+ITEM_LABEL[k.item],'#7df9ff'); }
+}
+function updateItemSlot(){ var p=G.player; document.getElementById('itemSlot').textContent = p&&p.item ? ITEM_LABEL[p.item]+'  [E]' : '🎁 — empty —'; }
+
+function hitKart(k,byComet){
+  if(k.comet>0) return;
+  if(k.shield>0){ k.shield=0; k.shieldHits--; if(k.shieldHits>0) k.shield=8; popup(k.isPlayer?'Shield blocked it!':'Shield block!','#7df9ff'); if(k.isPlayer) spawnKartParts(k,'#7df9ff',14); return; }
+  if(k.spin>0) return;
+  k.spin=1.1; k.speed*=0.25;
+  if(k.isPlayer){ popup('SPIN OUT!','#ef476f'); }
+  spawnKartParts(k,'#ffd166',16);
+}
+function spawnKartParts(k,color,n){ /* screen-space burst near bottom center for player, else skip precise pos */ for(var i=0;i<n;i++){ var a=Math.random()*Math.PI*2, s=40+Math.random()*130; spawn(W/2+(Math.random()*160-80), H*0.72, Math.cos(a)*s, Math.sin(a)*s-60, .5+Math.random()*.4, color, 3+Math.random()*3); } }
+
+function useItem(k){
+  if(!k.item) return; var it=k.item; k.item=null; if(k.isPlayer) updateItemSlot();
+  if(it==='berry'){ k.boostT= owned('bigTank')&&k.isPlayer ? 1.5 : 1.05; spawnKartParts(k,'#ff5d8f',10); }
+  else if(it==='peel'){ G.peels.push({ z:k.z-SEG*1.4, x:k.x, ownerRef:k, seg:Math.floor((k.z-SEG*1.4)/SEG) }); }
+  else if(it==='shield'){ var maxHits=(k.isPlayer&&owned('secondShield'))?2:1; k.shieldHits=Math.max(k.shieldHits,maxHits); k.shield=8; }
+  else if(it==='comet'){ k.comet=4.5; }
+  else if(it==='seeker'){ var pos=positions(); var myP=pos[k.idx]; var target=null,best=1e18; G.karts.forEach(function(o){ if(o===k) return; if(pos[o.idx]<myP){ var d=kartProgress(o)-kartProgress(k); if(d>0&&d<best){ best=d; target=o; } } }); if(target) G.seekers.push({ z:k.z+SEG, x:k.x, speed:MAXSPEED*1.25, target:target, owner:k, life:6 }); else { k.boostT=0.7; } }
+}
+
+/* ---------- input ---------- */
+document.addEventListener('keydown',function(e){
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].indexOf(e.key)>=0) e.preventDefault();
+  keys[e.key.toLowerCase()]=true; keys[e.key]=true;
+  if((e.key==='p'||e.key==='P'||e.key==='Escape') && (G.state==='race'||G.state==='countdown')) togglePause();
+  if((e.key==='e'||e.key==='E'||e.key==='Enter') && G.state==='race' && !G.paused){ useItem(G.player); }
+});
+document.addEventListener('keyup',function(e){ keys[e.key.toLowerCase()]=false; keys[e.key]=false; });
+function key(name){ return !!keys[name]; }
+function input(){
+  var feather=owned('featherFrame');
+  return {
+    left: key('arrowleft')||key('a')||touch.left, right: key('arrowright')||key('d')||touch.right,
+    up: key('arrowup')||key('w')||touch.gas, down: key('arrowdown')||key('s')||touch.brake,
+    drift: key('shift')||key(' ')||touch.drift, accelMul: feather?1.35:1
+  };
+}
+var touch={left:false,right:false,gas:false,brake:false,drift:false,item:false};
+function bindTouch(id,prop,isItem){
+  var el=document.getElementById(id);
+  function on(e){ e.preventDefault(); el.classList.add('on'); if(isItem){ if(G.state==='race'&&!G.paused) useItem(G.player); } else touch[prop]=true; }
+  function off(e){ e.preventDefault(); el.classList.remove('on'); if(!isItem) touch[prop]=false; }
+  el.addEventListener('pointerdown',on); el.addEventListener('pointerup',off); el.addEventListener('pointerleave',off); el.addEventListener('pointercancel',off);
+}
+bindTouch('tLeft','left'); bindTouch('tRight','right'); bindTouch('tGas','gas'); bindTouch('tBrake','brake'); bindTouch('tDrift','drift'); bindTouch('tItem','item',true);
+
+/* ---------- update ---------- */
+function segAt(z){ var n=G.track.segs.length; var i=Math.floor(z/SEG)%n; if(i<0)i+=n; return G.track.segs[i]; }
+function updateKart(k,dt,inp){
+  var track=G.track, total=track.length;
+  if(k.finished){ k.speed=Math.max(0,k.speed-MAXSPEED*dt); k.z+=k.speed*dt; return; }
+  if(k.spin>0){ k.spin-=dt; k.speed=Math.max(0,k.speed-MAXSPEED*1.4*dt); k.z+=k.speed*dt; wrapKart(k); return; }
+  if(k.stall>0){ k.stall-=dt; k.z+=k.speed*dt; return; }
+  var seg=segAt(k.z);
+  var offroad=Math.abs(k.x)>1;
+  var steering=0, throttle=0, braking=false, wantDrift=false;
+  if(k.isPlayer){ steering=(inp.left?-1:0)+(inp.right?1:0); throttle=inp.up?1:0; braking=inp.down; wantDrift=inp.drift; }
+  else {
+    /* AI: aim for a wandering line, slowed by curve ahead */
+    var ahead=segAt(k.z+SEG*6);
+    var targetX=Math.sin((k.z/SEG)*0.05+k.idx*2.1)*0.45 + ahead.curve*0.004;
+    steering = (targetX-k.x)>0.06?1:((targetX-k.x)<-0.06?-1:0);
+    if(Math.abs(ahead.curve)>55 && k.speed>MAXSPEED*0.72) braking=true; else throttle=1;
+    wantDrift=Math.abs(ahead.curve)>42 && k.speed>MAXSPEED*0.55;
+    k.itemTimer-=dt; if(k.itemTimer<=0){ k.itemTimer=3+Math.random()*5; if(k.item && Math.random()<0.75) useItem(k); }
+  }
+  /* drift */
+  var grip=owned('gripTires')&&k.isPlayer;
+  if(wantDrift && steering!==0 && k.speed>MAXSPEED*0.35){
+    if(k.drift===0){ k.driftCharge=0; }
+    k.drift=steering; k.driftDir=steering; k.driftCharge+=dt;
+    k.x += steering*dt*(grip?1.55:1.85);
+    k.speed -= MAXSPEED*0.12*dt;
+    var tier=k.driftCharge>=1.5?2:(k.driftCharge>=0.75?1:0);
+    if(tier>0 && Math.random()<0.7){ var col=tier===2?'#ff8c42':(k.driftCharge>=0.35?'#4dc9ff':'#cfd8ff'); for(var s=0;s<2;s++) spawn(W/2+(k.isPlayer? (Math.random()*70-35):0), H*0.78, -steering*(40+Math.random()*60), -30-Math.random()*40, .35, col, 3.5); }
+  } else {
+    if(k.drift!==0 && k.driftCharge>=0.75){
+      var tier2=k.driftCharge>=1.5?2:1; k.boostT=Math.max(k.boostT, tier2===2?1.15:0.6);
+      if(k.isPlayer){ k.chain++; var b=tier2===2?10:5; earn(Math.round(b*(1+Math.min(4,k.chain-1)*0.25)), tier2===2?'SUPER BOOST!':'Mini-turbo!'); popup(tier2===2?'SUPER TURBO! 🔥':'MINI-TURBO!','#ff8c42'); }
+      for(var f=0;f<10;f++) spawn(W/2+(Math.random()*50-25), H*0.8, Math.random()*40-20, 30+Math.random()*60, .3, '#ff8c42', 4);
+    }
+    k.drift=0; k.driftCharge=0;
+  }
+  if(k.drift===0) k.x += steering*dt*(1.15 + k.speed/MAXSPEED*0.55) * (k.isPlayer?1:0.9);
+  /* centrifugal push on curves */
+  k.x -= (seg.curve*0.00016)*(k.speed/MAXSPEED)*60*dt*0.16;
+  /* speed */
+  var maxs=MAXSPEED*(k.isPlayer?1:k.aiSkill);
+  if(k.comet>0){ k.comet-=dt; maxs*=1.22; }
+  if(k.boostT>0){ k.boostT-=dt; maxs*=1.3; if(Math.random()<0.8) spawn(W/2+(Math.random()*44-22), H*0.82, Math.random()*30-15, 60+Math.random()*60, .28, '#ffd166', 4); }
+  if(offroad && k.boostT<=0 && k.comet<=0) maxs=Math.min(maxs, OFFROAD_MAX*(grip?1.25:1));
+  if(throttle) k.speed += ACCEL*(k.isPlayer?inp.accelMul:1)*dt;
+  else k.speed += DECEL*dt;
+  if(braking){ if(k.speed>400) k.speed += BRAKE*dt; else k.speed -= ACCEL*0.5*dt; }
+  if(k.speed>maxs) k.speed += (offroad?OFFROAD_DECEL:DECEL*2.2)*dt*3;
+  /* rubber band for AI */
+  if(!k.isPlayer && G.state==='race'){
+    var gap=kartProgress(k)-kartProgress(G.player);
+    if(gap>SEG*40) k.speed=Math.min(k.speed+MAXSPEED*0.05*dt*10, MAXSPEED*1.02);
+    if(gap<-SEG*40) k.speed*= (1-0.10*dt);
+  }
+  k.speed=Math.max(-MAXSPEED*0.25, Math.min(k.speed, MAXSPEED*1.35));
+  var oldSeg=Math.floor(k.z/SEG);
+  k.z += k.speed*dt;
+  k.x=Math.max(-2.4, Math.min(2.4, k.x));
+  if(Math.abs(k.x)>=2.35 && k.speed>0){ k.speed*=0.94; if(Math.random()<0.3) spawnKartParts(k,'#ffffff',2); }
+  wrapKart(k);
+  var newSeg=Math.floor(k.z/SEG);
+  /* item boxes */
+  if(newSeg!==oldSeg){ var s2=segAt(k.z); if(s2.boxes && Math.abs(k.x)<0.9 && !k.item){ s2.boxes=false; setTimeout(function(){ s2.boxes=true; }, 6000); grantItem(k); } }
+  /* peels */
+  for(var pi=G.peels.length-1; pi>=0; pi--){ var pl=G.peels[pi]; var dz=((k.z-pl.z)%total+total)%total; if(dz<SEG*0.7 && Math.abs(k.x-pl.x)<0.3){ G.peels.splice(pi,1); if(k.comet>0){} else { hitKart(k); if(k.isPlayer){} } if(pl.ownerRef && pl.ownerRef.isPlayer) earn(15,'Peel hit!'); } }
+  /* comet contact */
+  if(k.comet>0){ G.karts.forEach(function(o){ if(o===k) return; var d=((o.z-k.z)%total+total)%total; if(d<SEG*0.8 && Math.abs(o.x-k.x)<0.35){ hitKart(o,true); if(k.isPlayer) earn(15,'Comet hit!'); } }); }
+  /* kart-kart soft collision */
+  G.karts.forEach(function(o){ if(o===k) return; var d=((o.z-k.z)%total+total)%total; if(d<SEG*0.55 && Math.abs(o.x-k.x)<0.28){ if(o.comet>0) hitKart(k,true); else { k.x += (k.x<o.x?-1:1)*dt*1.4; k.speed*= (1-0.5*dt); } } });
+  /* lap timing */
+  if(k.isPlayer){ k.wrongWay = k.speed<-200; }
+}
+function wrapKart(k){
+  var total=G.track.length;
+  if(k.z>=total){ k.z-=total; k.lap++; onLap(k); }
+  if(k.z<0){ k.z+=total; k.lap=Math.max(1,k.lap-1); }
+}
+function onLap(k){
+  var now=G.raceTime; var lt=now-(k.lapStart||0); k.lastLap=lt; k.lapStart=now;
+  if(lt>5){ if(!k.bestLap||lt<k.bestLap) k.bestLap=lt; }
+  if(k.isPlayer){ earn(10,'Lap complete'); popup('Lap '+Math.min(k.lap,totalLaps())+' / '+totalLaps(),'#fff'); }
+  if(k.lap>totalLaps() && !k.finished){ k.finished=true; k.finishTime=now; if(k.isPlayer) finishRace(); }
+}
+function updateSeekers(dt){
+  var total=G.track.length;
+  for(var i=G.seekers.length-1;i>=0;i--){ var s=G.seekers[i]; s.life-=dt; if(s.life<=0){ G.seekers.splice(i,1); continue; }
+    var t=s.target; s.x += (t.x-s.x)*dt*2.2; s.z += s.speed*dt;
+    var d=((t.z-s.z)%total+total)%total;
+    if(d<SEG*0.6 && Math.abs(t.x-s.x)<0.35){ hitKart(t); if(s.owner.isPlayer && t!==G.player) earn(15,'Seeker hit!'); G.seekers.splice(i,1); }
+    else if(d>SEG*30){ G.seekers.splice(i,1); }
+  }
+}
+
+/* ---------- finish / championship ---------- */
+function standingsNow(){ var pos=positions(); return G.karts.slice().sort(function(a,b){ return pos[a.idx]-pos[b.idx]; }); }
+function finishRace(){
+  G.state='results';
+  var pos=playerPos();
+  var bolts=finishBolts(pos); G.raceBolts+=bolts;
+  save.meta.bank+=bolts; save.meta.lifetime+=bolts; persist(); refreshChips();
+  if(!save.best||pos<save.best){ save.best=pos; persist(); }
+  var pts=championshipPoints(pos); G.champPoints[0]+=pts;
+  /* award AI championship points by their current standings */
+  var st=standingsNow(); st.forEach(function(k){ if(!k.isPlayer) G.champPoints[k.idx]+=championshipPoints(positions()[k.idx]); });
+  var rows=st.map(function(k){ return '<tr'+(k.isPlayer?' style="color:#ffd166;font-weight:800"':'')+'><td>'+positions()[k.idx]+'</td><td>'+k.name+'</td><td>'+(k.isPlayer?('+'+pts+' pts · +'+bolts+' 🔩'):'+'+championshipPoints(positions()[k.idx])+' pts')+'</td></tr>'; }).join('');
+  var isChampRace = G.mode==='champ';
+  var lastRace = isChampRace && G.champRace>=3;
+  var html='<h2>'+(pos===1?'🏆 You win!': pos<=3?'🏁 '+ordinal(pos)+' place!':'🏁 Finished '+ordinal(pos))+'</h2>'+
+    '<p>'+TRACKS[G.trackIdx].name+' · Best lap '+(G.player.bestLap?fmtTime(G.player.bestLap):'—')+' · Bolts this race: <b>'+G.raceBolts+'</b> (incl. +'+bolts+' finish)</p>'+
+    '<table class="stand"><tr><th>#</th><th>Racer</th><th>Points</th></tr>'+rows+'</table>';
+  if(isChampRace && !lastRace){ html+='<button type="button" class="btn primary start-big" id="nextRaceBtn">▶ Next Track: '+TRACKS[G.champRace+1].name+'</button>'; }
+  if(lastRace){
+    var champ=G.champPoints.indexOf(Math.max.apply(null,G.champPoints));
+    var crows=G.karts.map(function(k){ return {k:k,p:G.champPoints[k.idx]}; }).sort(function(a,b){return b.p-a.p;}).map(function(r){ return '<tr'+(r.k.isPlayer?' style="color:#ffd166;font-weight:800"':'')+'><td>'+r.k.name+'</td><td>'+r.p+' pts</td></tr>'; }).join('');
+    html+='<h3 style="margin-top:12px">'+(champ===0?'👑 YOU ARE THE CHAMPION!':'👑 Champion: '+NAMES[champ])+'</h3><table class="stand"><tr><th>Racer</th><th>Total</th></tr>'+crows+'</table>';
+  }
+  html+='<button type="button" class="btn" id="againBtn">Race again</button><button type="button" class="btn" id="menuBtn">Back to menu</button>';
+  document.getElementById('resultCard').innerHTML=html;
+  document.getElementById('resultOverlay').hidden=false;
+  var nb=document.getElementById('nextRaceBtn'); if(nb) nb.addEventListener('click',function(){ G.champRace++; startRace(G.champRace); });
+  document.getElementById('againBtn').addEventListener('click',function(){ if(G.mode==='champ'){ G.champRace=0; G.champPoints=[0,0,0,0,0,0,0,0]; startRace(0);} else startRace(G.trackIdx); });
+  document.getElementById('menuBtn').addEventListener('click',function(){ G.state='menu'; document.getElementById('resultOverlay').hidden=true; document.getElementById('startOverlay').hidden=false; });
+}
+function ordinal(n){ return n+(n===1?'st':n===2?'nd':n===3?'rd':'th'); }
+function fmtTime(t){ var m=Math.floor(t/60), s=t-m*60; return m+':'+(s<10?'0':'')+s.toFixed(1); }
+
+/* ---------- render: pseudo-3D road ---------- */
+var CAMH=1000, CAMD=340, ROADW=1050;
+function projectW(wx,wy,wz,camX,camY,camZ){
+  var dz=wz-camZ; if(dz<20) dz=20;
+  var scale=CAMD/dz;
+  return { x: W/2 + scale*(wx-camX)*(W/2), y: H*0.46 - scale*(wy-camY)*(H/2), w: scale*ROADW*(W/2), scale:scale, dz:dz };
+}
+function render(){
+  var def=G.track? G.track.def : TRACKS[0];
+  var grad=ctx.createLinearGradient(0,0,0,H*0.62); grad.addColorStop(0,def.sky); grad.addColorStop(1,def.sky2);
+  ctx.fillStyle=grad; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle=def.ground; ctx.fillRect(0,H*0.46,W,H*0.54);
+  if(!G.track){ drawTitleScene(); return; }
+  var player=G.player, segs=G.track.segs, n=segs.length;
+  var baseIdx=Math.floor(player.z/SEG), pct=(player.z%SEG)/SEG;
+  var baseSeg=segs[((baseIdx%n)+n)%n];
+  var camY=baseSeg.y+CAMH, camZ=player.z-SEG*2, camX=player.x*ROADW;
+  var maxY=H, DRAW=90, x=0, dx=-(baseSeg.curve/12)*pct;
+  var rendered=[];
+  for(var i=0;i<DRAW;i++){
+    var idx=((baseIdx+i)%n+n)%n; var sg=segs[idx];
+    var prev=segs[((idx-1)%n+n)%n];
+    var z1=(baseIdx+i)*SEG, z2=z1+SEG;
+    var pr1=projectW(camX+x, prev.y, z1, camX, camY, camZ);
+    var pr2=projectW(camX+x+dx, sg.y, z2, camX, camY, camZ);
+    x+=dx; dx+=sg.curve/12;
+    rendered.push({s:sg, pr1:pr1, pr2:pr2, idx:idx});
+    if(pr2.y<maxY && pr1.y>pr2.y){ drawSeg(pr1,pr2,sg,idx); maxY=pr2.y; }
+  }
+  for(var j=rendered.length-1;j>=0;j--) drawSegObjects(rendered[j]);
+  drawKarts(rendered);
+  drawPlayerKart();
+  drawParts();
+  if(def.night){ ctx.fillStyle='rgba(10,10,40,.12)'; ctx.fillRect(0,0,W,H); }
+}
+function drawSeg(pr1,pr2,s,idx){
+  var def=G.track.def; var alt=Math.floor(idx/RUMBLE)%2===0;
+  ctx.fillStyle=alt?def.ground:def.groundAlt; ctx.fillRect(0,pr2.y,W,pr1.y-pr2.y+1);
+  poly(pr1.x-pr1.w,pr1.y, pr1.x+pr1.w,pr1.y, pr2.x+pr2.w,pr2.y, pr2.x-pr2.w,pr2.y, alt?def.edge:def.edgeAlt);
+  var rw1=pr1.w*0.82, rw2=pr2.w*0.82;
+  poly(pr1.x-rw1,pr1.y, pr1.x+rw1,pr1.y, pr2.x+rw2,pr2.y, pr2.x-rw2,pr2.y, alt?def.road:def.roadAlt);
+  if(alt){ var lw1=pr1.w*0.02, lw2=pr2.w*0.02; [-0.4,0.4].forEach(function(o){ poly(pr1.x+pr1.w*o-lw1,pr1.y, pr1.x+pr1.w*o+lw1,pr1.y, pr2.x+pr2.w*o+lw2,pr2.y, pr2.x+pr2.w*o-lw2,pr2.y, def.lane); }); }
+  if(Math.floor(idx)===0){ poly(pr1.x-rw1,pr1.y, pr1.x+rw1,pr1.y, pr2.x+rw2,pr2.y, pr2.x-rw2,pr2.y, '#f8f8f8'); }
+}
+function poly(x1,y1,x2,y2,x3,y3,x4,y4,color){ ctx.fillStyle=color; ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.lineTo(x3,y3); ctx.lineTo(x4,y4); ctx.closePath(); ctx.fill(); }
+function drawSegObjects(r){
+  var s=r.s, pr=r.pr2; if(pr.dz>SEG*80) return;
+  s.sprites.forEach(function(sp){ var sx=pr.x + sp.off*pr.w; var sz=Math.max(2, pr.w*0.5); if(sp.kind===0){ ctx.fillStyle='#7a4a21'; ctx.fillRect(sx-sz*0.06, pr.y-sz, sz*0.12, sz); ctx.fillStyle=G.track.def.night?'#14532d':'#2e8b3a'; ctx.beginPath(); ctx.arc(sx, pr.y-sz*1.15, sz*0.5, 0, 7); ctx.fill(); } else if(sp.kind===1){ ctx.fillStyle=G.track.def.night?'#ffd166':'#c0392b'; ctx.fillRect(sx-sz*0.3, pr.y-sz*0.7, sz*0.6, sz*0.7); ctx.fillStyle='#fff'; ctx.fillRect(sx-sz*0.3, pr.y-sz*0.7, sz*0.6, sz*0.12); } else { ctx.fillStyle='#888'; ctx.beginPath(); ctx.arc(sx, pr.y-sz*0.3, sz*0.32, 0, 7); ctx.fill(); } });
+  if(s.boxes){ var bx=pr.x, by=pr.y-pr.w*0.16, bs=Math.max(3, pr.w*0.16); ctx.fillStyle='#ffcf3f'; ctx.strokeStyle='#8a5a00'; ctx.lineWidth=Math.max(1,bs*0.08); ctx.fillRect(bx-bs/2, by-bs/2, bs, bs); ctx.strokeRect(bx-bs/2, by-bs/2, bs, bs); ctx.fillStyle='#8a5a00'; ctx.font='900 '+bs+'px system-ui'; ctx.textAlign='center'; ctx.fillText('?', bx, by+bs*0.36); }
+  G.peels.forEach(function(pl){ if(Math.floor(pl.z/SEG)===r.idx){ var px=pr.x+pl.x*pr.w, py=pr.y; var ps=Math.max(2,pr.w*0.07); ctx.fillStyle='#ffe135'; ctx.beginPath(); ctx.ellipse(px,py,ps,ps*0.5,0.4,0,7); ctx.fill(); } });
+}
+function drawKartShape(cx,cy,w,color,name,isP,spin,comet,shield){
+  ctx.save(); ctx.translate(cx,cy); if(spin>0) ctx.rotate(Math.sin(spin*22)*0.7);
+  var h=w*0.62;
+  ctx.fillStyle='rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(0,h*0.42,w*0.52,h*0.2,0,0,7); ctx.fill();
+  ctx.fillStyle='#1b1b22'; [[-0.42,0.28],[0.42,0.28],[-0.42,-0.22],[0.42,-0.22]].forEach(function(wp){ ctx.beginPath(); ctx.arc(w*wp[0], h*wp[1], w*0.13, 0, 7); ctx.fill(); });
+  ctx.fillStyle=color; roundRect(-w/2,-h/2,w,h,w*0.16); ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,.85)'; roundRect(-w*0.2,-h*0.18,w*0.4,h*0.36,w*0.08); ctx.fill();
+  ctx.fillStyle='#26324a'; ctx.beginPath(); ctx.arc(0,-h*0.28,w*0.17,0,7); ctx.fill();
+  ctx.fillStyle='#ffd9a0'; ctx.beginPath(); ctx.arc(0,-h*0.3,w*0.11,0,7); ctx.fill();
+  ctx.restore();
+  if(comet>0){ ctx.strokeStyle='#ffe66d'; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(cx,cy,w*0.75,0,7); ctx.stroke(); }
+  if(shield>0){ ctx.strokeStyle='rgba(125,249,255,.9)'; ctx.lineWidth=2.5; ctx.beginPath(); ctx.arc(cx,cy,w*0.72,0,7); ctx.stroke(); }
+  if(name){ ctx.font='700 '+Math.max(9,w*0.22)+'px system-ui'; ctx.textAlign='center'; ctx.fillStyle='#fff'; ctx.strokeStyle='rgba(0,0,0,.6)'; ctx.lineWidth=3; ctx.strokeText(name,cx,cy-w*0.62); ctx.fillText(name,cx,cy-w*0.62); }
+}
+function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+function drawKarts(rendered){
+  var total=G.track.length;
+  var list=G.karts.filter(function(k){ return !k.isPlayer; }).map(function(k){ var dz=((k.z-G.player.z)%total+total)%total; return {k:k,dz:dz}; }).filter(function(o){ return o.dz<SEG*80; }).sort(function(a,b){ return b.dz-a.dz; });
+  list.forEach(function(o){ var k=o.k; var seg=segAt(k.z);
+    var best=null; rendered.forEach(function(r){ if(r.s===seg) best=r; });
+    if(!best) return;
+    var cx=best.pr2.x + k.x*best.pr2.w;
+    var cy=best.pr2.y;
+    var w=Math.max(6, best.pr2.w*0.30);
+drawKartShape(cx, cy-w*0.3, w, k.color, k.name, false, k.spin, k.comet, k.shield);
+  });
+}
+function drawPlayerKart(){
+  var p=G.player; if(!p) return;
+  var w=W*0.19, cx=W/2 + p.x*W*0.05, cy=H*0.86;
+  if(p.boostT>0||p.comet>0){ for(var i=0;i<3;i++){ ctx.fillStyle=i%2?'#ff8c42':'#ffd166'; ctx.beginPath(); ctx.moveTo(cx-w*0.3, cy+w*0.2); ctx.lineTo(cx+w*0.3, cy+w*0.2); ctx.lineTo(cx+(Math.random()*20-10), cy+w*0.45+Math.random()*22); ctx.closePath(); ctx.fill(); } }
+  drawKartShape(cx, cy, w, p.color, '', true, p.spin, p.comet, p.shield);
+  if(p.drift!==0 && p.driftCharge>0.3){ ctx.font='900 15px system-ui'; ctx.textAlign='center'; ctx.fillStyle=p.driftCharge>=1.5?'#ff8c42':'#4dc9ff'; ctx.fillText(p.driftCharge>=1.5?'SUPER CHARGE!':'charging…', cx, cy-w*0.62); }
+}
+function drawTitleScene(){ ctx.fillStyle='#fff'; ctx.font='900 44px system-ui'; ctx.textAlign='center'; ctx.fillText('KART RUSH', W/2, H*0.4); }
+
+/* ---------- main loop ---------- */
+function frame(ts){
+  requestAnimationFrame(frame);
+  var dt=Math.min(0.05,(ts-(G.lastTs||ts))/1000); G.lastTs=ts;
+  if(G.paused){ return; }
+  if(G.state==='countdown'){
+    var inp0=input(); if(inp0.up) G.cdHold+=dt; if(G.cdHold>0.05 && G.countdown>1.2) G.cdEarly=true;
+    G.countdown-=dt;
+    var c=Math.ceil(G.countdown);
+    document.getElementById('centerMsg').textContent = G.countdown>0.15 ? String(Math.max(1,c)) : 'GO!';
+    document.getElementById('centerMsg').style.color = G.countdown>0.15 ? '#ff5d5d':'#37d67a';
+    if(G.countdown<=0){ G.state='race'; G.startedAt=performance.now();
+      if(G.cdEarly){ G.player.stall=0.9; popup('TOO EARLY — STALL!','#ef476f'); }
+      else if(G.cdHold>0.03){ G.player.boostT=1.0; popup('ROCKET START! 🚀','#37d67a'); }
+      setTimeout(function(){ document.getElementById('centerMsg').textContent=''; },600);
+    }
+    render(); return;
+  }
+  if(G.state==='race'){
+    G.raceTime+=dt;
+    var inp=input();
+    G.karts.forEach(function(k){ updateKart(k,dt,inp); });
+    updateSeekers(dt); stepParts(dt);
+    /* HUD */
+    var pos=playerPos();
+    document.getElementById('hudPos').textContent=ordinal(pos);
+    document.getElementById('posBig').textContent=ordinal(pos);
+    document.getElementById('hudLap').textContent=Math.min(G.player.lap,totalLaps())+'/'+totalLaps();
+    document.getElementById('hudTime').textContent=fmtTime(G.raceTime);
+    document.getElementById('hudLapTime').textContent=fmtTime(G.raceTime-(G.player.lapStart||0));
+    document.getElementById('hudBest').textContent=G.player.bestLap?fmtTime(G.player.bestLap):'—';
+    document.getElementById('hudSpeed').textContent=Math.round(Math.abs(G.player.speed)/SEG*1.6);
+    document.getElementById('wrongWay').style.display=G.player.wrongWay?'block':'none';
+    /* progress dots */
+    var pb=document.getElementById('progressBar');
+    if(pb.childElementCount!==8){ pb.innerHTML=''; G.karts.forEach(function(k){ var d=document.createElement('div'); d.className='dot'; d.style.background=k.color; pb.appendChild(d); }); }
+    var tot=(totalLaps())*G.track.length;
+    G.karts.forEach(function(k,i){ var f=Math.min(1, Math.max(0, kartProgress(k)/tot)); pb.children[i].style.left=(f*100)+'%'; pb.children[i].style.zIndex=k.isPlayer?3:1; pb.children[i].style.width=k.isPlayer?'13px':'10px'; pb.children[i].style.height=k.isPlayer?'13px':'10px'; });
+    /* AI all finished? if player is last remaining, end after player finishes — handled in onLap */
+    render(); drawPopsLive(dt); return;
+  }
+  render();
+}
+function drawPopsLive(dt){ drawPops(dt); }
+requestAnimationFrame(frame);
+
+/* ---------- pause / help / menus ---------- */
+function togglePause(){ if(G.state!=='race'&&G.state!=='countdown') return; G.paused=!G.paused; document.getElementById('pauseOverlay').hidden=!G.paused; }
+document.getElementById('pauseBtn').addEventListener('click',togglePause);
+document.getElementById('resumeBtn').addEventListener('click',togglePause);
+document.getElementById('quitBtn').addEventListener('click',function(){ G.paused=false; G.state='menu'; document.getElementById('pauseOverlay').hidden=true; document.getElementById('startOverlay').hidden=false; });
+function openHelp(){ if(G.state==='race'||G.state==='countdown'){ if(!G.paused) togglePause(); } document.getElementById('helpOverlay').hidden=false; }
+document.getElementById('helpBtn').addEventListener('click',openHelp);
+document.getElementById('howBtn').addEventListener('click',openHelp);
+document.getElementById('pauseHelpBtn').addEventListener('click',openHelp);
+document.getElementById('helpClose').addEventListener('click',function(){ document.getElementById('helpOverlay').hidden=true; });
+function beginFromMenu(){
+  var t=parseInt(document.getElementById('trackSel').value,10)||0;
+  G.mode=document.getElementById('modeSel').value;
+  if(G.mode==='champ'){ G.champRace=0; G.champPoints=[0,0,0,0,0,0,0,0]; startRace(0); }
+  else startRace(t);
+}
+document.getElementById('bigStart').addEventListener('click',beginFromMenu);
+document.getElementById('startBtn').addEventListener('click',function(){ if(G.state==='menu'){ document.getElementById('startOverlay').hidden=false; } else if(G.state==='results'){ beginFromMenu(); } });
+document.getElementById('modeBtn').addEventListener('click',function(){ var s=document.getElementById('modeSel'); s.value = s.value==='single'?'champ':'single'; this.textContent='Mode: '+(s.value==='single'?'Single Race':'Championship'); });
+/* packs */
+var STORE_LINKS_GAME={ packs:{} };
+document.getElementById('boostBtn').addEventListener('click',function(){ document.getElementById('packsOverlay').hidden=false; });
+document.getElementById('packsClose').addEventListener('click',function(){ document.getElementById('packsOverlay').hidden=true; });
+document.getElementById('shopPacks').addEventListener('click',function(e){ var b=e.target.closest('[data-boost-pack]'); if(!b) return; var amt=b.getAttribute('data-boost-pack'); var link=(STORE_LINKS_GAME.packs||{})[amt]; if(link){ window.location.href=link; } else { document.getElementById('packNote').textContent='Packs open when payments go live — every Bolt here can be earned by racing in the meantime.'; } });
+fitCanvas();
+</script>
+</body>
+</html>
