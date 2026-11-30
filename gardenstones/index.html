@@ -197,6 +197,29 @@
 #gardenStrip[data-season="Winter"]{ background:linear-gradient(180deg, rgba(170,200,255,.16), transparent); }
 #gardenStrip[data-season="Winter"] #gardenFlowers span{ text-shadow:0 0 6px #ffd94d, 0 0 3px #fff; }
 #gardenFlowers .moon{ text-shadow:0 0 10px #cfe4ff, 0 0 4px #fff; }
+/* ===== PASS3: parallax depth, praise words, halftone bursts, chain bloom ===== */
+.stage{ position:relative; }
+.stage::before{ content:''; position:absolute; inset:0; pointer-events:none; z-index:0;
+  background:
+    radial-gradient(ellipse 90% 34% at 50% 108%, rgba(46,120,60,.20) 0%, rgba(46,120,60,0) 70%),
+    radial-gradient(ellipse 70% 26% at 18% 102%, rgba(30,90,50,.16) 0%, rgba(30,90,50,0) 70%),
+    linear-gradient(180deg, rgba(135,190,255,.10) 0%, rgba(135,190,255,0) 42%); }
+.stage::after{ content:''; position:absolute; inset:auto 0 0 0; height:64px; pointer-events:none; z-index:0; opacity:.16;
+  background-image:radial-gradient(circle at 6px 44px, #2e7d32 5px, transparent 6px),radial-gradient(circle at 34px 52px, #e75480 4px, transparent 5px),radial-gradient(circle at 62px 40px, #43a047 6px, transparent 7px),radial-gradient(circle at 90px 54px, #f4b942 3.5px, transparent 4.5px);
+  background-size:110px 64px; background-repeat:repeat-x; }
+.stage > *{ position:relative; z-index:1; }
+.cell{ box-shadow:0 3px 7px rgba(0,0,0,.30), inset 0 2px 0 rgba(255,255,255,.20), inset 0 -3px 0 rgba(0,0,0,.20); }
+#chainPop{ flex-direction:column; gap:2px; }
+#chainPop span.praise{ color:#fff; -webkit-text-stroke:1px rgba(90,40,0,.35);
+  background-image:radial-gradient(rgba(255,255,255,.85) 1.4px, transparent 1.9px);
+  background-size:8px 8px; background-position:center; border-radius:14px; padding:2px 14px;
+  text-shadow:0 2px 0 #e75480, 0 4px 16px rgba(244,185,66,.95), 0 0 30px rgba(255,120,200,.8);
+  animation:praiseElastic .95s cubic-bezier(.2,2.1,.35,1) both; }
+@keyframes praiseElastic{ 0%{ transform:scale(.25) rotate(-9deg); opacity:0; } 42%{ transform:scale(1.38) rotate(3deg); opacity:1; } 68%{ transform:scale(.93) rotate(-1deg); opacity:1; } 84%{ transform:scale(1.08); opacity:1; } 100%{ transform:scale(1.1) translateY(-16px); opacity:0; } }
+#board.chain-bloom{ box-shadow:0 0 calc(16px + var(--bloom,0) * 13px) calc(var(--bloom,0) * 5px) rgba(255,120,200,.55), 0 0 calc(10px + var(--bloom,0) * 9px) rgba(244,185,66,.6), 0 8px 24px rgba(0,0,0,.28); transition:box-shadow .18s; }
+.cell.landed{ position:relative; }
+.cell.landed::after{ content:''; position:absolute; inset:-4px; border-radius:50%; border:3px dotted rgba(224,203,168,.95); animation:dustRing .34s ease-out both; pointer-events:none; }
+@keyframes dustRing{ from{ transform:scale(.55); opacity:1; } to{ transform:scale(1.45); opacity:0; } }
 /* ===== Full-screen layout pass (2026-11-29): slim bars, the game fills the screen ===== */
   .wrap{padding:0 10px 8px;}
   .screen{height:100vh;height:100dvh;display:flex;flex-direction:column;}
@@ -1117,7 +1140,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   /* ================= VFX upgrade (visual layer ONLY — no logic/economy changes) =================
      Lightweight canvas overlay on top of the DOM board (pointer-events:none).
      Pooled particle list, hard cap ~300 active, code-drawn only, no assets. */
-  var FX_MAX = 300;
+  var FX_MAX = 350; /* PASS3: cap ~350, counts scaled to fit */
   var fxParts = [], fxRings = [], fxArcs = [], fxFlashes = [], fxBeams = [];
   var fxCanvas = null, fxCtx = null, fxRunning = false, fxSeasonSeen = null;
   function fxEnsure(){
@@ -1146,7 +1169,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function fxCenter(cell, size){
     return { x: (cell[1] + 0.5) * size.cell, y: (cell[0] + 0.5) * size.cell };
   }
-  function fxAdd(p){ if (fxParts.length >= FX_MAX) fxParts.splice(0, fxParts.length - FX_MAX + 1); fxParts.push(p); fxKick(); }
+  function fxAdd(p){ if (p.max === undefined) p.max = p.life; if (fxParts.length >= FX_MAX) fxParts.splice(0, fxParts.length - FX_MAX + 1); fxParts.push(p); fxKick(); }
   function fxKick(){
     if (fxRunning) return;
     fxRunning = true;
@@ -1170,7 +1193,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       grad.addColorStop(0.45, 'rgba(255,190,0,.6)'); grad.addColorStop(0.6, 'rgba(60,220,120,.55)');
       grad.addColorStop(0.8, 'rgba(60,140,255,.5)'); grad.addColorStop(1, 'rgba(160,80,255,0)');
       ctx.fillStyle = grad;
-      if (f.horiz) ctx.fillRect(0, f.idx * size.cell, size.w, size.cell);
+      if (f.full) ctx.fillRect(0, 0, size.w, size.h);
+      else if (f.horiz) ctx.fillRect(0, f.idx * size.cell, size.w, size.cell);
       else ctx.fillRect(f.idx * size.cell, 0, size.cell, size.h);
     }
     /* moonbeam */
@@ -1243,7 +1267,26 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
         ctx.shadowColor = p.color; ctx.shadowBlur = 7;
         ctx.beginPath(); ctx.arc(p.x, p.y, p.sz * al + 0.6, 0, 6.283); ctx.fill();
         ctx.shadowBlur = 0;
+      } else if (p.kind === 'halftone'){
+        p.rr = (p.rr || 6) + 95 * 0.016;
+        ctx.fillStyle = p.color;
+        for (var hd = 0; hd < 12; hd++){
+          var ha = hd * 6.283 / 12;
+          ctx.beginPath(); ctx.arc(p.x + Math.cos(ha) * p.rr, p.y + Math.sin(ha) * p.rr, Math.max(0.7, p.sz * al), 0, 6.283); ctx.fill();
+        }
+      } else if (p.kind === 'streak'){
+        ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 2.2; ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 6;
+        ctx.beginPath(); ctx.moveTo(p.x - p.vx * 5, p.y - p.vy * 5); ctx.lineTo(p.x, p.y); ctx.stroke();
+        ctx.shadowBlur = 0;
+      } else if (p.kind === 'ambient'){
+        p.x += Math.sin((t + (p.seed || 0)) * 0.0016) * 0.35;
+        ctx.fillStyle = p.color; ctx.shadowColor = p.color; ctx.shadowBlur = 8;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.sz, 0, 6.283); ctx.fill();
+        ctx.shadowBlur = 0;
       } else if (p.kind === 'text'){
+        var tprog = Math.max(0, Math.min(1, 1 - p.life / (p.max || p.life)));
+        var tscale = tprog < 0.3 ? (0.4 + (tprog / 0.3) * 0.85) : (tprog < 0.5 ? 1.25 - (tprog - 0.3) * 1.05 : 1.04);
+        ctx.save(); ctx.translate(p.x, p.y); ctx.scale(tscale, tscale); ctx.translate(-p.x, -p.y);
         ctx.font = '900 ' + p.sz + 'px -apple-system, "Segoe UI", Roboto, sans-serif';
         ctx.textAlign = 'center';
         ctx.shadowColor = 'rgba(255,214,64,.95)'; ctx.shadowBlur = 14;
@@ -1251,6 +1294,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
         ctx.strokeText(p.text, p.x, p.y);
         ctx.fillStyle = '#fff7d6'; ctx.fillText(p.text, p.x, p.y);
         ctx.shadowBlur = 0;
+        ctx.restore();
       }
       ctx.globalAlpha = 1;
     }
@@ -1282,8 +1326,38 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
           grav: 5.5, sz: 4 + Math.random() * 5, color: color, life: 0.65 + Math.random() * 0.3, fade: 0.3,
           rot: Math.random() * 6.28, spin: (Math.random() - 0.5) * 14, floorY: ctr.y + size.cell * (0.5 + Math.random() * 0.5) });
       }
+      /* PASS3: halftone ring-of-dots burst behind the gem + white glint streaks across the shards */
+      fxAdd({ kind:'halftone', x: ctr.x, y: ctr.y, vx: 0, vy: 0, grav: 0, sz: 3.2, color: color, life: 0.42, fade: 0.42, rot: 0, spin: 0, rr: 6 });
+      for (var gs = 0; gs < 3; gs++){
+        var ga = Math.random() * 6.283, gsp = 2.6 + Math.random() * 3;
+        fxAdd({ kind:'streak', x: ctr.x, y: ctr.y, vx: Math.cos(ga) * gsp, vy: Math.sin(ga) * gsp - 0.8, grav: 1.2, sz: 2, color: '#ffffff', life: 0.32, fade: 0.32, rot: 0, spin: 0 });
+      }
     });
   }
+  /* PASS3: screen-edge bloom glow grows with chain; rainbow board sweep once per chain >= 4 */
+  var fxRainbowChainDone = -1;
+  function fxChainBloom(chain){
+    boardEl.style.setProperty('--bloom', Math.min(6, chain));
+    boardEl.classList.add('chain-bloom');
+    setTimeout(function(){ boardEl.classList.remove('chain-bloom'); }, 680);
+    if (chain >= 4 && fxRainbowChainDone !== chain){
+      fxRainbowChainDone = chain;
+      var sz2 = fxSize(); if (!sz2) return;
+      var t02 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+      fxFlashes.push({ full: true, horiz: true, idx: 0, t0: t02, dur: 520 });
+      fxKick();
+    }
+  }
+  /* PASS3: ambient drifting pollen (day) / fireflies (dusk), pooled — never more than 40 alive */
+  setInterval(function(){
+    try { if (document.hidden) return; } catch(e){}
+    var amb = 0; for (var ai = 0; ai < fxParts.length; ai++) if (fxParts[ai].kind === 'ambient') amb++;
+    if (amb >= 40) return;
+    var asz = fxSize(); if (!asz) return;
+    var duskA = isDuskHour(new Date().getHours());
+    fxAdd({ kind:'ambient', x: Math.random() * asz.w, y: Math.random() * asz.h, vx: (Math.random() - 0.5) * 0.35, vy: duskA ? -(0.08 + Math.random() * 0.2) : (0.05 + Math.random() * 0.16),
+      grav: 0, sz: duskA ? 2.3 : 1.8, color: duskA ? '#ffe66d' : '#fff3b0', life: 5, fade: 1.4, rot: 0, spin: 0, seed: Math.random() * 1000 });
+  }, 650);
   function fxJagged(x1, y1, x2, y2){
     var pts = [[x1, y1]], seg = 7, dx = x2 - x1, dy = y2 - y1, len = Math.sqrt(dx * dx + dy * dy) || 1;
     for (var i = 1; i < seg; i++){
@@ -1310,6 +1384,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       if (i > 0) fxArcs.push({ pts: fxJagged(centers[i - 1].x, centers[i - 1].y, centers[i].x, centers[i].y), t0: t0 });
     }
     fxRings.push({ x: cx, y: cy, r: 8, vr: 340, life: 0.42, max: 0.42, color: '#c4b5fd' });
+    fxChainBloom(chain);
     boardEl.classList.remove('fx-shake-2'); boardEl.classList.remove('fx-shake-3');
     void boardEl.offsetWidth;
     boardEl.classList.add(chain >= 3 ? 'fx-shake-3' : 'fx-shake-2');
@@ -1367,6 +1442,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   /* landing dust/petal puff at a cell's board position */
   function fxLandPuff(x, y){
     var size = fxSize(); if (!size) return;
+    fxRings.push({ x: x, y: y - 4, r: 5, vr: 130, life: 0.3, max: 0.3, color: '#d9c7a7' });
     for (var i = 0; i < 5; i++)
       fxAdd({ kind:'petal', x: x + (Math.random() - 0.5) * 16, y: y, vx: (Math.random() - 0.5) * 1.7,
         vy: -(0.4 + Math.random() * 0.9), grav: 1.4, sz: 3 + Math.random() * 3,
@@ -1379,8 +1455,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var sx = 0, sy = 0;
     cells.forEach(function(cell){ var ctr = fxCenter(cell, size); sx += ctr.x; sy += ctr.y; });
     fxAdd({ kind:'text', text: '+' + amount, x: sx / cells.length, y: sy / cells.length - 6,
-      vx: 0, vy: -1.15, grav: -0.4, sz: Math.min(34, 23 + chain * 3), color: '#fff7d6',
-      life: 0.85, fade: 0.4, rot: 0, spin: 0 });
+      vx: 0, vy: -1.3, grav: -0.4, sz: Math.min(46, 28 + chain * 4), color: '#fff7d6',
+      life: 1.0, max: 1.0, fade: 0.4, rot: 0, spin: 0 }); /* PASS3: max drives the elastic overshoot scale in the text renderer */
   }
 
   /* ---- profile ---- */
@@ -2050,7 +2126,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (chain < 2) return;
     var pop = document.getElementById('chainPop');
     if (!pop){ pop = document.createElement('div'); pop.id = 'chainPop'; boardEl.appendChild(pop); }
-    pop.innerHTML = '<div class="chain-burst"></div><span style="font-size:' + Math.min(56, 26 + chain * 6) + 'px">Chain ×' + chain + '!</span>';
+    var praise = chain >= 4 ? 'GARDEN GLORY!' : (chain === 3 ? 'Petal Storm!' : 'Bloom!');
+    pop.innerHTML = '<div class="chain-burst"></div><span class="praise" style="font-size:' + Math.min(58, 28 + chain * 6) + 'px">' + praise + '</span><span style="font-size:' + Math.min(30, 18 + chain * 3) + 'px">Chain ×' + chain + '!</span>';
     boardEl.classList.add('glow');
     setTimeout(function(){ boardEl.classList.remove('glow'); }, 450);
     setTimeout(function(){ if (pop.parentNode) pop.innerHTML = ''; }, 950);

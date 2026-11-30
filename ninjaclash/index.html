@@ -948,7 +948,13 @@ let fighters = [], projectiles = [], particles = [], arcs = [], shards = [];
 let comicBursts = [], shockwaves = [], cracks = [], inkSplashes = [];
 let hitStopT = 0, comicIdx = 0;
 const COMIC_WORDS = ["POW!","BAM!","WHAM!","BIFF!","THWACK!"];
-const PARTICLE_CAP = 300;
+const COMIC_BY_MOVE = { punch:["POW!","BAM!","BIFF!"], kick:["WHAM!","THWACK!","BONK!"], sword:["ZWIP!","THWACK!","SPLAT!"],
+  comboA:["POW!","BIFF!","ZWIP!"], comboB:["BONK!","THOOM!","WHAM!"], signature:["KRAKOOM!","THOOM!","BONK!"],
+  break:["KRAKOOM!","THOOM!","SPLAT!"], special:["THOOM!","SPLAT!","KRAKOOM!"], rising:["ZWIP!","WHAM!"],
+  dashhit:["ZWIP!","BAM!"], reversal:["BONK!","POW!"] };
+function comicWordFor(moveKey){ const arr = COMIC_BY_MOVE[moveKey]; return arr ? arr[Math.floor(Math.random()*arr.length)] : COMIC_WORDS[comicIdx++ % COMIC_WORDS.length]; }
+let speedLines = [], zoomPunchT = 0, chromaT = 0;
+const PARTICLE_CAP = 350;
 let _armW = 8, _bulk = 0;
 let kit = null, kitSpawnAt = -1, kitUsed = false;
 let round = 1, roundsWon = [0, 0], level = 1, timer = 180, versusT = 0;
@@ -1240,8 +1246,8 @@ function sparks(x, y, color, n, power){
     pushP({ kind:"spark", x, y, vx:Math.cos(a)*s, vy:Math.sin(a)*s-40, t:0, ttl:260+Math.random()*220, color }); }
 }
 function spawnHitSparks(x, y, color, dmg){
-  const heavy = dmg >= 10, big = heavy ? 1.9 : dmg >= 7 ? 1.25 : 0.75;
-  const n = heavy ? 16 : dmg >= 7 ? 11 : 7;
+  const heavy = dmg >= 10, big = heavy ? 2.2 : dmg >= 7 ? 1.45 : 0.85;
+  const n = heavy ? 24 : dmg >= 7 ? 16 : 10;
   for(let i=0;i<n;i++){ const a = (i/n)*Math.PI*2 + Math.random()*0.5, sp = (120+Math.random()*160)*big;
     pushP({ kind:"star", x, y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp-30, t:0, ttl:280+Math.random()*180, color, size:(3+Math.random()*3)*big }); }
   sparks(x, y, color, Math.round(n*0.7), 160*big);
@@ -1249,7 +1255,7 @@ function spawnHitSparks(x, y, color, dmg){
 function spawnComicBurst(x, y, opts){
   opts = opts || {};
   const word = opts.word || COMIC_WORDS[comicIdx++ % COMIC_WORDS.length];
-  comicBursts.push({ x, y, word, color: opts.color || "#ffd23e", t:0, ttl: opts.ttl || 300, scale: opts.scale || 1, rot:(Math.random()*0.5-0.25) });
+  comicBursts.push({ x, y, word, color: opts.color || "#ffd23e", t:0, ttl: opts.ttl || 300, scale: opts.scale || 1, rot:(Math.random()*0.42-0.21) });
   if(comicBursts.length > 6) comicBursts.shift();
 }
 function spawnInkSplash(x, y, color, face){
@@ -1257,15 +1263,17 @@ function spawnInkSplash(x, y, color, face){
   for(let i=0;i<10;i++) pushP({ kind:"star", x, y, vx:(face||1)*(60+Math.random()*260), vy:Math.random()*120-80, t:0, ttl:320, color, size:3+Math.random()*3 });
 }
 function spawnShockwave(x, y, color){ shockwaves.push({ x, y, t:0, ttl:340, color: color||"#bfe6ff", maxR:86 }); if(shockwaves.length>5) shockwaves.shift(); }
-function spawnGroundCrack(x, y, w){ cracks.push({ x, y: y||GROUND, t:0, ttl:1500, w: w||54 }); if(cracks.length>8) cracks.shift(); }
+function spawnSpeedLines(x, y, color, n){ for(let i=0;i<(n||10);i++){ const a = Math.random()*Math.PI*2; speedLines.push({ x, y, a, len:26+Math.random()*44, t:0, ttl:120, color: color||"#ffffff" }); } if(speedLines.length>40) speedLines.splice(0, speedLines.length-40); }
+function spawnDustRing(x){ for(let i=0;i<12;i++){ const dir = i%2 ? 1 : -1; pushP({ kind:"dust", x:x+(Math.random()*14-7), y:GROUND-2, vx:dir*(50+Math.random()*130), vy:-14-Math.random()*36, t:0, ttl:640+Math.random()*320, color:"rgba(200,190,170,0.55)" }); } spawnShockwave(x, GROUND-16, "rgba(200,190,170,0.8)"); }
+function spawnGroundCrack(x, y, w){ cracks.push({ x, y: y||GROUND, t:0, ttl:3400, w: w||54 }); if(cracks.length>14) cracks.shift(); } /* PASS3: cracks linger longer within the round */
 function spawnDebris(x, y, color){
-  for(let i=0;i<26;i++){ const a = Math.random()*Math.PI*2, sp = 90+Math.random()*300;
+  for(let i=0;i<36;i++){ const a = Math.random()*Math.PI*2, sp = 90+Math.random()*300;
     pushP({ kind: i%3 ? "spark" : "star", x, y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp-160, t:0, ttl:420+Math.random()*320, color: i%4 ? "#cbbfa8" : color, size:3+Math.random()*4 }); }
   dust(x, y, 14);
 }
 function triggerHitStop(ms, shakeAmt){ hitStopT = Math.max(hitStopT, ms||60); if(shakeAmt) shake = Math.max(shake, shakeAmt); }
 function dust(x, y, n){ for(let i=0;i<(n||6);i++) pushP({ kind:"dust", x:x+(Math.random()*30-15), y,
-  vx:Math.random()*60-30, vy:-20-Math.random()*40, t:0, ttl:420+Math.random()*260, color:"rgba(200,190,170,0.5)" }); }
+  vx:Math.random()*60-30, vy:-20-Math.random()*40, t:0, ttl:640+Math.random()*380, color:"rgba(200,190,170,0.5)" }); }
 function spawnAfterimage(f){ pushP({ kind:"ghost", x:f.x, y:f.y, face:f.face, color:f.def.color, t:0, ttl:260, charIdx:f.charIdx, hScale:f.stats.hScale }); }
 /* idle elemental aura — embers, snow, wisps, petals, sparks, mist, streaks, motes, dust */
 const AURA = {
@@ -1345,9 +1353,13 @@ function applyHit(att, def, moveKey){
       if(moveKey==="sword"||moveKey==="comboB"||moveKey==="signature"||moveKey==="break") SFX.clang(); else if(moveKey==="kick"||moveKey==="comboA") SFX.kick(); else SFX.punch();
       spawnHitSparks(hx, hy, att.def.color, dmg);
       { const heavyHit = dmg >= 10 || moveKey==="break" || moveKey==="signature" || moveKey==="comboB";
-        if(heavyHit){ spawnComicBurst(hx, hy, { color: att.def.color }); triggerHitStop(moveKey==="break"||moveKey==="signature" ? 85 : 60, moveKey==="break" ? 10 : 8); if(moveKey==="break") spawnInkSplash(hx, hy, att.def.color, att.face); }
+        att.flashT = heavyHit ? 110 : 70; att.flashColor = heavyHit ? att.def.color : "#ffffff";
+        spawnSpeedLines(hx, hy, att.def.color, heavyHit ? 14 : 8);
+        if(heavyHit){ spawnComicBurst(hx, hy, { color: att.def.color, word: comicWordFor(moveKey) }); triggerHitStop(moveKey==="break"||moveKey==="signature" ? 85 : 60, moveKey==="break" ? 10 : 8); if(moveKey==="break") spawnInkSplash(hx, hy, att.def.color, att.face); spawnDustRing(def.x); zoomPunchT = 90; chromaT = 130; }
         else if(dmg >= 7) triggerHitStop(50, 3); }
       arcs.push({ x:att.x + att.face*55, y:def.y-84, face:att.face, t:0, ttl:170, kind:moveKey, color:att.def.color });
+      arcs.push({ x:att.x + att.face*55, y:def.y-84, face:att.face, t:-40, ttl:190, kind:moveKey, color:att.def.color, rOff:12, alphaMul:0.5 });
+      arcs.push({ x:att.x + att.face*55, y:def.y-84, face:att.face, t:-80, ttl:210, kind:moveKey, color:att.def.color, rOff:24, alphaMul:0.3 });
       def.state = "hurt"; def.stateT = 0; def.hurt = 1;
       let kb = MOVES[moveKey].kb * (1 - def.stats.kbResist);
       if(moveKey==="break" && (def.x < 84 || def.x > W-84)){ kb *= 1.5; banner = { text:"WALL SPLAT!", sub:"", t:0, ttl:800, color:"#ffd98a" }; shake = 12; }
@@ -1369,6 +1381,7 @@ function koFighter(att, def){
   announce = { text:"K.O.!", t:0, ttl:1500, color:"#ff5d6c" };
   spawnComicBurst(def.x, def.y-84, { word:"K.O.!", color:"#ff5d6c", scale:2.1, ttl:900 });
   spawnDebris(def.x, def.y-40, att.def.color); spawnShockwave(def.x, def.y-70, att.def.color);
+  spawnSpeedLines(def.x, def.y-70, att.def.color, 18); zoomPunchT = 90; chromaT = 160;
   slowmo(0.25, 850); triggerHitStop(90, 14); shake = 14; SFX.ko();
   roundsWon[att.side]++;
   addHonor(40); matchHonor += 40;
@@ -1569,7 +1582,7 @@ function stepFighter(f, foe, inp, dt){
     const m = MOVES[f.atk];
     if((f.atk==="sword"||f.atk==="comboA"||f.atk==="comboB"||f.atk==="signature"||f.atk==="special"||f.atk==="break"||f.atk==="rising"||f.atk==="dashhit") && f.stateT >= m.windup && f.stateT <= m.activeEnd){
       f._trailT = (f._trailT||0) - dt;
-      if(f._trailT <= 0){ f._trailT = 42; arcs.push({ x:f.x + f.face*52, y:f.y-80, face:f.face, t:0, ttl: f.atk==="special" ? 340 : 260, kind:f.atk, color:f.def.color }); if(arcs.length > 40) arcs.shift(); }
+      if(f._trailT <= 0){ f._trailT = 42; arcs.push({ x:f.x + f.face*52, y:f.y-80, face:f.face, t:0, ttl: f.atk==="special" ? 340 : 260, kind:f.atk, color:f.def.color }); arcs.push({ x:f.x + f.face*52, y:f.y-80, face:f.face, t:-45, ttl: f.atk==="special" ? 380 : 300, kind:f.atk, color:f.def.color, rOff:15, alphaMul:0.45 }); if(arcs.length > 40) arcs.shift(); }
     }
     if(!f.atkHitDone && (phase==="fight" || phase==="training")){
       const hb = attackHitbox(f);
@@ -1610,6 +1623,8 @@ function update(dt){
   shockwaves = shockwaves.filter(w=>{ w.t += dt; return w.t < w.ttl; });
   cracks = cracks.filter(c2=>{ c2.t += dt; return c2.t < c2.ttl; });
   inkSplashes = inkSplashes.filter(sp=>{ sp.t += dt; return sp.t < sp.ttl; });
+  speedLines = speedLines.filter(s2=>{ s2.t += dt; return s2.t < s2.ttl; });
+  for(const f of fighters){ if(f.flashT > 0) f.flashT = Math.max(0, f.flashT - dt); }
   particles = particles.filter(p=>{ p.t += dt; p.x += p.vx*dt/1000; p.y += p.vy*dt/1000; if(p.kind==="spark") p.vy += 500*dt/1000; return p.t < p.ttl; });
   arcs = arcs.filter(a=>{ a.t += dt; return a.t < a.ttl; });
   shards.forEach(s=>{ s.t += dt; s.y += s.vy*dt/1000; s.x += s.vx*dt/1000; s.rot += s.vr*dt/1000; });
@@ -1784,9 +1799,9 @@ function drawNinjaFigure(c, f, t, scaleMul){
   const bulk = Math.max(0, Math.min(1, (_wt - 54) / 88)); _bulk = bulk;
   const _atkM0 = f.state==="attack" && typeof MOVES!=="undefined" ? MOVES[f.atk] : null;
   const _inStrike = !!(_atkM0 && f.stateT >= _atkM0.windup*0.55 && f.stateT <= _atkM0.activeEnd + 50);
-  const _flex = _inStrike ? 1.15 : 1;
-  _armW = (8 + bulk*4.6) * _flex;
-  const legW = 9 + bulk*6.5, torsoW = 27*wS*(1 + bulk*0.38), torsoX = -torsoW/2 + 0.5;
+  const _flex = _inStrike ? 1.25 : 1;
+  _armW = (8 + bulk*7.6) * _flex; /* PASS3: arms and torso bulked further — heavy fighters read huge */
+  const legW = 9 + bulk*9.5, torsoW = 27*wS*(1 + bulk*0.68), torsoX = -torsoW/2 + 0.5;
   const el = f.def.element, W2 = f.def.weapon;
   const accent = EL_ACCENT[el] || f.def.color;
   c.save();
@@ -1796,9 +1811,12 @@ function drawNinjaFigure(c, f, t, scaleMul){
   else if(f.state==="roll") c.rotate(f.face * (f.stateT / MOVES.roll.dur) * Math.PI * 2);
   else if(f.state==="hurt" && f.hurt > 0) c.rotate(-0.10 * f.hurt);
   c.scale(f.face * s, s);
+  if(f.state==="hurt" && f.hurt > 0) c.scale(1 + 0.07*f.hurt, 1 - 0.05*f.hurt); /* squash on impact */
+  else if(_inStrike) c.scale(1.045, 0.97); /* stretch through the strike */
   const hurtFlash = f.hurt > 0.4;
-  const gi = hurtFlash ? "#ffffff" : f.def.color, giD = hurtFlash ? "#ffffff" : f.def.color2;
-  const skin = f.def.skin;
+  const _flashCol = f.flashT > 0 ? (f.flashColor || "#ffffff") : null;
+  const gi = _flashCol || (hurtFlash ? "#ffffff" : f.def.color), giD = _flashCol || (hurtFlash ? "#ffffff" : f.def.color2);
+  const skin = _flashCol || f.def.skin;
   const air = f.y < GROUND - 2;
   const walk = !air && Math.abs(f.vx) > 20 && f.state==="idle" ? Math.sin(f.walkPhase) : 0;
   const atkM = f.state==="attack" ? MOVES[f.atk] : null;
@@ -1831,8 +1849,8 @@ function drawNinjaFigure(c, f, t, scaleMul){
   /* ---- torso: layered gi — broader shoulders/chest, muscle shading ---- */
   c.fillStyle = gi;
   roundRect(c, torsoX, -86, torsoW, 44, 8); c.fill();
-  c.beginPath(); c.arc(torsoX+5, -80, 6+bulk*3.2, 0, 7); c.fill();
-  c.beginPath(); c.arc(torsoX+torsoW-4, -80, 6+bulk*3.2, 0, 7); c.fill();
+  c.beginPath(); c.arc(torsoX+5, -80, 6+bulk*5.2, 0, 7); c.fill();
+  c.beginPath(); c.arc(torsoX+torsoW-4, -80, 6+bulk*5.2, 0, 7); c.fill();
   c.fillStyle = "rgba(255,255,255,0.20)"; c.beginPath(); c.ellipse(1, -76, torsoW*0.30, 7.5, 0, 0, 7); c.fill();
   c.fillStyle = "rgba(0,0,0,0.20)"; c.beginPath(); c.ellipse(1, -62, torsoW*0.32, 4.5, 0, 0, 7); c.fill();
   c.strokeStyle = "rgba(0,0,0,0.22)"; c.lineWidth = 1.6; c.beginPath(); c.moveTo(1, -84); c.lineTo(1, -68); c.stroke();
@@ -1886,6 +1904,18 @@ function drawNinjaFigure(c, f, t, scaleMul){
     roundRect(c, -11*wS, -45, 5, 9, 1); c.fill(); roundRect(c, 6*wS, -45, 5, 9, 1); c.fill();
     c.strokeStyle = "#d8404f"; c.lineWidth = 1.2;
     c.beginPath(); c.moveTo(-8.5*wS, -43); c.lineTo(-8.5*wS, -38); c.moveTo(8.5*wS, -43); c.lineTo(8.5*wS, -38); c.stroke();
+  }
+  /* ---- muscle definition, drawn in proportion to bulk ---- */
+  if(bulk > 0.22){
+    const da = (bulk - 0.22) * 0.75;
+    c.strokeStyle = "rgba(0,0,0," + (0.16 + da*0.3).toFixed(3) + ")"; c.lineWidth = 1.7;
+    c.beginPath(); c.arc(-torsoW*0.24, -74, torsoW*0.17, 0.25, Math.PI - 0.6); c.stroke();
+    c.beginPath(); c.arc(torsoW*0.24, -74, torsoW*0.17, 0.6, Math.PI - 0.25); c.stroke();
+    c.beginPath(); c.moveTo(1, -66); c.lineTo(1, -46); c.stroke();
+    c.beginPath(); c.moveTo(-torsoW*0.20, -58); c.lineTo(torsoW*0.20, -58); c.moveTo(-torsoW*0.18, -51); c.lineTo(torsoW*0.18, -51); c.stroke();
+    c.fillStyle = "rgba(255,255,255," + (0.10 + da*0.22).toFixed(3) + ")";
+    c.beginPath(); c.ellipse(torsoX + torsoW - 3, -79, 3.4 + bulk*2.4, 2.2 + bulk*1.4, -0.5, 0, 7); c.fill();
+    c.beginPath(); c.ellipse(torsoX + 3, -79, 3.4 + bulk*2.4, 2.2 + bulk*1.4, 0.5, 0, 7); c.fill();
   }
   /* ---- back arm ---- */
   c.strokeStyle = gi; c.lineWidth = _armW * 0.92;
@@ -2113,6 +2143,7 @@ function render(t){
   ctx.setTransform(viewScale, 0, 0, viewScale, 0, 0);
   ctx.save();
   if(shake > 0.2) ctx.translate((Math.random()*2-1)*shake, (Math.random()*2-1)*shake);
+  if(zoomPunchT > 0){ const zp = 1 + 0.04 * (zoomPunchT/90); ctx.translate(W/2, H/2); ctx.scale(zp, zp); ctx.translate(-W/2, -H/2); }
   if(phase==="versus" && fighters.length===2){ drawVersus(t); ctx.restore(); return; }
   if(phase==="crumble"){
     drawArena(t);
@@ -2129,7 +2160,7 @@ function render(t){
   for(const f of fighters){ ctx.fillStyle = "rgba(0,0,0,0.35)"; ctx.beginPath(); ctx.ellipse(f.x, GROUND+8, 40 * (f.stats ? f.stats.wScale : 1), 8, 0, 0, 7); ctx.fill(); }
   for(const f of fighters) drawNinjaFigure(ctx, f, t, 1.3);
   if(fighters.length === 2 && (phase === "fight" || phase === "training" || phase === "versus")){
-    for(const f of fighters){ if(particles.length < 300 && Math.random() < 0.35) spawnAura(f); }
+    for(const f of fighters){ if(particles.length < PARTICLE_CAP && Math.random() < 0.35) spawnAura(f); }
   }
   for(const p of projectiles){
     ctx.save(); ctx.shadowColor = p.color; ctx.shadowBlur = 18;
@@ -2137,9 +2168,9 @@ function render(t){
     ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, 7); ctx.fill(); ctx.restore();
   }
   for(const a of arcs){
-    const p = a.t/a.ttl; ctx.save(); ctx.translate(a.x, a.y); ctx.scale(a.face, 1);
-    ctx.strokeStyle = a.color; ctx.globalAlpha = (1-p)*0.85; ctx.lineWidth = 5*(1-p)+1;
-    ctx.beginPath(); ctx.arc(0, 0, 30+p*46, -1.2, 0.9); ctx.stroke(); ctx.restore();
+    const p = Math.max(0, a.t/a.ttl); ctx.save(); ctx.translate(a.x, a.y); ctx.scale(a.face, 1);
+    ctx.strokeStyle = a.color; ctx.globalAlpha = (1-p)*0.85*(a.alphaMul||1); ctx.lineWidth = 5*(1-p)+1;
+    ctx.beginPath(); ctx.arc(0, 0, 30+(a.rOff||0)+p*46, -1.2, 0.9); ctx.stroke(); ctx.restore();
   }
   for(const p of particles){
     const q = 1 - p.t/p.ttl; ctx.save(); ctx.globalAlpha = Math.max(0, q);
@@ -2153,8 +2184,9 @@ function render(t){
   }
   for(const cr of cracks){ const cq = 1 - cr.t/cr.ttl; ctx.save(); ctx.globalAlpha = Math.max(0, cq)*0.75; ctx.strokeStyle = "#171126"; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(cr.x-cr.w/2, cr.y+2); ctx.lineTo(cr.x-cr.w*0.18, cr.y-3); ctx.lineTo(cr.x+cr.w*0.08, cr.y+3); ctx.lineTo(cr.x+cr.w*0.38, cr.y-2); ctx.lineTo(cr.x+cr.w/2, cr.y+2); ctx.moveTo(cr.x-cr.w*0.18, cr.y-3); ctx.lineTo(cr.x-cr.w*0.05, cr.y+7); ctx.moveTo(cr.x+cr.w*0.08, cr.y+3); ctx.lineTo(cr.x+cr.w*0.22, cr.y+8); ctx.stroke(); ctx.restore(); }
   for(const wv of shockwaves){ const wp = wv.t/wv.ttl; ctx.save(); ctx.globalAlpha = (1-wp)*0.9; ctx.strokeStyle = wv.color; ctx.lineWidth = 4*(1-wp)+1; ctx.beginPath(); ctx.arc(wv.x, wv.y, 12+wp*wv.maxR, 0, 7); ctx.stroke(); ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(wv.x, wv.y, 8+wp*wv.maxR*0.75, 0, 7); ctx.stroke(); ctx.restore(); }
+  for(const sl of speedLines){ const sp2 = Math.max(0, sl.t/sl.ttl); ctx.save(); ctx.globalAlpha = (1-sp2)*0.85; ctx.strokeStyle = sl.color; ctx.lineWidth = 2.4; const sx = sl.x + Math.cos(sl.a)*(10+sp2*30), sy = sl.y + Math.sin(sl.a)*(10+sp2*30); ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + Math.cos(sl.a)*sl.len*(1-sp2*0.4), sy + Math.sin(sl.a)*sl.len*(1-sp2*0.4)); ctx.stroke(); ctx.restore(); }
   for(const sp of inkSplashes){ const ip = sp.t/sp.ttl; ctx.save(); ctx.globalAlpha = (1-ip)*0.85; ctx.translate(sp.x, sp.y); ctx.scale(sp.face, 1); ctx.fillStyle = sp.color; ctx.beginPath(); ctx.moveTo(-14, 0); ctx.quadraticCurveTo(40+ip*90, -22-ip*10, 96+ip*130, -4); ctx.quadraticCurveTo(40+ip*90, 10, -14, 6); ctx.closePath(); ctx.fill(); ctx.restore(); }
-  for(const cb of comicBursts){ const ct = cb.t/cb.ttl; const over = ct < 0.45 ? 0.4 + (ct/0.45)*0.85 : 1.25 - (ct-0.45)*0.45; const csc = cb.scale * Math.min(1.18, over); ctx.save(); ctx.globalAlpha = ct > 0.75 ? Math.max(0, (1-ct)/0.25) : 1; ctx.translate(cb.x, cb.y); ctx.rotate(cb.rot + ct*0.35); ctx.scale(csc, csc); ctx.beginPath(); const spikes = 14; for(let i=0;i<spikes*2;i++){ const ang = (i/(spikes*2))*Math.PI*2, rad = i%2 ? 22 : 40; const px = Math.cos(ang)*rad, py = Math.sin(ang)*rad*0.78; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); } ctx.closePath(); ctx.fillStyle = cb.color; ctx.fill(); ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3.5; ctx.stroke(); ctx.fillStyle = "#141130"; ctx.font = "900 19px system-ui"; ctx.textAlign = "center"; ctx.fillText(cb.word, 0, 7); ctx.restore(); }
+  for(const cb of comicBursts){ const ct = cb.t/cb.ttl; const over = ct < 0.4 ? 0.35 + (ct/0.4)*1.15 : 1.5 - (ct-0.4)*0.8; const csc = cb.scale * Math.min(1.5, over); ctx.save(); ctx.globalAlpha = ct > 0.75 ? Math.max(0, (1-ct)/0.25) : 1; ctx.translate(cb.x, cb.y); ctx.rotate(cb.rot + ct*0.35); ctx.scale(csc, csc); ctx.beginPath(); const spikes = 18; for(let i=0;i<spikes*2;i++){ const ang = (i/(spikes*2))*Math.PI*2, rad = i%2 ? 30 : 54; const px = Math.cos(ang)*rad, py = Math.sin(ang)*rad*0.82; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); } ctx.closePath(); ctx.fillStyle = cb.color; ctx.fill(); ctx.save(); ctx.clip(); ctx.fillStyle = "rgba(20,16,48,0.20)"; for(let hdx=-56; hdx<=56; hdx+=7) for(let hdy=-46; hdy<=46; hdy+=7){ ctx.beginPath(); ctx.arc(hdx + (((hdy/7)|0)%2 ? 3.5 : 0), hdy, 1.6, 0, 7); ctx.fill(); } ctx.restore(); ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3.5; ctx.stroke(); ctx.fillStyle = "#141130"; ctx.font = "900 19px system-ui"; ctx.textAlign = "center"; ctx.fillText(cb.word, 0, 7); ctx.restore(); }
   if(fighters.length === 2 && phase!=="menu"){
     drawHealthBar(fighters[0], 18, 26, 380, false);
     drawHealthBar(fighters[1], W-398, 26, 380, true);
@@ -2200,6 +2232,15 @@ function render(t){
     if(banner.sub){ ctx.fillStyle = "#f2ecdf"; ctx.font = "700 15px system-ui"; ctx.fillText(banner.sub, 0, 24); }
     ctx.restore();
   }
+  if(announce && announce.text==="K.O.!"){
+    const ka = (announce.t > announce.ttl-300 ? Math.max(0, (announce.ttl-announce.t)/300) : Math.min(1, announce.t/150)) * 0.55;
+    const kr = 150 + Math.min(1, announce.t/300)*90;
+    ctx.save(); ctx.globalAlpha = ka; ctx.translate(W/2, H/2 - 60); ctx.beginPath();
+    const ksp = 16; for(let i=0;i<ksp*2;i++){ const ang = (i/(ksp*2))*Math.PI*2 + announce.t/900, rad = i%2 ? kr*0.62 : kr; const px = Math.cos(ang)*rad, py = Math.sin(ang)*rad*0.8; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+    ctx.closePath(); ctx.fillStyle = "#ff5d6c"; ctx.fill(); ctx.clip();
+    ctx.fillStyle = "rgba(20,16,48,0.25)"; for(let hdx=-kr; hdx<=kr; hdx+=11) for(let hdy=-kr; hdy<=kr; hdy+=11){ ctx.beginPath(); ctx.arc(hdx + (((hdy/11)|0)%2 ? 5.5 : 0), hdy, 2.6, 0, 7); ctx.fill(); }
+    ctx.restore();
+  }
   if(announce){
     const p = Math.min(1, announce.t/160);
     ctx.save(); ctx.translate(W/2, H/2 - 60); ctx.scale(0.6+0.4*p, 0.6+0.4*p);
@@ -2219,6 +2260,7 @@ function render(t){
     ctx.fillStyle = "#ffd98a"; ctx.font = "900 58px system-ui"; ctx.textAlign = "center";
     ctx.fillText("FINISH!", W/2, H/2 - 40);
   }
+  if(chromaT > 0){ const ca = Math.min(1, chromaT/130) * 0.5; ctx.save(); ctx.strokeStyle = "rgba(255,45,70," + ca.toFixed(3) + ")"; ctx.lineWidth = 10; ctx.strokeRect(5, 5, W-10, H-10); ctx.strokeStyle = "rgba(70,220,255," + (ca*0.7).toFixed(3) + ")"; ctx.lineWidth = 6; ctx.strokeRect(12, 12, W-24, H-24); ctx.restore(); }
   ctx.restore();
 }
 function drawGhost(c, p){
@@ -2407,6 +2449,8 @@ function loop(now){
   if(slowT > 0){ slowT -= raw; if(slowT <= 0){ timeScale = 1; slowT = 0; } }
   let dt = raw * timeScale;
   if(hitStopT > 0){ hitStopT -= raw; dt = 0; }
+  if(zoomPunchT > 0) zoomPunchT = Math.max(0, zoomPunchT - raw);
+  if(chromaT > 0) chromaT = Math.max(0, chromaT - raw);
   if(!paused) update(dt);
   syncChrome();
   render(now);
