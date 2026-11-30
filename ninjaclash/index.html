@@ -253,16 +253,6 @@ table.stats td:last-child{text-align:right;color:var(--ink);font-weight:700;}
     <div class="sheet">
       <h2>🥷 Ninja Clash</h2>
       <p>Ten ninjas. One arena. <b>Free to play</b> — nothing moves until you start.</p>
-      <details class="more-fold gateHow" style="text-align:left;margin:10px 0;">
-        <summary style="cursor:pointer;font-weight:700;padding:6px 0;">How to play</summary>
-        <p>🕹️ <b>Left stick</b> — roll to move. Flick <b>up</b> to jump — flick again mid-air to flip.</p>
-        <p>🛡️ <b>Block</b> — hold the stick <b>away</b> from your rival.</p>
-        <p>👊 <b>Buttons</b> — <b>PUNCH</b>, <b>SWORD</b>, <b>KICK</b>. Chain them for combos.</p>
-        <p>💥 <b>Break</b> — double-tap <b>down</b> on the stick: one big armored hit that shrugs off a blow.</p>
-        <p>🌀 <b>Ward</b> — press-and-hold the arena: a shield that deflects any strike.</p>
-        <p>⚡ <b>Finisher</b> — fill the gauge, then quick-tap the stick.</p>
-        <p>🏆 Drain their health bar to win the round — first to 2 rounds takes the match.</p>
-      </details>
       <button id="startPlayBtn">Start playing</button>
     </div>
   </div>
@@ -1414,16 +1404,18 @@ function syncStickLabel(){
 function showFightHint(key, text){
   if(!save.hints) save.hints = {};
   if(save.hints[key] || activeHint) return;
-  save.hints[key] = 1; persist();
+  if(paused) return; /* never during pause */
   activeHint = key;
   const el = document.getElementById("fightHint");
   if(!el) return;
   el.textContent = text;
   el.classList.add("show");
   clearTimeout(hintTimer);
-  hintTimer = setTimeout(hideFightHint, 15000); /* safety fallback only — the correct action dismisses it first */
+  hintTimer = setTimeout(hideFightHint, 4000); /* ~4s backstop — the correct action dismisses it first */
 }
 function hideFightHint(){
+  /* the taught flag is written on DISMISSAL (correct action or backstop), not at show */
+  if(activeHint){ if(!save.hints) save.hints = {}; save.hints[activeHint] = 1; persist(); }
   activeHint = null;
   clearTimeout(hintTimer);
   const el = document.getElementById("fightHint");
@@ -2351,6 +2343,11 @@ function update(dt){
     if(p1 && p1.y < GROUND - 40) p1Jumped = true;
     if(activeHint === "jump" && p1Jumped) hideFightHint();
     if(activeHint === "block" && p1 && p1.blocking) hideFightHint();
+    /* core verbs first, in order: move with the stick, then attack buttons */
+    if(activeHint === "move" && (in1.left || in1.right)) hideFightHint();
+    if(activeHint === "attack" && p1 && p1.state === "attack") hideFightHint();
+    if(!activeHint && !save.hints.move) showFightHint("move", "🕹️ Move with the stick");
+    else if(!activeHint && save.hints.move && !save.hints.attack) showFightHint("attack", "👊 Tap PUNCH, SWORD or KICK");
     if(fightT1 > 12000 && !p1Jumped) showFightHint("jump", "🦘 Flick the stick UP to jump — flick again mid-air to flip");
     if(!save.ctrlSeen && (in1.left || in1.right)){ save.ctrlSeen = true; persist(); syncStickLabel(); }
   }
