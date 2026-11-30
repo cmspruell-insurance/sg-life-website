@@ -56,13 +56,21 @@
   .tally{margin:10px auto;text-align:left;max-width:300px;font-size:16px;}
   .tally div{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed var(--line);}
   .tally div:last-child{border-bottom:none;font-weight:800;color:var(--accent);}
-  /* touch controls */
-  #touch{position:absolute;left:0;right:0;bottom:0;display:none;justify-content:space-between;padding:0 10px calc(10px + env(safe-area-inset-bottom));pointer-events:none;z-index:5;touch-action:none;}
-  #touch .cluster{display:flex;gap:10px;pointer-events:none;}
-  .tbtn{pointer-events:auto;width:68px;height:68px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(10,12,30,.45);color:#fff;font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none;}
+  /* touch controls: floating stick (left) + JUMP / ACTION (right). The layer
+     exists only during play (body.pc-playing) on touch devices, so the
+     controls never sit on top of the menus — and they hug the extreme
+     bottom corners, off the central play area. */
+  #touch{position:absolute;inset:0;display:none;z-index:5;pointer-events:none;touch-action:none;}
+  @media (pointer:coarse){ body.pc-playing #touch{display:block;} }
+  #stickZone{position:absolute;left:0;bottom:0;width:46%;height:66%;pointer-events:auto;touch-action:none;}
+  #stickBase{position:absolute;width:118px;height:118px;border-radius:50%;border:2px solid rgba(255,255,255,.45);background:rgba(10,12,30,.30);display:none;transform:translate(-50%,-50%);pointer-events:none;}
+  #stickKnob{position:absolute;left:50%;top:50%;width:54px;height:54px;border-radius:50%;background:rgba(255,209,102,.55);border:2px solid rgba(255,255,255,.6);transform:translate(-50%,-50%);}
+  #btnZone{position:absolute;right:0;bottom:0;display:flex;align-items:flex-end;gap:14px;padding:0 14px calc(14px + env(safe-area-inset-bottom));pointer-events:none;}
+  .tbtn{pointer-events:auto;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(10,12,30,.45);color:#fff;font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none;line-height:1.05;}
   .tbtn.on{background:rgba(255,209,102,.65);color:#231a04;}
-  .tbtn small{font-size:10px;display:block;}
-  @media (pointer:coarse){ #touch{display:flex;} }
+  .tbtn small{font-size:10px;display:block;font-weight:700;}
+  #tJump{width:76px;height:76px;font-size:22px;}
+  #tAct{width:68px;height:68px;font-size:19px;margin-bottom:6px;}
   .workshop{text-align:center;margin:14px 0 4px;}
   .workshop a{color:var(--accent);font-weight:700;text-decoration:none;}
   footer{text-align:center;color:var(--muted);font-size:13.5px;padding:8px 0 18px;}
@@ -97,6 +105,18 @@ body.pc-playing #pcPauseBtn{display:block}
 #pcProxies{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}
 #pcProxies .btn{margin:0}
 #overlay{z-index:6500}
+/* FULL-SCREEN PLAY: the stage fills the whole viewport, the header shrinks
+   to a slim display-only sliver across the top, and panels opened from the
+   pause menu float above the stage as cards */
+body.pc-playing{overflow:hidden}
+body.pc-playing #stage{position:fixed;inset:0;width:100%;height:100%;max-width:none;border-radius:0;z-index:50}
+body.pc-playing canvas#game{width:100%;height:100%}
+body.pc-playing header{position:fixed;top:0;left:0;right:0;z-index:55;padding:4px 76px 12px 6px;background:linear-gradient(180deg,rgba(5,6,16,.55),rgba(5,6,16,0));pointer-events:none;text-align:left}
+body.pc-playing header .hud{margin:0;flex-wrap:nowrap;justify-content:flex-start;gap:4px;overflow:hidden}
+body.pc-playing header .hud .stat{padding:2px 7px;font-size:11px;border-radius:8px;background:rgba(23,26,46,.72);white-space:nowrap}
+body.pc-playing header .hud .stat small{display:inline;font-size:9px;margin-right:3px}
+body.pc-playing .level-row{display:none!important}
+body.pc-playing .panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:6600;width:min(560px,94vw);max-height:88vh;overflow:auto;margin:0}
 </style>
 </head>
 <body>
@@ -119,13 +139,12 @@ body.pc-playing #pcPauseBtn{display:block}
   <div id="stage">
     <canvas id="game" width="960" height="480"></canvas>
     <div id="touch">
-      <div class="cluster">
-        <div class="tbtn" id="tLeft">◀</div>
-        <div class="tbtn" id="tRight">▶</div>
+      <div id="stickZone">
+        <div id="stickBase"><div id="stickKnob"></div></div>
       </div>
-      <div class="cluster">
-        <div class="tbtn" id="tB">B<small>throw</small></div>
-        <div class="tbtn" id="tA">A<small>jump</small></div>
+      <div id="btnZone">
+        <div class="tbtn" id="tAct">✦<small>action</small></div>
+        <div class="tbtn" id="tJump">A<small>jump</small></div>
       </div>
     </div>
   </div>
@@ -142,7 +161,7 @@ body.pc-playing #pcPauseBtn{display:block}
 
   <div class="panel" id="howPanel" hidden>
     <h3>❓ How to play — Starlight Leap</h3>
-    <p><b>Run &amp; jump</b> with ← → (or A / D). <b>Jump</b> with Space, ↑ or W — hold it to jump higher, tap it for a hop. Reach the <b>star gate</b> at the end of each level before par time for a bonus.</p>
+    <p><b>Run &amp; jump</b> with ← → (or A / D). <b>Jump</b> with Space, ↑ or W — hold it to jump higher, tap it for a hop. On a touch screen the game goes full-screen: run with the <b>left-thumb stick</b> (it appears where your thumb lands), jump with the big <b>A button</b>, and use <b>✦ ACTION</b> to toss embers or hold it to sprint. Reach the <b>star gate</b> at the end of each level before par time for a bonus.</p>
     <p><b>Bump Glow Blocks from below</b> for coins and power-ups: a <b>Sun Berry</b> makes Nova big (one extra hit), an <b>Ember Flower</b> lets big Nova throw bouncing embers with <b>X</b> or <b>F</b>, and a <b>Moon Sparkle</b> makes her untouchable for a few seconds. Big Nova smashes brick blocks by bumping them.</p>
     <p><b>Worked example:</b> tap JUMP again right as you land on a Pebble Pup to bounce twice as high — chain stomps like that to reach high coins. Stomp a Shellback Snail twice and its shell flies off bowling through every critter in its path.</p>
     <p><b>Star Shards:</b> 3 are hidden in every level on high routes and spring routes — grab them all in a world for a hero trail, and all 36 for a <b>+10% Gold bonus</b> on big bank conversions. <b>Bounce springs</b> (Crystal Cavern onward) launch Nova sky-high, and a big <b>gate guardian</b> guards the gate in levels 4, 8 and 12 — stomp it 3 times, watching for its telegraphed charge. In the Sky world, grab the <b>Feather pickup</b> to glide for a while even without the shelf item.</p>
@@ -880,7 +899,55 @@ function doShake(mag, dur){ shakeMag = mag; shakeT = dur; shakeDur = dur; }
 var state = 'menu';           /* menu | intro | play | pause | tally | over */
 var run = null;               /* { levelIdx, score, coins, lives } */
 var world = null;             /* built per level attempt */
-var cam = { x: 0 };
+var cam = { x: 0, y: 0 };
+
+/* ---------- FULL-SCREEN VIEW (render-only) ----------
+   VIEW_W / VIEW_H are the live view size in world units. In the classic
+   menu layout the view is the original 960x480. During play the canvas
+   fills the whole viewport and the view is sized for big, clear tiles:
+   ~18 tiles across in landscape, ~11-12 in portrait. The world is
+   WORLD_H (480) units tall: a taller view anchors the world to the
+   bottom and the extra height is open sky; a shorter view gets a
+   vertical camera window that follows Nova. Physics and level data
+   never see any of this — it only changes what the camera shows. */
+var WORLD_H = ROWS * TILE;   /* 480 */
+var viewSX = 1, viewSY = 1;   /* device px per world unit */
+var fsMode = false, fsW = 0, fsH = 0;
+function layoutView(){
+  var wantFs = (state === 'play' || state === 'pause');
+  var iw = window.innerWidth || 0, ih = window.innerHeight || 0;
+  if (!wantFs && !fsMode) return;
+  if (wantFs && fsMode && iw === fsW && ih === fsH) return;
+  fsMode = wantFs; fsW = iw; fsH = ih;
+  if (!wantFs){
+    VIEW_W = 960; VIEW_H = 480;
+    if (canvas.width !== 960 || canvas.height !== 480){ canvas.width = 960; canvas.height = 480; }
+    viewSX = 1; viewSY = 1;
+  } else {
+    var tilePx = (iw >= ih)
+      ? Math.min(48, Math.max(34, iw / 18))       /* landscape: ~18 tiles across */
+      : Math.min(42, Math.max(30, iw / 11.5));    /* portrait: fit width, big tiles, tall sky */
+    VIEW_W = Math.max(320, Math.round(iw / tilePx * TILE));
+    VIEW_H = Math.max(240, Math.round(VIEW_W * ih / iw));
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(iw * dpr);
+    canvas.height = Math.round(ih * dpr);
+    viewSX = canvas.width / VIEW_W;
+    viewSY = canvas.height / VIEW_H;
+  }
+  if (world){   /* keep the camera inside the world under the new view size */
+    cam.x = Math.max(0, Math.min(cam.x, Math.max(0, world.w * TILE - VIEW_W)));
+    var loY = Math.min(0, WORLD_H - VIEW_H), hiY = Math.max(0, WORLD_H - VIEW_H);
+    cam.y = Math.max(loY, Math.min(cam.y, hiY));
+  }
+}
+function camYTarget(centerY){
+  var loY = Math.min(0, WORLD_H - VIEW_H), hiY = Math.max(0, WORLD_H - VIEW_H);
+  if (VIEW_H > WORLD_H) return loY + Math.min(150, (VIEW_H - WORLD_H) / 2);   /* tall view: the world rests low over the control shelf, the extra height is open sky */
+  return Math.max(loY, Math.min(centerY - VIEW_H * 0.55, hiY));               /* short view: follow Nova, framed a touch below centre */
+}
+window.addEventListener('resize', function(){ fsW = 0; fsH = 0; layoutView(); });
+window.addEventListener('orientationchange', function(){ fsW = 0; fsH = 0; layoutView(); });
 var elapsed = 0;              /* seconds in current level attempt */
 var timeNow = 0;
 
@@ -1096,6 +1163,7 @@ function loadLevel(idx, keepForm){
   player = newPlayer(world.spawn.x, world.spawn.y, keepForm || 0);
   if (keepForm) setForm(keepForm);
   cam.x = Math.max(0, Math.min(player.x - 200, world.w * TILE - VIEW_W));
+  cam.y = camYTarget(player.y + player.h / 2);
   popups.length = 0;
 }
 function startRun(idx){
@@ -1187,16 +1255,22 @@ document.addEventListener('keyup', function(e){
   if (e.key === 'Shift') keys.run = false;
   if (JUMP_KEYS[e.key]) keys.jump = false;
 });
-function bindTouch(id, down, up){
+/* ---------- touch controls ----------
+   LEFT: a floating analog stick — it appears where the thumb lands in the
+   left control zone and gates left/right past a dead zone. RIGHT: two big
+   buttons, JUMP and ACTION. ACTION is the game's own B button: tap to toss
+   embers (with the Ember Flower), hold to sprint — it always does its job.
+   Every control captures its own pointerId, so the stick and JUMP can be
+   held at the same time and one finger lifting never cancels another. */
+function bindBtn(id, down, up){
   var el = document.getElementById(id);
-  var active = {};   /* per-pointerId tracking: move + jump work simultaneously,
-                        and one finger lifting never cancels another's press */
+  var active = {};   /* per-pointerId tracking, same discipline as before */
   function on(e){
     e.preventDefault();
     try { el.setPointerCapture(e.pointerId); } catch(err){}
     var wasEmpty = !Object.keys(active).length;
     active[e.pointerId] = 1;
-    if (wasEmpty){ el.classList.add('on'); down(); }
+    if (wasEmpty){ el.classList.add('on'); SFX.init(); down(); }
   }
   function off(e){
     if (e && e.pointerId !== undefined) delete active[e.pointerId];
@@ -1207,10 +1281,55 @@ function bindTouch(id, down, up){
   el.addEventListener('pointercancel', off);
   el.addEventListener('lostpointercapture', off);
 }
-bindTouch('tLeft', function(){ keys.left = true; }, function(){ keys.left = false; });
-bindTouch('tRight', function(){ keys.right = true; }, function(){ keys.right = false; });
-bindTouch('tA', function(){ if (player) player.jumpBuf = JUMP_BUF_T; keys.jump = true; }, function(){ keys.jump = false; });
-bindTouch('tB', function(){ throwQueued = true; keys.run = true; }, function(){ keys.run = false; });
+bindBtn('tJump', function(){ if (player) player.jumpBuf = JUMP_BUF_T; keys.jump = true; }, function(){ keys.jump = false; });
+bindBtn('tAct', function(){ throwQueued = true; keys.run = true; }, function(){ keys.run = false; });
+var stick = { id:null, cx:0, cy:0 };
+function stickGate(nx){   /* nx in -1..1: past the gate the direction key is held, inside it neither is */
+  keys.left = nx < -0.28;
+  keys.right = nx > 0.28;
+}
+(function(){
+  var zone = document.getElementById('stickZone');
+  var base = document.getElementById('stickBase');
+  var knob = document.getElementById('stickKnob');
+  if (!zone || !base || !knob) return;
+  var R = 46;   /* stick throw, px */
+  function local(e){
+    var r = zone.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+  function move(e){
+    if (stick.id !== e.pointerId) return;
+    var p = local(e);
+    var dx = p.x - stick.cx, dy = p.y - stick.cy;
+    var d = Math.sqrt(dx * dx + dy * dy);
+    if (d > R){ dx = dx / d * R; dy = dy / d * R; }
+    knob.style.transform = 'translate(calc(-50% + ' + dx + 'px), calc(-50% + ' + dy + 'px))';
+    stickGate(dx / R);
+  }
+  function end(e){
+    if (stick.id !== e.pointerId) return;
+    stick.id = null;
+    base.style.display = 'none';
+    stickGate(0);
+  }
+  zone.addEventListener('pointerdown', function(e){
+    if (stick.id !== null) return;
+    e.preventDefault();
+    try { zone.setPointerCapture(e.pointerId); } catch(err){}
+    stick.id = e.pointerId;
+    var p = local(e);
+    stick.cx = p.x; stick.cy = p.y;
+    base.style.left = p.x + 'px'; base.style.top = p.y + 'px';
+    base.style.display = 'block';
+    knob.style.transform = 'translate(-50%,-50%)';
+    SFX.init();
+  });
+  zone.addEventListener('pointermove', move);
+  zone.addEventListener('pointerup', end);
+  zone.addEventListener('pointercancel', end);
+  zone.addEventListener('lostpointercapture', end);
+})();
 
 /* ============================================================================
    UPDATE
@@ -1522,6 +1641,9 @@ function update(dt){
      landing zone is always in view (levels are one screen tall) */
   var target = Math.max(0, Math.min(p.x + p.w / 2 - VIEW_W / 2 + p.face * 64 + p.vx * 0.12, world.w * TILE - VIEW_W));
   cam.x += (target - cam.x) * Math.min(1, dt * 6);
+  /* vertical camera (see camYTarget): follow in short views, rest low in
+     tall ones — either way the corner controls stay off the action */
+  cam.y += (camYTarget(p.y + p.h / 2) - cam.y) * Math.min(1, dt * 6);
 }
 
 /* ============================================================================
@@ -1641,7 +1763,7 @@ function buildLevelArt(idx){
 
   /* ---- parallax layers (1600px wide, wrapped) ---- */
   var BW = 1600, R2 = gfxRand(9000 + idx * 131);
-  function layerC(fn){ var c = makeCanvas(BW, VIEW_H), g = c.getContext('2d'); fn(g); return c; }
+  function layerC(fn){ var c = makeCanvas(BW, WORLD_H), g = c.getContext('2d'); fn(g); return c; }   /* layers are painted for the fixed 480-tall world, whatever the live view size is */
   var sky0 = L.sky[0], sky1 = L.sky[1];
   var far = layerC(function(g){
     if (w === 0){
@@ -1740,14 +1862,14 @@ function buildLevelArt(idx){
   });
   /* painterly wash (Gris-informed): one deliberate tint per world over the
      whole frame + a soft vignette, baked once so the frame cost is one blit */
-  var wash = makeCanvas(VIEW_W, VIEW_H), wg2 = wash.getContext('2d');
+  var wash = makeCanvas(960, 480), wg2 = wash.getContext('2d');   /* baked at the classic frame size; draw() stretches it to the live view */
   var tint = ['rgba(255,176,92,', 'rgba(64,180,220,', 'rgba(150,140,255,'][w];
-  var wgr = wg2.createLinearGradient(0, 0, 0, VIEW_H);
+  var wgr = wg2.createLinearGradient(0, 0, 0, 480);
   wgr.addColorStop(0, tint + '0.10)'); wgr.addColorStop(0.55, tint + '0.03)'); wgr.addColorStop(1, 'rgba(8,6,20,0.12)');
-  wg2.fillStyle = wgr; wg2.fillRect(0, 0, VIEW_W, VIEW_H);
-  var vgr = wg2.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.42, VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.95);
+  wg2.fillStyle = wgr; wg2.fillRect(0, 0, 960, 480);
+  var vgr = wg2.createRadialGradient(480, 240, 480 * 0.42, 480, 240, 480 * 0.95);
   vgr.addColorStop(0, 'rgba(5,4,16,0)'); vgr.addColorStop(1, 'rgba(5,4,16,0.20)');
-  wg2.fillStyle = vgr; wg2.fillRect(0, 0, VIEW_W, VIEW_H);
+  wg2.fillStyle = vgr; wg2.fillRect(0, 0, 960, 480);
   bgArt = { far:far, mid:mid, near:near, wash:wash };
 
   /* ambient motes: fireflies (meadow) / rising crystal dust (cavern) / drifting star-snow (summit) */
@@ -1758,7 +1880,8 @@ function buildLevelArt(idx){
 function blitBg(c, f){
   var wdt = c.width;
   var off = -((cam.x * f) % wdt); if (off > 0) off -= wdt;
-  for (var x = off; x < VIEW_W; x += wdt) ctx.drawImage(c, Math.round(x), 0);
+  var y = Math.round(-cam.y * f);   /* layers drift vertically at their own parallax rate too */
+  for (var x = off; x < VIEW_W; x += wdt) ctx.drawImage(c, Math.round(x), y);
 }
 function drawMotes(){
   if (!motes.length || !world) return;
@@ -1979,13 +2102,14 @@ function drawItem(it){
 }
 function draw(){
   if (!world) return;
+  ctx.setTransform(viewSX, 0, 0, viewSY, 0, 0);
   ctx.clearRect(0, 0, VIEW_W, VIEW_H);
   drawBackground();
   /* screen shake: small, decaying, heavy events only (guardian hits / death) */
   var shx = 0, shy = 0;
   if (shakeT > 0){ var sm = shakeMag * (shakeT / shakeDur); shx = (Math.random() * 2 - 1) * sm; shy = (Math.random() * 2 - 1) * sm; }
-  ctx.save(); ctx.translate(shx, shy);
-  var tx0 = Math.max(0, Math.floor(cam.x / TILE) - 1), tx1 = Math.min(world.w - 1, tx0 + 26);
+  ctx.save(); ctx.translate(shx, shy - cam.y);
+  var tx0 = Math.max(0, Math.floor(cam.x / TILE) - 1), tx1 = Math.min(world.w - 1, tx0 + Math.ceil(VIEW_W / TILE) + 2);
   for (var ty = 0; ty < ROWS; ty++)
     for (var tx = tx0; tx <= tx1; tx++){
       var c = world.grid[ty][tx];
@@ -2062,8 +2186,9 @@ function draw(){
   });
   ctx.globalAlpha = 1;
   ctx.restore();
-  /* painterly wash + vignette over the whole frame (one baked blit) */
-  if (bgArt && bgArt.wash) ctx.drawImage(bgArt.wash, 0, 0);
+  /* painterly wash + vignette over the whole frame (one baked blit,
+     stretched to the live view size — it is gradients, so it scales clean) */
+  if (bgArt && bgArt.wash) ctx.drawImage(bgArt.wash, 0, 0, VIEW_W, VIEW_H);
   /* graceful fade-in when entering a new world */
   var fa = 1 - (timeNow - fadeStartT) / 0.7;
   if (fa > 0){ ctx.fillStyle = 'rgba(6,6,16,' + Math.min(0.85, fa).toFixed(3) + ')'; ctx.fillRect(0, 0, VIEW_W, VIEW_H); }
@@ -2098,7 +2223,7 @@ function showMenu(){
     }
     html += '</div>';
   }
-  html += '<p style="font-size:.85rem">Arrows / WASD to run · Space to jump (hold = higher) · X / F to toss embers · P pauses. On touch screens use the on-screen pads.</p>';
+  html += '<p style="font-size:.85rem">Arrows / WASD to run · Space to jump (hold = higher) · X / F to toss embers · P pauses. On touch screens: left-thumb stick to run, A to jump, ✦ to toss embers / sprint.</p>';
   showOverlay(html);
   document.getElementById('ovStart').addEventListener('click', function(){ SFX.init(); startRun(0); });
   var btns = overlayCard.querySelectorAll('[data-lvl]');
@@ -2317,6 +2442,7 @@ function updateHUD(){
 var lastTs = 0;
 function frame(ts){
   requestAnimationFrame(frame);
+  layoutView();   /* full-screen view follows play state + viewport size */
   var dt = Math.min(0.033, lastTs ? (ts - lastTs) / 1000 : 0.016);
   lastTs = ts;
   if (shakeT > 0) shakeT = Math.max(0, shakeT - dt);
