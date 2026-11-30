@@ -105,6 +105,7 @@ body.pc-playing #pcPauseBtn{display:block}
 #pcProxies{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}
 #pcProxies .btn{margin:0}
 #overlay{z-index:6500}
+#teachToast{position:fixed;top:16%;left:50%;transform:translateX(-50%);z-index:58;background:rgba(10,12,28,.88);color:#ffe9a8;border:1px solid rgba(255,209,102,.6);border-radius:999px;padding:10px 20px;font-size:1.05rem;font-weight:800;text-align:center;pointer-events:none;max-width:88vw;box-shadow:0 8px 24px rgba(0,0,0,.45)}
 /* FULL-SCREEN PLAY: the stage fills the whole viewport, the header shrinks
    to a slim display-only sliver across the top, and panels opened from the
    pause menu float above the stage as cards */
@@ -161,7 +162,7 @@ body.pc-playing .panel{position:fixed;left:50%;top:50%;transform:translate(-50%,
 
   <div class="panel" id="howPanel" hidden>
     <h3>❓ How to play — Starlight Leap</h3>
-    <p><b>Run &amp; jump</b> with ← → (or A / D). <b>Jump</b> with Space, ↑ or W — hold it to jump higher, tap it for a hop. On a touch screen the game goes full-screen: run with the <b>left-thumb stick</b> (it appears where your thumb lands), jump with the big <b>A button</b>, and use <b>✦ ACTION</b> to toss embers or hold it to sprint. Reach the <b>star gate</b> at the end of each level before par time for a bonus.</p>
+    <p><b>Run &amp; jump</b> with ← → (or A / D). <b>Jump</b> with Space, ↑ or W — hold it to jump higher, tap it for a hop. On a touch screen the game goes full-screen: run with the <b>left-thumb stick</b> (it appears where your thumb lands), jump with the big <b>A button</b>, and use <b>✦ ACTION</b> to toss embers or hold it to sprint. Reach the <b>star gate</b> at the end of each level before par time for a bonus. <b>Star Hop:</b> tap JUMP once more while airborne for a mid-air second jump — landing, a stomp bounce or a spring refreshes it.</p>
     <p><b>Bump Glow Blocks from below</b> for coins and power-ups: a <b>Sun Berry</b> makes Nova big (one extra hit), an <b>Ember Flower</b> lets big Nova throw bouncing embers with <b>X</b> or <b>F</b>, and a <b>Moon Sparkle</b> makes her untouchable for a few seconds. Big Nova smashes brick blocks by bumping them.</p>
     <p><b>Worked example:</b> tap JUMP again right as you land on a Pebble Pup to bounce twice as high — chain stomps like that to reach high coins. Stomp a Shellback Snail twice and its shell flies off bowling through every critter in its path.</p>
     <p><b>Star Shards:</b> 3 are hidden in every level on high routes and spring routes — grab them all in a world for a hero trail, and all 36 for a <b>+10% Gold bonus</b> on big bank conversions. <b>Bounce springs</b> (Crystal Cavern onward) launch Nova sky-high, and a big <b>gate guardian</b> guards the gate in levels 4, 8 and 12 — stomp it 3 times, watching for its telegraphed charge. In the Sky world, grab the <b>Feather pickup</b> to glide for a while even without the shelf item.</p>
@@ -213,6 +214,7 @@ body.pc-playing .panel{position:fixed;left:50%;top:50%;transform:translate(-50%,
 <div id="overlay">
   <div class="overlay-card" id="overlayCard"></div>
 </div>
+<div id="teachToast" hidden></div>
 
 <script>
 /* ============================================================================
@@ -567,6 +569,7 @@ function loadSave(){
   if (typeof s.settings.mute !== 'boolean') s.settings.mute = false;
   if (typeof s.settings.vol !== 'number') s.settings.vol = 0.8;
   if (typeof s.settings.amb !== 'boolean') s.settings.amb = true;
+  if (!s.taught || typeof s.taught !== 'object') s.taught = {};
   if (!s.meta.owned || typeof s.meta.owned !== 'object') s.meta.owned = {};
   if (typeof s.best !== 'number') s.best = 0;
   if (typeof s.unlocked !== 'number') s.unlocked = 1;
@@ -683,7 +686,10 @@ var SFX = (function(){
     land: function(s){ s = (s === undefined ? 0.5 : s); tone('sine', 175 - 65 * s, 65, 0.07 + 0.06 * s, 0.06 + 0.13 * s); noiseBurst(0.05 + 0.05 * s, 0.05 + 0.09 * s, 420 + 320 * s); },
     toss: function(){ tone('square', 720, 240, 0.12, 0.12); noiseBurst(0.09, 0.05, 2400); },
     coin: function(){ tone('square', 1320, 1320, 0.07, 0.07); tone('square', 1760, 1760, 0.12, 0.07, 0.06); },
+    coinChain: function(n){ var m = Math.pow(1.0594631, Math.min(Math.max(n - 1, 0), 12)); tone('square', 1320 * m, 1320 * m, 0.07, 0.07); tone('square', 1760 * m, 1760 * m, 0.12, 0.07, 0.06); },
     stomp: function(){ tone('sine', 320, 70, 0.14, 0.3); noiseBurst(0.08, 0.12, 700); },
+    thump: function(){ tone('sine', 150, 45, 0.22, 0.34); noiseBurst(0.12, 0.10, 300); },
+    whoosh: function(){ noiseBurst(0.16, 0.10, 2600); tone('sine', 900, 1500, 0.10, 0.03); },
     spring: function(){ tone('sine', 220, 980, 0.22, 0.22); },
     shard: function(){ [1568, 2093, 2637, 3136].forEach(function(f, i){ tone('sine', f, f, 0.22, 0.12, i * 0.07); }); },
     power: function(){ [523, 659, 784, 1047].forEach(function(f, i){ tone('triangle', f, f, 0.16, 0.16, i * 0.08); }); },
@@ -913,6 +919,20 @@ var COYOTE_T = 0.10, JUMP_BUF_T = 0.12;
 var RUN_ACCEL_G = 3200, RUN_ACCEL_A = 2080;
 var hitStop = 0, shakeT = 0, shakeDur = 0.28, shakeMag = 0, diedThisFrame = false;
 function doHitStop(sec){ hitStop = Math.max(hitStop, sec); }
+/* EXCITEMENT PASS (presentation only): slow-mo timer (world runs at half
+   speed while it lasts), expanding ring shockwaves, and a tiny scheduler
+   for staggered effects (confetti showers). None of this touches physics
+   constants or level data. */
+var slowMoT = 0;
+function doSlowMo(sec){ slowMoT = Math.max(slowMoT, sec); }
+var flashT = 0;   /* guardian-hit impact flash (renders while > 0) */
+var rings = [];
+function spawnRing(x, y, color){
+  rings.push({ x:x, y:y, r:6, life:0.32, max:0.32, color:color || '#ffffff' });
+  if (rings.length > 10) rings.shift();
+}
+var fxQueue = [];
+function fxAfter(delay, fn){ fxQueue.push({ t:delay, fn:fn }); }
 function doShake(mag, dur){ shakeMag = mag; shakeT = dur; shakeDur = dur; }
 
 var state = 'menu';           /* menu | intro | play | pause | tally | over */
@@ -923,12 +943,16 @@ var cam = { x: 0, y: 0 };
 /* ---------- FULL-SCREEN VIEW (render-only) ----------
    VIEW_W / VIEW_H are the live view size in world units. In the classic
    menu layout the view is the original 960x480. During play the canvas
-   fills the whole viewport and the view is sized for big, clear tiles:
-   ~18 tiles across in landscape, ~11-12 in portrait. The world is
+   fills the whole viewport and the view is sized for BIG tiles:
+   ~10-11 tiles across in landscape, ~4.2 in portrait — Nova (drawn
+   ~51 units tall with the size pass below) stands ~115 CSS px on a
+   390-wide portrait phone, about 1/7 of the screen height. The world is
    WORLD_H (480) units tall: a taller view anchors the world to the
    bottom and the extra height is open sky; a shorter view gets a
-   vertical camera window that follows Nova. Physics and level data
-   never see any of this — it only changes what the camera shows. */
+   vertical camera window that follows Nova. The camera leads in the
+   facing/run direction so pits and enemies show before they arrive.
+   Physics and level data never see any of this — it only changes what
+   the camera shows. */
 var WORLD_H = ROWS * TILE;   /* 480 */
 var viewSX = 1, viewSY = 1;   /* device px per world unit */
 var fsMode = false, fsW = 0, fsH = 0;
@@ -944,10 +968,10 @@ function layoutView(){
     viewSX = 1; viewSY = 1;
   } else {
     var tilePx = (iw >= ih)
-      ? Math.min(48, Math.max(34, iw / 18))       /* landscape: ~18 tiles across */
-      : Math.min(42, Math.max(30, iw / 11.5));    /* portrait: fit width, big tiles, tall sky */
-    VIEW_W = Math.max(320, Math.round(iw / tilePx * TILE));
-    VIEW_H = Math.max(240, Math.round(VIEW_W * ih / iw));
+      ? Math.min(84, Math.max(56, iw / 10.8))     /* landscape: ~10.8 tiles across */
+      : Math.min(104, Math.max(64, iw / 4.2));    /* portrait: ~4.2 tiles across — Nova BIG */
+    VIEW_W = Math.max(150, Math.round(iw / tilePx * TILE));
+    VIEW_H = Math.max(140, Math.round(VIEW_W * ih / iw));
     var dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(iw * dpr);
     canvas.height = Math.round(ih * dpr);
@@ -1111,12 +1135,18 @@ function moveEntity(e, dt, isPlayer){
 
 /* ---------- scoring / economy hooks ---------- */
 function addScore(n, x, y){ run.score += n; if (x !== undefined) popup(x, y, '+' + n); }
+/* coin chain (feel only — pays nothing extra): quick successive coins
+   climb a pitch ladder and show a chain counter from x3 up */
+var coinChain = 0, coinChainT = 0;
 function collectCoin(x, y){
-  SFX.coin();
+  coinChain++; coinChainT = 1.6;
+  if (coinChain > 1) SFX.coinChain(coinChain); else SFX.coin();
   run.coins++;
   addScore(200, x, y - 10);
   earnStarCoins(1);
   burst(x, y, 6, '#ffd166', 120, 0.4, 3, 300);
+  burst(x, y, 5, '#fff3c4', 190, 0.32, 2.5, 60);   /* sparkle burst on every coin */
+  if (coinChain >= 3) popup(x, y - 40, 'x' + coinChain + '!', '#ffe66d');
   if (run.coins >= 100){ run.coins -= 100; run.lives++; popup(x, y - 34, '1UP!', '#37d67a'); }
 }
 
@@ -1181,15 +1211,16 @@ function loadLevel(idx, keepForm){
   elapsed = 0;
   player = newPlayer(world.spawn.x, world.spawn.y, keepForm || 0);
   if (keepForm) setForm(keepForm);
-  cam.x = Math.max(0, Math.min(player.x - 200, world.w * TILE - VIEW_W));
+  cam.x = Math.max(0, Math.min(player.x + player.w / 2 - VIEW_W * 0.32, world.w * TILE - VIEW_W));
   cam.y = camYTarget(player.y + player.h / 2);
   popups.length = 0;
 }
-function startRun(idx){
+function startRun(idx, skipIntro){
   if (idx >= FREE_LEVEL_COUNT && !SG_FULL){ showMenu(); if (window.SG_OPEN_STORE) window.SG_OPEN_STORE(); return; }
   run = { levelIdx:idx, score:0, coins:0, lives: 3 + (owned('heart') ? 1 : 0) + (owned('heart2') ? 1 : 0) };
   loadLevel(idx, 0);
-  showIntro(false);
+  if (skipIntro){ hideOverlay(); state = 'play'; SFX.startAmb(idx); }
+  else showIntro(false);
 }
 function levelComplete(){
   if (world.done) return;
@@ -1210,24 +1241,46 @@ function levelComplete(){
   if (run.score > save.best) save.best = run.score;
   persist();
   burst(player.x + player.w / 2, player.y, 30, '#ffd166', 300, 0.9, 4, 400);
+  /* celebration shower: staggered confetti + star bursts over the tally
+     (fxQueue keeps ticking behind the overlay — state 'tally' is not pause) */
+  var celebX = player.x + player.w / 2, celebY = player.y - 10;
+  [0.15, 0.4, 0.65, 0.9].forEach(function(dly, bi){
+    fxAfter(dly, function(){
+      burst(celebX + (bi - 1.5) * 36, celebY - bi * 14, 16, ['#ffd166','#ff5d8f','#7bf1a8','#6ec3ff'][bi], 260, 0.9, 3.5, 330);
+      burst(celebX + (bi - 1.5) * 36, celebY - bi * 14, 5, '#fff7dd', 170, 0.6, 3, 120);
+    });
+  });
   var last = run.levelIdx >= LEVELS.length - 1;
   var nextFullLocked = !last && !SG_FULL && (run.levelIdx + 1) >= FREE_LEVEL_COUNT;
   showOverlay(
     '<div style="font-size:2.2rem">🎉</div><h2>' + L.name + ' clear!</h2>' +
     '<div class="tally">' +
     '<div><span>Time</span><span>' + fmtTime(elapsed) + ' (par ' + fmtTime(L.par) + ')</span></div>' +
-    '<div><span>Coins × 10</span><span>+' + coinBonus + '</span></div>' +
-    '<div><span>Time bonus</span><span>+' + tBonus + '</span></div>' +
-    '<div><span>Star Coins earned</span><span>+' + stars + ' ⭐</span></div>' +
+    '<div><span>Coins × 10</span><span id="tallyCoins">+0</span></div>' +
+    '<div><span>Time bonus</span><span id="tallyTime">+0</span></div>' +
+    '<div><span>Star Coins earned</span><span id="tallyStars">+0 ⭐</span></div>' +
     '<div><span>Shards</span><span>' + shardCountOf(save.progress.shards[run.levelIdx]|0) + ' / 3</span></div>' +
     '<div><span>Par medal</span><span>' + (medal ? '🏅 Earned!' : '— beat ' + fmtTime(L.par)) + '</span></div>' +
     (isFirst ? '<div><span>First-clear bonus</span><span>included (+50 base)</span></div>' : '') +
-    '<div><span>Score</span><span>' + run.score + '</span></div></div>' +
+    '<div><span>Score</span><span id="tallyScore">0</span></div></div>' +
     (last ? '<p><b>You finished every level — Starlight Champion!</b></p><p>Game completion: <b>' + completionPct() + '%</b></p>' : '') +
     '<p>' + (last
       ? '<button type="button" class="btn primary big" id="ovAgain">▶ Play again</button>'
       : '<button type="button" class="btn primary big" id="ovNext">' + (nextFullLocked ? '🌟 World 1 complete — see the Full Game' : '▶ Next level') + '</button>') + '</p>' +
     '<p><button type="button" class="btn" id="ovMenu">Level select</button></p>');
+  /* tally count-up: the numbers roll to their finals over ~0.9s */
+  (function(){
+    var finals = { tallyCoins: coinBonus, tallyTime: tBonus, tallyStars: stars, tallyScore: run.score };
+    var t0 = Date.now();
+    var iv = setInterval(function(){
+      var k = Math.min(1, (Date.now() - t0) / 900), e = 1 - (1 - k) * (1 - k);
+      for (var id in finals){
+        var el = document.getElementById(id);
+        if (el) el.textContent = (id === 'tallyScore' ? '' : '+') + Math.round(finals[id] * e) + (id === 'tallyStars' ? ' ⭐' : '');
+      }
+      if (k >= 1) clearInterval(iv);
+    }, 40);
+  })();
   document.getElementById(last ? 'ovAgain' : 'ovNext').addEventListener('click', function(){
     if (last) startRun(0);
     else if (nextFullLocked){ showMenu(); if (window.SG_OPEN_STORE) window.SG_OPEN_STORE(); }
@@ -1367,6 +1420,7 @@ function bouncePlayer(){
   player.vy = keys.jump ? -790 : -440;
   player.jumpCut = true;
   player.plat = null;
+  player.dblUsed = false;   /* a stomp bounce refreshes the Star Hop */
 }
 function killEnemy(e, pts, star){
   SFX.stomp();
@@ -1374,9 +1428,12 @@ function killEnemy(e, pts, star){
   addScore(pts, e.x + e.w / 2, e.y);
   if (star) earnStarCoins(star);
   burst(e.x + e.w / 2, e.y + e.h / 2, 10, '#c8b8ff', 200, 0.5, 3, 500);
+  burst(e.x + e.w / 2, e.y + e.h / 2, 7, '#ffffff', 260, 0.32, 2.5, 320);   /* squash burst flash */
 }
 function stompEnemy(e){
   doHitStop(0.05);   /* 3-frame hit-stop on stomp (tiered juice: heavy events only) */
+  SFX.thump();   /* deep stomp thump under the classic stomp voice */
+  spawnRing(e.x + e.w / 2, e.y + e.h, '#ffffff');   /* ground shockwave ring */
   player.chain = Math.min(player.chain + 1, 4);
   if (e.kind === 's' && e.state === 'walk'){
     e.state = 'shell'; e.timer = 9; e.vx = 0;
@@ -1415,8 +1472,21 @@ function throwEmbers(){
 
 function update(dt){
   elapsed += dt;
+  /* teaching prompts: dismiss on the correct action, then offer the next */
+  teachTick(dt);
+  if (teachKey === 'move' && (keys.left || keys.right)) teachDone('move');
+  else if (teachKey === 'jump' && player.jumpBuf > 0) teachDone('jump');
+  else if (teachKey === 'hop' && player.dblUsed) teachDone('hop');
+  else if (teachKey === 'act' && keys.run) teachDone('act');
+  if (!teachKey){
+    if (!save.taught.move) teach('move', 'Push the stick to run');
+    else if (!save.taught.jump && player.onGround) teach('jump', 'Tap JUMP to hop');
+    else if (!save.taught.hop && !player.onGround && !player.dblUsed) teach('hop', 'Tap JUMP again — Star Hop!');
+    else if (!save.taught.act && player.onGround) teach('act', 'Hold ✦ ACTION to sprint');
+  }
   diedThisFrame = false;
   var p = player;
+  if (coinChainT > 0){ coinChainT -= dt; if (coinChainT <= 0) coinChain = 0; }
   /* platforms */
   world.plats.forEach(function(pl){
     var off = Math.sin(pl.t) * pl.range;
@@ -1446,8 +1516,18 @@ function update(dt){
     p.vy = -(owned('boots') ? 880 : 800);       /* Spring Boots: +10% jump */
     SFX.jump();
     p.crouchT = 0.05;   /* anticipation crouch squash on the launch frames */
-    p.jumpBuf = 0; p.coyote = 0; p.jumpCut = false; p.plat = null; p.onGround = false;
+    p.jumpBuf = 0; p.coyote = 0; p.jumpCut = false; p.plat = null; p.onGround = false; p.dblUsed = false;
     burst(p.x + p.w / 2, p.y + p.h, 5, '#ffffff', 90, 0.3, 2, 200);
+  }
+  /* STAR HOP (substance): one mid-air second jump per airborne stretch — tap
+     JUMP again while airborne to hop off a burst of starlight. Refreshed by
+     landing, a stomp bounce or a spring, so chains stay skill-based. */
+  if (p.onGround) p.dblUsed = false;
+  if (p.jumpBuf > 0 && !p.onGround && p.coyote <= 0 && !p.dblUsed && p.vy > -260){
+    p.vy = -690;
+    SFX.jump();
+    p.jumpBuf = 0; p.jumpCut = false; p.dblUsed = true;
+    burst(p.x + p.w / 2, p.y + p.h, 7, '#ffd166', 110, 0.35, 2, 220);
   }
   /* variable jump height */
   if (!keys.jump && !p.jumpCut && p.vy < 0){ p.vy *= 0.45; p.jumpCut = true; }
@@ -1480,6 +1560,7 @@ function update(dt){
       p.squashAmt = Math.min(1, Math.max(0.3, vyBefore / MAX_FALL));
       p.squashT = 0.10 + 0.08 * p.squashAmt;
       burst(p.x + p.w / 2, p.y + p.h, 4 + Math.round(6 * p.squashAmt), '#d8c9a3', 110, 0.35, 3, 250);
+      burst(p.x + p.w / 2, p.y + p.h, Math.round(4 + 8 * p.squashAmt), '#efe3c2', 170, 0.42, 2.5, 200);   /* second dust ring, wider on hard falls */
       if (vyBefore > 380) SFX.land(Math.min(1, vyBefore / MAX_FALL));   /* land thud scaled by fall speed */
     }
   }
@@ -1488,6 +1569,10 @@ function update(dt){
     p.dustT -= dt;
     if (p.dustT <= 0){ p.dustT = 0.09; spawnP(p.x + p.w / 2 - p.face * 10, p.y + p.h - 2, -p.face * 30, -24, 0.32, 2.5, '#d8c9a3', 120); }
   }
+  /* wind streaks at sprint speed (air or ground): thin speed lines trailing
+     behind Nova — pure presentation, capped by the shared particle pool */
+  if (Math.abs(p.vx) > 300 && Math.random() < 0.55)
+    spawnP(p.x + p.w / 2 - p.face * (14 + Math.random() * 10), p.y + 6 + Math.random() * (p.h - 8), -p.face * (60 + Math.random() * 60), 0, 0.22, 1.8, 'rgba(255,255,255,.75)', 0);
   p.squashT = Math.max(0, p.squashT - dt);
   p.crouchT = Math.max(0, p.crouchT - dt);
   p.hurtT = Math.max(0, p.hurtT - dt);
@@ -1580,6 +1665,11 @@ function update(dt){
         if (!isSolid(aheadTx, belowTy) && belowTy < ROWS) e.dir *= -1;
       }
     }
+    /* near-miss (feel only): brushing past a live enemy without touching
+       earns a CLOSE! tick + whoosh — once per enemy per pass */
+    if (e.state !== 'shell' && !overlap(p, e, 2) && overlap(p, e, -13) && p.hurtT <= 0 && p.sparkleT <= 0){
+      if (!e.closeCalled){ e.closeCalled = true; SFX.whoosh(); popup(pcx, p.y - 16, 'CLOSE!', '#6ec3ff'); }
+    } else if (!overlap(p, e, -26)) e.closeCalled = false;
     /* player contact */
     if (overlap(p, e, 5)){
       var stomp = p.vy > 60 && (p.y + p.h) - e.y < 20;
@@ -1614,8 +1704,11 @@ function update(dt){
       recordShard(world.idx, sh.idx);
       earnStarCoins(5);
       SFX.shard();
+      doSlowMo(0.4);   /* shard moment: world runs at half speed for 0.4s */
       popup(sh.x, sh.y - 18, 'STAR SHARD ' + shardCountOf(save.progress.shards[world.idx]|0) + '/3', '#ffe66d');
       burst(sh.x, sh.y, 16, '#ffe66d', 220, 0.7, 4, 200);
+      burst(sh.x, sh.y, 14, '#fff7dd', 330, 0.55, 3, 60);   /* starburst rays */
+      spawnRing(sh.x, sh.y, '#ffe66d');
       if (worldShardsComplete(world.def.world)) popup(pcx, p.y - 30, WORLD_NAMES[world.def.world] + ' trail unlocked!', '#7bf1a8');
     }
   });
@@ -1639,8 +1732,10 @@ function update(dt){
     if (overlap(p, gd, 5)){
       var gstomp = p.vy > 60 && (p.y + p.h) - gd.y < 22;
       if (gstomp && gd.hurtT <= 0){
-        gd.hp--; gd.hurtT = 0.7; SFX.stomp(); bouncePlayer();
-        doHitStop(0.07); doShake(5, 0.25);   /* guardian hit: 4-frame stop + small shake */
+        gd.hp--; gd.hurtT = 0.7; SFX.stomp(); SFX.thump(); bouncePlayer();
+        doHitStop(0.07); doShake(6, 0.28);   /* guardian hit: 4-frame stop + small decaying shake */
+        spawnRing(gd.x + gd.w / 2, gd.y + gd.h, '#ffe66d');
+        flashT = 0.07;   /* one-frame impact flash */
         burst(gd.x + gd.w / 2, gd.y, 12, '#c8b8ff', 220, 0.5, 4, 400);
         popup(gd.x + gd.w / 2, gd.y - 14, gd.hp > 0 ? ('Guardian ' + gd.hp + ' left!') : 'GUARDIAN DOWN!', '#ffe66d');
         if (gd.hp <= 0){ gd.dead = true; earnStarCoins(25); addScore(1000, gd.x + gd.w / 2, gd.y); SFX.fanfare(); doHitStop(0.09); doShake(7, 0.3); burst(gd.x + gd.w / 2, gd.y + 26, 26, '#ffd166', 300, 0.9, 4, 400); }
@@ -1661,7 +1756,7 @@ function update(dt){
   if (diedThisFrame) return;   /* fell in a pit: respawned — stale refs end here */
   /* camera: smooth follow with look-ahead in the movement direction, so the
      landing zone is always in view (levels are one screen tall) */
-  var target = Math.max(0, Math.min(p.x + p.w / 2 - VIEW_W / 2 + p.face * 64 + p.vx * 0.12, world.w * TILE - VIEW_W));
+  var target = Math.max(0, Math.min(p.x + p.w / 2 - VIEW_W / 2 + p.face * VIEW_W * 0.17 + p.vx * 0.11, world.w * TILE - VIEW_W));
   cam.x += (target - cam.x) * Math.min(1, dt * 6);
   /* vertical camera (see camYTarget): follow in short views, rest low in
      tall ones — either way the corner controls stay off the action */
@@ -1994,6 +2089,9 @@ function drawGate(){
   ctx.save(); ctx.translate(gx, 52); ctx.scale(tw, tw); drawStar(0, 0, 15, '#ffd166'); ctx.restore();
   ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(gx, 444, 26, 7, 0, 0, 7); ctx.fill();
 }
+var NOVA_DRAW = 1.45;   /* SIZE PASS (render-only): Nova is DRAWN 1.45x her
+   26x30 hitbox, feet-anchored — a generous-hitbox hero who reads BIG on a
+   phone. Physics, collision and LEVELS never see this. */
 function drawPlayer(){
   var p = player;
   var cx = p.x + p.w / 2 - cam.x, feet = p.y + p.h;
@@ -2006,7 +2104,7 @@ function drawPlayer(){
   else if (!p.onGround){ var st = Math.min(Math.abs(p.vy) / 4200, 0.13); sy = 1 + st; sx = 1 - st; }
   ctx.save();
   ctx.translate(cx, feet);
-  ctx.scale(p.face * sx * (p.w / 26), sy * (p.h / 30));
+  ctx.scale(p.face * sx * (p.w / 26) * NOVA_DRAW, sy * (p.h / 30) * NOVA_DRAW);
   if (p.hurtT > 0 && Math.floor(timeNow * 12) % 2 === 0) ctx.globalAlpha = 0.35;
   var shirt = p.form === 2 ? '#ff9f43' : '#e63946';
   var shirtD = p.form === 2 ? '#c96a12' : '#a81624';
@@ -2198,8 +2296,15 @@ function draw(){
     ctx.fillRect(pt.x - cam.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
   });
   ctx.globalAlpha = 1;
+  /* ring shockwaves (stomps): expanding stroked circles, fade with life */
+  rings.forEach(function(rg){
+    ctx.globalAlpha = Math.max(0, rg.life / rg.max) * 0.85;
+    ctx.strokeStyle = rg.color; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(rg.x - cam.x, rg.y, rg.r, rg.r * 0.42, 0, 0, 7); ctx.stroke();
+  });
+  ctx.globalAlpha = 1;
   /* popups */
-  ctx.font = '800 17px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '800 12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   popups.forEach(function(pp){
     ctx.globalAlpha = Math.min(1, pp.life * 2);
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,16,4,.8)';
@@ -2214,6 +2319,7 @@ function draw(){
   /* graceful fade-in when entering a new world */
   var fa = 1 - (timeNow - fadeStartT) / 0.7;
   if (fa > 0){ ctx.fillStyle = 'rgba(6,6,16,' + Math.min(0.85, fa).toFixed(3) + ')'; ctx.fillRect(0, 0, VIEW_W, VIEW_H); }
+  if (flashT > 0){ ctx.fillStyle = 'rgba(255,255,255,' + Math.min(0.28, flashT * 4).toFixed(3) + ')'; ctx.fillRect(0, 0, VIEW_W, VIEW_H); }
 }
 
 /* ============================================================================
@@ -2223,17 +2329,25 @@ var overlay = document.getElementById('overlay');
 var overlayCard = document.getElementById('overlayCard');
 function showOverlay(html){ overlayCard.innerHTML = html; overlay.hidden = false; }
 function hideOverlay(){ overlay.hidden = true; }
+/* REFINED TEACHING — one-shot contextual prompts inside play. Shown once
+   per mechanic, dismissed by the player's next correct action (or after
+   ~4s), persisted in save.taught. Never blocks input, never stacks. */
+var teachEl = document.getElementById('teachToast');
+var teachKey = null, teachT = 0;
+function teach(key, text){ if (!teachEl || teachKey || !save.taught || save.taught[key]) return; teachKey = key; teachT = 4; teachEl.textContent = text; teachEl.hidden = false; }
+function teachDone(key){ if (teachKey !== key) return; save.taught[key] = true; persist(); teachKey = null; if (teachEl) teachEl.hidden = true; }
+function teachTick(dt){ if (!teachKey) return; teachT -= dt; if (teachT <= 0) teachDone(teachKey); }
 function showMenu(){
   state = 'menu'; SFX.stopAmb();
   var li = levelInfo(save.meta.lifetime);
   var unlocked = Math.min(save.unlocked || 1, LEVELS.length);
   if (!SG_FULL) unlocked = Math.min(unlocked, FREE_LEVEL_COUNT);
-  var html = '<div style="font-size:2.4rem">⭐</div><h2>Starlight Leap — World Map</h2>' +
-    '<p>Run, jump and stomp through <b>12 levels in 3 worlds</b> as Nova. Find <b>3 Star Shards</b> per level, beat par for a <b>medal</b>, and stomp the <b>gate guardians</b> in levels 4, 8 and 12.</p>' +
-    (SG_FULL ? '' : '<p>🆓 <b>Free to play:</b> all of World 1 — Meadow, levels 1–4, shards, medals and guardian included. The <b>Full Game</b> (🛒 Store, $6.99) adds Worlds 2 &amp; 3 — 8 more levels.</p>') +
+  var html = '<div style="font-size:2.4rem">⭐</div><h2>Starlight Leap</h2>' +
+    '<p>🆓 <b>Free to play</b> — World 1 free. Run, jump, stomp!</p>' +
+    '<p><button type="button" class="btn primary big" id="ovStart">▶ START</button></p>' +
+    '<details class="more-fold" style="margin-top:10px;text-align:left"><summary style="cursor:pointer;font-weight:700;padding:8px 0">More — world map, levels &amp; your progress</summary>' +
     '<p>Best <b>' + save.best + '</b> · Bank <b>' + save.meta.bank + ' Star Coins</b> · <b>' + save.meta.gold + ' Gold</b> · Leap Level <b>' + li.level + '</b> · Shards <b>' + totalShards() + '/36</b></p>' +
-    '<p><b>Game completion: ' + completionPct() + '%</b></p>' +
-    '<p><button type="button" class="btn primary big" id="ovStart">▶ START</button></p>';
+    '<p><b>Game completion: ' + completionPct() + '%</b></p>';
   for (var w = 0; w < 3; w++){
     var trail = worldShardsComplete(w);
     html += '<h3 style="margin:12px 0 4px;text-align:left;">World ' + (w + 1) + ' — ' + WORLD_NAMES[w] + (trail ? ' · <span style="color:#7bf1a8">hero trail unlocked ✓</span>' : ' · <span style="color:var(--muted)">all shards = hero trail</span>') + '</h3><div class="lvl-grid">';
@@ -2250,11 +2364,11 @@ function showMenu(){
     }
     html += '</div>';
   }
-  html += '<p style="font-size:.85rem">Arrows / WASD to run · Space to jump (hold = higher) · X / F to toss embers · P pauses. On touch screens: left-thumb stick to run, A to jump, ✦ to toss embers / sprint.</p>';
+  html += '</details>';
   showOverlay(html);
-  document.getElementById('ovStart').addEventListener('click', function(){ SFX.init(); startRun(0); });
+  document.getElementById('ovStart').addEventListener('click', function(){ SFX.init(); startRun(0, true); });
   var btns = overlayCard.querySelectorAll('[data-lvl]');
-  for (var b = 0; b < btns.length; b++) btns[b].addEventListener('click', function(){ SFX.init(); startRun(parseInt(this.getAttribute('data-lvl'), 10)); });
+  for (var b = 0; b < btns.length; b++) btns[b].addEventListener('click', function(){ SFX.init(); startRun(parseInt(this.getAttribute('data-lvl'), 10), true); });
   var flbtns = overlayCard.querySelectorAll('[data-full-lock]');
   for (var f = 0; f < flbtns.length; f++) flbtns[f].addEventListener('click', function(){ if (window.SG_OPEN_STORE) window.SG_OPEN_STORE(); });
   document.getElementById('ovStart').focus();
@@ -2276,8 +2390,10 @@ function setPause(on){
     state = 'pause';
     showOverlay('<h2>⏸ Paused</h2><p>Take a breath — the meadow waits.</p>' +
       '<p><button type="button" class="btn primary big" id="ovResume">▶ Resume</button></p>' +
+      '<p><button type="button" class="btn" id="ovHow">❓ How to play</button></p>' +
       '<p><button type="button" class="btn" id="ovRestart">↺ Restart level</button> <button type="button" class="btn" id="ovMenu3">Level select</button></p>');
     document.getElementById('ovResume').addEventListener('click', function(){ setPause(false); });
+    document.getElementById('ovHow').addEventListener('click', function(){ setPause(false); document.getElementById('howBtn').click(); });
     document.getElementById('ovRestart').addEventListener('click', function(){ hideOverlay(); loadLevel(run.levelIdx, 0); state = 'play'; });
     document.getElementById('ovMenu3').addEventListener('click', showMenu);
     SFX.stopAmb();
@@ -2477,6 +2593,7 @@ function frame(ts){
   if (shakeT > 0) shakeT = Math.max(0, shakeT - dt);
   if (state === 'play'){
     if (hitStop > 0) hitStop -= dt;   /* hit-stop: world freezes, input buffers keep reading */
+    else if (slowMoT > 0){ slowMoT -= dt; update(dt * 0.5); }   /* shard slow-mo: world at half speed */
     else update(dt);
   }
   if (state !== 'pause'){
@@ -2485,6 +2602,9 @@ function frame(ts){
       for (var k in world.bumps){ world.bumps[k] += dt; if (world.bumps[k] > 0.2) delete world.bumps[k]; }
     }
     for (var i = popups.length - 1; i >= 0; i--){ popups[i].y -= 42 * dt; popups[i].life -= dt; if (popups[i].life <= 0) popups.splice(i, 1); }
+    for (var ri = rings.length - 1; ri >= 0; ri--){ var rg2 = rings[ri]; rg2.life -= dt; rg2.r += 260 * dt; if (rg2.life <= 0) rings.splice(ri, 1); }
+    if (flashT > 0) flashT = Math.max(0, flashT - dt);
+    for (var fi = fxQueue.length - 1; fi >= 0; fi--){ fxQueue[fi].t -= dt; if (fxQueue[fi].t <= 0){ var fxFn = fxQueue[fi].fn; fxQueue.splice(fi, 1); fxFn(); } }
     particles.forEach(function(pt){
       if (!pt.on) return;
       pt.life -= dt; if (pt.life <= 0){ pt.on = false; return; }
