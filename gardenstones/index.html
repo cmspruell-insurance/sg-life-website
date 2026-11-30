@@ -222,6 +222,19 @@
   .panel{position:fixed;top:0;bottom:0;left:50%;transform:translateX(-50%);width:min(560px,100%);margin:0;border-radius:0;z-index:90;overflow-y:auto;padding:calc(16px + env(safe-area-inset-top)) 18px calc(20px + env(safe-area-inset-bottom));}
 
   #gardenStrip{width:100%;max-width:500px;margin:2px auto;padding:6px 10px;}
+  /* ===== Start gate + short help pop-up (jump-right-in) ===== */
+  #startGate{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;background:rgba(6,18,12,.74);padding:20px;}
+  #startGate[hidden]{display:none;}
+  .start-card{background:var(--panel);border-radius:22px;padding:28px 24px;max-width:400px;width:100%;text-align:center;box-shadow:0 16px 48px rgba(0,0,0,.5);}
+  .start-card .start-logo{font-size:34px;font-weight:800;letter-spacing:-0.5px;margin-bottom:10px;}
+  .start-card .start-logo span{color:var(--accent);}
+  .start-card p{font-size:16px;color:var(--ink);margin-bottom:9px;line-height:1.45;text-align:left;}
+  #startBtn{display:block;width:100%;margin-top:16px;background:var(--accent);color:var(--on-accent);border:none;border-radius:999px;padding:17px 30px;font-size:23px;font-weight:900;cursor:pointer;font-family:inherit;box-shadow:0 6px 22px rgba(244,185,66,.45);animation:startPulse 1.6s ease-in-out infinite;min-height:60px;}
+  #startBtn:active{transform:scale(.97);}
+  @keyframes startPulse{0%,100%{transform:scale(1);}50%{transform:scale(1.045);}}
+  #helpPop{position:fixed;inset:0;z-index:95;display:flex;align-items:center;justify-content:center;background:rgba(6,18,12,.66);padding:20px;}
+  #helpPop[hidden]{display:none;}
+  #helpPop .start-card p{text-align:left;}
   #gardenFlowers{font-size:17px;line-height:1.35;min-height:25px;}
   #gardenStrip .g-title{font-size:11.5px;}
   #board{width:min(100%,calc(100dvh - 232px),500px);margin:0 auto;}
@@ -296,6 +309,7 @@
   <div class="panel" id="shopPanel" hidden>
     <h3>⬆ Garden Shop — spend your Petals</h3>
     <p>Everything here has a real effect, and what you buy stays yours. Your bank: <b><span id="shopBank">0</span> Petals</b></p>
+    <p>💾 Your items and progress save automatically.</p>
     <div id="shopItems"></div>
     <button type="button" class="btn" id="shopClose" style="margin-top:12px;">Close shop</button>
   </div>
@@ -334,6 +348,8 @@
   <div class="panel" id="boostPanel" hidden>
     <h3>⚡ Boosts — Petal packs</h3>
     <p>Short on Petals? Boost packs top up your bank with the same Petals you earn by playing — they spend in the Garden Shop exactly the same way. <b>Buying is only a shortcut, never a requirement</b> — everything here can be earned by playing. Bought Petals go into your bank; they don't inflate your lifetime earned total.</p>
+    <p id="boostContext" style="color:var(--ink);font-weight:600;"></p>
+    <p>💾 Your items and progress save automatically.</p>
     <div id="boostItems"></div>
     <button type="button" class="btn" id="boostClose" style="margin-top:12px;">Close</button>
   </div>
@@ -361,6 +377,26 @@
 </section>
 
   <footer>Garden Stones — a quiet match-3 that grows while you're away.<br>Made in Las Vegas.</footer>
+</div>
+
+<div id="startGate" role="dialog" aria-modal="true" aria-label="Start Garden Stones">
+  <div class="start-card">
+    <div class="start-logo">🌸 Garden<span>Stones</span></div>
+    <p>👆 <b>Tap a stone, then tap a neighbor</b> (or swipe) to swap them and match 3 or more of a kind.</p>
+    <p>🌼 Every match <b>blooms a flower</b> in your garden and earns Petals — chains multiply your score.</p>
+    <p>🎯 You have <b>30 moves</b> each round — score as high as you can and beat the level goal to advance.</p>
+    <button type="button" id="startBtn">Start playing</button>
+  </div>
+</div>
+
+<div id="helpPop" hidden role="dialog" aria-modal="true" aria-label="How to play">
+  <div class="start-card">
+    <div class="start-logo">🌸 How to play</div>
+    <p>👆 <b>Tap a stone, then tap a neighbor</b> (or swipe) to swap them and match 3 or more of a kind.</p>
+    <p>🌼 Every match <b>blooms a flower</b> in your garden and earns Petals — chains multiply your score.</p>
+    <p>🎯 You have <b>30 moves</b> each round — score as high as you can and beat the level goal to advance.</p>
+    <button type="button" class="btn primary" id="helpPopClose" style="display:block;width:100%;margin-top:14px;min-height:52px;font-size:17px;">▶ Keep playing</button>
+  </div>
 </div>
 
 <div id="overlay" hidden>
@@ -698,6 +734,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   var round = createRound(meta, rngForRun);
   var selected = null;
   var busy = false;
+  var gameStarted = false;
+  var helpOpen = false;
   var bombArmed = false;
   var boardEl = document.getElementById('board');
   var msgEl = document.getElementById('msg');
@@ -746,6 +784,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       }
     }
     renderGarden();
+    persist();
   }
 
   /* ---- HUD / board rendering ---- */
@@ -1297,6 +1336,12 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       wrap.appendChild(row);
     });
   }
+  function openBoostPrompt(text){
+    hidePanels('boostPanel');
+    document.getElementById('boostPanel').hidden = false;
+    document.getElementById('boostContext').textContent = text || '';
+    renderBoosts();
+  }
   function boostCheckout(pack){
     var link = PACK_LINKS[pack.amount];
     if (link){ window.location.href = link; return; }
@@ -1322,7 +1367,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var opening = p.hidden;
     hidePanels('boostPanel');
     p.hidden = !opening;
-    if (opening) renderBoosts();
+    if (opening){ document.getElementById('boostContext').textContent = ''; renderBoosts(); }
   });
   document.getElementById('boostClose').addEventListener('click', function(){
     document.getElementById('boostPanel').hidden = true;
@@ -1497,8 +1542,10 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       save.garden.push(-2); renderGarden(); sfx('golden'); fxMoonBloom();
       say('🌙 A Moon Bloom opened in your garden! It only blooms at dusk — after 6 PM.');
     }
+    persist();
   }
   function stepResolve(chain){
+    if (helpOpen){ setTimeout(function(){ stepResolve(chain); }, 200); return; }
     var m = findMatches(round.board);
     if (m.count === 0){ finishResolution(); return; }
     chain++;
@@ -1556,7 +1603,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     }
   }
   function attemptSwap(r1, c1, r2, c2){
-    if (busy || round.over) return;
+    if (!gameStarted || helpOpen || busy || round.over) return;
     var res = trySwap(round.board, r1, c1, r2, c2);
     if (!res.ok){
       sfx('bad');
@@ -1610,12 +1657,12 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     return [+el.dataset.r, +el.dataset.c];
   }
   boardEl.addEventListener('pointerdown', function(ev){
-    if (busy || round.over) return;
+    if (!gameStarted || helpOpen || busy || round.over) return;
     var cell = cellFromEvent(ev);
     if (cell) pointerStart = { cell: cell, x: ev.clientX, y: ev.clientY };
   });
   boardEl.addEventListener('pointerup', function(ev){
-    if (busy || round.over || !pointerStart) return;
+    if (!gameStarted || helpOpen || busy || round.over || !pointerStart) return;
     var start = pointerStart; pointerStart = null;
     var end = cellFromEvent(ev);
     if (bombArmed){
@@ -1635,6 +1682,17 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (Math.abs(selected[0] - cell[0]) + Math.abs(selected[1] - cell[1]) === 1){
       attemptSwap(selected[0], selected[1], cell[0], cell[1]);
     } else { selected = cell; renderBoard(); }
+  });
+
+  document.getElementById('startGate').hidden = false;
+  document.getElementById('startBtn').addEventListener('click', function(){
+    gameStarted = true;
+    document.getElementById('startGate').hidden = true;
+    say('Tap a stone, then tap its neighbor to swap.');
+  });
+  document.getElementById('helpPopClose').addEventListener('click', function(){
+    helpOpen = false;
+    document.getElementById('helpPop').hidden = true;
   });
 
   /* ---- controls ---- */
@@ -1664,10 +1722,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     startRun('normal', newSeed());
   });
   document.getElementById('helpBtn').addEventListener('click', function(){
-    var p = document.getElementById('helpPanel');
-    var opening = p.hidden;
-    hidePanels('helpPanel');
-    p.hidden = !opening;
+    helpOpen = true;
+    hidePanels();
+    document.getElementById('helpPop').hidden = false;
   });
   document.getElementById('shopBtn').addEventListener('click', function(){
     var p = document.getElementById('shopPanel');
@@ -1697,13 +1754,22 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       var btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'btn buy' + (owned ? '' : ' primary');
       if (owned){ btn.textContent = 'Owned ✓'; btn.disabled = true; }
-      else if (meta.bank < item.price){ btn.textContent = 'Need ' + (item.price - meta.bank) + ' more'; btn.disabled = true; }
-      else btn.textContent = 'Buy — ' + item.price + ' ' + THEME.currency;
-      btn.addEventListener('click', function(){
-        var res = buyUpgrade(meta, item.id);
-        if (res.ok){ persist(); renderAll(); say(item.name + ' — yours!'); }
-        else renderShop();
-      });
+      else if (meta.bank < item.price){
+        btn.textContent = 'Need ' + (item.price - meta.bank) + ' more';
+        btn.className = 'btn buy unavailable';
+        btn.addEventListener('click', function(){
+          openBoostPrompt('You need ' + (item.price - meta.bank) + ' more Petals for the ' + item.name + '. ' +
+            'Earn them by playing — or take the fast path with a Petal pack. Bought Petals spend exactly like earned ones.');
+        });
+      }
+      else {
+        btn.textContent = 'Buy — ' + item.price + ' ' + THEME.currency;
+        btn.addEventListener('click', function(){
+          var res = buyUpgrade(meta, item.id);
+          if (res.ok){ persist(); renderAll(); say(item.name + ' — yours!'); }
+          else renderShop();
+        });
+      }
       row.appendChild(info); row.appendChild(btn);
       wrap.appendChild(row);
     });
@@ -1790,11 +1856,17 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
           '<h2>💥 Level ' + beaten + ' complete!</h2>' +
           '<p>You scored <b>' + round.score + '</b> — past the goal of ' + lvlTarget(beaten) + '. The whole garden board crumbled away… and rebuilt itself for the next level!</p>' +
           '<p><b>Level ' + save.lvl + ' — new challenge:</b> reach <b>' + lvlTarget(save.lvl) + '</b> in your 30 moves. Chains pay ×chain — you will need them!</p>' +
-          '<button type="button" class="btn primary" id="lvlNextBtn">▶ Start Level ' + save.lvl + '</button>';
+          '<button type="button" class="btn primary" id="lvlNextBtn">▶ Start Level ' + save.lvl + '</button>' +
+          '<p style="margin-top:12px;">⚡ Heading into Level ' + save.lvl + ' — Petal packs are the fast path if you want extra Bloom Bombs or Undo tokens ready. Bought Petals spend exactly like earned ones.</p>' +
+          '<button type="button" class="btn" id="lvlBoostBtn">⚡ See Petal packs</button>';
         overlayEl.hidden = false;
         document.getElementById('lvlNextBtn').addEventListener('click', function(){
           overlayEl.hidden = true; startRun('normal', newSeed()); rebuildBoard();
           say('Level ' + save.lvl + ' — reach ' + lvlTarget(save.lvl) + '!');
+        });
+        document.getElementById('lvlBoostBtn').addEventListener('click', function(){
+          overlayEl.hidden = true;
+          openBoostPrompt('Level ' + beaten + ' complete! 🎉 Stock up for Level ' + save.lvl + ' if you like — bought Petals spend exactly like earned ones, and everything here can also be earned by playing.');
         });
       });
       return;
