@@ -68,6 +68,7 @@
 /* PLAYCHROME — universal play screen: playfield + passive HUD + controls + one ⏸ */
 #pcPauseBtn{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);right:12px;z-index:6000;width:56px;height:56px;border-radius:50%;border:2px solid rgba(242,234,216,.65);background:rgba(20,24,48,.82);color:var(--ink);font-size:24px;line-height:1;display:none;align-items:center;justify-content:center;cursor:pointer;touch-action:manipulation;box-shadow:0 4px 14px rgba(0,0,0,.45);}
 body.pc-playing #pcPauseBtn{display:flex;}
+#teachToast{position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);left:50%;transform:translateX(-50%);z-index:5600;background:rgba(10,12,28,.9);color:#ffd166;border:1px solid rgba(255,209,102,.6);border-radius:999px;padding:10px 20px;font-size:1.05rem;font-weight:800;text-align:center;pointer-events:none;max-width:88vw;box-shadow:0 8px 24px rgba(0,0,0,.45)}
 #pcMenu{position:fixed;inset:0;z-index:6500;background:rgba(7,9,18,.72);display:flex;align-items:center;justify-content:center;padding:18px;animation:aaFade .3s ease both;}
 #pcMenu[hidden]{display:none;}
 .pc-menu-card{background:var(--panel2);color:var(--ink);border-radius:18px;padding:20px;width:min(430px,94vw);max-height:88vh;overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,.55);animation:aaRise .34s cubic-bezier(.2,.7,.3,1) both;}
@@ -127,15 +128,11 @@ body.pc-playing.pc-state-playing #btnJump,body.pc-playing.pc-state-playing #btnA
         <p>Climb the girders. Jump the barrels. Rescue Rosie.</p>
         <p class="sub" id="dailyLine">☀️ Daily Climb — today's climb is ready.</p>
         <button type="button" class="big-start" id="startBtn">▶ START</button>
-        <details class="more-fold" style="margin-top:10px;text-align:left"><summary style="cursor:pointer;font-weight:700;padding:8px 0">More — how to play, Daily Climb &amp; the store</summary>
-        <p class="example">🏃 <b>Stick / arrows</b> — run &amp; climb &nbsp;·&nbsp; <b>JUMP</b> — hop a barrel (+100)<br>🔨 Grab a <b>hammer</b> to smash barrels. Reach Rosie at the top to clear the stage.</p>
+        <details class="more-fold" style="margin-top:10px;text-align:left"><summary style="cursor:pointer;font-weight:700;padding:8px 0">More — Daily Climb &amp; sound</summary>
         <div class="controls" style="margin-top:12px">
           <button type="button" class="btn primary" id="dailyBtn">☀️ Daily Climb</button>
-          <button type="button" class="btn" id="howBtn">How to Play</button>
           <button type="button" class="btn" id="soundBtn">🔊 Sound: On</button>
         </div>
-        <p class="sub">Rivets you earn bank forever — spend them in the 🛒 Store (top of the pause menu). Everything in the store can be earned by playing.</p>
-        <p class="sub">✨ Every 6th barrel is <b>golden</b> — jump it for +300, smash it for +200 bonus.</p>
         </details>
         <p class="sub">🆓 <b>Free to play</b> — Stage 1 + Daily Climb free. Full Game ($6.99, 🛒 Store) adds Stages 2–3 + the endless Loop.</p>
       </div>
@@ -187,6 +184,7 @@ body.pc-playing.pc-state-playing #btnJump,body.pc-playing.pc-state-playing #btnA
 </footer>
 
 <button type="button" id="pcPauseBtn" aria-label="Pause">⏸</button>
+<div id="teachToast" hidden></div>
 <div id="pcMenu" hidden>
   <div class="pc-menu-card">
     <h2>⏸ Paused</h2>
@@ -565,13 +563,14 @@ function readSave(){
   if (typeof s.daily.streak !== 'number') s.daily.streak = 0;
   if (!s.stats || typeof s.stats !== 'object') s.stats = {};
   if (typeof s.stats.clears !== 'number') s.stats.clears = 0;
+  if (!s.taught || typeof s.taught !== 'object') s.taught = {};
   return s;
 }
 var S = readSave();
 function writeSave(s){ try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch(e){} }
 function persistGame(){
   var cur = readSave();
-  cur.best = S.best; cur.settings = S.settings; cur.daily = S.daily; cur.stats = S.stats;
+  cur.best = S.best; cur.settings = S.settings; cur.daily = S.daily; cur.stats = S.stats; cur.taught = S.taught;
   writeSave(cur);
 }
 function earnRivets(n){
@@ -1542,6 +1541,16 @@ function update(dt){
 
   /* playing */
   stageTime += dt;
+  /* teaching prompts: dismiss on the correct action, then offer the next */
+  teachTick(dt);
+  if (teachKey === 'move' && (input.left || input.right || input.up || input.down)) teachDone('move');
+  else if (teachKey === 'jump' && gameClock - jumpPressedAt < 0.25) teachDone('jump');
+  else if (teachKey === 'swing' && gameClock - actionPressedAt < 0.25) teachDone('swing');
+  if (!teachKey){
+    if (!S.taught.move) teach('move', 'Stick to run and climb');
+    else if (!S.taught.jump) teach('jump', 'Tap JUMP over a barrel');
+    else if (!S.taught.swing && player && player.hammer > 0) teach('swing', 'Tap SWING with the hammer');
+  }
   bonus = Math.max(0, 3000 - Math.floor(stageTime * 30));
   updateCrane(dt);
   updatePlayer(dt);
@@ -2203,7 +2212,6 @@ function hideHelp(){
   $('helpOverlay').hidden = true;
   if (helpReturn === 'pause'){ $('pcMenu').hidden = false; }
 }
-$('howBtn').addEventListener('click', function(){ showHelp('title'); });
 $('menuHowBtn').addEventListener('click', function(){ showHelp('title'); });
 $('overHowBtn').addEventListener('click', function(){ showHelp('over'); });
 $('pcHow').addEventListener('click', function(){ $('pcMenu').hidden = true; showHelp('pause'); });
@@ -2243,6 +2251,15 @@ window.ApexApeStoreChanged = function(){ hudDirty = true; };
 document.addEventListener('visibilitychange', function(){
   if (document.hidden && (state === 'playing' || state === 'ready') && !paused) setPaused(true);
 });
+
+/* REFINED TEACHING — one-shot contextual prompts inside play: shown once
+   per mechanic, dismissed by the correct action (or ~4s), persisted in
+   S.taught via persistGame(). Never blocks input, never stacks. */
+var teachEl = $('teachToast');
+var teachKey = null, teachT = 0;
+function teach(key, text){ if (!teachEl || teachKey || !S.taught || S.taught[key]) return; teachKey = key; teachT = 4; teachEl.textContent = text; teachEl.hidden = false; }
+function teachDone(key){ if (teachKey !== key) return; S.taught[key] = true; persistGame(); teachKey = null; if (teachEl) teachEl.hidden = true; }
+function teachTick(dt){ if (!teachKey) return; teachT -= dt; if (teachT <= 0) teachDone(teachKey); }
 
 /* ---------- boot ---------- */
 stage = buildStage(0);
