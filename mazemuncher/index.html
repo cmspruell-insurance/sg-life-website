@@ -197,6 +197,7 @@ canvas#game{box-shadow:0 0 0 2px var(--line),0 0 26px rgba(61,90,241,.35),0 12px
     <p>👻 <b>Four Gloomies</b> hunt you, each its own way: Rascal chases you head-on, Rosie cuts you off, Wink flanks you off Rascal's position, Ditto flips between chasing you and chasing your mirror image across the maze, and Shylo backs off when he gets close.</p>
     <p>🔥 <b>Endgame warning:</b> the fewer dots left, the faster Rascal hunts — he speeds up twice as the maze empties, so save a power pellet for the last stretch.</p>
     <p class="example">⭐ <b>Worked example:</b> eat a glowing power pellet, then chase the blue Gloomie before it flashes back — blue Gloomies are worth 200, then 400, 800, 1600 in a row!</p>
+    <p>😱 <b>Daring bonus:</b> slip past a hunting Gloomie within about a tile — without touching it — for +25. Each Gloomie only pays out once every few seconds, so keep moving!</p>
     <p>🔥 <b>Frenzy mode</b> (⭐ part of the Full Game unlock — everything else in Maze Muncher is free): one endless maze that swaps every 90 seconds while the speed keeps rising — chase your own Frenzy best. Watch <b>Ditto</b>: he flips between chasing you and chasing your mirror image, and pulses just before he switches.</p>
     <p>🍓 A <b>Star Berry</b> pops up mid-maze after 70 and 170 munches — grab it fast for bonus points. Every point you score is also <b>Munch</b> in your bank, and your bank <b>never resets</b>.</p>
     <button type="button" class="btn" id="howClose">Close</button>
@@ -1296,6 +1297,7 @@ function update(dt){
   /* ghosts */
   ghosts.forEach(function(g){
     g.bob += dt * 4;
+    if (g.daringCd > 0) g.daringCd -= dt; /* SUBSTANCE (rescue pass): near-miss cooldown */
     if (g.state === 'inhouse'){
       if (houseTimer >= g.def.release){ g.state = 'leaving'; }
       return;
@@ -1325,6 +1327,17 @@ function update(dt){
       } else if (gh.state === 'active'){
         die(); return;
       }
+    }
+    /* SUBSTANCE (rescue pass) — DARING near-miss bonus: slip past an active,
+       unfrightened Gloomie within ~1 tile without touching it and score +25.
+       Per-ghost 4s cooldown, so threading a crowd pays but parking beside
+       one Gloomie does not farm. */
+    else if (gh.state === 'active' && frightTimer <= 0 && ddx * ddx + ddy * ddy < 1.15 && !(gh.daringCd > 0)){
+      gh.daringCd = 4;
+      addScore(25);
+      popup(player.x, player.y - 0.7, 'DARING! +25', '#ffd166');
+      flashMsg('😱 Daring! Near-miss +25');
+      if (window.SFX && SFX.whoosh) SFX.whoosh();
     }
   }
 }
@@ -1941,12 +1954,14 @@ function hideOverlay(){ $('bigOverlay').hidden = true; }
 function startHtml(){
   return '<div style="font-size:2.6rem">🟡👻</div>' +
     '<h2>Maze Muncher</h2>' +
-    '<p>Munch every dot to clear the maze. Five Gloomies hunt you — each one thinks differently!</p>' +
+    '<p>Munch every dot to clear the maze — free to play.</p>' +
+    '<button type="button" class="big-start" id="ovStart">▶ START</button>' +
+    '<details class="more-fold"><summary>More — how to play &amp; Frenzy mode</summary>' +
+    '<p>Five Gloomies hunt you — each one thinks differently!</p>' +
     '<p class="example">⭐ Eat a glowing pellet, then chase the blue Gloomie before it flashes back — blue Gloomies pay 200, 400, 800, 1600 in a row.</p>' +
     '<p>Steer with arrows, WASD, swipe, or the pad below. Every point is Munch in a bank that never resets.</p>' +
     '<p style="font-size:.9rem;color:var(--muted)">Theme: ' + themeForLevel(level).name + ' · Maze: ' + fruitForLevel(level).name + ' maze · Frenzy best: <b>' + save.frenzyBest + '</b></p>' +
-    '<button type="button" class="big-start" id="ovStart">▶ START</button>' +
-    '<button type="button" class="big-start" id="ovFrenzy" style="background:#ef476f;color:#fff;box-shadow:0 10px 26px rgba(239,71,111,.35);">🔥 FRENZY ⭐ Full Game</button>';
+    '<button type="button" class="big-start" id="ovFrenzy" style="background:#ef476f;color:#fff;box-shadow:0 10px 26px rgba(239,71,111,.35);">🔥 FRENZY ⭐ Full Game</button></details>';
 }
 function gameOverHtml(){
   return '<div style="font-size:2.6rem">👻</div>' +
