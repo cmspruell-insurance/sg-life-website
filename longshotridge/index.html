@@ -34,9 +34,10 @@ button.primary{background:#ffd166;color:#231a04;font-size:1.25rem;padding:16px 4
     <span>Score <b id="hScore">0</b></span><span>Round <b id="hRound">–/3</b></span>
     <span>⏱ <b id="hTime">60</b></span><span>Combo <b id="hCombo">×1</b></span>
     <span>Ammo <b id="hAmmo">5/5</b></span><span>🌬 Wind <b id="hWind">0</b></span>
-    <span>Marks <b id="hBank">0</b></span><span>Level <b id="hLevel">1</b></span>
+    <span>Marks <b id="hBank">0</b></span><span>🪙 Gold <b id="hGold">0</b></span><span>Level <b id="hLevel">1</b></span><span>Mode <b id="hMode">Standard</b></span><span>🔫 <b id="hRifle">Scout</b></span>
     <button id="btnHow" type="button">How to play</button>
     <button id="btnPause" type="button">⏸ Pause</button>
+    <button id="btnMute" type="button">🔊 Sound</button>
   </div>
   <canvas id="cv"></canvas>
   <div class="bar">
@@ -68,8 +69,19 @@ button.primary{background:#ffd166;color:#231a04;font-size:1.25rem;padding:16px 4
     <div style="font-size:2.6rem">🎯</div><h1>Longshot Ridge</h1>
     <p>A sport-shooting range on a hillside. Scope the paper &amp; steel targets, mind the wind, hold your breath — and never hit a red CEASE FIRE board.</p>
     <p style="margin:12px 0"><b>Example:</b> Wind says 3 → aim one dot INTO the wind at long range, hold BREATH, then fire.</p>
+    <div style="margin:12px 0;text-align:left">
+      <b>Mode / Environment:</b>
+      <div id="modeSel" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+        <button type="button" data-mode="standard">🏔 Standard Range</button>
+        <button type="button" data-mode="warzone">🏜 Military War Zone</button>
+        <button type="button" data-mode="night">🌙 Night Ops (thermal ×1.25)</button>
+        <button type="button" data-mode="satellite">🛰 Spy Satellite</button>
+      </div>
+      <p id="modeNote" style="font-size:.85rem;opacity:.85;margin-top:6px"></p>
+      <p style="font-size:.85rem;margin-top:8px">Volume <input type="range" id="volSlider" min="0" max="100" value="80" style="vertical-align:middle"> · Armory &amp; 🏦 Bank live in the 🛒 Store panel (bottom-right).</p>
+    </div>
     <button class="primary" id="btnStart" type="button">▶ START</button>
-    <p style="font-size:.88rem;opacity:.85;margin-top:10px">Move mouse / drag to aim · Click or Space fires · Shift = breath · R reloads · Z or wheel = zoom · P/Esc pauses</p>
+    <p style="font-size:.88rem;opacity:.85;margin-top:10px">Move mouse / drag to aim · Click or Space fires · Shift = breath · R reloads · Z or wheel = zoom · P/Esc pauses · Satellite mode: tap/click to designate a strike — it lands 0.5s later, so lead your target!</p>
   </div>
 </div>
 <div class="modal" id="howModal" hidden>
@@ -78,6 +90,7 @@ button.primary{background:#ffd166;color:#231a04;font-size:1.25rem;padding:16px 4
     <p>Wind drifts every shot sideways by distance — hold off into the wind. Red CEASE FIRE boards and range flags are NO-SHOOT: hitting one costs points and breaks your combo.</p>
     <p><b>Example:</b> Wind says 3 → aim one dot INTO the wind at long range, hold BREATH, then fire.</p>
     <p>60 seconds a round, 3 rounds, harder each round. Golden plates are brief and worth big points.</p>
+    <p><b>New:</b> pick a mode before a match — <b>Military War Zone</b> (desert base, fast truck targets, dust-gust wind spikes), <b>Night Ops</b> (thermal scope, heat-signature targets, ×1.25 score), or <b>Spy Satellite</b> (top-down feed; tap to call a strike that lands 0.5s later — lead moving heat signatures and avoid red no-strike zones; unlocks at Expert grade or with the Longbow rifle). Earn Marks, convert 100 Marks = 1 Gold in the 🏦 Bank (Store panel), and climb the 5-rifle Armory — grades gate every rifle on both the Marks and Gold routes.</p>
     <button class="primary" id="btnHowClose" type="button">Got it</button>
   </div>
 </div>
@@ -105,7 +118,7 @@ button.primary{background:#ffd166;color:#231a04;font-size:1.25rem;padding:16px 4
     saveKey: 'longshotridge-save-v1',
     altKeys: [],
     perks: ['The whole game — every round, range and difficulty', 'Unlimited play, forever — no lives, no energy, no timers', 'Your progress, items and purchases save automatically', 'Yours forever on this device — one payment, no subscription'],
-    defaultSave: function(){ return { best:0, meta:{ bank:0, lifetime:0, owned:{} }, game:null }; },
+    defaultSave: function(){ return { best:0, meta:{ bank:0, lifetime:0, owned:{}, gold:0, goldFromConvert:0, rifles:{scout:true}, rifle:'scout' }, settings:{ mode:'standard', muted:false, volume:0.8 }, game:null }; },
     items: [
     { id:'steadyGrip', name:'Steady Grip', price:'3.99', desc:'25% less scope sway, forever.', effects:[{ owned:'steadyGrip' }] },
     { id:'bigLungs', name:'Big Lungs', price:'2.99', desc:'+50% breath meter, forever.', effects:[{ owned:'bigLungs' }] },
@@ -169,6 +182,12 @@ button.primary{background:#ffd166;color:#231a04;font-size:1.25rem;padding:16px 4
     if (!saveObj) saveObj = CFG.defaultSave ? CFG.defaultSave() : {};
     if (!saveObj.meta || typeof saveObj.meta !== 'object') saveObj.meta = {};
     if (!saveObj.meta.owned || typeof saveObj.meta.owned !== 'object') saveObj.meta.owned = {};
+    if (typeof saveObj.meta.gold !== 'number') saveObj.meta.gold = 0;
+    if (typeof saveObj.meta.goldFromConvert !== 'number') saveObj.meta.goldFromConvert = 0;
+    if (!saveObj.meta.rifles || typeof saveObj.meta.rifles !== 'object') saveObj.meta.rifles = { scout:true };
+    if (!saveObj.meta.rifles.scout) saveObj.meta.rifles.scout = true;
+    if (!saveObj.meta.rifle) saveObj.meta.rifle = 'scout';
+    if (!saveObj.settings || typeof saveObj.settings !== 'object') saveObj.settings = { mode:'standard', muted:false, volume:0.8 };
     return saveObj;
   }
   function creditPack(amt){ var s = loadSaveObj(); s.meta.bank = (s.meta.bank|0) + amt; dirty = true; }
@@ -309,7 +328,46 @@ button.primary{background:#ffd166;color:#231a04;font-size:1.25rem;padding:16px 4
     function metaCount(f){ var s = parseObj(get(SAVE_KEY), null); if (!s || !s.meta) return 0; return s.meta[f]|0; }
     function renderPanel(){
       var sheet = panel.querySelector('.sg-sheet');
+      var LR_GRADES = ['Range Cadet','Rifleman','Sharpshooter','Marksman','Expert','Master','Master Marksman'];
+      var LR_GRADE_MIN = { 'Range Cadet':0,'Rifleman':1500,'Sharpshooter':3000,'Marksman':4500,'Expert':5500,'Master':7000,'Master Marksman':9000 };
+      function lrGradeFor(sc){ var g='Range Cadet'; LR_GRADES.forEach(function(n){ if(sc>=LR_GRADE_MIN[n]) g=n; }); return g; }
+      var LR_RIFLES = [
+        { id:'scout', name:'Scout', sway:1.0, bolt:0.9, maxZoom:4, wind:1.0, marks:0, gold:0, grade:null, desc:'Starter rifle. Honest, simple, proven.' },
+        { id:'marksman', name:'Marksman', sway:0.85, bolt:0.8, maxZoom:5, wind:0.9, marks:2000, gold:20, grade:'Sharpshooter', desc:'Steadier, faster bolt, 5× glass.' },
+        { id:'longbow', name:'Longbow', sway:0.70, bolt:0.75, maxZoom:6, wind:0.8, marks:5000, gold:45, grade:'Expert', desc:'Long-range specialist. Unlocks Spy Satellite too.' },
+        { id:'railspike', name:'Railspike', sway:0.55, bolt:0.6, maxZoom:7, wind:0.65, marks:10000, gold:80, grade:'Master', desc:'Rail-stiff barrel — barely notices wind.' },
+        { id:'orbital', name:'Orbital Lance', sway:0.40, bolt:0.5, maxZoom:8, wind:0.5, marks:20000, gold:150, grade:'Master Marksman', desc:'The top tier. 8× glass, half the wind, half the sway.' }
+      ];
+      function lrSave(){ return loadSaveObj(); }
+      function lrPersist(){ set(SAVE_KEY, JSON.stringify(loadSaveObj())); }
+      var lsv = lrSave();
+      var myGrade = lrGradeFor(lsv.best|0);
+      var gradeOk = function(req){ return !req || LR_GRADES.indexOf(myGrade) >= LR_GRADES.indexOf(req); };
       var html = '<h3 style="margin:.1em 0 .3em">🛒 ' + CFG.name + ' Store — upgrades, right now</h3>' +
+        '<h3 style="margin:.6em 0 .2em">🏦 Bank</h3>' +
+        '<p style="margin:.2em 0 6px;font-size:.92rem;opacity:.9">Bank Marks: <b>' + (lsv.meta.bank|0) + '</b> · 🪙 Gold: <b>' + (lsv.meta.gold|0) + '</b> · Your grade: <b>' + myGrade + '</b> (from best score ' + (lsv.best|0) + ')<br>Rate: <b>100 Marks = 1 Gold</b>. Gold is earned by converting Marks you earn — Gold is never sold for cash.</p>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">' +
+        '<button type="button" class="sg-buy" data-lr-convert="100"' + ((lsv.meta.bank|0)<100?' disabled style="opacity:.5"':'') + '>Convert 100</button>' +
+        '<button type="button" class="sg-buy" data-lr-convert="1000"' + ((lsv.meta.bank|0)<1000?' disabled style="opacity:.5"':'') + '>Convert 1,000</button>' +
+        '<button type="button" class="sg-buy" data-lr-convert="max"' + ((lsv.meta.bank|0)<100?' disabled style="opacity:.5"':'') + '>Convert Max</button></div>' +
+        '<h3 style="margin:.7em 0 .2em">🔫 The Armory — 5 rifles</h3>' +
+        '<p style="margin:.2em 0 4px;font-size:.9rem;opacity:.9">Every rifle can be bought with Marks <i>or</i> Gold — but grade gates apply to <b>both</b> routes. Gold is a shortcut on price, never on skill.</p>';
+      LR_RIFLES.forEach(function(rf){
+        var has = !!lsv.meta.rifles[rf.id];
+        var equipped = lsv.meta.rifle === rf.id;
+        var stats = 'Sway ×' + rf.sway.toFixed(2) + ' · Bolt ' + rf.bolt.toFixed(2) + 's · Zoom to ' + rf.maxZoom + '× · Wind ×' + rf.wind.toFixed(2);
+        var bar = function(v,max){ return Math.round(100*(1-(v-0.4)/(max-0.4))); };
+        html += '<div class="sg-item"><div><div class="nm">' + rf.name + (rf.grade ? ' <span style="color:#ffd166">· needs ' + rf.grade + '</span>' : ' <span style="color:#9fe8b1">· starter</span>') + '</div>' +
+          '<div class="ds">' + rf.desc + '<br>' + stats + '<br>' +
+          'Steady <span style="display:inline-block;width:70px;height:6px;background:#2c3050;vertical-align:middle"><i style="display:block;height:100%;background:#ffd166;width:' + Math.max(5,Math.min(100,Math.round((1.05-rf.sway)*140))) + '%"></i></span> ' +
+          'Speed <span style="display:inline-block;width:70px;height:6px;background:#2c3050;vertical-align:middle"><i style="display:block;height:100%;background:#7CFC98;width:' + Math.max(5,Math.min(100,Math.round((1.0-rf.bolt)*180))) + '%"></i></span> ' +
+          'Glass <span style="display:inline-block;width:70px;height:6px;background:#2c3050;vertical-align:middle"><i style="display:block;height:100%;background:#8ecae6;width:' + Math.round(rf.maxZoom/8*100) + '%"></i></span></div></div>';
+        if (equipped) html += '<button type="button" class="sg-owned" disabled>Equipped ✓</button>';
+        else if (has) html += '<button type="button" class="sg-buy" data-lr-equip="' + rf.id + '">Equip</button>';
+        else if (!gradeOk(rf.grade)) html += '<button type="button" class="sg-owned" disabled>🔒 Needs ' + rf.grade + '</button>';
+        else html += '<span style="display:flex;flex-direction:column;gap:6px"><button type="button" class="sg-buy" data-lr-buy-marks="' + rf.id + '"' + ((lsv.meta.bank|0)<rf.marks?' disabled style="opacity:.5"':'') + '>' + rf.marks.toLocaleString() + ' Marks</button><button type="button" class="sg-buy" data-lr-buy-gold="' + rf.id + '"' + ((lsv.meta.gold|0)<rf.gold?' disabled style="opacity:.5"':'') + '>' + rf.gold + ' Gold</button></span>';
+        html += '</div>';
+      });
         '<p style="margin:.2em 0 6px;font-size:.92rem;opacity:.9">Buy the actual upgrades with real money — no pack-opening, no waiting. <b>Everything here can also be earned by playing</b>; buying is only a shortcut, never a requirement. Consumables are repeatable — buy as many times as you want. Purchases save automatically and are never lost.</p>';
       CFG.items.forEach(function(it){
         var owned = false, label = '';
@@ -324,6 +382,26 @@ button.primary{background:#ffd166;color:#231a04;font-size:1.25rem;padding:16px 4
       html += '<p class="sg-note" id="sgStoreNote"></p><button type="button" class="sg-close" id="sgStoreClose">Close</button>';
       sheet.innerHTML = html;
       sheet.querySelector('#sgStoreClose').addEventListener('click', function(){ panel.hidden = true; });
+      sheet.querySelectorAll('[data-lr-convert]').forEach(function(b){ b.addEventListener('click', function(){
+        var sv = lrSave(); var want = this.getAttribute('data-lr-convert');
+        var amt = want === 'max' ? Math.floor((sv.meta.bank|0)/100)*100 : parseInt(want,10);
+        if (amt >= 100 && (sv.meta.bank|0) >= amt){ sv.meta.bank -= amt; var g = amt/100; sv.meta.gold = (sv.meta.gold|0) + g; sv.meta.goldFromConvert = (sv.meta.goldFromConvert|0) + g; lrPersist(); }
+        renderPanel();
+      }); });
+      sheet.querySelectorAll('[data-lr-buy-marks]').forEach(function(b){ b.addEventListener('click', function(){
+        var id = this.getAttribute('data-lr-buy-marks'); var rf = null; LR_RIFLES.forEach(function(r){ if(r.id===id) rf=r; });
+        var sv = lrSave(); if (rf && gradeOk(rf.grade) && (sv.meta.bank|0) >= rf.marks && !sv.meta.rifles[id]){ sv.meta.bank -= rf.marks; sv.meta.rifles[id] = true; sv.meta.rifle = id; lrPersist(); }
+        renderPanel();
+      }); });
+      sheet.querySelectorAll('[data-lr-buy-gold]').forEach(function(b){ b.addEventListener('click', function(){
+        var id = this.getAttribute('data-lr-buy-gold'); var rf = null; LR_RIFLES.forEach(function(r){ if(r.id===id) rf=r; });
+        var sv = lrSave(); if (rf && gradeOk(rf.grade) && (sv.meta.gold|0) >= rf.gold && !sv.meta.rifles[id]){ sv.meta.gold -= rf.gold; sv.meta.rifles[id] = true; sv.meta.rifle = id; lrPersist(); }
+        renderPanel();
+      }); });
+      sheet.querySelectorAll('[data-lr-equip]').forEach(function(b){ b.addEventListener('click', function(){
+        var id = this.getAttribute('data-lr-equip'); var sv = lrSave(); if (sv.meta.rifles[id]){ sv.meta.rifle = id; lrPersist(); }
+        renderPanel();
+      }); });
       var buys = sheet.querySelectorAll('[data-sg-item]');
       for (var i = 0; i < buys.length; i++) buys[i].addEventListener('click', function(){
         var id = this.getAttribute('data-sg-item');
@@ -354,12 +432,32 @@ function ringScore(norm){ if(norm<=0.25) return {pts:100,label:'BULLSEYE'}; if(n
 function windDriftPx(wind, distM){ return wind * (distM/100) * 3; } /* px at 2x zoom scale; sign follows wind */
 function comboMult(combo){ return 1 + 0.25*Math.max(0, Math.min(combo,12)-1); }
 function distMult(distM){ return 0.5 + distM/100; } /* 50m=1.0 ... 400m=4.5 */
-function gradeFor(score){ if(score>=6000) return 'Master Marksman'; if(score>=4500) return 'Marksman'; if(score>=3000) return 'Sharpshooter'; if(score>=1500) return 'Rifleman'; return 'Range Cadet'; }
+var GRADE_LADDER=[{name:'Range Cadet',min:0},{name:'Rifleman',min:1500},{name:'Sharpshooter',min:3000},{name:'Marksman',min:4500},{name:'Expert',min:5500},{name:'Master',min:7000},{name:'Master Marksman',min:9000}];
+function gradeFor(score){ var g='Range Cadet'; for(var i=0;i<GRADE_LADDER.length;i++){ if(score>=GRADE_LADDER[i].min) g=GRADE_LADDER[i].name; } return g; }
+function gradeRank(name){ for(var i=0;i<GRADE_LADDER.length;i++){ if(GRADE_LADDER[i].name===name) return i; } return -1; }
+function playerGrade(saveObj){ return gradeFor((saveObj&&saveObj.best)|0); }
+var RIFLES={
+ scout:{id:'scout',name:'Scout',sway:1.0,bolt:0.9,zooms:[2,4],wind:1.0,marks:0,gold:0,grade:null,body:'#5b4632',scope:'#333'},
+ marksman:{id:'marksman',name:'Marksman',sway:0.85,bolt:0.8,zooms:[2,4,5],wind:0.9,marks:2000,gold:20,grade:'Sharpshooter',body:'#3f5a3a',scope:'#224'},
+ longbow:{id:'longbow',name:'Longbow',sway:0.70,bolt:0.75,zooms:[2,4,6],wind:0.8,marks:5000,gold:45,grade:'Expert',body:'#6b5a2e',scope:'#442'},
+ railspike:{id:'railspike',name:'Railspike',sway:0.55,bolt:0.6,zooms:[2,4,6,7],wind:0.65,marks:10000,gold:80,grade:'Master',body:'#37474f',scope:'#135'},
+ orbital:{id:'orbital',name:'Orbital Lance',sway:0.40,bolt:0.5,zooms:[2,4,6,8],wind:0.5,marks:20000,gold:150,grade:'Master Marksman',body:'#4a3a6b',scope:'#7a4dff'}
+};
+function rifleById(id){ return RIFLES[id]||RIFLES.scout; }
+function canBuyRifle(saveObj,rifle){ if(!rifle||!saveObj) return {ok:false,reason:'unknown'}; if(saveObj.meta.rifles&&saveObj.meta.rifles[rifle.id]) return {ok:false,reason:'owned'}; if(rifle.grade && gradeRank(playerGrade(saveObj))<gradeRank(rifle.grade)) return {ok:false,reason:'grade',need:rifle.grade}; return {ok:true}; }
+function buyRifle(saveObj,rifle,currency){ var chk=canBuyRifle(saveObj,rifle); if(!chk.ok) return chk; if(currency==='gold'){ if((saveObj.meta.gold|0)<rifle.gold) return {ok:false,reason:'gold'}; saveObj.meta.gold-=rifle.gold; } else { if((saveObj.meta.bank|0)<rifle.marks) return {ok:false,reason:'marks'}; saveObj.meta.bank-=rifle.marks; } saveObj.meta.rifles[rifle.id]=true; saveObj.meta.rifle=rifle.id; return {ok:true}; }
+function convertMarks(saveObj,amount){ /* amount in Marks; bank-only, never lifetime */ if(!saveObj) return {ok:false,reason:'nosave'}; if(amount!=='max' && (!amount||amount<100||amount%100!==0)) return {ok:false,reason:'amount'}; var amt = amount==='max' ? Math.floor((saveObj.meta.bank|0)/100)*100 : amount; if(amt<100||(saveObj.meta.bank|0)<amt) return {ok:false,reason:'funds'}; saveObj.meta.bank-=amt; var g=amt/100; saveObj.meta.gold=(saveObj.meta.gold|0)+g; saveObj.meta.goldFromConvert=(saveObj.meta.goldFromConvert|0)+g; return {ok:true,gold:g,converted:amt}; }
+function migrateSave(sv){ if(!sv||typeof sv!=='object') sv={}; if(typeof sv.best!=='number') sv.best=0; if(!sv.meta||typeof sv.meta!=='object') sv.meta={}; if(typeof sv.meta.bank!=='number') sv.meta.bank=0; if(typeof sv.meta.lifetime!=='number') sv.meta.lifetime=0; if(!sv.meta.owned||typeof sv.meta.owned!=='object') sv.meta.owned={}; if(typeof sv.meta.gold!=='number') sv.meta.gold=0; if(typeof sv.meta.goldFromConvert!=='number') sv.meta.goldFromConvert=0; if(!sv.meta.rifles||typeof sv.meta.rifles!=='object') sv.meta.rifles={}; if(!sv.meta.rifles.scout) sv.meta.rifles.scout=true; if(!sv.meta.rifle||!RIFLES[sv.meta.rifle]) sv.meta.rifle='scout'; if(!sv.settings||typeof sv.settings!=='object') sv.settings={}; if(['standard','warzone','night','satellite'].indexOf(sv.settings.mode)<0) sv.settings.mode='standard'; if(typeof sv.settings.muted!=='boolean') sv.settings.muted=false; if(typeof sv.settings.volume!=='number') sv.settings.volume=0.8; return sv; }
+function satelliteUnlocked(saveObj){ return gradeRank(playerGrade(saveObj))>=gradeRank('Expert') || !!(saveObj&&saveObj.meta&&saveObj.meta.rifles&&saveObj.meta.rifles.longbow); }
+var SAT_DELAY=0.5;
+function makePendingStrike(x,y,nowS){ return {x:x,y:y,at:nowS+SAT_DELAY,designatedAt:nowS}; }
+function resolveStrike(strike,targetsNow,noStrikeZones){ /* evaluated at impact time against CURRENT positions: moving targets can escape */ var hits=[]; for(var i=0;i<targetsNow.length;i++){ var t=targetsNow[i]; if(Math.hypot(t.x-strike.x,t.y-strike.y)<=t.r) hits.push(t); } var bad=false; for(var j=0;j<(noStrikeZones||[]).length;j++){ var z=noStrikeZones[j]; if(Math.hypot(z.x-strike.x,z.y-strike.y)<=z.r) bad=true; } return {hits:hits,noStrike:bad}; }
+function modeScoreMult(mode){ return mode==='night'?1.25:1; }
 function levelFor(lifetime){ return 1 + Math.floor(Math.sqrt(Math.max(0,lifetime)/100)); }
 /*/PURE*/
 
 var SAVE_KEY='longshotridge-save-v1';
-function loadSave(){ try{ var s=JSON.parse(localStorage.getItem(SAVE_KEY)); if(s&&typeof s==='object'){ if(!s.meta) s.meta={bank:0,lifetime:0,owned:{}}; if(!s.meta.owned) s.meta.owned={}; return s; } }catch(e){} return {best:0,meta:{bank:0,lifetime:0,owned:{}},game:null}; }
+function loadSave(){ try{ var s=JSON.parse(localStorage.getItem(SAVE_KEY)); if(s&&typeof s==='object') return migrateSave(s); }catch(e){} return migrateSave({best:0,meta:{bank:0,lifetime:0,owned:{}},game:null}); }
 var save=loadSave();
 function persist(){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }catch(e){} }
 function owned(id){ return !!save.meta.owned[id]; }
@@ -371,6 +469,28 @@ var state='menu', paused=false, round=0, timeLeft=60, score=0, combo=0, shots=0;
 var ammo=5, boltT=0, reloadT=0, breath=100, exhausted=false, holdingBreath=false;
 var aimX=0.5, aimY=0.5, zoom=2, wind=0, windTimer=0, spawnT=0, lastT=0;
 var targets=[], particles=[], popups=[], tracer=null, impacts=[];
+var gustT=6, gustActive=0, gustWind=0, vehicles=[], satPending=[], satZones=[], satBuildings=[], satStrikes=8, satDrift=0, heartT=0, wasHolding=false, satSpawnT=0;
+/* ---------- WebAudio synth engine (no audio files) ---------- */
+var Snd={ ctx:null, master:null, windGain:null, windSrc:null,
+ init:function(){ if(this.ctx) { if(this.ctx.state==='suspended') this.ctx.resume(); return; } try{ var AC=window.AudioContext||window.webkitAudioContext; if(!AC) return; this.ctx=new AC(); this.master=this.ctx.createGain(); this.master.gain.value=save.settings.muted?0:save.settings.volume; this.master.connect(this.ctx.destination); this._startWind(); }catch(e){} },
+ setVol:function(){ if(this.master) this.master.gain.value=save.settings.muted?0:save.settings.volume; },
+ _noiseBuf:function(dur){ var len=Math.floor(this.ctx.sampleRate*dur), b=this.ctx.createBuffer(1,len,this.ctx.sampleRate), d=b.getChannelData(0); for(var i=0;i<len;i++) d[i]=Math.random()*2-1; return b; },
+ _startWind:function(){ var src=this.ctx.createBufferSource(); src.buffer=this._noiseBuf(2); src.loop=true; var f=this.ctx.createBiquadFilter(); f.type='bandpass'; f.frequency.value=400; f.Q.value=0.6; this.windGain=this.ctx.createGain(); this.windGain.gain.value=0.0; src.connect(f); f.connect(this.windGain); this.windGain.connect(this.master); src.start(); this.windSrc=src; },
+ windLevel:function(w){ if(this.windGain&&this.ctx) this.windGain.gain.setTargetAtTime(Math.min(0.22,Math.abs(w)*0.03+(gustActive>0?0.12:0)),this.ctx.currentTime,0.2); },
+ shot:function(distM){ if(!this.ctx) return; var t=this.ctx.currentTime; var src=this.ctx.createBufferSource(); src.buffer=this._noiseBuf(0.25); var hp=this.ctx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=900; var g=this.ctx.createGain(); g.gain.setValueAtTime(0.9,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.22); src.connect(hp); hp.connect(g); g.connect(this.master); src.start(t); src.stop(t+0.25);
+   var o=this.ctx.createOscillator(); o.type='sine'; o.frequency.setValueAtTime(120,t); o.frequency.exponentialRampToValueAtTime(45,t+0.18); var og=this.ctx.createGain(); og.gain.setValueAtTime(0.7,t); og.gain.exponentialRampToValueAtTime(0.001,t+0.2); o.connect(og); og.connect(this.master); o.start(t); o.stop(t+0.22);
+   var echoDelay=0.15+(distM||100)/400*0.6; var es=this.ctx.createBufferSource(); es.buffer=this._noiseBuf(0.3); var ef=this.ctx.createBiquadFilter(); ef.type='lowpass'; ef.frequency.value=700; var eg=this.ctx.createGain(); eg.gain.setValueAtTime(0.25,t+echoDelay); eg.gain.exponentialRampToValueAtTime(0.001,t+echoDelay+0.3); es.connect(ef); ef.connect(eg); eg.connect(this.master); es.start(t+echoDelay); es.stop(t+echoDelay+0.32); },
+ click:function(freq,when,dur,vol){ if(!this.ctx) return; var t=this.ctx.currentTime+(when||0); var src=this.ctx.createBufferSource(); src.buffer=this._noiseBuf(dur||0.05); var f=this.ctx.createBiquadFilter(); f.type='bandpass'; f.frequency.value=freq||2000; var g=this.ctx.createGain(); g.gain.setValueAtTime(vol||0.4,t); g.gain.exponentialRampToValueAtTime(0.001,t+(dur||0.05)); src.connect(f); f.connect(g); g.connect(this.master); src.start(t); src.stop(t+(dur||0.05)+0.02); },
+ bolt:function(){ this.click(1600,0,0.05,0.35); this.click(900,0.09,0.06,0.45); },
+ reloadSnd:function(){ this.click(700,0,0.06,0.4); this.click(1400,0.25,0.05,0.35); this.click(1000,0.5,0.06,0.5); this.click(1800,1.35,0.05,0.4); },
+ breath:function(down){ if(!this.ctx) return; var t=this.ctx.currentTime; var src=this.ctx.createBufferSource(); src.buffer=this._noiseBuf(0.7); var f=this.ctx.createBiquadFilter(); f.type='bandpass'; f.frequency.setValueAtTime(down?500:700,t); f.frequency.linearRampToValueAtTime(down?750:420,t+0.6); var g=this.ctx.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.12,t+0.2); g.gain.exponentialRampToValueAtTime(0.001,t+0.65); src.connect(f); f.connect(g); g.connect(this.master); src.start(t); src.stop(t+0.7); },
+ heart:function(){ if(!this.ctx) return; var t=this.ctx.currentTime; [0,0.16].forEach(function(off,i){ var o=Snd.ctx.createOscillator(); o.type='sine'; o.frequency.value=55; var g=Snd.ctx.createGain(); g.gain.setValueAtTime(i?0.18:0.3,t+off); g.gain.exponentialRampToValueAtTime(0.001,t+off+0.12); o.connect(g); g.connect(Snd.master); o.start(t+off); o.stop(t+off+0.14); }); },
+ beep:function(){ if(!this.ctx) return; var t=this.ctx.currentTime; var o=this.ctx.createOscillator(); o.type='square'; o.frequency.value=1250; var g=this.ctx.createGain(); g.gain.setValueAtTime(0.12,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.12); o.connect(g); g.connect(this.master); o.start(t); o.stop(t+0.13); },
+ boom:function(){ if(!this.ctx) return; var t=this.ctx.currentTime; var src=this.ctx.createBufferSource(); src.buffer=this._noiseBuf(0.6); var f=this.ctx.createBiquadFilter(); f.type='lowpass'; f.frequency.value=300; var g=this.ctx.createGain(); g.gain.setValueAtTime(0.9,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.55); src.connect(f); f.connect(g); g.connect(this.master); src.start(t); src.stop(t+0.6); }
+};
+function curMode(){ return save.settings.mode||'standard'; }
+function curRifle(){ return rifleById(save.meta.rifle); }
+function effWind(){ return wind + (gustActive>0?gustWind:0); }
 function pool(n){ /* pooled particles, cap ~350 */ }
 function addParticle(p){ if(particles.length>=350) particles.shift(); particles.push(p); }
 
@@ -378,43 +498,52 @@ function newTarget(){
   var r=round||1;
   var roll=Math.random();
   var type='bull';
-  if(roll<0.14) type='noshoot'; else if(roll<0.20) type='gold'; else if(roll<0.48) type='moving';
+  if(curMode()==='warzone' && roll<0.16) type='vehicle';
+  else if(roll<0.14) type='noshoot'; else if(roll<0.20) type='gold'; else if(roll<0.48) type='moving';
   var dist=Math.round((50+Math.random()*350)/10)*10;
   var t={type:type, dist:dist, x:0.12+Math.random()*0.76, y:0.38+Math.random()*0.34,
     r: Math.max(14, 46 - dist/12) * (type==='gold'?0.55:1) * (1-(r-1)*0.08),
-    vx: type==='moving' ? (Math.random()<0.5?-1:1)*(0.02+Math.random()*0.03)*(1+(r-1)*0.4) : 0,
-    life: type==='gold'?2.2: 6+Math.random()*3, maxLife:6, cardT:0};
+    vx: type==='vehicle' ? (Math.random()<0.5?-1:1)*(0.09+Math.random()*0.05) : type==='moving' ? (Math.random()<0.5?-1:1)*(0.02+Math.random()*0.03)*(1+(r-1)*0.4) : 0,
+    life: type==='gold'?2.2: type==='vehicle'?9: 6+Math.random()*3, maxLife:6, cardT:0, value: type==='vehicle'?220:0};
   t.maxLife=t.life; targets.push(t);
 }
-function swayAmp(){ var a = zoom===4?16:10; if(owned('steadyGrip')) a*=0.75; if(holdingBreath&&!exhausted) a*=0.3; if(exhausted) a*=1.6; return a; }
-function swayAt(t){ var a=swayAmp(); var sx=Math.sin(t*1.3)*a + Math.sin(t*0.7+2)*a*0.4; var sy=Math.sin(t*1.7+1)*a*0.7; if(zoom===4) { sx+=Math.sin(t*7)*1.6; sy+=Math.cos(t*7)*1.2; } return {x:sx,y:sy}; } /* heartbeat pulse at high zoom */
+function swayAmp(){ var a = 6+2.5*zoom; a*=curRifle().sway; if(owned('steadyGrip')) a*=0.75; if(holdingBreath&&!exhausted) a*=0.3; if(exhausted) a*=1.6; return a; }
+function swayAt(t){ var a=swayAmp(); var sx=Math.sin(t*1.3)*a + Math.sin(t*0.7+2)*a*0.4; var sy=Math.sin(t*1.7+1)*a*0.7; if(zoom>=4) { sx+=Math.sin(t*7)*1.6; sy+=Math.cos(t*7)*1.2; } return {x:sx,y:sy}; } /* heartbeat pulse at high zoom */
 
-function startMatch(){ save=loadSave(); score=0; round=1; combo=0; startRound(); document.getElementById('startModal').hidden=true; document.getElementById('endModal').hidden=true; state='play'; paused=false; }
-function startRound(){ timeLeft=60; ammo=5; boltT=0; reloadT=0; breath=100; exhausted=false; targets=[]; spawnT=0; wind=Math.round((Math.random()*6-3))*(1+round*0.5); if(wind===0) wind=2; windTimer=8; for(var i=0;i<3+round;i++) newTarget(); }
+function startMatch(){ save=loadSave(); Snd.init(); if(curMode()==='satellite' && !satelliteUnlocked(save)){ save.settings.mode='standard'; persist(); refreshModeUI(); popup('Satellite locked — needs Expert grade or the Longbow', W/2, H*0.3, '#ff5d5d', 20); } score=0; round=1; combo=0; shots=0; startRound(); document.getElementById('startModal').hidden=true; document.getElementById('endModal').hidden=true; state='play'; paused=false; }
+function startRound(){ timeLeft=60; ammo=5; boltT=0; reloadT=0; breath=100; exhausted=false; targets=[]; spawnT=0; gustT=5+Math.random()*5; gustActive=0; satPending=[]; var baseWind = curMode()==='warzone' ? 8 : 6; wind=Math.round((Math.random()*baseWind-baseWind/2))*(1+round*0.5); wind=Math.max(-9,Math.min(9,wind)); if(wind===0) wind=2; windTimer=8;
+  if(curMode()==='satellite'){ satStrikes=8; ammo=satStrikes; satBuildings=[]; var nb=6+round; for(var bi=0;bi<nb;bi++) satBuildings.push({x:0.08+Math.random()*0.8,y:0.12+Math.random()*0.7,w:0.09+Math.random()*0.1,h:0.08+Math.random()*0.1}); satZones=[]; for(var zi=0;zi<2;zi++) satZones.push({x:0.15+Math.random()*0.7,y:0.2+Math.random()*0.6,r:0.055,label:'NO-STRIKE'}); for(var si=0;si<4+round;si++) newSatTarget(); }
+  else for(var i=0;i<3+round;i++) newTarget(); }
+function newSatTarget(){ var t={type:'sat', x:0.1+Math.random()*0.8, y:0.15+Math.random()*0.65, wx:0.1+Math.random()*0.8, wy:0.15+Math.random()*0.65, r:0.035, speed:0.03+Math.random()*0.035, value:100+Math.round(Math.random()*4)*50, life:20+Math.random()*10, dist:300}; targets.push(t); }
+function designateStrike(nx,ny,nowS){ if(satStrikes<=0){ popup('NO STRIKES LEFT',W/2,H*0.4,'#ff5d5d',24); return; } satStrikes--; ammo=satStrikes; satPending.push(makePendingStrike(nx,ny,nowS)); Snd.beep(); popup('STRIKE CALLED IN…', nx*W, ny*H-24, '#aef', 18); }
+function resolveSatPending(nowS){ for(var i=satPending.length-1;i>=0;i--){ var st=satPending[i]; if(nowS>=st.at){ satPending.splice(i,1); var res=resolveStrike(st,targets,satZones); Snd.boom(); for(var k=0;k<14;k++) addParticle({x:st.x*W,y:st.y*H,vx:(Math.random()-0.5)*6,vy:(Math.random()-0.5)*6,life:0.6,c:'#ffb347',r:3}); impacts.push({x:st.x*W,y:st.y*H,life:2,label:'sat'}); if(res.noStrike && res.hits.length===0){ score=Math.max(0,score-150); combo=0; popup('NO-STRIKE ZONE! −150',st.x*W,st.y*H-30,'#ff5d5d',24); } else if(res.hits.length){ res.hits.forEach(function(ht){ targets.splice(targets.indexOf(ht),1); combo++; var pts=Math.round(ht.value*comboMult(combo)/2); score+=pts; popup('SIGNATURE DOWN +'+pts, st.x*W, st.y*H-30,'#7CFC98',22); }); } else { combo=0; popup('MISS — target moved on',st.x*W,st.y*H-30,'#ccc',18); } } } }
 function endRound(){ if(round>=3){ endMatch(); } else { round++; popup('ROUND '+round, W/2,H*0.3,'#ffd166',34); startRound(); } }
 function endMatch(){
   state='over';
   var marks=Math.floor(score/10); if(owned('goldenEye')) marks=Math.floor(marks*1.25);
   save.meta.bank+=marks; save.meta.lifetime+=marks; if(score>save.best) save.best=score; persist();
-  document.getElementById('endText').textContent='Score '+score+' · Grade: '+gradeFor(score)+' · +'+marks+' Marks banked (bank never resets). Best: '+save.best;
+  document.getElementById('endText').textContent='Score '+score+' · Grade: '+gradeFor(score)+' · Career grade: '+playerGrade(save)+' · +'+marks+' Marks banked (bank never resets). Best: '+save.best+' · Convert Marks to Gold in the 🏦 Bank (Store).';
   document.getElementById('endModal').hidden=false; syncHud();
 }
 function popup(txt,x,y,c,sz){ popups.push({txt:txt,x:x,y:y,c:c||'#fff',sz:sz||22,life:1.2}); if(popups.length>12) popups.shift(); }
-function reload(){ if(reloadT>0||ammo===5) return; reloadT=1.6; }
+function reload(){ if(curMode()==='satellite') return; if(reloadT>0||ammo===5) return; reloadT=1.6; Snd.reloadSnd(); }
 function fire(now){
-  if(state!=='play'||paused||boltT>0||reloadT>0) return;
+  if(state!=='play'||paused) return;
+  if(curMode()==='satellite'){ designateStrike(aimX,aimY,now/1000); return; }
+  if(boltT>0||reloadT>0) return;
   if(ammo<=0){ reload(); return; }
-  ammo--; shots++; boltT = owned('fastBolt')?0.65:0.9;
+  ammo--; shots++; var rf=curRifle(); boltT = rf.bolt * (owned('fastBolt')?0.65/0.9:1); Snd.bolt();
   var sw=swayAt(now/1000);
   var cx=W/2+sw.x, cy=H/2+sw.y;
   /* find target whose centre is nearest within its radius, accounting wind drift per target */
   var hit=null, hitNorm=1e9, hitDrift=0;
   targets.forEach(function(t){
     var tx=t.x*W, ty=t.y*H, tr=t.r*devicePixelRatio*(zoom/2);
-    var drift=windDriftPx(wind,t.dist)*(zoom/2)*devicePixelRatio*0.35;
+    var drift=windDriftPx(effWind()*curRifle().wind,t.dist)*(zoom/2)*devicePixelRatio*0.35;
     var d=Math.hypot(cx-(tx+drift), cy-ty);
     if(d<tr && d/tr<hitNorm){ hit=t; hitNorm=d/tr; hitDrift=drift; }
   });
+  Snd.shot(hit?hit.dist:200);
   tracer={x1:W/2,y1:H,x2:cx,y2:cy,life:0.08};
   for(var i=0;i<10;i++) addParticle({x:cx,y:cy,vx:(Math.random()-0.5)*3,vy:-Math.random()*2-0.5,life:0.5,c:'#d8c9a0',r:2+Math.random()*3});
   if(!hit){ combo=0; impacts.push({x:cx,y:cy,life:3,label:'miss'}); popup('MISS',cx,cy-30,'#ccc',20); return; }
@@ -423,20 +552,64 @@ function fire(now){
   if(hit.type==='noshoot'){ score=Math.max(0,score-150); combo=0; popup('NO-SHOOT! −150',cx,cy-34,'#ff5d5d',26); return; }
   var rs=ringScore(hitNorm);
   combo++;
-  var pts=Math.round((hit.type==='gold'?300:rs.pts) * distMult(hit.dist) * comboMult(combo) / 4);
+  var basePts = hit.type==='gold'?300 : hit.type==='vehicle'? hit.value||220 : rs.pts;
+  var pts=Math.round(basePts * distMult(hit.dist) * comboMult(combo) / 4 * modeScoreMult(curMode()));
   score+=pts;
-  popup((hit.type==='gold'?'GOLDEN PLATE':rs.label)+' +'+pts+(combo>1?' ×'+combo:''), cx, cy-34, hit.type==='gold'?'#ffd700':'#7CFC98', 24);
+  popup((hit.type==='gold'?'GOLDEN PLATE':hit.type==='vehicle'?'TRUCK DOWN':rs.label)+' +'+pts+(combo>1?' ×'+combo:''), cx, cy-34, hit.type==='gold'?'#ffd700':'#7CFC98', 24);
   for(var j=0;j<16;j++) addParticle({x:cx,y:cy,vx:(Math.random()-0.5)*5,vy:(Math.random()-0.5)*5,life:0.6,c:'#ffd166',r:2});
 }
-function toggleZoom(){ zoom = zoom===2?4:2; document.getElementById('zoomLbl').textContent='Zoom '+zoom+'× — Z / wheel to toggle'; }
+function toggleZoom(){ var zs=curRifle().zooms; var ix=zs.indexOf(zoom); zoom=zs[(ix+1)%zs.length]; if(ix<0) zoom=zs[0]; document.getElementById('zoomLbl').textContent='Zoom '+zoom+'× ('+curRifle().name+') — Z / wheel to cycle'; }
 function setPause(p){ if(state!=='play') return; paused=p; if(paused) popup('PAUSED',W/2,H/2,'#fff',36); }
 
+function drawSatellite(now){
+  var t=now/1000; satDrift=Math.sin(t*0.05)*8;
+  ctx.fillStyle='#20291f'; ctx.fillRect(0,0,W,H);
+  ctx.save(); ctx.translate(satDrift, Math.cos(t*0.04)*5);
+  /* ground grid + roads */
+  ctx.fillStyle='#2c382a'; ctx.fillRect(-20,-20,W+40,H+40);
+  ctx.strokeStyle='rgba(160,255,170,.08)'; ctx.lineWidth=1; for(var gx=0;gx<W;gx+=46*devicePixelRatio){ ctx.beginPath(); ctx.moveTo(gx,0); ctx.lineTo(gx,H); ctx.stroke(); } for(var gy=0;gy<H;gy+=46*devicePixelRatio){ ctx.beginPath(); ctx.moveTo(0,gy); ctx.lineTo(W,gy); ctx.stroke(); }
+  ctx.fillStyle='#3d4a3a'; ctx.fillRect(0,H*0.52,W,H*0.07); ctx.fillRect(W*0.44,0,W*0.06,H);
+  /* buildings */
+  satBuildings.forEach(function(b){ ctx.fillStyle='#46543f'; ctx.fillRect(b.x*W,b.y*H,b.w*W,b.h*H); ctx.strokeStyle='#8fae7d'; ctx.strokeRect(b.x*W,b.y*H,b.w*W,b.h*H); ctx.fillStyle='rgba(255,240,180,.5)'; ctx.fillRect(b.x*W+4,b.y*H+4,3,3); });
+  /* no-strike zones: civilian heat clusters */
+  satZones.forEach(function(z){ ctx.strokeStyle='#ff5d5d'; ctx.setLineDash([6,4]); ctx.beginPath(); ctx.arc(z.x*W,z.y*H,z.r*Math.min(W,H),0,7); ctx.stroke(); ctx.setLineDash([]); for(var ci=0;ci<4;ci++){ var hx=z.x*W+Math.sin(t+ci*1.7)*z.r*W*0.4, hy=z.y*H+Math.cos(t*0.8+ci*2.1)*z.r*H*0.4; var hg=ctx.createRadialGradient(hx,hy,1,hx,hy,10*devicePixelRatio); hg.addColorStop(0,'rgba(255,120,120,.95)'); hg.addColorStop(1,'rgba(255,60,60,0)'); ctx.fillStyle=hg; ctx.beginPath(); ctx.arc(hx,hy,10*devicePixelRatio,0,7); ctx.fill(); } ctx.fillStyle='#ff8a8a'; ctx.font='bold '+(11*devicePixelRatio)+'px sans-serif'; ctx.textAlign='center'; ctx.fillText('NO-STRIKE',z.x*W,z.y*H-z.r*Math.min(W,H)-6); });
+  /* heat signature targets */
+  targets.forEach(function(tg){ var hx=tg.x*W, hy=tg.y*H, pulse=1+Math.sin(t*5+hx)*0.15; var hg=ctx.createRadialGradient(hx,hy,1,hx,hy,tg.r*Math.min(W,H)*pulse); hg.addColorStop(0,'rgba(255,255,240,.98)'); hg.addColorStop(0.45,'rgba(255,170,60,.9)'); hg.addColorStop(1,'rgba(255,80,0,0)'); ctx.fillStyle=hg; ctx.beginPath(); ctx.arc(hx,hy,tg.r*Math.min(W,H)*pulse,0,7); ctx.fill(); ctx.fillStyle='#ffe9b0'; ctx.font=(10*devicePixelRatio)+'px sans-serif'; ctx.textAlign='center'; ctx.fillText(tg.value+'',hx,hy-tg.r*Math.min(W,H)-4); });
+  /* pending strike markers counting down */
+  satPending.forEach(function(st){ var remain=Math.max(0,st.at-t); ctx.strokeStyle='#aef'; ctx.beginPath(); ctx.arc(st.x*W,st.y*H,(10+remain*30)*devicePixelRatio,0,7); ctx.stroke(); ctx.beginPath(); ctx.moveTo(st.x*W-14,st.y*H); ctx.lineTo(st.x*W+14,st.y*H); ctx.moveTo(st.x*W,st.y*H-14); ctx.lineTo(st.x*W,st.y*H+14); ctx.stroke(); ctx.fillStyle='#aef'; ctx.font='bold '+(12*devicePixelRatio)+'px sans-serif'; ctx.textAlign='center'; ctx.fillText(remain.toFixed(1)+'s',st.x*W,st.y*H-20*devicePixelRatio); });
+  /* designate cursor at aim */
+  ctx.strokeStyle='rgba(170,238,255,.9)'; ctx.beginPath(); ctx.arc(aimX*W,aimY*H,16*devicePixelRatio,0,7); ctx.stroke();
+  ctx.restore();
+  /* grain + scanlines */
+  ctx.fillStyle='rgba(0,0,0,.16)'; for(var sy=0;sy<H;sy+=4*devicePixelRatio) ctx.fillRect(0,sy,W,1);
+  for(var gi=0;gi<40;gi++){ ctx.fillStyle='rgba(255,255,255,'+(Math.random()*0.05)+')'; ctx.fillRect(Math.random()*W,Math.random()*H,2,2); }
+  ctx.fillStyle='#bfffcf'; ctx.font='bold '+(13*devicePixelRatio)+'px monospace'; ctx.textAlign='left'; ctx.fillText('SAT FEED · THERMAL · STRIKES LEFT '+satStrikes, 12*devicePixelRatio, 22*devicePixelRatio);
+  ctx.fillStyle='#bfffcf'; ctx.textAlign='right'; ctx.fillText('IMPACT DELAY 0.5s — LEAD YOUR TARGET', W-12*devicePixelRatio, 22*devicePixelRatio);
+  impacts.forEach(function(im){ ctx.strokeStyle='#ffeb3b'; ctx.beginPath(); ctx.moveTo(im.x-10,im.y-10); ctx.lineTo(im.x+10,im.y+10); ctx.moveTo(im.x+10,im.y-10); ctx.lineTo(im.x-10,im.y+10); ctx.stroke(); });
+  particles.forEach(function(pt){ ctx.globalAlpha=Math.max(0,pt.life*1.6); ctx.fillStyle=pt.c; ctx.beginPath(); ctx.arc(pt.x,pt.y,pt.r,0,7); ctx.fill(); }); ctx.globalAlpha=1;
+  popups.forEach(function(pp){ ctx.globalAlpha=Math.min(1,pp.life); ctx.fillStyle=pp.c; ctx.font='bold '+pp.sz*devicePixelRatio+'px sans-serif'; ctx.textAlign='center'; ctx.fillText(pp.txt,pp.x,pp.y); }); ctx.globalAlpha=1;
+  if(paused){ ctx.fillStyle='rgba(0,0,0,.5)'; ctx.fillRect(0,0,W,H); ctx.fillStyle='#fff'; ctx.font='bold 36px sans-serif'; ctx.textAlign='center'; ctx.fillText('PAUSED',W/2,H/2); }
+}
+function drawRifleSilhouette(cx,cy,R){ var rf=curRifle(); var bx=cx+R*0.52, by=cy+R*0.78, bl=R*(0.24+rf.zooms[rf.zooms.length-1]*0.02); ctx.save(); ctx.globalAlpha=0.9; ctx.fillStyle=rf.body; ctx.fillRect(bx,by,bl,R*0.045); ctx.fillRect(bx+bl*0.25,by+R*0.04,R*0.1,R*0.05); ctx.fillStyle=rf.scope; ctx.fillRect(bx+bl*0.35,by-R*0.045,bl*0.34,R*0.035); ctx.beginPath(); ctx.arc(bx+bl*0.52,by-R*0.028,R*0.026,0,7); ctx.fill(); ctx.fillStyle='#ffd166'; ctx.font='bold '+(10*devicePixelRatio)+'px sans-serif'; ctx.textAlign='left'; ctx.fillText(rf.name,bx,by+R*0.13); ctx.restore(); }
 function draw(now){
+  if(curMode()==='satellite' && (state==='play'||state==='over')){ drawSatellite(now); return; }
   var t=now/1000;
   ctx.clearRect(0,0,W,H);
   /* hillside range (unscoped backdrop) */
-  var g=ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,'#9fc7e8'); g.addColorStop(0.45,'#87a96b'); g.addColorStop(1,'#5b7a45'); ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
-  ctx.fillStyle='#6d8f57'; ctx.beginPath(); ctx.moveTo(0,H*0.55); ctx.lineTo(W*0.3,H*0.4); ctx.lineTo(W*0.65,H*0.52); ctx.lineTo(W,H*0.42); ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.fill();
+  var mode=curMode();
+  var g=ctx.createLinearGradient(0,0,0,H);
+  if(mode==='warzone'){ g.addColorStop(0,'#e8c98a'); g.addColorStop(0.45,'#c9a35f'); g.addColorStop(1,'#9a7a3f'); }
+  else if(mode==='night'){ g.addColorStop(0,'#060a06'); g.addColorStop(0.45,'#0c140c'); g.addColorStop(1,'#101a10'); }
+  else { g.addColorStop(0,'#9fc7e8'); g.addColorStop(0.45,'#87a96b'); g.addColorStop(1,'#5b7a45'); }
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle=mode==='warzone'?'#b28e4e':mode==='night'?'#0a120a':'#6d8f57'; ctx.beginPath(); ctx.moveTo(0,H*0.55); ctx.lineTo(W*0.3,H*0.4); ctx.lineTo(W*0.65,H*0.52); ctx.lineTo(W,H*0.42); ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.fill();
+  if(mode==='warzone'){ /* road + tents + parked truck props */
+    ctx.fillStyle='#7a6742'; ctx.fillRect(0,H*0.66,W,H*0.07);
+    ctx.fillStyle='#8a7a4a'; ctx.beginPath(); ctx.moveTo(W*0.1,H*0.6); ctx.lineTo(W*0.16,H*0.52); ctx.lineTo(W*0.22,H*0.6); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(W*0.78,H*0.6); ctx.lineTo(W*0.84,H*0.52); ctx.lineTo(W*0.9,H*0.6); ctx.fill();
+    ctx.fillStyle='#5d6644'; ctx.fillRect(W*0.55,H*0.58,W*0.07,H*0.045); ctx.fillStyle='#222'; ctx.beginPath(); ctx.arc(W*0.565,H*0.63,5*devicePixelRatio,0,7); ctx.arc(W*0.605,H*0.63,5*devicePixelRatio,0,7); ctx.fill();
+    if(gustActive>0){ ctx.fillStyle='rgba(232,201,138,.35)'; for(var di=0;di<24;di++) ctx.fillRect(Math.random()*W, H*0.3+Math.random()*H*0.5, 14*devicePixelRatio, 2); }
+  }
   /* scope view: darkened outside circle */
   var cx=W/2, cy=H/2, R=Math.min(W,H)*0.46;
   ctx.save(); ctx.beginPath(); ctx.arc(cx,cy,R,0,7); ctx.clip();
@@ -446,7 +619,12 @@ function draw(now){
   targets.forEach(function(tg){
     var tx=tg.x*W, ty=tg.y*H, tr=tg.r*devicePixelRatio;
     ctx.fillStyle='#8a6d3b'; ctx.fillRect(tx-3,ty,tr*0+6, H*0.1); /* post */
-    if(tg.type==='noshoot'){
+    if(mode==='night' && tg.type!=='noshoot'){
+      var hg2=ctx.createRadialGradient(tx,ty,1,tx,ty,tr*1.15); hg2.addColorStop(0,'rgba(255,255,245,.98)'); hg2.addColorStop(0.5, tg.type==='gold'?'rgba(255,215,0,.95)':'rgba(255,150,50,.92)'); hg2.addColorStop(1,'rgba(255,70,0,0)'); ctx.fillStyle=hg2; ctx.beginPath(); ctx.arc(tx,ty,tr*1.15,0,7); ctx.fill();
+      ctx.fillStyle='rgba(10,10,10,.85)'; ctx.beginPath(); ctx.arc(tx,ty,tr*0.14,0,7); ctx.fill();
+    } else if(tg.type==='vehicle'){
+      ctx.fillStyle='#5d6644'; ctx.fillRect(tx-tr*1.5,ty-tr*0.55,tr*3,tr*0.95); ctx.fillStyle='#46523a'; ctx.fillRect(tx+tr*0.5,ty-tr*0.95,tr*0.95,tr*0.5); ctx.fillStyle='#bfe3ff'; ctx.fillRect(tx+tr*0.62,ty-tr*0.88,tr*0.6,tr*0.32); ctx.fillStyle='#191919'; [-1,1].forEach(function(sgn){ ctx.beginPath(); ctx.arc(tx+sgn*tr*0.95,ty+tr*0.48,tr*0.3,0,7); ctx.fill(); }); ctx.fillStyle='#ffd166'; ctx.font='bold '+(tr*0.42)+'px sans-serif'; ctx.textAlign='center'; ctx.fillText('TRUCK',tx,ty+tr*0.12);
+    } else if(tg.type==='noshoot'){
       ctx.fillStyle='#c1272d'; ctx.fillRect(tx-tr,ty-tr*0.7,tr*2,tr*1.4);
       ctx.fillStyle='#fff'; ctx.font='bold '+(tr*0.5)+'px sans-serif'; ctx.textAlign='center'; ctx.fillText(tg.x<0.5&&Math.random()<0?'':'CEASE FIRE',tx,ty+tr*0.18);
     } else {
@@ -476,6 +654,9 @@ function draw(now){
   for(var d=-3;d<=3;d++){ if(!d) continue; ctx.beginPath(); ctx.arc(rx+d*R*0.09,ry,3,0,7); ctx.fillStyle='#111'; ctx.fill(); }
   if(owned('windReader')){ var driftDots=wind*(2.5); ctx.fillStyle='#e33'; ctx.beginPath(); ctx.arc(rx - driftDots*R*0.09/3, ry-14,4,0,7); ctx.fill(); ctx.font='12px sans-serif'; ctx.textAlign='center'; ctx.fillText('drift',rx - driftDots*R*0.09/3, ry-22); }
   ctx.fillStyle='#111'; ctx.beginPath(); ctx.arc(rx,ry,2.5,0,7); ctx.fill();
+  drawRifleSilhouette(cx,cy,R);
+  if(mode==='night'){ ctx.fillStyle='rgba(140,255,160,.75)'; ctx.font='bold '+(11*devicePixelRatio)+'px monospace'; ctx.textAlign='left'; ctx.fillText('THERMAL · ×1.25', cx-R*0.92, cy-R*0.82); }
+  if(mode==='warzone' && gustActive>0){ ctx.fillStyle='#7a2d12'; ctx.font='bold '+(13*devicePixelRatio)+'px sans-serif'; ctx.textAlign='center'; ctx.fillText('💨 DUST GUST!', cx, cy-R*0.8); }
   if(tracer&&tracer.life>0){ ctx.strokeStyle='rgba(255,240,180,.9)'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(tracer.x1,tracer.y1); ctx.lineTo(tracer.x2,tracer.y2); ctx.stroke(); }
   particles.forEach(function(p){ ctx.globalAlpha=Math.max(0,p.life*1.6); ctx.fillStyle=p.c; ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,7); ctx.fill(); }); ctx.globalAlpha=1;
   popups.forEach(function(p){ ctx.globalAlpha=Math.min(1,p.life); ctx.fillStyle=p.c; ctx.font='bold '+p.sz*devicePixelRatio+'px sans-serif'; ctx.textAlign='center'; ctx.fillText(p.txt,p.x,p.y); }); ctx.globalAlpha=1;
@@ -490,6 +671,11 @@ function syncHud(){
   document.getElementById('hAmmo').textContent=ammo+'/5';
   document.getElementById('hWind').textContent=(wind>0?'→ ':wind<0?'← ':'')+Math.abs(wind);
   document.getElementById('hBank').textContent=save.meta.bank;
+  document.getElementById('hGold').textContent=save.meta.gold|0;
+  document.getElementById('hMode').textContent={standard:'Standard',warzone:'War Zone',night:'Night Ops',satellite:'Satellite'}[curMode()]||'Standard';
+  document.getElementById('hRifle').textContent=curRifle().name;
+  document.getElementById('btnMute').textContent=save.settings.muted?'🔇 Muted':'🔊 Sound';
+  if(curMode()==='satellite') document.getElementById('hAmmo').textContent=satStrikes+' strikes';
   document.getElementById('hLevel').textContent=levelFor(save.meta.lifetime);
   document.getElementById('hBest').textContent=save.best;
   document.getElementById('breathBar').style.width=Math.max(0,breath)+'%';
@@ -506,9 +692,20 @@ function loop(now){
     if(holdingBreath&&!exhausted){ breath-=25*dt; if(breath<=0){ breath=0; exhausted=true; } }
     else { breath+=20*dt; if(breath>maxB) breath=maxB; if(exhausted&&breath>30) exhausted=false; }
     breath=Math.min(breath,maxB);
-    windTimer-=dt; if(windTimer<=0){ windTimer=8; wind=Math.max(-6,Math.min(6, wind+Math.round(Math.random()*4-2))); if(!wind) wind=1; }
+    var wMax = curMode()==='warzone'?9:6;
+    windTimer-=dt; if(windTimer<=0){ windTimer=8; wind=Math.max(-wMax,Math.min(wMax, wind+Math.round(Math.random()*(curMode()==='warzone'?6:4)-(curMode()==='warzone'?3:2)))); if(!wind) wind=1; }
+    if(curMode()==='warzone'){ gustT-=dt; if(gustT<=0 && gustActive<=0){ gustActive=1.6; gustWind=(Math.random()<0.5?-1:1)*(3+Math.round(Math.random()*3)); gustT=6+Math.random()*7; popup('💨 DUST GUST — flag snap!', W/2, H*0.22, '#a34d12', 22); Snd.windLevel(effWind()); } if(gustActive>0) gustActive-=dt; }
+    Snd.windLevel(effWind());
+    if(holdingBreath&&!wasHolding) Snd.breath(true); if(!holdingBreath&&wasHolding) Snd.breath(false); wasHolding=holdingBreath;
+    if(zoom>=4 && curMode()!=='satellite'){ heartT-=dt; if(heartT<=0){ heartT=0.85; Snd.heart(); } }
+    if(curMode()==='satellite'){
+      resolveSatPending(now/1000);
+      satSpawnT-=dt; if(satSpawnT<=0){ satSpawnT=2.6; if(targets.length<5+round) newSatTarget(); }
+      targets.forEach(function(tg){ tg.life-=dt; var dx=tg.wx-tg.x, dy=tg.wy-tg.y, dd=Math.hypot(dx,dy); if(dd<0.01){ tg.wx=0.1+Math.random()*0.8; tg.wy=0.15+Math.random()*0.65; } else { tg.x+=dx/dd*tg.speed*dt; tg.y+=dy/dd*tg.speed*dt; } });
+    } else {
     spawnT-=dt; if(spawnT<=0){ spawnT=Math.max(0.7,1.8-round*0.3); if(targets.length<5+round) newTarget(); }
     targets.forEach(function(tg){ tg.life-=dt; tg.x+=tg.vx*dt; if(tg.x<0.06||tg.x>0.94) tg.vx*=-1; });
+    }
     targets=targets.filter(function(tg){ return tg.life>0; });
     particles.forEach(function(p){ p.x+=p.vx; p.y+=p.vy; p.life-=dt; }); particles=particles.filter(function(p){return p.life>0;});
     popups.forEach(function(p){ p.y-=20*dt; p.life-=dt; }); popups=popups.filter(function(p){return p.life>0;});
@@ -544,7 +741,25 @@ document.getElementById('btnPause').addEventListener('click',function(){ setPaus
 document.getElementById('btnHow').addEventListener('click',function(){ setPause(true); document.getElementById('howModal').hidden=false; });
 document.getElementById('btnHowClose').addEventListener('click',function(){ document.getElementById('howModal').hidden=true; setPause(false); });
 document.querySelectorAll('[data-boost-pack]').forEach(function(b){ b.addEventListener('click',function(){ document.getElementById('packNote').textContent='Marks packs open when payments go live — every Mark can be earned by playing.'; }); });
-resize(); syncHud(); requestAnimationFrame(loop);
+function refreshModeUI(){
+  var locked = curMode()==='satellite' && !satelliteUnlocked(save);
+  document.querySelectorAll('#modeSel [data-mode]').forEach(function(b){
+    var m=b.getAttribute('data-mode');
+    var isLock = m==='satellite' && !satelliteUnlocked(save);
+    b.style.background = (save.settings.mode===m)?'#ffd166':'#2c4630';
+    b.style.color = (save.settings.mode===m)?'#231a04':'#eef3e4';
+    b.textContent = b.textContent.replace(' 🔒','') + (isLock?' 🔒':'');
+  });
+  var notes={standard:'The classic hillside range.',warzone:'Desert base: fast truck targets worth more, gusty wind, dust gusts spike the wind — watch the flag snap.',night:'Thermal scope: targets glow as heat signatures. Harder read, ×1.25 score.',satellite: satelliteUnlocked(save)?'Top-down satellite feed: tap to designate — the strike lands 0.5s later. Lead moving signatures; red clusters are NO-STRIKE zones (−150). 8 strikes per round.':'Locked: reach Expert grade (best score 5500+) or own the Longbow rifle.'};
+  document.getElementById('modeNote').textContent=notes[curMode()]||'';
+  document.getElementById('volSlider').value=Math.round(save.settings.volume*100);
+  syncHud();
+}
+document.querySelectorAll('#modeSel [data-mode]').forEach(function(b){ b.addEventListener('click',function(){ var m=b.getAttribute('data-mode'); if(m==='satellite' && !satelliteUnlocked(save)){ document.getElementById('modeNote').textContent='Locked: reach Expert grade (best score 5500+) or own the Longbow rifle.'; return; } save.settings.mode=m; persist(); refreshModeUI(); }); });
+document.getElementById('btnMute').addEventListener('click',function(){ save.settings.muted=!save.settings.muted; persist(); Snd.init(); Snd.setVol(); syncHud(); });
+document.getElementById('volSlider').addEventListener('input',function(){ save.settings.volume=this.value/100; if(save.settings.volume>0) save.settings.muted=false; persist(); Snd.setVol(); syncHud(); });
+setInterval(function(){ if(state!=='play'){ var fresh=loadSave(); if(fresh.meta.bank!==save.meta.bank||fresh.meta.gold!==save.meta.gold||fresh.meta.rifle!==save.meta.rifle||fresh.best!==save.best){ save=fresh; refreshModeUI(); } } },1200);
+resize(); syncHud(); refreshModeUI(); requestAnimationFrame(loop);
 
 </script>
 </body>
