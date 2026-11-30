@@ -37,6 +37,7 @@ button{touch-action:manipulation}
 <style>
 /* PLAYCHROME */
 #btnStart{min-height:76px!important;font-size:1.5rem!important;padding:18px 44px!important;width:100%}
+#teachToast{position:fixed;top:calc(64px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:40;background:rgba(9,16,10,.9);color:#ffd166;border:1px solid rgba(255,209,102,.6);border-radius:999px;padding:10px 20px;font-size:1.05rem;font-weight:800;text-align:center;pointer-events:none;max-width:88vw;box-shadow:0 8px 24px rgba(0,0,0,.45)}
 body.pc-playing #shopPacks{display:none!important}
 body.pc-playing .pc-hubbar{display:none!important}
 body.pc-playing #hud>span:first-child{display:none!important}
@@ -75,6 +76,7 @@ body.pc-playing:not(.pc-paused) #pcZoom{display:block}
     <button id="btnMute" type="button">🔊 Sound</button>
   </div>
   <div id="storyBar" hidden><span id="storyObj"></span></div>
+  <button id="btnSkipTeach" type="button" hidden style="position:fixed;top:calc(54px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:45;font-size:.85rem;min-height:40px;padding:8px 16px">Know the ropes? Skip the lesson ▸</button>
   <canvas id="cv"></canvas>
   <div class="bar">
     <span style="font-size:.85rem">Breath</span><div class="meter"><i id="breathBar" style="width:100%"></i></div>
@@ -100,11 +102,32 @@ body.pc-playing:not(.pc-paused) #pcZoom{display:block}
   </div>
 </div>
 
+<div id="teachToast" hidden></div>
 <div class="modal" id="startModal">
   <div class="card">
     <div style="font-size:2.6rem">🎯</div><h1>Longshot Ridge</h1>
-    <p>A sport-shooting range on a hillside. Scope the paper &amp; steel targets, mind the wind, hold your breath — and never hit a red CEASE FIRE board.</p>
-    <p style="margin:12px 0"><b>Example:</b> Wind says 3 → aim one dot INTO the wind at long range, hold BREATH, then fire.</p>
+    <p>Scope the targets. Mind the wind. Hold your breath.</p>
+    <button class="primary" id="btnStart" type="button">▶ START</button>
+    <p style="font-size:.85rem;opacity:.9;margin-top:8px">🆓 Free to play — Standard Range rounds are free.</p>
+    <button id="btnModes" type="button" style="width:100%;margin-top:10px">🎛 Modes &amp; More</button>
+  </div>
+</div>
+<div class="modal" id="introModal" hidden>
+  <div class="card">
+    <canvas id="introArt" width="640" height="300" style="width:100%;border-radius:12px;display:block"></canvas>
+    <div id="introFull">
+      <p style="text-align:left;margin-top:12px">Jack "Longshot" Mercer — the best shot Miller's Creek ever produced.</p>
+      <p style="text-align:left;margin-top:6px">Ada Ruiz works his radio. Her word is the only one he trusts.</p>
+      <p style="text-align:left;margin-top:6px">The Barlowe Syndicate is taking the town apart. Today, Jack climbs the ridge.</p>
+    </div>
+    <p id="introShort" hidden style="margin-top:12px">Jack's on the ridge. Ada's on the radio.</p>
+    <button class="primary" id="btnIntroGo" type="button" style="margin-top:12px">▶ To the ridge</button>
+    <button id="btnIntroRead" type="button" hidden style="width:100%;margin-top:8px">Read the story</button>
+  </div>
+</div>
+<div class="modal" id="modesModal" hidden>
+  <div class="card">
+    <h2>🎛 Modes &amp; More</h2>
     <div style="margin:12px 0;text-align:left">
       <b>Mode / Environment:</b>
       <div id="modeSel" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
@@ -116,11 +139,9 @@ body.pc-playing:not(.pc-paused) #pcZoom{display:block}
       <p id="modeNote" style="font-size:.85rem;opacity:.85;margin-top:6px"></p>
       <p style="font-size:.85rem;margin-top:8px">Volume <input type="range" id="volSlider" min="0" max="100" value="80" style="vertical-align:middle"> · Armory &amp; 🏦 Bank live in the 🛒 Store panel (bottom-right).</p>
     </div>
-    <button class="primary" id="btnStart" type="button">▶ START</button>
     <button id="btnStory" type="button" style="width:100%;margin-top:12px">📖 Story Mode — The Barlowe Syndicate</button>
     <p style="font-size:.85rem;opacity:.85;margin-top:6px">A six-chapter campaign: you're Jack "Longshot" Mercer, Ada Ruiz works the radio, and a syndicate is taking Miller's Creek apart. Hit only the men Ada names — civilians are no-shoot.</p>
-    <p id="freeNote" style="font-size:.85rem;margin-top:8px">🆓 <b>Free to play:</b> unlimited Standard Range rounds — Marks, the 🏦 Bank and the Armory all open. The <b>Full Game</b> (🛒 Store, $6.99) adds Story Mode and the War Zone, Night Ops and Spy Satellite ranges.</p>
-    <p style="font-size:.88rem;opacity:.85;margin-top:10px">Move mouse / drag to aim · Click or Space fires · Shift = breath · R reloads · Z or wheel = zoom · P/Esc pauses · Satellite mode: tap/click to designate a strike — it lands 0.5s later, so lead your target!</p>
+    <button class="primary" id="btnModesClose" type="button" style="margin-top:12px">Close</button>
   </div>
 </div>
 <div class="modal" id="howModal" hidden>
@@ -144,7 +165,7 @@ body.pc-playing:not(.pc-paused) #pcZoom{display:block}
     <button class="primary" id="btnStoryClose" type="button">Close</button></div>
 </div>
 <div class="modal" id="storyBriefModal" hidden>
-  <div class="card"><h2 id="storyBriefTitle"></h2>
+  <div class="card"><canvas id="briefArt" width="640" height="220" style="width:100%;border-radius:12px;display:block;margin-bottom:10px"></canvas><h2 id="storyBriefTitle"></h2>
     <p id="storyBriefText" style="text-align:left"></p>
     <p id="storyBriefIntel" style="text-align:left;margin-top:10px"></p>
     <p id="storyBriefCond" style="font-size:.88rem;opacity:.9;margin-top:8px"></p>
@@ -152,7 +173,7 @@ body.pc-playing:not(.pc-paused) #pcZoom{display:block}
     <button id="btnStoryBack" type="button" style="margin-top:8px">← Chapter List</button></div>
 </div>
 <div class="modal" id="storyEndModal" hidden>
-  <div class="card"><h2 id="storyEndTitle"></h2>
+  <div class="card"><canvas id="endArt" width="640" height="220" style="width:100%;border-radius:12px;display:block;margin-bottom:10px"></canvas><h2 id="storyEndTitle"></h2>
     <p id="storyEndText" style="text-align:left"></p>
     <p id="storyEndReward" style="margin-top:8px;color:#ffd166;font-weight:700"></p>
     <button class="primary" id="btnStoryNext" type="button">Next Chapter ▶</button>
@@ -570,7 +591,7 @@ function rifleById(id){ return RIFLES[id]||RIFLES.scout; }
 function canBuyRifle(saveObj,rifle){ if(!rifle||!saveObj) return {ok:false,reason:'unknown'}; if(saveObj.meta.rifles&&saveObj.meta.rifles[rifle.id]) return {ok:false,reason:'owned'}; if(rifle.grade && gradeRank(playerGrade(saveObj))<gradeRank(rifle.grade)) return {ok:false,reason:'grade',need:rifle.grade}; return {ok:true}; }
 function buyRifle(saveObj,rifle,currency){ var chk=canBuyRifle(saveObj,rifle); if(!chk.ok) return chk; if(currency==='gold'){ if((saveObj.meta.gold|0)<rifle.gold) return {ok:false,reason:'gold'}; saveObj.meta.gold-=rifle.gold; } else { if((saveObj.meta.bank|0)<rifle.marks) return {ok:false,reason:'marks'}; saveObj.meta.bank-=rifle.marks; } saveObj.meta.rifles[rifle.id]=true; saveObj.meta.rifle=rifle.id; return {ok:true}; }
 function convertMarks(saveObj,amount){ /* amount in Marks; bank-only, never lifetime */ if(!saveObj) return {ok:false,reason:'nosave'}; if(amount!=='max' && (!amount||amount<100||amount%100!==0)) return {ok:false,reason:'amount'}; var amt = amount==='max' ? Math.floor((saveObj.meta.bank|0)/100)*100 : amount; if(amt<100||(saveObj.meta.bank|0)<amt) return {ok:false,reason:'funds'}; saveObj.meta.bank-=amt; var g=amt/100; saveObj.meta.gold=(saveObj.meta.gold|0)+g; saveObj.meta.goldFromConvert=(saveObj.meta.goldFromConvert|0)+g; return {ok:true,gold:g,converted:amt}; }
-function migrateSave(sv){ if(!sv||typeof sv!=='object') sv={}; if(typeof sv.best!=='number') sv.best=0; if(!sv.meta||typeof sv.meta!=='object') sv.meta={}; if(typeof sv.meta.bank!=='number') sv.meta.bank=0; if(typeof sv.meta.lifetime!=='number') sv.meta.lifetime=0; if(!sv.meta.owned||typeof sv.meta.owned!=='object') sv.meta.owned={}; if(typeof sv.meta.gold!=='number') sv.meta.gold=0; if(typeof sv.meta.goldFromConvert!=='number') sv.meta.goldFromConvert=0; if(!sv.meta.rifles||typeof sv.meta.rifles!=='object') sv.meta.rifles={}; if(!sv.meta.rifles.scout) sv.meta.rifles.scout=true; if(!sv.meta.rifle||!RIFLES[sv.meta.rifle]) sv.meta.rifle='scout'; if(!sv.settings||typeof sv.settings!=='object') sv.settings={}; if(['standard','warzone','night','satellite'].indexOf(sv.settings.mode)<0) sv.settings.mode='standard'; if(typeof sv.settings.muted!=='boolean') sv.settings.muted=false; if(typeof sv.settings.volume!=='number') sv.settings.volume=0.8; if(!sv.story||typeof sv.story!=='object') sv.story={done:{}}; if(!sv.story.done||typeof sv.story.done!=='object') sv.story.done={}; return sv; }
+function migrateSave(sv){ if(!sv||typeof sv!=='object') sv={}; if(typeof sv.best!=='number') sv.best=0; if(!sv.meta||typeof sv.meta!=='object') sv.meta={}; if(typeof sv.meta.bank!=='number') sv.meta.bank=0; if(typeof sv.meta.lifetime!=='number') sv.meta.lifetime=0; if(!sv.meta.owned||typeof sv.meta.owned!=='object') sv.meta.owned={}; if(typeof sv.meta.gold!=='number') sv.meta.gold=0; if(typeof sv.meta.goldFromConvert!=='number') sv.meta.goldFromConvert=0; if(!sv.meta.rifles||typeof sv.meta.rifles!=='object') sv.meta.rifles={}; if(!sv.meta.rifles.scout) sv.meta.rifles.scout=true; if(!sv.meta.rifle||!RIFLES[sv.meta.rifle]) sv.meta.rifle='scout'; if(!sv.settings||typeof sv.settings!=='object') sv.settings={}; if(['standard','warzone','night','satellite'].indexOf(sv.settings.mode)<0) sv.settings.mode='standard'; if(typeof sv.settings.muted!=='boolean') sv.settings.muted=false; if(typeof sv.settings.volume!=='number') sv.settings.volume=0.8; if(!sv.story||typeof sv.story!=='object') sv.story={done:{}}; if(!sv.story.done||typeof sv.story.done!=='object') sv.story.done={}; if(typeof sv.taught!=='boolean') sv.taught=false; if(typeof sv.introSeen!=='boolean') sv.introSeen=false; if(!sv.teachMap||typeof sv.teachMap!=='object') sv.teachMap={}; return sv; }
 /* FREE-TO-PLAY SPLIT: free = unlimited Standard Range rounds (teaching
    round included), Marks, the Bank and the Armory. Full Game
    (window.SG_FULL_GAME, set by the store module) = Story Mode plus the
@@ -590,6 +611,14 @@ function loadSave(){ try{ var s=JSON.parse(localStorage.getItem(SAVE_KEY)); if(s
 var save=loadSave();
 function persist(){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }catch(e){} }
 function owned(id){ return !!save.meta.owned[id]; }
+/* REFINED TEACHING — one-shot contextual prompts inside play: shown once
+   per mechanic, dismissed by the correct action (or ~4s), persisted in
+   save.teachMap. Never blocks input, never stacks, never during pause. */
+var teachEl=document.getElementById('teachToast');
+var teachKey=null, teachT=0, teachAimX=0, teachAimY=0, teachShots=0;
+function teachPrompt(key,text){ if(!teachEl||teachKey||!save.teachMap||save.teachMap[key]) return; teachKey=key; teachT=4; teachAimX=aimX; teachAimY=aimY; teachShots=shots; teachEl.textContent=text; teachEl.hidden=false; }
+function teachPromptDone(key){ if(teachKey!==key) return; save.teachMap[key]=true; persist(); teachKey=null; teachEl.hidden=true; }
+function teachPromptTick(dt){ if(!teachKey) return; teachT-=dt; if(teachT<=0) teachPromptDone(teachKey); }
 
 var cv=document.getElementById('cv'), ctx=cv.getContext('2d');
 var W=0,H=0; function resize(){ W=cv.width=cv.clientWidth*devicePixelRatio; H=cv.height=cv.clientHeight*devicePixelRatio; } addEventListener('resize',resize);
@@ -600,6 +629,8 @@ var aimX=0.5, aimY=0.5, zoom=2, wind=0, windTimer=0, spawnT=0, lastT=0;
 var targets=[], particles=[], popups=[], tracer=null, impacts=[];
 var gustT=6, gustActive=0, gustWind=0, vehicles=[], satPending=[], satZones=[], satBuildings=[], satStrikes=8, satDrift=0, heartT=0, wasHolding=false, satSpawnT=0;
 var teach=false, teachActive=false, teachStage=0, teachHits=0, kickT=0, slowT=0, roundRamp=1;
+var hitStopT=0, heartPulse=0, falling=[], roundStartScore=0; /* excitement pass: hit-stop freeze, heartbeat vignette pulse, spin-and-fall hit plates, per-round score tally */
+var shooterShowT=-9, introHandled=false; /* SEE THE SHOOTER: over-the-shoulder frame stamp + story-intro gate */
 var storyActive=false, storyChapter=-1, storyDown=0, storyEnded=false;
 /* FUN PASS tuning constants (research spec S11): breath hold window BREATH_HOLD_S = 3.5s (band 3-4s, scales with meter so Big Lungs keeps the same window); sway floor while holding = SWAY_BREATH_FLOOR (band 10-20%); refill full in BREATH_REFILL_S = 2.5s (band ~2-3s); impact markers live IMPACT_LIFE_S (must be >=1s). */
 var BREATH_HOLD_S=3.5, BREATH_REFILL_S=2.5, SWAY_BREATH_FLOOR=0.15, IMPACT_LIFE_S=3;
@@ -627,7 +658,8 @@ var Snd={ ctx:null, master:null, windGain:null, windSrc:null, windFilter:null,
  bolt:function(){ this.click(2100,0,0.04,0.3); this.click(800,0.08,0.07,0.5); this.click(1100,0.2,0.06,0.45); this.click(2400,0.3,0.04,0.4); },
  reloadSnd:function(){ this.click(700,0,0.06,0.4); this.click(1400,0.25,0.05,0.35); this.click(1000,0.5,0.06,0.5); this.click(1800,1.35,0.05,0.4); },
  breath:function(down){ if(!this.ctx) return; var t=this.ctx.currentTime; var src=this.ctx.createBufferSource(); src.buffer=this._noiseBuf(0.7); var f=this.ctx.createBiquadFilter(); f.type='bandpass'; f.frequency.setValueAtTime(down?500:700,t); f.frequency.linearRampToValueAtTime(down?750:420,t+0.6); var g=this.ctx.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.12,t+0.2); g.gain.exponentialRampToValueAtTime(0.001,t+0.65); src.connect(f); f.connect(g); g.connect(this.master); src.start(t); src.stop(t+0.7); },
- heart:function(){ if(!this.ctx) return; var t=this.ctx.currentTime; [0,0.16].forEach(function(off,i){ var o=Snd.ctx.createOscillator(); o.type='sine'; o.frequency.value=55; var g=Snd.ctx.createGain(); g.gain.setValueAtTime(i?0.18:0.3,t+off); g.gain.exponentialRampToValueAtTime(0.001,t+off+0.12); o.connect(g); g.connect(Snd.master); o.start(t+off); o.stop(t+off+0.14); }); },
+ heart:function(v){ if(!this.ctx) return; var t=this.ctx.currentTime; var vol=Math.min(0.6,v||1); [0,0.16].forEach(function(off,i){ var o=Snd.ctx.createOscillator(); o.type='sine'; o.frequency.value=55; var g=Snd.ctx.createGain(); g.gain.setValueAtTime((i?0.18:0.3)*vol,t+off); g.gain.exponentialRampToValueAtTime(0.001,t+off+0.12); o.connect(g); g.connect(Snd.master); o.start(t+off); o.stop(t+off+0.14); }); },
+ clang:function(fr,vol){ if(!this.ctx) return; var t=this.ctx.currentTime; var v=vol||0.2; var self=this; [1,1.51].forEach(function(m,i){ var o=self.ctx.createOscillator(); o.type='triangle'; o.frequency.value=(fr||1800)*m*self.pv(); var g=self.ctx.createGain(); g.gain.setValueAtTime(v*(i?0.5:1),t); g.gain.exponentialRampToValueAtTime(0.001,t+0.22); o.connect(g); g.connect(self.master); o.start(t); o.stop(t+0.24); }); this.click((fr||1800)*1.8,0,0.03,0.15); }, /* metallic plate clang, pitch follows ring quality */
  beep:function(){ if(!this.ctx) return; var t=this.ctx.currentTime; var o=this.ctx.createOscillator(); o.type='square'; o.frequency.value=1250; var g=this.ctx.createGain(); g.gain.setValueAtTime(0.12,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.12); o.connect(g); g.connect(this.master); o.start(t); o.stop(t+0.13); },
  boom:function(){ if(!this.ctx) return; var t=this.ctx.currentTime; var src=this.ctx.createBufferSource(); src.buffer=this._noiseBuf(0.6); var f=this.ctx.createBiquadFilter(); f.type='lowpass'; f.frequency.value=300; var g=this.ctx.createGain(); g.gain.setValueAtTime(0.9,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.55); src.connect(f); f.connect(g); g.connect(this.master); src.start(t); src.stop(t+0.6); },
  ping:function(fr){ if(!this.ctx) return; var t=this.ctx.currentTime; var o=this.ctx.createOscillator(); o.type='triangle'; o.frequency.value=(fr||1600)*(0.95+Math.random()*0.1); var g=this.ctx.createGain(); g.gain.setValueAtTime(0.35,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.18); o.connect(g); g.connect(this.master); o.start(t); o.stop(t+0.2); this.click(3200,0,0.03,0.2); },
@@ -701,10 +733,10 @@ function newTarget(){
 function spawnTeachTarget(stage){
   /* S11.1 teach one variable at a time: (0) stationary, close 100m, zeroed, wind 0, sway ~none -> (1) distance only -> (2) wind introduced -> (3) first mover */
   var defs=[
-    {dist:100, x:0.5, y:0.52, r:40, vx:0, hint:'First plate: close, still, no wind. Centre it and tap FIRE.'},
-    {dist:180, x:0.38, y:0.5, r:34, vx:0, hint:'A bit farther - same shot. Distance only shrinks the plate.'},
-    {dist:260, x:0.6, y:0.5, r:30, vx:0, hint:'Wind 3 now - watch the flag / HUD arrow. Aim a touch INTO the wind.'},
-    {dist:200, x:0.3, y:0.52, r:32, vx:0.035, hint:'It moves! Lead it slightly - fire where it is heading.'}
+    {dist:100, x:0.5, y:0.52, r:40, vx:0, hint:'📻 Ada: "First plate\'s close, Jack. Aim, hold BREATH, tap FIRE."'},
+    {dist:180, x:0.38, y:0.5, r:34, vx:0, hint:'📻 Ada: "Farther one now. Same shot — distance only shrinks the plate."'},
+    {dist:260, x:0.6, y:0.5, r:30, vx:0, hint:'📻 Ada: "Wind\'s up — watch my flag. Aim a touch INTO it."'},
+    {dist:200, x:0.3, y:0.52, r:32, vx:0.035, hint:'📻 Ada: "That one walks. Lead it — fire where it\'s heading."'}
   ];
   var d=defs[Math.min(stage,defs.length-1)];
   targets.push({type:'bull', dist:d.dist, x:d.x, y:d.y, r:d.r, vx:d.vx, life:30, maxLife:30, cardT:0, value:0});
@@ -713,8 +745,8 @@ function spawnTeachTarget(stage){
 function swayAmp(){ var a = 6+2.5*zoom; a*=curRifle().sway; if(owned('steadyGrip')) a*=0.75; if(holdingBreath&&!exhausted) a*=SWAY_BREATH_FLOOR; if(exhausted) a*=1.6; if(teachActive) a*=(teachStage===0?0.12:0.55); return a; }
 function swayAt(t){ var a=swayAmp(); var sx=Math.sin(t*1.3)*a + Math.sin(t*0.7+2)*a*0.4; var sy=Math.sin(t*1.7+1)*a*0.7; if(zoom>=4) { sx+=Math.sin(t*7)*1.6; sy+=Math.cos(t*7)*1.2; } return {x:sx,y:sy}; } /* heartbeat pulse at high zoom */
 
-function startMatch(){ save=loadSave(); storyActive=false; storyChapter=-1; hideStoryUI(); Snd.init(); if(premiumMode(curMode()) && !SG_FULL){ save.settings.mode='standard'; persist(); refreshModeUI(); popup('🔒 That range is in the Full Game — Standard Range round started', W/2, H*0.3, '#ffd166', 20); } if(curMode()==='satellite' && !satelliteUnlocked(save)){ save.settings.mode='standard'; persist(); refreshModeUI(); popup('Satellite locked — needs Expert grade or the Longbow', W/2, H*0.3, '#ff5d5d', 20); } score=0; round=1; combo=0; shots=0; teach = (save.best===0 && (save.meta.lifetime|0)===0 && curMode()==='standard'); teachActive=false; teachStage=0; teachHits=0; slowT=0; kickT=0; startRound(); document.getElementById('startModal').hidden=true; document.getElementById('endModal').hidden=true; state='play'; paused=false; }
-function startRound(){ timeLeft=60; ammo=5; boltT=0; reloadT=0; breath=100; exhausted=false; targets=[]; impacts=[]; spawnT=0; gustT=5+Math.random()*5; gustActive=0; satPending=[]; var baseWind = curMode()==='warzone' ? 8 : 6; wind=Math.round((Math.random()*baseWind-baseWind/2))*(1+round*0.5); wind=Math.max(-9,Math.min(9,wind)); if(wind===0) wind=2; windTimer=8;
+function startMatch(){ save=loadSave(); storyActive=false; storyChapter=-1; hideStoryUI(); Snd.init(); if(premiumMode(curMode()) && !SG_FULL){ save.settings.mode='standard'; persist(); refreshModeUI(); popup('🔒 That range is in the Full Game — Standard Range round started', W/2, H*0.3, '#ffd166', 20); } if(curMode()==='satellite' && !satelliteUnlocked(save)){ save.settings.mode='standard'; persist(); refreshModeUI(); popup('Satellite locked — needs Expert grade or the Longbow', W/2, H*0.3, '#ff5d5d', 20); } score=0; round=1; combo=0; shots=0; teach = (!save.taught && save.best===0 && (save.meta.lifetime|0)===0 && curMode()==='standard'); teachActive=false; teachStage=0; teachHits=0; slowT=0; kickT=0; hitStopT=0; falling=[]; startRound(); document.getElementById('startModal').hidden=true; document.getElementById('modesModal').hidden=true; document.getElementById('endModal').hidden=true; state='play'; paused=false; }
+function startRound(){ timeLeft=60; ammo=5; boltT=0; reloadT=0; breath=100; exhausted=false; targets=[]; impacts=[]; spawnT=0; gustT=5+Math.random()*5; gustActive=0; satPending=[]; roundStartScore=score; shooterShowT=performance.now()/1000; var baseWind = curMode()==='warzone' ? 8 : 6; wind=Math.round((Math.random()*baseWind-baseWind/2))*(1+round*0.5); wind=Math.max(-9,Math.min(9,wind)); if(wind===0) wind=2; windTimer=8;
   teachActive = (teach && round===1); if(teachActive){ teachStage=0; teachHits=0; wind=0; }
   if(curMode()==='satellite'){ satStrikes=8; ammo=satStrikes; satBuildings=[]; var nb=6+round; for(var bi=0;bi<nb;bi++) satBuildings.push({x:0.08+Math.random()*0.8,y:0.12+Math.random()*0.7,w:0.09+Math.random()*0.1,h:0.08+Math.random()*0.1}); satZones=[]; for(var zi=0;zi<2;zi++) satZones.push({x:0.15+Math.random()*0.7,y:0.2+Math.random()*0.6,r:0.055,label:'NO-STRIKE'}); for(var si=0;si<4+round;si++) newSatTarget(); }
   else if(teachActive){ spawnTeachTarget(0); }
@@ -722,14 +754,22 @@ function startRound(){ timeLeft=60; ammo=5; boltT=0; reloadT=0; breath=100; exha
 function newSatTarget(){ var t={type:'sat', x:0.1+Math.random()*0.8, y:0.15+Math.random()*0.65, wx:0.1+Math.random()*0.8, wy:0.15+Math.random()*0.65, r:0.035, speed:0.03+Math.random()*0.035, value:100+Math.round(Math.random()*4)*50, life:20+Math.random()*10, dist:300}; targets.push(t); }
 function designateStrike(nx,ny,nowS){ if(satStrikes<=0){ popup('NO STRIKES LEFT',W/2,H*0.4,'#ff5d5d',24); return; } satStrikes--; ammo=satStrikes; satPending.push(makePendingStrike(nx,ny,nowS)); Snd.beep(); popup('STRIKE CALLED IN…', nx*W, ny*H-24, '#aef', 18); }
 function resolveSatPending(nowS){ for(var i=satPending.length-1;i>=0;i--){ var st=satPending[i]; if(nowS>=st.at){ satPending.splice(i,1); var res=resolveStrike(st,targets,satZones); Snd.boom(); for(var k=0;k<14;k++) addParticle({x:st.x*W,y:st.y*H,vx:(Math.random()-0.5)*6,vy:(Math.random()-0.5)*6,life:0.6,c:'#ffb347',r:3}); impacts.push({x:st.x*W,y:st.y*H,life:2,label:'sat'}); if(res.noStrike && res.hits.length===0){ score=Math.max(0,score-150); combo=0; popup('NO-STRIKE ZONE! −150',st.x*W,st.y*H-30,'#ff5d5d',24); } else if(res.hits.length){ res.hits.forEach(function(ht){ targets.splice(targets.indexOf(ht),1); combo++; var pts=Math.round(ht.value*comboMult(combo)/2); score+=pts; popup('SIGNATURE DOWN +'+pts, st.x*W, st.y*H-30,'#7CFC98',22); }); } else { combo=0; popup('MISS — target moved on',st.x*W,st.y*H-30,'#ccc',18); } } } }
-function endRound(){ if(round>=3){ endMatch(); } else { round++; popup('ROUND '+round, W/2,H*0.3,'#ffd166',34); Snd.roundSnd(); startRound(); } }
+function endRound(){ if(round>=3){ endMatch(); } else { var gained=score-roundStartScore; round++; popup('ROUND '+round+' · +'+gained+' last round', W/2,H*0.3,'#ffd166',32); Snd.roundSnd(); startRound(); } }
 function endMatch(){
   state='over';
   var marks=Math.floor(score/10); if(owned('goldenEye')) marks=Math.floor(marks*1.25);
-  save.meta.bank+=marks; save.meta.lifetime+=marks; if(score>save.best) save.best=score; persist();
-  Snd.gradeSnd();
-  document.getElementById('endText').textContent='Score '+score+' · Grade: '+gradeFor(score)+' · Career grade: '+playerGrade(save)+' · +'+marks+' Marks banked (bank never resets). Best: '+save.best+' · Convert Marks to Gold in the 🏦 Bank (Store).';
+  save.meta.bank+=marks; save.meta.lifetime+=marks; if(score>save.best) save.best=score; save.taught=true; persist();
   document.getElementById('endModal').hidden=false; syncHud();
+  /* round-end payoff: the score tallies up, THEN the grade lands with its fanfare */
+  var endEl=document.getElementById('endText');
+  var finalScore=score, finalMarks=marks, finalBest=save.best, finalGrade=gradeFor(score), finalCareer=playerGrade(save);
+  var tallyTick=0;
+  if(window._tallyInt) clearInterval(window._tallyInt);
+  window._tallyInt=setInterval(function(){
+    tallyTick++; var k=Math.min(1,tallyTick/30); var e=1-Math.pow(1-k,3); /* ~0.9s count-up at 30ms ticks */
+    endEl.textContent='Score '+Math.round(finalScore*e)+' · +'+Math.round(finalMarks*e)+' Marks banked (bank never resets). Best: '+finalBest+' · Convert Marks to Gold in the 🏦 Bank (Store).';
+    if(k>=1){ clearInterval(window._tallyInt); window._tallyInt=null; endEl.textContent='Score '+finalScore+' · Grade: '+finalGrade+' · Career grade: '+finalCareer+' · +'+finalMarks+' Marks banked (bank never resets). Best: '+finalBest+' · Convert Marks to Gold in the 🏦 Bank (Store).'; Snd.gradeSnd(); }
+  },30);
 }
 function popup(txt,x,y,c,sz){ popups.push({txt:txt,x:x,y:y,c:c||'#fff',sz:sz||22,life:1.2}); if(popups.length>12) popups.shift(); }
 function reload(){ if(curMode()==='satellite') return; if(reloadT>0||ammo===5) return; reloadT=1.6; Snd.reloadSnd(); }
@@ -749,16 +789,16 @@ function fire(now){
      the impact lands downwind of the crosshair, so you aim INTO the wind, as the tutorial teaches. */
   var sc=zoom/2, shx=(0.5-aimX)*W, shy=(0.5-aimY)*H; /* full-field pan (rescue): the old half-shift capped the view centre to the middle half of the field, so targets spawning in the outer quarters could never be centred at all */
   /* nearest target within its padded radius wins; CEASE FIRE boards keep their exact visual radius. Also track the nearest miss for near/far classification. */
-  var hit=null, hitNorm=1e9, nearNorm=1e9, nearDx=0, nearDy=0, pad=hitPad(), nearIx=cx, hitIx=cx;
+  var hit=null, hitNorm=1e9, nearNorm=1e9, nearDx=0, nearDy=0, pad=hitPad(), nearIx=cx, hitIx=cx, nearT=null, hitSx=cx, hitSy=cy;
   targets.forEach(function(t){
     var sx=W/2+sc*((t.x*W)+shx-W/2), sy=H/2+sc*((t.y*H)+shy-H/2);
     var tr=t.r*devicePixelRatio*sc;
     var drift=windDriftPx(effWind()*curRifle().wind,t.dist)*sc*devicePixelRatio*0.35;
     var tix=cx+drift;
     var d=Math.hypot(tix-sx, cy-sy);
-    if(d/tr<nearNorm){ nearNorm=d/tr; nearDx=tix-sx; nearDy=cy-sy; nearIx=tix; }
+    if(d/tr<nearNorm){ nearNorm=d/tr; nearDx=tix-sx; nearDy=cy-sy; nearIx=tix; nearT=t; }
     var lim = t.type==='noshoot' ? tr : tr*pad;
-    if(d<lim && d/tr<hitNorm){ hit=t; hitNorm=d/tr; hitIx=tix; }
+    if(d<lim && d/tr<hitNorm){ hit=t; hitNorm=d/tr; hitIx=tix; hitSx=sx; hitSy=sy; }
   });
   /* Impact marker in WORLD coords (markers render inside the scope transform): invert the transform on
      the true impact point, wind drift included, so the X teaches where the bullet really went. */
@@ -768,11 +808,14 @@ function fire(now){
   for(var i=0;i<10;i++) addParticle({x:cx,y:cy,vx:(Math.random()-0.5)*3,vy:-Math.random()*2-0.5,life:0.5,c:'#d8c9a0',r:2+Math.random()*3});
   for(var f=0;f<6;f++) addParticle({x:W/2+(Math.random()-0.5)*30,y:H-4,vx:(Math.random()-0.5)*2,vy:-Math.random()*3-1,life:0.25,c:'#ffb347',r:2+Math.random()*2}); /* muzzle flash */
   impacts.push({x:wx,y:wy,life:IMPACT_LIFE_S,label:hit?hit.type:'miss'}); if(impacts.length>20) impacts.shift();
-  if(!hit){ combo=0;
+  if(!hit){ var brokeStreak=combo; combo=0;
+    if(nearT && nearNorm<=1.8){ if(storyActive && nearT.type==='bad') nearT.duck=1.4; else if(nearT.type!=='bad' && nearT.type!=='civ') nearT.wob=1; } /* near miss: story men duck, plates wobble */
     if(nearNorm<=1.8){ Snd.whoosh(); var dir=Math.abs(nearDx)>=Math.abs(nearDy) ? (nearDx<0?'LEFT':'RIGHT') : (nearDy<0?'HIGH':'LOW'); popup('MISS \u2014 '+dir+' \u00b7 CLOSE!',cx,cy-30,'#ffd166',20); }
     else { Snd.thud(); popup('MISS',cx,cy-30,'#ccc',20); }
+    if(brokeStreak>=3){ Snd.thud(); popup('STREAK OVER',cx,cy-58,'#ffb3b3',17); }
     return; }
   targets.splice(targets.indexOf(hit),1);
+  falling.push({x:hit.x, y:hit.y, r:hit.r, type:hit.type, kind:(hit.type==='bad'||hit.type==='civ')?'person':null, color:hit.color, skin:hit.skin, rot:0, vr:(hit.type==='bad'?1.1:(Math.random()<0.5?-1:1)*(2.5+Math.random()*2)), vy:0, life:0.75}); /* spin-and-fall reaction */
   if(storyActive){ storyResolve(hit); return; }
   if(hit.type==='noshoot'){ score=Math.max(0,score-150); combo=0; Snd.buzz(); popup('\u26d4 CEASE FIRE \u2014 NO-SHOOT! \u2212150',cx,cy-34,'#ff5d5d',26); return; }
   var graze = hitNorm>1.0;
@@ -781,12 +824,21 @@ function fire(now){
   var basePts = hit.type==='gold'?300 : hit.type==='vehicle'? hit.value||220 : rs.pts;
   var pts=Math.round(basePts * distMult(hit.dist) * comboMult(combo) / 4 * modeScoreMult(curMode()));
   score+=pts;
+  /* STREAK BONUS (substance): every 5-hit streak pays a bonus that grows with
+     the streak — 125 at x5, 250 at x10, 375 at x15 — and grants +2s on the
+     round clock, so a hot hand literally buys time. */
+  if(combo>0 && combo%5===0){ var streakBonus=25*combo; score+=streakBonus; if(!storyActive) timeLeft=Math.min(60,timeLeft+2); popup('🔥 STREAK ×'+combo+' — +'+streakBonus+' bonus, +2s!', W/2, H*0.3, '#ffd166', 26); }
   if(graze) Snd.grazeSnd();
-  Snd.ping(graze?820:(hitNorm<=0.25?2100:hitNorm<=0.55?1700:hitNorm<=0.85?1400:1120)); /* distinct hit ping by ring: bullseye/inner/outer/edge; graze lowest */
-  if(hit.type==='gold') slowT=0.6; /* kill-cam slow-mo ONLY on golden kills, 0.6s */
-  popup((hit.type==='gold'?'GOLDEN PLATE':hit.type==='vehicle'?'TRUCK DOWN':graze?'GRAZE':rs.label)+' +'+pts+(combo>1?' \u00d7'+combo:''), cx, cy-34, hit.type==='gold'?'#ffd700':'#7CFC98', 24);
-  for(var j=0;j<16;j++) addParticle({x:cx,y:cy,vx:(Math.random()-0.5)*5,vy:(Math.random()-0.5)*5,life:0.6,c:'#ffd166',r:2});
-  if(teachActive){ teachHits++; if(teachHits>=4){ teachActive=false; popups.push({txt:'Basics down \u2014 the full range is live: wind, movers, golden plates, CEASE FIRE boards.',x:W/2,y:H*0.24,c:'#7CFC98',sz:20,life:3}); } else { teachStage=teachHits; if(teachStage===2) wind=3; spawnTeachTarget(teachStage); } }
+  Snd.clang(graze?900:(hitNorm<=0.25?2500:hitNorm<=0.55?2000:hitNorm<=0.85?1600:1200), graze?0.12:0.2); /* metallic clang scaled by ring quality */
+  Snd.ping(Math.round((graze?820:(hitNorm<=0.25?2100:hitNorm<=0.55?1700:hitNorm<=0.85?1400:1120)) * (1+Math.min(combo,10)*0.045))); /* hit-marker ping by ring, pitch climbs with the streak */
+  if(combo===3) popup('3 IN A ROW!', W/2, H*0.28, '#ffd166', 24);
+  if(hitNorm<=0.25){ hitStopT=0.22; slowT=Math.max(slowT,0.7); } /* bullseye: hit-stop freeze, then the kill-cam */
+  else if(hit.type==='gold') slowT=Math.max(slowT,0.6); /* kill-cam slow-mo on golden kills */
+  if(timeLeft<=3) slowT=Math.max(slowT,0.5); /* final-seconds drama */
+  popup((hit.type==='gold'?'GOLDEN PLATE':hit.type==='vehicle'?'TRUCK DOWN':graze?'GRAZE':rs.label)+' +'+pts+(combo>1?' \u00d7'+combo:''), hitSx, hitSy-40, hit.type==='gold'?'#ffd700':'#7CFC98', 24);
+  for(var j=0;j<12;j++) addParticle({x:hitSx,y:hitSy,vx:(Math.random()-0.5)*4,vy:(Math.random()-0.5)*4,life:0.55,c:'#d8c9a0',r:2+Math.random()*3}); /* impact dust at the true ballistic point */
+  for(var s2=0;s2<10;s2++) addParticle({x:hitSx,y:hitSy,vx:(Math.random()-0.5)*8,vy:(Math.random()-0.5)*8,life:0.4,c:Math.random()<0.5?'#ffd166':'#fff3b0',r:1.5+Math.random()*1.5}); /* sparks */
+  if(teachActive){ teachHits++; if(teachHits>=4){ teachActive=false; save.taught=true; persist(); popups.push({txt:'📻 Ada: "Basics down, Jack. The whole range is yours now."',x:W/2,y:H*0.24,c:'#7CFC98',sz:20,life:3}); } else { teachStage=teachHits; if(teachStage===2) wind=3; spawnTeachTarget(teachStage); } }
 }
 function toggleZoom(){ Snd.zoomSnd(); var zs=curRifle().zooms; var ix=zs.indexOf(zoom); zoom=zs[(ix+1)%zs.length]; if(ix<0) zoom=zs[0]; document.getElementById('zoomLbl').textContent='Zoom '+zoom+'× ('+curRifle().name+') — Z / wheel to cycle'; }
 function setPause(p){ if(state!=='play') return; paused=p; if(paused) popup('PAUSED',W/2,H/2,'#fff',36); }
@@ -846,6 +898,10 @@ function draw(now){
     ctx.fillStyle='#5d6644'; ctx.fillRect(W*0.55,H*0.58,W*0.07,H*0.045); ctx.fillStyle='#222'; ctx.beginPath(); ctx.arc(W*0.565,H*0.63,5*devicePixelRatio,0,7); ctx.arc(W*0.605,H*0.63,5*devicePixelRatio,0,7); ctx.fill();
     if(gustActive>0){ ctx.fillStyle='rgba(232,201,138,.35)'; for(var di=0;di<24;di++) ctx.fillRect(Math.random()*W, H*0.3+Math.random()*H*0.5, 14*devicePixelRatio, 2); }
   }
+  if(gustActive>0 && mode!=='warzone'){ /* gust tell on the calm ranges too: grass and dust streak sideways, with the flag below */
+    ctx.fillStyle=mode==='night'?'rgba(180,255,190,.20)':'rgba(255,255,255,.22)';
+    for(var gi2=0;gi2<18;gi2++) ctx.fillRect(Math.random()*W, H*0.35+Math.random()*H*0.5, (10+Math.random()*16)*devicePixelRatio, Math.max(1,1.5*devicePixelRatio));
+  }
   /* scope view: darkened outside circle */
   var cx=W/2, cy=H/2, R=Math.min(W,H)*0.46;
   ctx.save(); ctx.beginPath(); ctx.arc(cx,cy,R,0,7); ctx.clip();
@@ -860,10 +916,11 @@ function draw(now){
   targets.forEach(function(tg){ var sx2=cx+(zoom/2)*((tg.x*W)+(0.5-aimX)*W-cx), sy2=cy+(zoom/2)*((tg.y*H)+(0.5-aimY)*H-cy); var dd=Math.hypot(sx2-cx,sy2-cy); if(dd<aimedD){ aimedD=dd; aimedTg=tg; } });
   targets.forEach(function(tg){
     var tx=tg.x*W, ty=tg.y*H, tr=tg.r*devicePixelRatio;
+    if(tg.wob>0 && tg.type!=='bad' && tg.type!=='civ') tx+=Math.sin(t*42+tg.x*20)*3*devicePixelRatio*tg.wob; /* grazed plates wobble on their post */
     if(tg.type!=='bad'&&tg.type!=='civ'){ ctx.fillStyle='#8a6d3b'; ctx.fillRect(tx-3,ty,tr*0+6, H*0.1); /* post */ }
     if(tg.type==='bad'||tg.type==='civ'){
       /* story person: identified by clothing colour and hat, exactly as Ada briefed - never pre-marked as a target */
-      var pw=tr*0.52, ph=tr*1.05;
+      var pw=tr*0.52, ph=tr*1.05*(tg.duck>0?0.74:1); /* a near miss makes him duck */
       ctx.fillStyle='rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(tx,ty+ph*0.98,pw*1.15,tr*0.12,0,0,7); ctx.fill(); /* ground shadow */
       ctx.fillStyle=tg.pants||'#2e2a26'; ctx.fillRect(tx-pw*0.62,ty+ph*0.25,pw*0.5,ph*0.72); ctx.fillRect(tx+pw*0.12,ty+ph*0.25,pw*0.5,ph*0.72); /* legs */
       ctx.fillStyle=tg.color; ctx.beginPath(); ctx.moveTo(tx-pw,ty+ph*0.32); ctx.lineTo(tx-pw*0.82,ty-ph*0.42); ctx.quadraticCurveTo(tx,ty-ph*0.58,tx+pw*0.82,ty-ph*0.42); ctx.lineTo(tx+pw,ty+ph*0.32); ctx.closePath(); ctx.fill(); /* coat */
@@ -898,10 +955,17 @@ function draw(now){
   });
   /* impact markers */
   impacts.forEach(function(im){ ctx.strokeStyle='#ffeb3b'; ctx.beginPath(); ctx.moveTo(im.x-8,im.y-8); ctx.lineTo(im.x+8,im.y+8); ctx.moveTo(im.x+8,im.y-8); ctx.lineTo(im.x-8,im.y+8); ctx.stroke(); });
+  /* spin-and-fall: hit plates (and story men) react before they vanish */
+  falling.forEach(function(f){ var fx=f.x*W, fy=f.y*H, fr=f.r*devicePixelRatio; ctx.save(); ctx.globalAlpha=Math.max(0,Math.min(1,f.life/0.75)); ctx.translate(fx,fy); ctx.rotate(f.rot);
+    if(f.kind==='person'){ var fpw=fr*0.52, fph=fr*1.05; ctx.fillStyle=f.color||'#555'; ctx.beginPath(); ctx.moveTo(-fpw,fph*0.32); ctx.lineTo(-fpw*0.82,-fph*0.42); ctx.quadraticCurveTo(0,-fph*0.58,fpw*0.82,-fph*0.42); ctx.lineTo(fpw,fph*0.32); ctx.closePath(); ctx.fill(); ctx.fillStyle=f.skin||'#d9a066'; ctx.beginPath(); ctx.arc(0,-fph*0.68,fr*0.21,0,7); ctx.fill(); }
+    else if(f.type==='vehicle'){ ctx.fillStyle='#5d6644'; ctx.fillRect(-fr*1.5,-fr*0.55,fr*3,fr*0.95); ctx.fillStyle='#191919'; [-1,1].forEach(function(sgn){ ctx.beginPath(); ctx.arc(sgn*fr*0.95,fr*0.48,fr*0.3,0,7); ctx.fill(); }); }
+    else if(f.type==='noshoot'){ ctx.fillStyle='#c1272d'; ctx.fillRect(-fr,-fr*0.7,fr*2,fr*1.4); }
+    else { var fcols=f.type==='gold'?['#ffd700','#fff3b0','#ffd700','#b8860b']:['#f7f3e8','#d92b2b','#f7f3e8','#d92b2b']; for(var fi=3;fi>=0;fi--){ ctx.fillStyle=fcols[fi]; ctx.beginPath(); ctx.arc(0,0,fr*(0.3+fi*0.23),0,7); ctx.fill(); } }
+    ctx.restore(); });
   ctx.restore();
-  /* wind flag */
+  /* wind flag: reads the EFFECTIVE wind (gusts included) and flutters hard in a gust */
   ctx.fillStyle='#333'; ctx.fillRect(W*0.08,H*0.3,3,H*0.18);
-  ctx.fillStyle='#ff8c42'; ctx.beginPath(); var fl=Math.abs(wind)*8*devicePixelRatio; ctx.moveTo(W*0.08,H*0.3); ctx.lineTo(W*0.08+(wind>=0?fl:-fl),H*0.3+8); ctx.lineTo(W*0.08,H*0.3+16); ctx.fill();
+  ctx.fillStyle='#ff8c42'; ctx.beginPath(); var ew=effWind(); var fl=Math.abs(ew)*8*devicePixelRatio; var flut=gustActive>0?Math.sin(t*26)*3*devicePixelRatio:Math.sin(t*7)*1*devicePixelRatio; ctx.moveTo(W*0.08,H*0.3); ctx.lineTo(W*0.08+(ew>=0?fl:-fl),H*0.3+8+flut); ctx.lineTo(W*0.08,H*0.3+16); ctx.fill();
   ctx.restore();
   /* dark outside scope + glint */
   ctx.fillStyle='rgba(0,0,0,.82)'; ctx.beginPath(); ctx.rect(0,0,W,H); ctx.arc(cx,cy,R,0,7,true); ctx.fill();
@@ -909,6 +973,7 @@ function draw(now){
   /* glass tint + inner vignette + machined metal rim */
   var glass=ctx.createRadialGradient(cx,cy,R*0.2,cx,cy,R); glass.addColorStop(0,mode==='night'?'rgba(140,255,170,.07)':'rgba(190,225,255,.06)'); glass.addColorStop(0.75,'rgba(0,0,0,0)'); glass.addColorStop(1,'rgba(0,0,0,.34)'); ctx.fillStyle=glass; ctx.beginPath(); ctx.arc(cx,cy,R,0,7); ctx.fill();
   var rim=ctx.createLinearGradient(cx-R,cy-R,cx+R,cy+R); rim.addColorStop(0,'#5a6068'); rim.addColorStop(0.5,'#1c1e22'); rim.addColorStop(1,'#484e56'); ctx.strokeStyle=rim; ctx.lineWidth=Math.max(3,5*devicePixelRatio); ctx.beginPath(); ctx.arc(cx,cy,R+2,0,7); ctx.stroke(); ctx.lineWidth=1;
+  if(heartPulse>0){ ctx.save(); ctx.strokeStyle='rgba(255,60,60,'+(0.35*heartPulse)+')'; ctx.lineWidth=10*devicePixelRatio; ctx.beginPath(); ctx.arc(cx,cy,R-6*devicePixelRatio,0,7); ctx.stroke(); ctx.restore(); } /* heartbeat you can SEE at the scope's edge */
   /* reticle with sway */
   var sw=swayAt(t), rx=cx+sw.x, ry=cy+sw.y-kickT*kickT*12*devicePixelRatio; /* scope kick on firing, decays in ~170ms */
   ctx.strokeStyle='#111'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(cx,cy,R,0,7); ctx.stroke();
@@ -925,6 +990,19 @@ function draw(now){
   popups.forEach(function(p){ ctx.globalAlpha=Math.min(1,p.life); ctx.fillStyle=p.c; ctx.font='bold '+p.sz*devicePixelRatio+'px sans-serif'; ctx.textAlign='center'; ctx.fillText(p.txt,p.x,p.y); }); ctx.globalAlpha=1;
   if(reloadT>0){ ctx.fillStyle='#fff'; ctx.font='bold 26px sans-serif'; ctx.textAlign='center'; ctx.fillText('RELOADING…',cx,cy+R*0.6); }
   if(paused){ ctx.fillStyle='rgba(0,0,0,.5)'; ctx.fillRect(0,0,W,H); ctx.fillStyle='#fff'; ctx.font='bold 36px sans-serif'; ctx.textAlign='center'; ctx.fillText('PAUSED',cx,cy); }
+  /* SEE THE SHOOTER: a brief over-the-shoulder frame as each round/chapter begins - Jack's silhouette
+     in the bottom-left corner, rifle up, gone inside 2.4s and never over the scope while aiming. */
+  var shAge=t-shooterShowT;
+  if(state==='play' && shAge>=0 && shAge<2.4){
+    var shA=shAge>1.9?(2.4-shAge)/0.5:1; ctx.save(); ctx.globalAlpha=Math.max(0,Math.min(1,shA));
+    var swd=Math.min(W,H)*0.36;
+    ctx.fillStyle='rgba(255,240,200,.92)'; ctx.font='700 '+Math.max(11,swd*0.075)+'px system-ui'; ctx.textAlign='left'; ctx.fillText('JACK "LONGSHOT" MERCER', swd*0.05, H-swd*0.58);
+    ctx.fillStyle='rgba(14,12,9,.94)'; ctx.beginPath(); ctx.arc(swd*0.33, H-swd*0.31, swd*0.155, 0, 7); ctx.fill(); /* head */
+    ctx.fillStyle='#4a3826'; ctx.fillRect(swd*0.13, H-swd*0.475, swd*0.40, swd*0.045); /* hat brim */
+    ctx.fillStyle='rgba(14,12,9,.94)'; ctx.beginPath(); ctx.moveTo(0,H); ctx.quadraticCurveTo(swd*0.28, H-swd*0.52, swd*0.88, H-swd*0.33); ctx.lineTo(swd*1.02, H); ctx.closePath(); ctx.fill(); /* shoulder mass */
+    ctx.strokeStyle='rgba(8,8,8,.95)'; ctx.lineWidth=Math.max(3,swd*0.045); ctx.beginPath(); ctx.moveTo(swd*0.52, H-swd*0.35); ctx.lineTo(swd*1.08, H-swd*0.80); ctx.stroke(); /* rifle barrel toward the field */
+    ctx.restore();
+  }
 }
 function syncHud(){
   document.getElementById('hScore').textContent=score;
@@ -939,17 +1017,33 @@ function syncHud(){
   document.getElementById('hRifle').textContent=curRifle().name;
   document.getElementById('btnMute').textContent=save.settings.muted?'🔇 Muted':'🔊 Sound';
   if(curMode()==='satellite' && !storyActive) document.getElementById('hAmmo').textContent=satStrikes+' strikes';
+  var skb=document.getElementById('btnSkipTeach'); if(skb) skb.hidden=!teachActive; /* the lesson's one-tap exit, offered only while it runs */
   document.getElementById('hLevel').textContent=levelFor(save.meta.lifetime);
   document.getElementById('hBest').textContent=save.best;
   document.getElementById('breathBar').style.width=Math.max(0,breath)+'%';
 }
 function loop(now){
   requestAnimationFrame(loop);
-  var dt=Math.min(0.05,(now-lastT)/1000||0); lastT=now;
-  if(slowT>0){ slowT-=dt; dt*=0.35; } /* brief kill-cam slow-mo, golden kills only */
+  var rawDt=Math.min(0.05,(now-lastT)/1000||0); lastT=now;
+  var dt=rawDt;
+  if(hitStopT>0){ hitStopT-=rawDt; dt=rawDt*0.06; } /* hit-stop: a near-freeze beat on bullseyes */
+  else if(slowT>0){ slowT-=rawDt; dt*=0.35; } /* kill-cam slow-mo: golden kills, bullseyes, final seconds */
+  heartPulse=Math.max(0,heartPulse-rawDt*2.4);
   kickT=Math.max(0,kickT-dt*6);
   roundRamp=0.7+0.3*Math.max(0,Math.min(1,1-timeLeft/60)); /* sawtooth: every round opens at ~70% difficulty (breather after the last peak) and peaks at its end */
   if(state==='play'&&!paused){
+    /* teaching prompts: dismiss on the correct action, then offer the next */
+    teachPromptTick(rawDt);
+    if(teachKey==='aim' && (Math.abs(aimX-teachAimX)>0.03 || Math.abs(aimY-teachAimY)>0.03)) teachPromptDone('aim');
+    else if(teachKey==='fire' && shots>teachShots) teachPromptDone('fire');
+    else if(teachKey==='breath' && holdingBreath) teachPromptDone('breath');
+    else if(teachKey==='reload' && (reloadT>0 || ammo===5)) teachPromptDone('reload');
+    if(!teachKey && curMode()!=='satellite'){
+      if(ammo<=0 && !save.teachMap.reload) teachPrompt('reload','Tap RELOAD');
+      else if(!save.teachMap.aim && targets.length) teachPrompt('aim','Drag AIM stick to aim');
+      else if(!save.teachMap.fire) teachPrompt('fire','Tap FIRE');
+      else if(!save.teachMap.breath) teachPrompt('breath','Hold BREATH to steady');
+    }
     timeLeft-=dt; if(timeLeft<=0){ if(storyActive) storyFail('time'); else endRound(); }
     boltT=Math.max(0,boltT-dt); reloadT=Math.max(0,reloadT-dt); if(reloadT>0&&reloadT-dt<=0) {}
     if(reloadT===0&&window._wasReloading){ ammo=5; window._wasReloading=false; }
@@ -960,17 +1054,18 @@ function loop(now){
     breath=Math.min(breath,maxB);
     var wMax = curMode()==='warzone'?9:6;
     windTimer-=dt; if(windTimer<=0){ windTimer=8; if(!teachActive && !storyActive){ wind=Math.max(-wMax,Math.min(wMax, wind+Math.round(Math.random()*(curMode()==='warzone'?6:4)-(curMode()==='warzone'?3:2)))); if(!wind) wind=1; } }
-    if(curMode()==='warzone'){ gustT-=dt; if(gustT<=0 && gustActive<=0){ gustActive=1.6; gustWind=(Math.random()<0.5?-1:1)*(3+Math.round(Math.random()*3)); gustT=6+Math.random()*7; popup('💨 DUST GUST — flag snap!', W/2, H*0.22, '#a34d12', 22); Snd.windLevel(effWind()); } if(gustActive>0) gustActive-=dt; }
+    if(!storyActive && !teachActive && curMode()!=='satellite'){ gustT-=dt; if(gustT<=0 && gustActive<=0){ var warG=curMode()==='warzone'; gustActive=1.6; gustWind=(Math.random()<0.5?-1:1)*(warG?(3+Math.round(Math.random()*3)):(2+Math.round(Math.random()*2))); gustT=warG?6+Math.random()*7:9+Math.random()*8; popup(warG?'💨 DUST GUST — flag snap!':'💨 GUST — watch the flag!', W/2, H*0.22, '#a34d12', 22); Snd.windLevel(effWind()); } if(gustActive>0) gustActive-=dt; }
     Snd.windLevel(effWind());
     if(holdingBreath&&!wasHolding) Snd.breath(true); if(!holdingBreath&&wasHolding) Snd.breath(false); wasHolding=holdingBreath;
-    if(zoom>=4 && curMode()!=='satellite'){ heartT-=dt; if(heartT<=0){ heartT=0.85; Snd.heart(); } }
+    if(zoom>=4 && curMode()!=='satellite'){ heartT-=dt; if(heartT<=0){ var bf=breath/(owned('bigLungs')?150:100); heartT=holdingBreath?(1.0-0.55*(1-bf)):0.95; Snd.heart(holdingBreath?1+(1-bf)*0.9:1); heartPulse=1; } } /* the beat quickens and swells as your breath runs out */
     if(curMode()==='satellite' && !storyActive){
       resolveSatPending(now/1000);
       satSpawnT-=dt; if(satSpawnT<=0){ satSpawnT=2.6; if(targets.length<5+round) newSatTarget(); }
       targets.forEach(function(tg){ tg.life-=dt; var dx=tg.wx-tg.x, dy=tg.wy-tg.y, dd=Math.hypot(dx,dy); if(dd<0.01){ tg.wx=0.1+Math.random()*0.8; tg.wy=0.15+Math.random()*0.65; } else { tg.x+=dx/dd*tg.speed*dt; tg.y+=dy/dd*tg.speed*dt; } });
     } else {
     if(!storyActive){ spawnT-=dt; if(spawnT<=0){ spawnT=Math.max(0.7,(1.8-round*0.3)/roundRamp); if(teachActive){ if(targets.length===0) spawnTeachTarget(teachStage); } else if(targets.length<5+round) newTarget(); } }
-    targets.forEach(function(tg){ tg.life-=dt; tg.x+=tg.vx*dt; if(tg.x<0.06||tg.x>0.94) tg.vx*=-1; });
+    targets.forEach(function(tg){ tg.life-=dt; tg.x+=tg.vx*dt; if(tg.x<0.06||tg.x>0.94) tg.vx*=-1; if(tg.wob>0) tg.wob=Math.max(0,tg.wob-dt*1.4); if(tg.duck>0) tg.duck=Math.max(0,tg.duck-dt); });
+    falling.forEach(function(f){ f.rot+=f.vr*dt; f.vy+=1.6*dt; f.y+=f.vy*dt; f.life-=dt; }); falling=falling.filter(function(f){ return f.life>0; });
     }
     targets=targets.filter(function(tg){ return tg.life>0; });
     particles.forEach(function(p){ p.x+=p.vx; p.y+=p.vy; p.life-=dt; }); particles=particles.filter(function(p){return p.life>0;});
@@ -1009,7 +1104,55 @@ bb.addEventListener('touchstart',function(e){e.preventDefault();holdingBreath=tr
 bb.addEventListener('touchend',function(){holdingBreath=false;});
 bb.addEventListener('mousedown',function(){holdingBreath=true;}); bb.addEventListener('mouseup',function(){holdingBreath=false;});
 document.addEventListener('click',function(e){ if(e.target&&e.target.closest&&e.target.closest('button')) Snd.ui(); },true);
-document.getElementById('btnStart').addEventListener('click',startMatch);
+/* ===== SEE THE SHOOTER + STORY BEFORE SHOOTING (Christopher 2026-11-30) =====
+   Jack Mercer is drawn with the game's own flat canvas art - no new assets. */
+function drawJackFigure(c,x,y,s){ /* standing figure, feet at (x,y), s = height in px */
+  var u=s/100; c.save(); c.translate(x,y);
+  c.fillStyle='#3a3f35'; c.fillRect(-14*u,-38*u,11*u,38*u); c.fillRect(4*u,-38*u,11*u,38*u); /* legs */
+  c.fillStyle='#241d16'; c.fillRect(-16*u,-4*u,15*u,4*u); c.fillRect(3*u,-4*u,15*u,4*u); /* boots */
+  c.fillStyle='#6b543a'; c.beginPath(); c.moveTo(-17*u,-40*u); c.lineTo(-13*u,-82*u); c.quadraticCurveTo(0,-88*u,13*u,-82*u); c.lineTo(17*u,-40*u); c.closePath(); c.fill(); /* coat */
+  c.fillStyle='#2e2418'; c.fillRect(-15*u,-52*u,30*u,4*u); /* belt */
+  c.strokeStyle='#2e2418'; c.lineWidth=3*u; c.beginPath(); c.moveTo(-12*u,-80*u); c.lineTo(12*u,-54*u); c.stroke(); /* strap */
+  c.fillStyle='#d9a066'; c.beginPath(); c.arc(0,-92*u,8*u,0,7); c.fill(); /* head */
+  c.fillStyle='#4a3826'; c.fillRect(-13*u,-99*u,26*u,3*u); c.beginPath(); c.arc(0,-98*u,7.5*u,Math.PI,0); c.fill(); /* hat */
+  c.strokeStyle='#5a4632'; c.lineWidth=4.6*u; c.beginPath(); c.moveTo(2*u,-52*u); c.lineTo(13*u,-69*u); c.stroke(); /* rifle stock */
+  c.strokeStyle='#2b2b2b'; c.lineWidth=3.2*u; c.beginPath(); c.moveTo(11*u,-66*u); c.lineTo(31*u,-97*u); c.stroke(); /* barrel */
+  c.strokeStyle='#6b543a'; c.lineWidth=6*u; c.beginPath(); c.moveTo(10*u,-78*u); c.lineTo(14*u,-64*u); c.stroke(); /* arm */
+  c.restore();
+}
+function drawRidgeScene(c,w,h){ /* the ridge at dawn: sky, sun, two ridge lines, Jack standing his post */
+  var g=c.createLinearGradient(0,0,0,h); g.addColorStop(0,'#f7b267'); g.addColorStop(0.55,'#e2725b'); g.addColorStop(1,'#7a4a3a');
+  c.fillStyle=g; c.fillRect(0,0,w,h);
+  c.fillStyle='#ffe9b0'; c.beginPath(); c.arc(w*0.78,h*0.30,h*0.13,0,7); c.fill(); /* sun */
+  c.fillStyle='#8a5a44'; c.beginPath(); c.moveTo(0,h*0.62); c.quadraticCurveTo(w*0.3,h*0.5,w*0.62,h*0.60); c.quadraticCurveTo(w*0.85,h*0.66,w,h*0.58); c.lineTo(w,h); c.lineTo(0,h); c.closePath(); c.fill(); /* far ridge */
+  c.fillStyle='#4c3a28'; c.beginPath(); c.moveTo(0,h*0.80); c.quadraticCurveTo(w*0.35,h*0.68,w*0.7,h*0.78); c.quadraticCurveTo(w*0.9,h*0.83,w,h*0.80); c.lineTo(w,h); c.lineTo(0,h); c.closePath(); c.fill(); /* near ridge */
+  drawJackFigure(c, w*0.40, h*0.755, h*0.52);
+  c.fillStyle='rgba(255,240,200,.92)'; c.font='700 '+Math.round(h*0.075)+'px system-ui'; c.fillText('JACK "LONGSHOT" MERCER', w*0.06, h*0.16);
+  c.font=Math.round(h*0.055)+'px system-ui'; c.fillStyle='rgba(255,240,200,.75)'; c.fillText('Miller\'s Creek ridge — first light', w*0.06, h*0.245);
+}
+function drawCardArt(id){ var cv2=document.getElementById(id); if(!cv2) return; var c=cv2.getContext('2d'); if(c) drawRidgeScene(c, cv2.width, cv2.height); }
+function showIntro(){
+  var seen=!!save.introSeen;
+  document.getElementById('introFull').hidden=seen;
+  document.getElementById('introShort').hidden=!seen;
+  document.getElementById('btnIntroRead').hidden=!seen;
+  document.getElementById('btnIntroGo').textContent=seen?'Skip story ▸':'▶ To the ridge';
+  document.getElementById('startModal').hidden=true;
+  document.getElementById('introModal').hidden=false;
+  drawCardArt('introArt');
+}
+document.getElementById('btnIntroRead').addEventListener('click',function(){
+  document.getElementById('introFull').hidden=false; document.getElementById('introShort').hidden=true;
+  document.getElementById('btnIntroRead').hidden=true; document.getElementById('btnIntroGo').textContent='▶ To the ridge';
+});
+document.getElementById('btnIntroGo').addEventListener('click',function(){
+  save.introSeen=true; persist(); introHandled=true;
+  document.getElementById('introModal').hidden=true; startMatch();
+});
+document.getElementById('btnStart').addEventListener('click',function(){ if(!introHandled) showIntro(); else startMatch(); }); /* story before shooting: first tap shows Mercer's intro card, its button starts the match */
+document.getElementById('btnModes').addEventListener('click',function(){ document.getElementById('startModal').hidden=true; document.getElementById('modesModal').hidden=false; });
+document.getElementById('btnModesClose').addEventListener('click',function(){ document.getElementById('modesModal').hidden=true; if(state!=='play') document.getElementById('startModal').hidden=false; });
+document.getElementById('btnSkipTeach').addEventListener('click',function(){ if(!teachActive) return; teachActive=false; teach=false; save.taught=true; persist(); targets=[]; wind=2; for(var i=0;i<3+round;i++) newTarget(); popup('Lesson skipped \u2014 the full range is live. Good hunting!', W/2, H*0.3, '#7CFC98', 20); syncHud(); });
 document.getElementById('btnAgain').addEventListener('click',startMatch);
 document.getElementById('btnPause').addEventListener('click',function(){ setPause(!paused); });
 document.getElementById('btnHow').addEventListener('click',function(){ setPause(true); document.getElementById('howModal').hidden=false; });
@@ -1136,7 +1279,7 @@ function renderStoryList(){
   el.innerHTML=html;
   el.querySelectorAll('[data-story-ch]').forEach(function(b){ b.addEventListener('click',function(){ openBrief(parseInt(this.getAttribute('data-story-ch'),10)); }); });
 }
-function openStory(){ save=loadSave(); renderStoryList(); document.getElementById('startModal').hidden=true; document.getElementById('storyEndModal').hidden=true; document.getElementById('storyModal').hidden=false; }
+function openStory(){ save=loadSave(); renderStoryList(); document.getElementById('startModal').hidden=true; document.getElementById('modesModal').hidden=true; document.getElementById('storyEndModal').hidden=true; document.getElementById('storyModal').hidden=false; }
 var storyPending=-1;
 function openBrief(i){
   storyPending=i; var ch=STORY_CHAPTERS[i];
@@ -1147,6 +1290,7 @@ function openBrief(i){
   document.getElementById('storyModal').hidden=true;
   document.getElementById('storyEndModal').hidden=true;
   document.getElementById('storyBriefModal').hidden=false;
+  drawCardArt('briefArt'); /* the shooter is on the briefing card */
 }
 function updateStoryBar(){
   if(!storyActive) return;
@@ -1160,6 +1304,7 @@ function startStoryChapter(i){
   save=loadSave(); Snd.init();
   var ch=STORY_CHAPTERS[i];
   storyActive=true; storyChapter=i; storyDown=0; storyEnded=false;
+  shooterShowT=performance.now()/1000; /* the shooter frame opens the chapter too */
   teach=false; teachActive=false;
   score=0; combo=0; shots=0; round=1;
   timeLeft=ch.time; ammo=5; boltT=0; reloadT=0; breath=100; exhausted=false; holdingBreath=false;
@@ -1200,6 +1345,7 @@ function storyComplete(){
   document.getElementById('btnStoryNext').hidden=!(storyChapter<STORY_CHAPTERS.length-1);
   document.getElementById('btnStoryRetry').textContent='↻ Replay Chapter';
   document.getElementById('storyEndModal').hidden=false;
+  drawCardArt('endArt'); /* and on the outcome card */
   syncHud(); Snd.gradeSnd();
 }
 function storyFail(reason){
@@ -1213,6 +1359,7 @@ function storyFail(reason){
   document.getElementById('btnStoryNext').hidden=true;
   document.getElementById('btnStoryRetry').textContent='↻ Retry Chapter';
   document.getElementById('storyEndModal').hidden=false;
+  drawCardArt('endArt'); /* and on the outcome card */
   syncHud(); Snd.buzz();
 }
 if (!SG_FULL){ var bs=document.getElementById('btnStory'); if (bs) bs.textContent += ' — 🔒 Full Game'; }
@@ -1241,7 +1388,7 @@ document.getElementById('btnStoryList2').addEventListener('click',function(){ do
 /* PLAYCHROME */
 (function(){
   var $=function(id){return document.getElementById(id);};
-  var cv=$('cv'), menu=$('pcMenu'), startModal=$('startModal'), howModal=$('howModal');
+  var cv=$('cv'), menu=$('pcMenu'), startModal=$('startModal'), howModal=$('howModal'), modesModal=$('modesModal');
   /* tag the Best / hub-links bar so it can hide during play */
   var bars=document.querySelectorAll('#wrap .bar');
   for(var i=0;i<bars.length;i++){ if(bars[i].querySelector('a[href*="/apps/"]')) bars[i].classList.add('pc-hubbar'); }
@@ -1256,6 +1403,7 @@ document.getElementById('btnStoryList2').addEventListener('click',function(){ do
   if($('btnHow')) addProxy('How to play',function(){ $('btnHow').click(); }).setAttribute('data-pc-target','btnHow');
   if($('btnMute')) addProxy('🔊 Sound on/off',function(){ $('btnMute').click(); }).setAttribute('data-pc-target','btnMute');
   addProxy('🎯 Mode / start screen',function(){ if(startModal) startModal.hidden=false; }).setAttribute('data-pc-target','startModal');
+  addProxy('🎛 Modes & More',function(){ if(typeof window.setPause==='function') window.setPause(true); if(modesModal) modesModal.hidden=false; }).setAttribute('data-pc-target','modesModal');
   addProxy('🛒 Store (Armory & Bank)',function(){ var b=document.querySelector('.sg-storebtn'); if(b) b.click(); }).setAttribute('data-pc-target','sgStore');
   var packBtns=document.querySelectorAll('[data-boost-pack]');
   packBtns.forEach(function(pb){
@@ -1279,7 +1427,7 @@ document.getElementById('btnStoryList2').addEventListener('click',function(){ do
     document.body.classList.toggle('pc-paused', playing && paused);
     var storeOpen=false;
     var sp=document.querySelector('.sg-panel'); if(sp && !sp.hidden) storeOpen=true;
-    var open = playing && paused && howModal && howModal.hidden && startModal && startModal.hidden && !storeOpen;
+    var open = playing && paused && howModal && howModal.hidden && startModal && startModal.hidden && modesModal && modesModal.hidden && !storeOpen;
     if(menu) menu.classList.toggle('pc-open', !!open);
   },200);
   /* --- ZOOM button --- */
