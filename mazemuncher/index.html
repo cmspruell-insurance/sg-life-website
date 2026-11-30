@@ -127,6 +127,8 @@ body.pc-playing #dpad{margin-left:auto !important;margin-right:10px !important;j
 body.pc-playing{touch-action:none;overscroll-behavior:none;}
 #pcStick{position:fixed;left:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);z-index:5900;width:124px;height:124px;border-radius:50%;background:rgba(20,24,48,.55);border:2px solid rgba(242,234,216,.35);display:none;touch-action:none;}
 body.pc-playing.pc-state-playing #pcStick{display:block;}
+#pcStickZone{position:fixed;left:0;bottom:0;width:46%;height:64%;z-index:5800;display:none;touch-action:none;}
+body.pc-playing.pc-state-playing #pcStickZone{display:block;}
 #pcStickKnob{position:absolute;left:32px;top:32px;width:60px;height:60px;border-radius:50%;background:rgba(255,209,102,.9);box-shadow:0 4px 12px rgba(0,0,0,.45);pointer-events:none;}
 #ovStart{min-height:76px !important;font-size:1.5rem !important;padding:18px 34px !important;}
 
@@ -702,8 +704,13 @@ function streakBonusFor(milestone){ return milestone > 0 ? 150 : 0; }
 function perfectBonusFor(deathsThisLevel){ return deathsThisLevel === 0 ? 1000 : 0; }
 /* ---------- Ditto split-patrol: player tile or its mirror across the centre ---------- */
 function dittoTarget(playerTile, mirrored){
-  if (!mirrored) return { x: playerTile.x, y: playerTile.y };
-  return { x: MW - 1 - playerTile.x, y: MH - 1 - playerTile.y };
+  /* tileOf() returns {tx, ty} — reading .x/.y here made Ditto's target NaN,
+     which crashed ghostDecide (best stayed null) on every chase decision.
+     Accept either field naming so the target is always a real tile. */
+  var px = playerTile.tx !== undefined ? playerTile.tx : playerTile.x;
+  var py = playerTile.ty !== undefined ? playerTile.ty : playerTile.y;
+  if (!mirrored) return { x: px, y: py };
+  return { x: MW - 1 - px, y: MH - 1 - py };
 }
 /* ---------- achievements: one-time Munch rewards ---------- */
 var ACHIEVEMENTS = [
@@ -999,7 +1006,7 @@ function afterDeath(){
 function tileOf(e){ return { tx: Math.floor(e.x), ty: Math.floor(e.y) }; }
 function advance(e, dt, decideFn, forGhost){
   var dist = e.speed * dt, guard = 0;
-  while (dist > 0.0001 && guard++ < 6){
+  while (dist > 0.0001 && guard++ < 12){
     var tx = Math.floor(e.x), ty = Math.floor(e.y);
     var cx = tx + 0.5, cy = ty + 0.5;
     var toC = e.dir.x !== 0 ? (cx - e.x) * e.dir.x : (cy - e.y) * e.dir.y;
@@ -1026,6 +1033,49 @@ function playerDecide(p, tx, ty){
     p.dir = { x: w.x, y: w.y }; return;
   }
   if (!walkable(tx + p.dir.x, ty + p.dir.y, false)) p.halted = true;
+}
+/* ---------- player movement: cornering + instant reversal ----------
+   The genre-standard feel the tile-center-only engine was missing:
+   - INSTANT REVERSAL: a reverse input flips direction anywhere, mid-tile.
+   - CORNERING WINDOW: a perpendicular turn is taken when the Muncher is
+     within CORNER_WIN tiles of the junction center — BEFORE it (corner
+     cut: snap to center and turn) or just AFTER it (late-press rescue:
+     snap back to the center, turn, and the overshoot is refunded into
+     the new direction, so no speed is lost). A turn pressed outside the
+     window stays buffered in `want` and fires at the next junction.
+   - The Muncher stops ONLY at a true dead stop: at a junction center
+     with a wall ahead and no legal turn in the held direction. */
+var CORNER_WIN = 0.22;
+function advancePlayer(dt){
+  var p = player, dist = p.speed * dt, guard = 0;
+  if ((p.dir.x !== 0 || p.dir.y !== 0) && p.want.x === -p.dir.x && p.want.y === -p.dir.y){
+    p.dir = { x: p.want.x, y: p.want.y };
+  }
+  while (dist > 0.0001 && guard++ < 12){
+    var tx = Math.floor(p.x), ty = Math.floor(p.y);
+    var cx = tx + 0.5, cy = ty + 0.5;
+    var toC = p.dir.x !== 0 ? (cx - p.x) * p.dir.x : (cy - p.y) * p.dir.y;
+    if (Math.abs(toC) <= CORNER_WIN){
+      var w = p.want, turned = false;
+      if ((w.x !== p.dir.x || w.y !== p.dir.y) && !(w.x === -p.dir.x && w.y === -p.dir.y) && walkable(tx + w.x, ty + w.y, false)){
+        p.x = cx; p.y = cy;
+        p.dir = { x: w.x, y: w.y }; turned = true;
+      }
+      if (!turned && !walkable(tx + p.dir.x, ty + p.dir.y, false)){
+        p.x = cx; p.y = cy; return; /* true dead stop */
+      }
+      var stepC = Math.min(dist, 1);
+      p.x += p.dir.x * stepC; p.y += p.dir.y * stepC; dist -= stepC;
+    } else if (toC > 0){
+      var stepA = Math.min(dist, toC);
+      p.x += p.dir.x * stepA; p.y += p.dir.y * stepA; dist -= stepA;
+    } else {
+      var stepB = Math.min(dist, 1 + toC);
+      p.x += p.dir.x * stepB; p.y += p.dir.y * stepB; dist -= stepB;
+    }
+    if (p.x < -0.4){ p.x += MW; }
+    if (p.x > MW - 0.6){ p.x -= MW; }
+  }
 }
 function ghostTarget(g){
   var pt = tileOf(player), pd = { tx: pt.tx, ty: pt.ty, dir: player.dir };
@@ -1066,6 +1116,7 @@ function ghostDecide(g, tx, ty){
     var dd = (nx - tgt.x) * (nx - tgt.x) + (ny - tgt.y) * (ny - tgt.y);
     if (dd < bestD){ bestD = dd; best = opts[j]; }
   }
+  if (!best) best = opts[0]; /* a bad target must never stop a ghost cold */
   g.dir = { x: best.x, y: best.y };
 }
 /* Elroy stage for a ghost RIGHT NOW: chaser only, active only, Chase mode
@@ -1205,7 +1256,7 @@ function update(dt){
 
   player.speed = playerSpeed();
   player.mouth += dt * 10;
-  advance(player, dt, playerDecide, false);
+  advancePlayer(dt);
   var pt = tileOf(player);
   eatAt(pt.tx, pt.ty);
   magnetEat();
@@ -2050,6 +2101,19 @@ function onTouchEnd(ev){
   if (Math.abs(dx) > Math.abs(dy)) setWant(dx > 0 ? DIRS.right : DIRS.left);
   else setWant(dy > 0 ? DIRS.down : DIRS.up);
 }
+/* LIVE swipe steering: the direction updates DURING the drag (the old
+   release-only swipe left the Muncher parked at walls until the finger
+   lifted). After each steer the anchor re-bases to the fingertip, so a
+   long continuous drag keeps steering turn after turn. */
+function onTouchMove(ev){
+  if (!touchStart) return;
+  var t = ev.changedTouches[0];
+  var dx = t.clientX - touchStart.x, dy = t.clientY - touchStart.y;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 18) return;
+  if (Math.abs(dx) > Math.abs(dy)) setWant(dx > 0 ? DIRS.right : DIRS.left);
+  else setWant(dy > 0 ? DIRS.down : DIRS.up);
+  touchStart = { x: t.clientX, y: t.clientY };
+}
 
 /* ---------- boot ---------- */
 document.addEventListener('DOMContentLoaded', function(){
@@ -2075,10 +2139,12 @@ document.addEventListener('DOMContentLoaded', function(){
   syncSoundUi();
   cv.addEventListener('touchstart', onTouchStart, { passive: true });
   cv.addEventListener('touchend', onTouchEnd, { passive: true });
+  cv.addEventListener('touchmove', onTouchMove, { passive: true });
   /* floating swipe anywhere during play — UI controls keep their own touches */
-  function swipeGuard(ev){ return state === 'playing' && !(ev.target.closest && ev.target.closest('button, .panel, #pcStick, #pcMenu, #bigOverlay, a, input')); }
+  function swipeGuard(ev){ return state === 'playing' && !(ev.target.closest && ev.target.closest('button, .panel, #pcStick, #pcStickZone, #pcMenu, #bigOverlay, a, input')); }
   document.addEventListener('touchstart', function(ev){ if (swipeGuard(ev)) onTouchStart(ev); }, { passive: true });
   document.addEventListener('touchend', function(ev){ if (swipeGuard(ev)) onTouchEnd(ev); }, { passive: true });
+  document.addEventListener('touchmove', function(ev){ if (swipeGuard(ev)) onTouchMove(ev); }, { passive: true });
   document.addEventListener('click', function(ev){ var b = ev.target && ev.target.closest ? ev.target.closest('button') : null; if (b && b.id !== 'ovStart' && b.id !== 'startBtn' && b.id !== 'ovFrenzy' && window.SFX && SFX.ui) SFX.ui(); });
   requestAnimationFrame(loop);
 });
@@ -2150,7 +2216,30 @@ document.addEventListener('DOMContentLoaded', function(){
     }
   }
   window.__pcSetDir = pcSetDir;
-  var stickPointer = null, stickCx = 0, stickCy = 0;
+  var stickPointer = null, stickCx = 0, stickCy = 0, stickDir = '';
+  function pickStickDir(dx, dy){
+    var ax = Math.abs(dx), ay = Math.abs(dy);
+    if (Math.max(ax, ay) < 12) return;
+    var cand = ax > ay ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+    if (cand !== stickDir && stickDir){
+      var curMag = (stickDir === 'left' || stickDir === 'right') ? ax : ay;
+      var candMag = (cand === 'left' || cand === 'right') ? ax : ay;
+      if (candMag < curMag * 1.3 && candMag < 30) return; /* diagonal hysteresis: no flicker between axes */
+    }
+    if (cand !== stickDir){ stickDir = cand; pcSetDir(cand); }
+  }
+  function stickMove(ev){
+    var dx = ev.clientX - stickCx, dy = ev.clientY - stickCy;
+    var max = 30;
+    var cx = Math.max(-max, Math.min(max, dx)), cy = Math.max(-max, Math.min(max, dy));
+    knob.style.left = (32 + cx) + 'px'; knob.style.top = (32 + cy) + 'px';
+    pickStickDir(dx, dy);
+  }
+  function stickHome(){
+    stick.style.left = ''; stick.style.top = ''; stick.style.bottom = '';
+    knob.style.left = '32px'; knob.style.top = '32px';
+    stickDir = '';
+  }
   stick.addEventListener('pointerdown', function(ev){
     ev.preventDefault();
     stickPointer = ev.pointerId;
@@ -2159,18 +2248,32 @@ document.addEventListener('DOMContentLoaded', function(){
     stickMove(ev);
   });
   stick.addEventListener('pointermove', function(ev){ if (stickPointer !== null && ev.pointerId === stickPointer) stickMove(ev); });
-  function stickEnd(ev){ if (ev.pointerId === stickPointer){ stickPointer = null; knob.style.left='32px'; knob.style.top='32px'; } }
+  function stickEnd(ev){ if (ev.pointerId === stickPointer){ stickPointer = null; stickHome(); } }
   stick.addEventListener('pointerup', stickEnd);
   stick.addEventListener('pointercancel', stickEnd);
-  function stickMove(ev){
-    var dx = ev.clientX - stickCx, dy = ev.clientY - stickCy;
-    var max = 30;
-    var cx = Math.max(-max, Math.min(max, dx)), cy = Math.max(-max, Math.min(max, dy));
-    knob.style.left = (32 + cx) + 'px'; knob.style.top = (32 + cy) + 'px';
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
-    if (Math.abs(dx) > Math.abs(dy)) pcSetDir(dx > 0 ? 'right' : 'left');
-    else pcSetDir(dy > 0 ? 'down' : 'up');
-  }
+  /* FLOATING STICK: a touch anywhere in the left control zone anchors the
+     stick under the thumb. The old fixed corner pad was easy to miss while
+     watching the maze — and a missed touch meant no input at all, which is
+     how the Muncher ended up parked at walls. On release the pad glides
+     back to its corner home. */
+  var zone = document.createElement('div');
+  zone.id = 'pcStickZone'; zone.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(zone);
+  var zonePointer = null;
+  zone.addEventListener('pointerdown', function(ev){
+    ev.preventDefault();
+    zonePointer = ev.pointerId;
+    stickCx = ev.clientX; stickCy = ev.clientY;
+    stick.style.left = (ev.clientX - 62) + 'px';
+    stick.style.top = (ev.clientY - 62) + 'px';
+    stick.style.bottom = 'auto';
+    try { zone.setPointerCapture(ev.pointerId); } catch(e){}
+    stickMove(ev);
+  });
+  zone.addEventListener('pointermove', function(ev){ if (zonePointer !== null && ev.pointerId === zonePointer) stickMove(ev); });
+  function zoneEnd(ev){ if (ev.pointerId === zonePointer){ zonePointer = null; stickHome(); } }
+  zone.addEventListener('pointerup', zoneEnd);
+  zone.addEventListener('pointercancel', zoneEnd);
 
   function anyPanelOpen(){
     var els = document.querySelectorAll('.panel:not([hidden]), #quickHelp:not([hidden]), #howtoPop:not([hidden])');
