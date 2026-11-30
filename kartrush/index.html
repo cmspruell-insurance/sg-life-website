@@ -816,7 +816,7 @@ function makeKart(i,isPlayer){
   return { idx:i, isPlayer:!!isPlayer, name:NAMES[i], color:COLORS[i],
     x:0, y:0, heading:0, vx:0, vy:0, vf:0, wp:0, along:0, lat:0, prog:0,
     lap:1, started:false, nextGate:1, finished:false, finishTime:0,
-    item:null, shield:0, shieldHits:0, comet:0, boostT:0, spin:0, stall:0,
+    item:null, shield:0, shieldHits:0, comet:0, boostT:0, spin:0, spinGrace:0, stall:0, /* FUN PASS: post-spin grace (research §6.5) */
     drift:false, driftCharge:0, driftDir:0, aiLine:(Math.random()*0.9-0.45), aiSkill:0.9+Math.random()*0.16,
     itemTimer:2+Math.random()*5, bestLap:0, lapStart:0, lastLap:0, wrongWay:false, chain:0, vehObj:VEHICLES[0] };
 }
@@ -920,7 +920,7 @@ function updateItemSlot(){ var p=G.player; var el=document.getElementById('itemS
 function hitKart(k,byComet){
   if(k.comet>0) return;
   if(k.shield>0){ k.shield=0; k.shieldHits--; if(k.shieldHits>0) k.shield=8; popup(k.isPlayer?'Shield blocked it!':'Shield block!','#7df9ff'); if(k.isPlayer) spawnKartParts(k,'#7df9ff',14); return; }
-  if(k.spin>0) return;
+  if(k.spin>0 || k.spinGrace>0) return; /* FUN PASS: 1s invulnerability after a spin (research §6.5) */
   k.spin=1.1; k.vf*=0.25; k.vx*=0.25; k.vy*=0.25;
   if(k.isPlayer){ popup('SPIN OUT!','#ef476f'); }
   spawnKartParts(k,'#ffd166',16);
@@ -1040,7 +1040,8 @@ function aiInput(k,dt){
 function updateKart(k,dt,inp){
   var tr=G.track, def=tr.def, veh=k.vehObj||VEHICLES[0];
   if(k.finished){ k.vf=Math.max(0,k.vf-TOPW*dt); k.vx*=0.98; k.vy*=0.98; k.x+=k.vx*dt; k.y+=k.vy*dt; return; }
-  if(k.spin>0){ k.spin-=dt; k.heading+=8.5*dt; k.vf=Math.max(0,k.vf-TOPW*1.2*dt); }
+  if(k.spin>0){ k.spin-=dt; k.heading+=8.5*dt; k.vf=Math.max(0,k.vf-TOPW*1.2*dt); if(k.spin<=0) k.spinGrace=1.0; }
+  if(k.spinGrace>0) k.spinGrace-=dt;
   if(k.stall>0){ k.stall-=dt; k.vf=0; }
   var gripF=(veh.grip||1)*((def.gripMul)||1)*((k.isPlayer&&owned('gripTires'))?1.12:1);
   if(def.water && veh.hover) gripF=(veh.grip||1);
@@ -1054,10 +1055,10 @@ function updateKart(k,dt,inp){
   if(wantDrift){
     if(!k.drift){ k.drift=true; k.driftCharge=0; k.driftDir=steer>0?1:-1; }
     k.driftCharge+=dt;
-    if(Math.random()<0.75){ var tier=k.driftCharge>=1.5?2:(k.driftCharge>=0.35?1:0); var col=tier===2?'#ff8c42':(tier===1?'#4dc9ff':'#cfd8ff'); spawn(k.x-Math.cos(k.heading)*20+(Math.random()*24-12), k.y-Math.sin(k.heading)*20+(Math.random()*24-12), 0, 0, .35, col, 6); }
+    if(Math.random()<0.75){ var tier=k.driftCharge>=1.5?2:(k.driftCharge>=0.8?1:0); var col=tier===2?'#ff8c42':(tier===1?'#4dc9ff':'#cfd8ff'); spawn(k.x-Math.cos(k.heading)*20+(Math.random()*24-12), k.y-Math.sin(k.heading)*20+(Math.random()*24-12), 0, 0, .35, col, 6); } /* FUN PASS: sparks turn blue exactly when the mini-turbo is armed (0.8s, research §6.3) */
   } else if(k.drift){
     k.drift=false;
-    if(k.driftCharge>=0.75){
+    if(k.driftCharge>=0.8){ /* FUN PASS: mini-turbo arms at 0.8s hold (research §6.3) */
       var tier2=k.driftCharge>=1.5?2:1; k.boostT=Math.max(k.boostT,(tier2===2?1.15:0.6)*(veh.boost||1));
       if(k.isPlayer){ k.chain++; earn(Math.round((tier2===2?10:5)*(1+Math.min(4,k.chain-1)*0.25)), tier2===2?'SUPER BOOST!':'Mini-turbo!'); popup(tier2===2?'SUPER TURBO! 🔥':'MINI-TURBO!','#ff8c42'); }
       spawnKartParts(k,'#ff8c42',10);
@@ -1102,8 +1103,8 @@ function updateKart(k,dt,inp){
     var corr=Math.abs(loc.lat)-wallLim;
     k.x-=nx2*sgn*corr; k.y-=ny2*sgn*corr;
     var vn=k.vx*nx2+k.vy*ny2;
-    k.vx-=nx2*vn*1.4; k.vy-=ny2*vn*1.4;
-    if(vn*sgn>60){ k.vf*=0.82; spawnKartParts(k,'#ffffff',3); if(k.isPlayer) Snd.noiseHit(0.08,500,0.12); }
+    k.vx-=nx2*vn*1.0; k.vy-=ny2*vn*1.0; /* FUN PASS: slide along the wall — normal velocity removed, never bounced back (research §6.5) */
+    if(vn*sgn>60){ k.vf*=0.62; spawnKartParts(k,'#ffffff',3); if(k.isPlayer) Snd.noiseHit(0.08,500,0.12); } /* FUN PASS: wall hit scrubs 38% of speed (spec 30–50%) */
     var loc2=locateKart(k); k.lat=loc2.lat; k.along=loc2.along;
   }
   /* sector gates + lap counting — a lap counts only with all gates in order */
@@ -1444,12 +1445,21 @@ function render(){
     ctx.fillStyle='rgba(6,8,18,.35)'; ctx.fillRect(0,0,W,H);
     return;
   }
-  /* camera: smooth follow with look-ahead along the player's heading */
+  /* camera: smooth follow with look-ahead along the player's heading.
+     FUN PASS (research §6.2): look-ahead scales with speed and the view
+     zooms out as speed rises, so ~2s of travel is visible ahead at top
+     speed — the next corner is never a surprise. */
   var p=G.player;
-  var tx=p.x+Math.cos(p.heading)*110, ty=p.y+Math.sin(p.heading)*110;
+  var spd=Math.abs(p.vf||0), spdF=Math.min(1, spd/660);
+  var la=110 + spd*0.75;
+  var tx=p.x+Math.cos(p.heading)*la, ty=p.y+Math.sin(p.heading)*la;
   var k2=1-Math.exp(-5*G.lastDt);
   G.cam.x+=(tx-G.cam.x)*k2; G.cam.y+=(ty-G.cam.y)*k2;
-  var scale=Math.max(0.28, Math.min(W,H)/800);
+  var viewH=950 + spdF*550;
+  var targetScale=Math.min(W,H)/viewH;
+  if(!G.cam.zoom) G.cam.zoom=targetScale;
+  G.cam.zoom+=(targetScale-G.cam.zoom)*(1-Math.exp(-2.5*G.lastDt));
+  var scale=Math.max(0.2, G.cam.zoom);
   renderWorld(G.cam.x, G.cam.y, scale, false);
   drawPops(G.lastDt);
 }
@@ -1588,7 +1598,7 @@ fitCanvas();
 var Snd={ ctx:null, master:null, eng:null, eng2:null, engGain:null, engCls:null, scr:null, dinoT:0,
  init:function(){ if(this.ctx){ if(this.ctx.state==='suspended') this.ctx.resume(); return; } try{ var AC=window.AudioContext||window.webkitAudioContext; if(!AC) return; this.ctx=new AC(); this.master=this.ctx.createGain(); this.applyVol(); this.master.connect(this.ctx.destination); }catch(e){} },
  applyVol:function(){ if(this.master) this.master.gain.value= save.meta.settings.muted?0:(save.meta.settings.vol||0.7); },
- blip:function(f,dur,type,g){ if(!this.ctx) return; try{ var o=this.ctx.createOscillator(), gn=this.ctx.createGain(); o.type=type||'sine'; o.frequency.value=f; gn.gain.setValueAtTime(g||0.2,this.ctx.currentTime); gn.gain.exponentialRampToValueAtTime(0.001,this.ctx.currentTime+(dur||0.12)); o.connect(gn); gn.connect(this.master); o.start(); o.stop(this.ctx.currentTime+(dur||0.12)); }catch(e){} },
+ blip:function(f,dur,type,g){ if(!this.ctx) return; try{ f*= (1+(Math.random()*0.1-0.05)); /* FUN PASS: ±5% pitch variation (research §1.2) */ var o=this.ctx.createOscillator(), gn=this.ctx.createGain(); o.type=type||'sine'; o.frequency.value=f; gn.gain.setValueAtTime(g||0.2,this.ctx.currentTime); gn.gain.exponentialRampToValueAtTime(0.001,this.ctx.currentTime+(dur||0.12)); o.connect(gn); gn.connect(this.master); o.start(); o.stop(this.ctx.currentTime+(dur||0.12)); }catch(e){} },
  noiseHit:function(dur,freq,g){ if(!this.ctx) return; try{ var len=Math.max(1,Math.floor(this.ctx.sampleRate*dur)); var buf=this.ctx.createBuffer(1,len,this.ctx.sampleRate); var d=buf.getChannelData(0); for(var i=0;i<len;i++) d[i]=(Math.random()*2-1)*(1-i/len); var src=this.ctx.createBufferSource(); src.buffer=buf; var f=this.ctx.createBiquadFilter(); f.type='lowpass'; f.frequency.value=freq||900; var gn=this.ctx.createGain(); gn.gain.value=g||0.3; src.connect(f); f.connect(gn); gn.connect(this.master); src.start(); }catch(e){} },
  splash:function(){ this.noiseHit(0.35,700,0.32); this.blip(300,0.2,'sine',0.08); },
  roar:function(){ if(!this.ctx) return; try{ var o=this.ctx.createOscillator(), gn=this.ctx.createGain(); o.type='sawtooth'; o.frequency.setValueAtTime(70,this.ctx.currentTime); o.frequency.exponentialRampToValueAtTime(210,this.ctx.currentTime+0.45); gn.gain.setValueAtTime(0.3,this.ctx.currentTime); gn.gain.exponentialRampToValueAtTime(0.001,this.ctx.currentTime+0.55); o.connect(gn); gn.connect(this.master); o.start(); o.stop(this.ctx.currentTime+0.56); }catch(e){} },
