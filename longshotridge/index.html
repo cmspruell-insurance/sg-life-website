@@ -119,6 +119,7 @@ body.pc-playing:not(.pc-paused) #pcZoom{display:block}
     <button class="primary" id="btnStart" type="button">▶ START</button>
     <button id="btnStory" type="button" style="width:100%;margin-top:12px">📖 Story Mode — The Barlowe Syndicate</button>
     <p style="font-size:.85rem;opacity:.85;margin-top:6px">A six-chapter campaign: you're Jack "Longshot" Mercer, Ada Ruiz works the radio, and a syndicate is taking Miller's Creek apart. Hit only the men Ada names — civilians are no-shoot.</p>
+    <p id="freeNote" style="font-size:.85rem;margin-top:8px">🆓 <b>Free to play:</b> unlimited Standard Range rounds — Marks, the 🏦 Bank and the Armory all open. The <b>Full Game</b> (🛒 Store, $6.99) adds Story Mode and the War Zone, Night Ops and Spy Satellite ranges.</p>
     <p style="font-size:.88rem;opacity:.85;margin-top:10px">Move mouse / drag to aim · Click or Space fires · Shift = breath · R reloads · Z or wheel = zoom · P/Esc pauses · Satellite mode: tap/click to designate a strike — it lands 0.5s later, so lead your target!</p>
   </div>
 </div>
@@ -160,7 +161,8 @@ body.pc-playing:not(.pc-paused) #pcZoom{display:block}
 </div>
 <script>
 /* ============================================================================
-   STORE MODULE — $6.99 full-game unlock + direct-buy upgrade shelf +
+   STORE MODULE — FREE TO PLAY + $6.99 Full Game unlock (deeper content
+   only) + direct-buy upgrade shelf +
    pending-purchase fallback. Injected before the game's own script so all
    crediting lands in localStorage BEFORE the game loads its save.
    Crediting rules (never double-credit):
@@ -177,7 +179,7 @@ body.pc-playing:not(.pc-paused) #pcZoom{display:block}
     name: 'Longshot Ridge',
     saveKey: 'longshotridge-save-v1',
     altKeys: [],
-    perks: ['The whole game — every round, range and difficulty', 'Unlimited play, forever — no lives, no energy, no timers', 'Your progress, items and purchases save automatically', 'Yours forever on this device — one payment, no subscription'],
+    perks: ['Story Mode — The Barlowe Syndicate: the full 6-chapter campaign', 'Military War Zone — desert base, fast truck targets, dust-gust wind', 'Night Ops — thermal scope, heat-signature targets, ×1.25 score', 'Spy Satellite — top-down strike mode (still earned at Expert grade or with the Longbow, as always)'],
     defaultSave: function(){ return { best:0, meta:{ bank:0, lifetime:0, owned:{}, gold:0, goldFromConvert:0, rifles:{scout:true}, rifle:'scout' }, settings:{ mode:'standard', muted:false, volume:0.8 }, game:null }; },
     items: [
     { id:'steadyGrip', name:'Steady Grip', price:'3.99', desc:'25% less scope sway, forever.', effects:[{ owned:'steadyGrip' }] },
@@ -308,6 +310,13 @@ body.pc-playing:not(.pc-paused) #pcZoom{display:block}
   if (hadMarker) del(MARKER_KEY);
   set(UNLOCK_KEY, JSON.stringify(unlockRec));
 
+  /* FREE-TO-PLAY MODEL: the game boots and plays its core loop for
+     everyone. `unlocked` now means the $6.99 Full Game (deeper content)
+     is owned; the game script reads window.SG_FULL_GAME and gates only
+     that deeper content. Existing owners and grandfathered saves keep
+     everything — nobody loses content. */
+  window.SG_FULL_GAME = unlocked;
+
   /* strip the crediting params so the game's own handlers cannot double-credit;
      unrelated params (challenge links etc.) are preserved. */
   if (params && (P.pack || P.item || P.unlock || ownerParam)){
@@ -379,54 +388,6 @@ body.pc-playing:not(.pc-paused) #pcZoom{display:block}
       setTimeout(function(){ if (toast.parentNode) toast.parentNode.removeChild(toast); }, 6000);
     }
 
-    if (!unlocked){
-      var lock = document.createElement('div');
-      lock.className = 'sg-lock';
-      var perks = CFG.perks.map(function(p){ return '<li>' + p + '</li>'; }).join('');
-      lock.innerHTML = '<div class="sg-card">' +
-        '<div style="font-size:2.4rem">🔓</div>' +
-        '<h2>' + CFG.name + '</h2>' +
-        '<div class="sg-price">$6.99</div>' +
-        '<p style="margin:0">Unlock the full game — one payment, yours forever.<br>No subscription, no ads, no timers.</p>' +
-        '<ul>' + perks + '</ul>' +
-        '<button type="button" class="sg-btn" id="sgUnlockBtn">Unlock — $6.99</button>' +
-        '<p class="sg-note" id="sgUnlockNote">Your unlock saves on this device the moment you come back from checkout — even if you close the tab, it is never lost. Everything in the game can also be earned by playing; buying is only a shortcut, never a requirement.</p>' +
-        '<p class="sg-note" style="margin-top:16px"><a href="#" id="sgOwnerLink" style="color:inherit;font-size:.82rem;opacity:.65">Owner test code</a></p>' +
-        '<div id="sgOwnerBox" hidden style="margin-top:6px">' +
-          '<input type="text" id="sgOwnerCode" placeholder="Test code" autocomplete="off" style="padding:10px 12px;border-radius:10px;border:1px solid #3a3f63;background:#10132a;color:#f2ead8;font-size:.95rem;max-width:190px"> ' +
-          '<button type="button" class="sg-close" id="sgOwnerBtn">Unlock testing</button>' +
-          '<p class="sg-note" id="sgOwnerMsg"></p>' +
-        '</div>' +
-        '</div>';
-      document.body.appendChild(lock);
-      document.addEventListener('keydown', function(ev){ ev.stopPropagation(); }, true);
-      document.getElementById('sgUnlockBtn').addEventListener('click', function(){
-        if (STORE_LINKS.unlock){ writePending('unlock', '1'); window.location.href = STORE_LINKS.unlock; }
-        else document.getElementById('sgUnlockNote').textContent = 'Payments open very soon — the unlock button goes live the moment checkout does. Thanks for your patience!';
-      });
-      /* OWNER TEST UNLOCK — gate code entry: the same unlock as the test
-         link, persisted to the same unlock record, then a reload so the
-         game boots unlocked exactly as it does after a purchase return. */
-      var sgOwnerLink = document.getElementById('sgOwnerLink');
-      var sgOwnerBox = document.getElementById('sgOwnerBox');
-      sgOwnerLink.addEventListener('click', function(ev){
-        ev.preventDefault();
-        sgOwnerBox.hidden = !sgOwnerBox.hidden;
-        if (!sgOwnerBox.hidden){ var sgInp = document.getElementById('sgOwnerCode'); if (sgInp) sgInp.focus(); }
-      });
-      document.getElementById('sgOwnerBtn').addEventListener('click', function(){
-        var sgVal = (document.getElementById('sgOwnerCode').value || '').trim();
-        if (sgVal === 'goldbean'){
-          creditUnlock(); unlockRec.via = 'owner-test';
-          set(UNLOCK_KEY, JSON.stringify(unlockRec));
-          try { sessionStorage.setItem('sg-owner-toast', '1'); } catch(e){}
-          location.reload();
-        } else {
-          document.getElementById('sgOwnerMsg').textContent = "That code doesn't unlock testing";
-        }
-      });
-      return;
-    }
 
     if (!CFG.items.length) return;
     var sbtn = document.createElement('button');
@@ -435,6 +396,23 @@ body.pc-playing:not(.pc-paused) #pcZoom{display:block}
     var panel = null;
     function ownedCount(id){ var s = parseObj(get(SAVE_KEY), null); if (!s || !s.meta || !s.meta.owned) return 0; var v = s.meta.owned[id]; return v === true ? 1 : (v|0); }
     function metaCount(f){ var s = parseObj(get(SAVE_KEY), null); if (!s || !s.meta) return 0; return s.meta[f]|0; }
+
+    /* FREE-TO-PLAY: the Full Game card lives at the top of the store panel.
+       The game itself is free; this unlocks only the deeper content named
+       in CFG.perks. The Stripe link is the original unlock link, unchanged. */
+    function sgFullCard(){
+      if (unlocked) return '<p style="margin:.2em 0 6px;font-size:.95rem"><b>🔓 Full Game — Owned ✓</b> Everything in ' + CFG.name + ' is open to you. Thank you!</p>';
+      var perks = CFG.perks.map(function(p){ return '<li>' + p + '</li>'; }).join('');
+      return '<div style="border:1px solid #ffd166;border-radius:14px;padding:14px;margin:10px 0;text-align:center">' +
+        '<div style="font-size:1.6rem">🔓</div>' +
+        '<div style="font-weight:800;font-size:1.15rem">' + CFG.name + ' — Full Game</div>' +
+        '<div class="sg-price">$6.99</div>' +
+        '<p style="margin:0">' + CFG.name + ' is <b>free to play</b>. The Full Game adds the deeper content:</p>' +
+        '<ul style="text-align:left;margin:12px auto;max-width:370px;line-height:1.6;padding-left:20px">' + perks + '</ul>' +
+        '<button type="button" class="sg-btn" id="sgUnlockBtn">Unlock the Full Game — $6.99</button>' +
+        '<p class="sg-note" id="sgUnlockNote">One payment, yours forever — no subscription, no ads, no timers. Your unlock saves on this device the moment you come back from checkout — even if you close the tab, it is never lost.</p>' +
+        '</div>';
+    }
     function renderPanel(){
       var sheet = panel.querySelector('.sg-sheet');
       var LR_GRADES = ['Range Cadet','Rifleman','Sharpshooter','Marksman','Expert','Master','Master Marksman'];
@@ -452,8 +430,9 @@ body.pc-playing:not(.pc-paused) #pcZoom{display:block}
       var lsv = lrSave();
       var myGrade = lrGradeFor(lsv.best|0);
       var gradeOk = function(req){ return !req || LR_GRADES.indexOf(myGrade) >= LR_GRADES.indexOf(req); };
-      var html = '<h3 style="margin:.1em 0 .3em">🛒 ' + CFG.name + ' Store — upgrades, right now</h3>' +
-        '<h3 style="margin:.6em 0 .2em">🏦 Bank</h3>' +
+      var html = '<h3 style="margin:.1em 0 .3em">🛒 ' + CFG.name + ' Store — upgrades, right now</h3>';
+      html += sgFullCard();
+      html += '<h3 style="margin:.6em 0 .2em">🏦 Bank</h3>' +
         '<p style="margin:.2em 0 6px;font-size:.92rem;opacity:.9">Bank Marks: <b>' + (lsv.meta.bank|0) + '</b> · 🪙 Gold: <b>' + (lsv.meta.gold|0) + '</b> · Your grade: <b>' + myGrade + '</b> (from best score ' + (lsv.best|0) + ')<br>Rate: <b>100 Marks = 1 Gold</b>. Gold is earned by converting Marks you earn — Gold is never sold for cash.</p>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">' +
         '<button type="button" class="sg-buy" data-lr-convert="100"' + ((lsv.meta.bank|0)<100?' disabled style="opacity:.5"':'') + '>Convert 100</button>' +
@@ -488,8 +467,41 @@ body.pc-playing:not(.pc-paused) #pcZoom{display:block}
           (owned ? '<button type="button" class="sg-owned" disabled>Owned ✓</button>'
                  : '<button type="button" class="sg-buy" data-sg-item="' + it.id + '">Buy — $' + it.price + '</button>') + '</div>';
       });
+      if (!unlocked){
+        html += '<p class="sg-note" style="margin-top:14px"><a href="#" id="sgOwnerLink" style="color:inherit;font-size:.82rem;opacity:.65">Owner test code</a></p>' +
+        '<div id="sgOwnerBox" hidden style="margin-top:6px">' +
+          '<input type="text" id="sgOwnerCode" placeholder="Test code" autocomplete="off" style="padding:10px 12px;border-radius:10px;border:1px solid #3a3f63;background:#10132a;color:#f2ead8;font-size:.95rem;max-width:190px"> ' +
+          '<button type="button" class="sg-close" id="sgOwnerBtn">Unlock testing</button>' +
+          '<p class="sg-note" id="sgOwnerMsg"></p>' +
+        '</div>';
+      }
       html += '<p class="sg-note" id="sgStoreNote"></p><button type="button" class="sg-close" id="sgStoreClose">Close</button>';
       sheet.innerHTML = html;
+      var sgUb = sheet.querySelector('#sgUnlockBtn');
+      if (sgUb) sgUb.addEventListener('click', function(){
+        if (STORE_LINKS.unlock){ writePending('unlock', '1'); window.location.href = STORE_LINKS.unlock; }
+        else { var nn = sheet.querySelector('#sgUnlockNote'); if (nn) nn.textContent = 'Checkout could not open just now — please tap again in a moment.'; }
+      });
+      var sgOl = sheet.querySelector('#sgOwnerLink');
+      if (sgOl) sgOl.addEventListener('click', function(ev){
+        ev.preventDefault();
+        var box = sheet.querySelector('#sgOwnerBox');
+        box.hidden = !box.hidden;
+        if (!box.hidden){ var inp = sheet.querySelector('#sgOwnerCode'); if (inp) inp.focus(); }
+      });
+      var sgOb = sheet.querySelector('#sgOwnerBtn');
+      if (sgOb) sgOb.addEventListener('click', function(){
+        var v = (sheet.querySelector('#sgOwnerCode').value || '').trim();
+        if (v === 'goldbean'){
+          creditUnlock(); unlockRec.via = 'owner-test';
+          set(UNLOCK_KEY, JSON.stringify(unlockRec));
+          try { sessionStorage.setItem('sg-owner-toast', '1'); } catch(e){}
+          location.reload();
+        } else {
+          sheet.querySelector('#sgOwnerMsg').textContent = "That code doesn't unlock testing";
+        }
+      });
+
       sheet.querySelector('#sgStoreClose').addEventListener('click', function(){ panel.hidden = true; });
       sheet.querySelectorAll('[data-lr-convert]').forEach(function(b){ b.addEventListener('click', function(){
         var sv = lrSave(); var want = this.getAttribute('data-lr-convert');
@@ -519,7 +531,7 @@ body.pc-playing:not(.pc-paused) #pcZoom{display:block}
         else sheet.querySelector('#sgStoreNote').textContent = 'That item opens when payments go live — and it can be earned by playing in the meantime.';
       });
     }
-    sbtn.addEventListener('click', function(){
+    function openStore(){
       if (!panel){
         panel = document.createElement('div');
         panel.className = 'sg-panel';
@@ -528,7 +540,9 @@ body.pc-playing:not(.pc-paused) #pcZoom{display:block}
       }
       panel.hidden = false;
       renderPanel();
-    });
+    }
+    sbtn.addEventListener('click', openStore);
+    window.SG_OPEN_STORE = openStore;
   });
 })();
 
@@ -557,6 +571,12 @@ function canBuyRifle(saveObj,rifle){ if(!rifle||!saveObj) return {ok:false,reaso
 function buyRifle(saveObj,rifle,currency){ var chk=canBuyRifle(saveObj,rifle); if(!chk.ok) return chk; if(currency==='gold'){ if((saveObj.meta.gold|0)<rifle.gold) return {ok:false,reason:'gold'}; saveObj.meta.gold-=rifle.gold; } else { if((saveObj.meta.bank|0)<rifle.marks) return {ok:false,reason:'marks'}; saveObj.meta.bank-=rifle.marks; } saveObj.meta.rifles[rifle.id]=true; saveObj.meta.rifle=rifle.id; return {ok:true}; }
 function convertMarks(saveObj,amount){ /* amount in Marks; bank-only, never lifetime */ if(!saveObj) return {ok:false,reason:'nosave'}; if(amount!=='max' && (!amount||amount<100||amount%100!==0)) return {ok:false,reason:'amount'}; var amt = amount==='max' ? Math.floor((saveObj.meta.bank|0)/100)*100 : amount; if(amt<100||(saveObj.meta.bank|0)<amt) return {ok:false,reason:'funds'}; saveObj.meta.bank-=amt; var g=amt/100; saveObj.meta.gold=(saveObj.meta.gold|0)+g; saveObj.meta.goldFromConvert=(saveObj.meta.goldFromConvert|0)+g; return {ok:true,gold:g,converted:amt}; }
 function migrateSave(sv){ if(!sv||typeof sv!=='object') sv={}; if(typeof sv.best!=='number') sv.best=0; if(!sv.meta||typeof sv.meta!=='object') sv.meta={}; if(typeof sv.meta.bank!=='number') sv.meta.bank=0; if(typeof sv.meta.lifetime!=='number') sv.meta.lifetime=0; if(!sv.meta.owned||typeof sv.meta.owned!=='object') sv.meta.owned={}; if(typeof sv.meta.gold!=='number') sv.meta.gold=0; if(typeof sv.meta.goldFromConvert!=='number') sv.meta.goldFromConvert=0; if(!sv.meta.rifles||typeof sv.meta.rifles!=='object') sv.meta.rifles={}; if(!sv.meta.rifles.scout) sv.meta.rifles.scout=true; if(!sv.meta.rifle||!RIFLES[sv.meta.rifle]) sv.meta.rifle='scout'; if(!sv.settings||typeof sv.settings!=='object') sv.settings={}; if(['standard','warzone','night','satellite'].indexOf(sv.settings.mode)<0) sv.settings.mode='standard'; if(typeof sv.settings.muted!=='boolean') sv.settings.muted=false; if(typeof sv.settings.volume!=='number') sv.settings.volume=0.8; if(!sv.story||typeof sv.story!=='object') sv.story={done:{}}; if(!sv.story.done||typeof sv.story.done!=='object') sv.story.done={}; return sv; }
+/* FREE-TO-PLAY SPLIT: free = unlimited Standard Range rounds (teaching
+   round included), Marks, the Bank and the Armory. Full Game
+   (window.SG_FULL_GAME, set by the store module) = Story Mode plus the
+   premium ranges: War Zone, Night Ops and Spy Satellite. */
+var SG_FULL = (typeof window !== 'undefined' && window.SG_FULL_GAME === true);
+function premiumMode(m){ return m === 'warzone' || m === 'night' || m === 'satellite'; }
 function satelliteUnlocked(saveObj){ return gradeRank(playerGrade(saveObj))>=gradeRank('Expert') || !!(saveObj&&saveObj.meta&&saveObj.meta.rifles&&saveObj.meta.rifles.longbow); }
 var SAT_DELAY=0.5;
 function makePendingStrike(x,y,nowS){ return {x:x,y:y,at:nowS+SAT_DELAY,designatedAt:nowS}; }
@@ -693,7 +713,7 @@ function spawnTeachTarget(stage){
 function swayAmp(){ var a = 6+2.5*zoom; a*=curRifle().sway; if(owned('steadyGrip')) a*=0.75; if(holdingBreath&&!exhausted) a*=SWAY_BREATH_FLOOR; if(exhausted) a*=1.6; if(teachActive) a*=(teachStage===0?0.12:0.55); return a; }
 function swayAt(t){ var a=swayAmp(); var sx=Math.sin(t*1.3)*a + Math.sin(t*0.7+2)*a*0.4; var sy=Math.sin(t*1.7+1)*a*0.7; if(zoom>=4) { sx+=Math.sin(t*7)*1.6; sy+=Math.cos(t*7)*1.2; } return {x:sx,y:sy}; } /* heartbeat pulse at high zoom */
 
-function startMatch(){ save=loadSave(); storyActive=false; storyChapter=-1; hideStoryUI(); Snd.init(); if(curMode()==='satellite' && !satelliteUnlocked(save)){ save.settings.mode='standard'; persist(); refreshModeUI(); popup('Satellite locked — needs Expert grade or the Longbow', W/2, H*0.3, '#ff5d5d', 20); } score=0; round=1; combo=0; shots=0; teach = (save.best===0 && (save.meta.lifetime|0)===0 && curMode()==='standard'); teachActive=false; teachStage=0; teachHits=0; slowT=0; kickT=0; startRound(); document.getElementById('startModal').hidden=true; document.getElementById('endModal').hidden=true; state='play'; paused=false; }
+function startMatch(){ save=loadSave(); storyActive=false; storyChapter=-1; hideStoryUI(); Snd.init(); if(premiumMode(curMode()) && !SG_FULL){ save.settings.mode='standard'; persist(); refreshModeUI(); popup('🔒 That range is in the Full Game — Standard Range round started', W/2, H*0.3, '#ffd166', 20); } if(curMode()==='satellite' && !satelliteUnlocked(save)){ save.settings.mode='standard'; persist(); refreshModeUI(); popup('Satellite locked — needs Expert grade or the Longbow', W/2, H*0.3, '#ff5d5d', 20); } score=0; round=1; combo=0; shots=0; teach = (save.best===0 && (save.meta.lifetime|0)===0 && curMode()==='standard'); teachActive=false; teachStage=0; teachHits=0; slowT=0; kickT=0; startRound(); document.getElementById('startModal').hidden=true; document.getElementById('endModal').hidden=true; state='play'; paused=false; }
 function startRound(){ timeLeft=60; ammo=5; boltT=0; reloadT=0; breath=100; exhausted=false; targets=[]; impacts=[]; spawnT=0; gustT=5+Math.random()*5; gustActive=0; satPending=[]; var baseWind = curMode()==='warzone' ? 8 : 6; wind=Math.round((Math.random()*baseWind-baseWind/2))*(1+round*0.5); wind=Math.max(-9,Math.min(9,wind)); if(wind===0) wind=2; windTimer=8;
   teachActive = (teach && round===1); if(teachActive){ teachStage=0; teachHits=0; wind=0; }
   if(curMode()==='satellite'){ satStrikes=8; ammo=satStrikes; satBuildings=[]; var nb=6+round; for(var bi=0;bi<nb;bi++) satBuildings.push({x:0.08+Math.random()*0.8,y:0.12+Math.random()*0.7,w:0.09+Math.random()*0.1,h:0.08+Math.random()*0.1}); satZones=[]; for(var zi=0;zi<2;zi++) satZones.push({x:0.15+Math.random()*0.7,y:0.2+Math.random()*0.6,r:0.055,label:'NO-STRIKE'}); for(var si=0;si<4+round;si++) newSatTarget(); }
@@ -999,17 +1019,17 @@ function refreshModeUI(){
   var locked = curMode()==='satellite' && !satelliteUnlocked(save);
   document.querySelectorAll('#modeSel [data-mode]').forEach(function(b){
     var m=b.getAttribute('data-mode');
-    var isLock = m==='satellite' && !satelliteUnlocked(save);
+    var isLock = (premiumMode(m) && !SG_FULL) || (m==='satellite' && !satelliteUnlocked(save));
     b.style.background = (save.settings.mode===m)?'#ffd166':'#2c4630';
     b.style.color = (save.settings.mode===m)?'#231a04':'#eef3e4';
     b.textContent = b.textContent.replace(' 🔒','') + (isLock?' 🔒':'');
   });
-  var notes={standard:'The classic hillside range.',warzone:'Desert base: fast truck targets worth more, gusty wind, dust gusts spike the wind — watch the flag snap.',night:'Thermal scope: targets glow as heat signatures. Harder read, ×1.25 score.',satellite: satelliteUnlocked(save)?'Top-down satellite feed: tap to designate — the strike lands 0.5s later. Lead moving signatures; red clusters are NO-STRIKE zones (−150). 8 strikes per round.':'Locked: reach Expert grade (best score 5500+) or own the Longbow rifle.'};
+  var notes={standard:'The classic hillside range.',warzone:'Desert base: fast truck targets worth more, gusty wind, dust gusts spike the wind — watch the flag snap.',night:'Thermal scope: targets glow as heat signatures. Harder read, ×1.25 score.',satellite: !SG_FULL?'🔒 Spy Satellite is in the Full Game ($6.99 — 🛒 Store, bottom-right).':(satelliteUnlocked(save)?'Top-down satellite feed: tap to designate — the strike lands 0.5s later. Lead moving signatures; red clusters are NO-STRIKE zones (−150). 8 strikes per round.':'Locked: reach Expert grade (best score 5500+) or own the Longbow rifle.')};
   document.getElementById('modeNote').textContent=notes[curMode()]||'';
   document.getElementById('volSlider').value=Math.round(save.settings.volume*100);
   syncHud();
 }
-document.querySelectorAll('#modeSel [data-mode]').forEach(function(b){ b.addEventListener('click',function(){ var m=b.getAttribute('data-mode'); if(m==='satellite' && !satelliteUnlocked(save)){ document.getElementById('modeNote').textContent='Locked: reach Expert grade (best score 5500+) or own the Longbow rifle.'; return; } save.settings.mode=m; persist(); refreshModeUI(); }); });
+document.querySelectorAll('#modeSel [data-mode]').forEach(function(b){ b.addEventListener('click',function(){ var m=b.getAttribute('data-mode'); if(premiumMode(m) && !SG_FULL){ document.getElementById('modeNote').textContent='🔒 War Zone, Night Ops and Spy Satellite are in the Full Game ($6.99 — 🛒 Store, bottom-right). The Standard Range is free and unlimited.'; return; } if(m==='satellite' && !satelliteUnlocked(save)){ document.getElementById('modeNote').textContent='Locked: reach Expert grade (best score 5500+) or own the Longbow rifle.'; return; } save.settings.mode=m; persist(); refreshModeUI(); }); });
 document.getElementById('btnMute').addEventListener('click',function(){ save.settings.muted=!save.settings.muted; persist(); Snd.init(); Snd.setVol(); syncHud(); });
 document.getElementById('volSlider').addEventListener('input',function(){ save.settings.volume=this.value/100; if(save.settings.volume>0) save.settings.muted=false; persist(); Snd.setVol(); syncHud(); });
 setInterval(function(){ if(state!=='play'){ var fresh=loadSave(); if(fresh.meta.bank!==save.meta.bank||fresh.meta.gold!==save.meta.gold||fresh.meta.rifle!==save.meta.rifle||fresh.best!==save.best){ save=fresh; refreshModeUI(); } } },1200);
@@ -1103,12 +1123,16 @@ function storyUnlocked(i){ return i===0 || !!(save.story&&save.story.done[i]) ||
 function hideStoryUI(){ var sb=document.getElementById('storyBar'); if(sb) sb.hidden=true; }
 function renderStoryList(){
   var el=document.getElementById('storyList'); if(!el) return;
+  if (!SG_FULL){
+    el.innerHTML='<p style="font-size:.95rem">🔒 <b>Story Mode is in the Full Game.</b> The Barlowe Syndicate is a 6-chapter campaign — you are Jack "Longshot" Mercer, Ada Ruiz works the radio, and only the men she names count. Free play on the Standard Range stays unlimited either way.</p><p style="font-size:.9rem;opacity:.9">Unlock it in the 🛒 Store (bottom-right) — $6.99, one payment, yours forever. The Full Game also adds War Zone, Night Ops and Spy Satellite.</p>';
+    return;
+  }
   var html='';
   STORY_CHAPTERS.forEach(function(ch,i){
     var done=!!(save.story&&save.story.done[i]); var un=storyUnlocked(i);
     html+='<button type="button" data-story-ch="'+i+'"'+(un?'':' disabled style="opacity:.5"')+'>'+(done?'✅ ':un?'▶ ':'🔒 ')+ch.title+(done?' — cleared':'')+'</button>';
   });
-  html+='<p style="font-size:.85rem;opacity:.85">Progress: '+storyDoneCount()+' of '+STORY_CHAPTERS.length+' chapters cleared. Every chapter pays Marks; the finale adds a Gold bonus. Earned by playing — never sold.</p>';
+  html+='<p style="font-size:.85rem;opacity:.85">Progress: '+storyDoneCount()+' of '+STORY_CHAPTERS.length+' chapters cleared. Every chapter pays Marks; the finale adds a Gold bonus.</p>';
   el.innerHTML=html;
   el.querySelectorAll('[data-story-ch]').forEach(function(b){ b.addEventListener('click',function(){ openBrief(parseInt(this.getAttribute('data-story-ch'),10)); }); });
 }
@@ -1132,6 +1156,7 @@ function updateStoryBar(){
   if(obj) obj.textContent='📖 '+STORY_CHAPTERS[storyChapter].title+' — Target'+(left.length>1?'s':'')+': '+left.map(function(t){return t.desc;}).join(' · ')+' — civilians are NO-SHOOT';
 }
 function startStoryChapter(i){
+  if (!SG_FULL){ openStory(); return; }
   save=loadSave(); Snd.init();
   var ch=STORY_CHAPTERS[i];
   storyActive=true; storyChapter=i; storyDown=0; storyEnded=false;
@@ -1190,6 +1215,8 @@ function storyFail(reason){
   document.getElementById('storyEndModal').hidden=false;
   syncHud(); Snd.buzz();
 }
+if (!SG_FULL){ var bs=document.getElementById('btnStory'); if (bs) bs.textContent += ' — 🔒 Full Game'; }
+if (SG_FULL){ var fn2=document.getElementById('freeNote'); if (fn2) fn2.hidden=true; }
 document.getElementById('btnStory').addEventListener('click',openStory);
 document.getElementById('btnStoryClose').addEventListener('click',function(){ document.getElementById('storyModal').hidden=true; document.getElementById('startModal').hidden=false; });
 document.getElementById('btnStoryBack').addEventListener('click',function(){ document.getElementById('storyBriefModal').hidden=true; renderStoryList(); document.getElementById('storyModal').hidden=false; });
