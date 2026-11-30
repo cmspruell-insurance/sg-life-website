@@ -200,6 +200,8 @@ body{background:linear-gradient(180deg,#0b1020 0%,#101736 55%,#0b1020 100%)}
     <p style="text-align:left">🏎️ Vehicle: <b id="curVehName">Sprocket Kart</b> <button type="button" class="btn" id="garageBtn2" style="display:inline-block;width:auto;padding:6px 12px;min-height:38px">Open Garage</button></p>
     <div id="cupStarsSummary" style="text-align:left;font-size:13px;color:var(--muted)"></div>
     <p id="modeInfo" style="text-align:left"></p>
+    <p id="dailySpot" style="text-align:left;font-size:13.5px"></p>
+    <button type="button" class="btn" id="dailySpotBtn">☀️ Race today's Daily Spotlight</button>
     <p style="text-align:left;font-size:13px">🔊 Sound: <label><input type="checkbox" id="sndMute"> Mute</label> · Volume <input type="range" id="sndVol" min="0" max="100" value="70" style="vertical-align:middle"></p>
     <button type="button" class="btn primary start-big" id="bigStart">🏁 START RACE</button>
     <button type="button" class="btn" id="howBtn">How to play</button>
@@ -697,6 +699,10 @@ function migrateSave(sv){
   if(typeof ld.seriesDone!=='boolean') ld.seriesDone=true;
   if(!Array.isArray(ld.history)) ld.history=[];
   if(!m.tt||typeof m.tt!=='object') m.tt={};
+  if(!m.dailySpot||typeof m.dailySpot!=='object') m.dailySpot={ lastDay:'', streak:0, doneDay:'' }; /* DAILY HABIT: Daily Spotlight streak-with-grace; additive only, no economy fields touched */
+  if(typeof m.dailySpot.lastDay!=='string') m.dailySpot.lastDay='';
+  if(typeof m.dailySpot.streak!=='number') m.dailySpot.streak=0;
+  if(typeof m.dailySpot.doneDay!=='string') m.dailySpot.doneDay='';
   return sv;
 }
 function convertGold(m, bolts){
@@ -977,7 +983,7 @@ function ladderAiSkill(tier){ return 0.86 + tier*0.05; }
 var G={ state:'menu', track:null, trackIdx:0, karts:[], player:null, raceTime:0, countdown:0, cdHold:0, cdEarly:false,
   mode:'single', champRace:0, champPoints:[0,0,0,0,0,0,0,0], peels:[], seekers:[], raceBolts:0, lastTs:0, paused:false,
   cupTracks:[], cupId:null, cupStarsRun:0, splashT:0, cam:{x:1500,y:1100}, aiTier:-1, ttLaps:[], lastDt:1/60,
-  seekerWarn:false, seekerWarnT:0, seekerWarnN:0 }; /* SECOND LOOK: homing-item warning state (research §6.4) */
+  seekerWarn:false, seekerWarnT:0, seekerWarnN:0, itemBufUntil:0, dailyRun:false }; /* SECOND LOOK: homing-item warning state (research §6.4) · FEEL PASS 2: itemBufUntil = 150 ms input buffer (research U1/U2) · DAILY HABIT: dailyRun marks a Daily Spotlight trial */
 var keys={};
 /* FEEL PASS (2026-11-30): more laps. Race length is set by centreline
    length — the long tracks (Harbor Hairpins, Mall Dash, Downtown Neon GP,
@@ -1066,7 +1072,7 @@ function startRace(trackIdx){
     k.lapStart=0;
   });
   G.peels=[]; G.seekers=[]; parts=[]; G.raceTime=0; G.countdown=3.999; G.cdHold=0; G.cdEarly=false; G.raceBolts=0; G.ttLaps=[];
-  G.seekerWarn=false; G.seekerWarnT=0; G.seekerWarnN=0; G._cdBeep=99; G._sndPos=8; var swEl=document.getElementById('seekerWarn'); if(swEl) swEl.style.display='none';
+  G.seekerWarn=false; G.seekerWarnT=0; G.seekerWarnN=0; G.itemBufUntil=0; G._cdBeep=99; G._sndPos=8; var swEl=document.getElementById('seekerWarn'); if(swEl) swEl.style.display='none';
   G.state='countdown'; G.paused=false;
   G.cam.x=G.player.x; G.cam.y=G.player.y;
   document.getElementById('startOverlay').hidden=true; document.getElementById('resultOverlay').hidden=true; document.getElementById('pauseOverlay').hidden=true;
@@ -1131,6 +1137,45 @@ function useItem(k){
   else if(it==='seeker'){ var pos=positions(); var myP=pos[k.idx]; var target=null,best=1e18; G.karts.forEach(function(o){ if(o===k) return; if(pos[o.idx]<myP){ var d=kartProgress(o)-kartProgress(k); if(d>0&&d<best){ best=d; target=o; } } }); if(target){ G.seekers.push({ x:k.x+Math.cos(k.heading)*40, y:k.y+Math.sin(k.heading)*40, heading:k.heading, speed:TOPW*1.3, target:target, owner:k, life:6 }); if(k.isPlayer) Snd.itemSound('seeker'); } else { k.boostT=0.7; } }
 }
 
+/* FEEL PASS 2 (research U1/U2): item presses are BUFFERED for 150 ms.
+   A press during the last 150 ms of the countdown, or while the player
+   is spinning / stalled, is remembered — not eaten — and fires the
+   moment the kart can act. A press with more than 150 ms left to wait
+   is dropped, exactly like the fighting/platformer buffer spec: the
+   buffer rewards timing, it does not queue stale inputs forever. */
+function requestPlayerItem(){
+  if(!G.player) return;
+  var blocked = G.paused || G.state==='countdown' || (G.state==='race' && (G.player.spin>0 || G.player.stall>0));
+  if(G.state==='race' && !blocked){ useItem(G.player); return; }
+  if(blocked) G.itemBufUntil=performance.now()+150;
+}
+function stepItemBuffer(){
+  if(!G.itemBufUntil) return;
+  if(performance.now()>G.itemBufUntil){ G.itemBufUntil=0; return; }
+  if(G.state==='race' && !G.paused && G.player && G.player.spin<=0 && G.player.stall<=0 && G.player.item){ G.itemBufUntil=0; useItem(G.player); }
+}
+/* DAILY HABIT (Daily Habit Standard 2026-11-30): Daily Spotlight — one
+   featured time-trial track per day, seeded by the local date so every
+   player gets the same morning track. Completing it (finishing the
+   trial on that track) extends a streak WITH GRACE: a one-day gap is
+   always forgiven, a longer gap simply restarts at 1 — never framed
+   as a loss, nothing expires, no Bolts/Gold are created or removed. */
+function dayKey(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function dailyTrackIdx(d){ var k=dayKey(d||new Date()); var h=0; for(var i=0;i<k.length;i++) h=(h*31 + k.charCodeAt(i))>>>0; return h % TRACKS.length; }
+function dailyMarkDone(){
+  var D=save.meta.dailySpot, today=dayKey(new Date());
+  if(D.doneDay===today) return false;
+  if(D.lastDay){
+    var gap=Math.round((new Date(today+'T12:00:00') - new Date(D.lastDay+'T12:00:00'))/86400000);
+    D.streak = (gap===1 || gap===2) ? D.streak+1 : 1; /* gap 2 = one missed day, forgiven */
+  } else D.streak=1;
+  D.lastDay=today; D.doneDay=today; persist(); return true;
+}
+function renderDailySpot(){
+  var el=document.getElementById('dailySpot'); if(!el) return;
+  var ti=dailyTrackIdx(), D=save.meta.dailySpot, done=D.doneDay===dayKey(new Date());
+  el.innerHTML='☀️ <b>Daily Spotlight:</b> '+TRACKS[ti].name+' — time trial'+(done?' · ✅ Done today!':' · the medal chase is today\'s morning run')+(D.streak>0?' · 🔥 '+D.streak+'-day streak (one missed day is always forgiven)':'');
+}
 /* ---------- input: keyboard + steering wheel + pedals ----------
    The wheel and pedals each own their screen zone with per-pointer
    capture: a pointer that starts on a control stays with that control
@@ -1144,7 +1189,7 @@ document.addEventListener('keydown',function(e){
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].indexOf(e.key)>=0) e.preventDefault();
   keys[e.key.toLowerCase()]=true; keys[e.key]=true;
   if((e.key==='p'||e.key==='P'||e.key==='Escape') && (G.state==='race'||G.state==='countdown')) togglePause();
-  if((e.key==='e'||e.key==='E'||e.key==='Enter') && G.state==='race' && !G.paused){ useItem(G.player); }
+  if((e.key==='e'||e.key==='E'||e.key==='Enter') && (G.state==='race'||G.state==='countdown')){ requestPlayerItem(); }
 });
 document.addEventListener('keyup',function(e){ keys[e.key.toLowerCase()]=false; keys[e.key]=false; });
 function key(name){ return !!keys[name]; }
@@ -1256,7 +1301,7 @@ wheelEl.addEventListener('pointerup',wheelRelease);
 wheelEl.addEventListener('pointercancel',wheelRelease);
 function bindPedal(id,prop,isItem){
   var el=document.getElementById(id), pid=null;
-  el.addEventListener('pointerdown',function(e){ e.preventDefault(); if(pid!==null) return; pid=e.pointerId; try{ el.setPointerCapture(e.pointerId); }catch(err){} el.classList.add('on'); if(isItem){ if(G.state==='race'&&!G.paused) useItem(G.player); } else touch[prop]=true; });
+  el.addEventListener('pointerdown',function(e){ e.preventDefault(); if(pid!==null) return; pid=e.pointerId; try{ el.setPointerCapture(e.pointerId); }catch(err){} el.classList.add('on'); if(isItem){ requestPlayerItem(); } else touch[prop]=true; });
   function off(e){ if(e.pointerId!==pid) return; pid=null; el.classList.remove('on'); if(!isItem) touch[prop]=false; }
   el.addEventListener('pointerup',off); el.addEventListener('pointercancel',off);
 }
@@ -1524,6 +1569,7 @@ function stepRace(dt){
     return;
   }
   if(G.state!=='race') return;
+  stepItemBuffer();
   G.raceTime+=dt;
   var inp=input(dt);
   G.karts.forEach(function(k){ updateKart(k,dt, k.isPlayer? inp : aiInput(k,dt)); });
@@ -1666,6 +1712,7 @@ function ladderFinish(pos, pts){
    Best lap of the run is scored against per-track medal targets. */
 function finishTrial(){
   G.state='results';
+  var dailyDoneNow = (G.dailyRun && G.trackIdx===dailyTrackIdx()) ? dailyMarkDone() : false; G.dailyRun=false;
   Snd.engineStop(); Snd.screech(false);
   var best=G.player.bestLap||0;
   var key=String(G.trackIdx), rec=save.meta.tt[key]||(save.meta.tt[key]={best:0,b:0,s:0,g:0});
@@ -1683,6 +1730,7 @@ function finishTrial(){
   if(medal) Snd.fanfare();
   var lapRows=G.ttLaps.map(function(t,i){ return '<tr><td>Lap '+(i+1)+'</td><td>'+fmtTime(t)+(t===best?' ⭐ best':'')+'</td></tr>'; }).join('');
   var html='<h2>⏱️ Time Challenge — '+TRACKS[G.trackIdx].name+'</h2>'+
+    (dailyDoneNow?'<p>☀️ <b>Daily Spotlight complete!</b> Streak: 🔥 '+save.meta.dailySpot.streak+' day'+(save.meta.dailySpot.streak===1?'':'s')+' — one missed day is always forgiven.</p>':'')+
     '<p>Best lap: <b>'+(best?fmtTime(best):'—')+'</b>'+(newBest?' · NEW PERSONAL BEST!':'')+(medal?' · 🏅 '+medal.toUpperCase()+' medal!':'')+'</p>'+
     '<p>Targets — 🥇 Gold '+fmtTime(G.track.tt.gold)+' · 🥈 Silver '+fmtTime(G.track.tt.silver)+' · 🥉 Bronze '+fmtTime(G.track.tt.bronze)+'</p>'+
     (awardLine?'<p><b>Medal awards:'+awardLine+'</b></p>':'')+
@@ -2021,13 +2069,15 @@ function renderLadder(){
   document.getElementById('ladderCardBody').innerHTML=html;
 }
 function beginFromMenu(){
-  Snd.init();
+  Snd.init(); G.dailyRun=false;
   var mv=document.getElementById('modeSel').value;
   if(mv==='single'){ G.mode='single'; G.cupId=null; G.cupTracks=[]; startRace(parseInt(document.getElementById('trackSel').value,10)||0); }
   else if(mv==='trial'){ G.mode='trial'; G.cupId=null; G.cupTracks=[]; startRace(parseInt(document.getElementById('trackSel').value,10)||0); }
   else if(mv==='ladder'){ var L=save.meta.ladder; if(L.seriesDone || ((L.points|0)===0 && L.raceIdx===0)){ beginLadderSeries(); } else { G.mode='ladder'; G.cupId=null; G.cupTracks=[]; startRace(ladderSeriesTracks(L.tier)[L.raceIdx]); } }
   else { var cup=CUP_BY_ID[mv]||CUPS[4]; G.mode='champ'; G.cupId=cup.id; G.cupTracks=cup.tracks.slice(); G.champRace=0; G.champPoints=[0,0,0,0,0,0,0,0]; G.cupStarsRun=0; startRace(G.cupTracks[0]); }
 }
+document.getElementById('dailySpotBtn').addEventListener('click',function(){ Snd.init(); G.mode='trial'; G.cupId=null; G.cupTracks=[]; G.dailyRun=true; startRace(dailyTrackIdx()); });
+renderDailySpot();
 document.getElementById('bigStart').addEventListener('click',beginFromMenu);
 document.getElementById('startBtn').addEventListener('click',function(){ if(G.state==='menu'){ document.getElementById('startOverlay').hidden=false; } else if(G.state==='results'){ beginFromMenu(); } });
 document.getElementById('modeBtn').addEventListener('click',function(){ var s=document.getElementById('modeSel'); var order=['single','kart','super','sky','dino','champ','ladder','trial']; var i=order.indexOf(s.value); s.value=order[(i+1)%order.length]; this.textContent='Mode: '+s.options[s.selectedIndex].textContent; renderModeInfo(); });
@@ -2041,6 +2091,7 @@ function renderModeInfo(){
   else if(mv==='ladder'){ var L=save.meta.ladder; info.innerHTML='🏆 <b>Championship Ladder</b> — you are in the <b>'+LADDER_TIERS[L.tier]+'</b>. 3-race series; finish top 3 to promote, win the top tier to take the crown.'+(L.champion?' 👑 You hold the crown — defend it!':''); }
   else if(mv==='single'){ info.innerHTML='🏁 Single race on <b>'+TRACKS[ti].name+'</b> — '+lapsForTrack(ti)+' laps, 7 rivals, items on.'; }
   else { var cup=CUP_BY_ID[mv]; info.innerHTML='🏆 <b>'+(cup?cup.name:'Cup')+'</b> — '+cup.tracks.length+' tracks, points across every race.'; }
+  renderDailySpot();
   renderCupSummary();
 }
 /* packs */
@@ -2054,7 +2105,7 @@ window.__KR={ G:G, touch:touch, wheel:wheel, keys:keys, startRace:startRace, ste
   input:input, shapeSteer:shapeSteer, effVeh:effVeh, buyUpgrade:buyUpgrade, buyKit:buyKit, vehUpgLevel:vehUpgLevel, hitKart:hitKart,
   seekerThreat:seekerThreat, updateSeekers:updateSeekers, SEEKER_TURN:SEEKER_TURN,
   TRACKS:TRACKS, lapsForTrack:lapsForTrack, totalLaps:totalLaps, Feel:Feel, buzz:buzz, zoneOfKart:zoneOfKart, zonesCrossLevel:zonesCrossLevel, paintWheel:paintWheel, migrateSave:migrateSave, ladderSeriesTracks:ladderSeriesTracks, CUPS:CUPS,
-  beginLadderSeries:beginLadderSeries, medalFor:medalFor, trackAt:trackAt,
+  beginLadderSeries:beginLadderSeries, medalFor:medalFor, trackAt:trackAt, requestPlayerItem:requestPlayerItem, stepItemBuffer:stepItemBuffer, dailyTrackIdx:dailyTrackIdx, dailyMarkDone:dailyMarkDone, dayKey:dayKey, useItem:useItem,
   getSave:function(){ return save; },
   debugCompleteRace:function(pos){
     if(G.state!=='race') return false;
