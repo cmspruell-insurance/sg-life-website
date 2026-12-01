@@ -440,7 +440,12 @@ body{background-image:radial-gradient(1100px 640px at 50% -12%,rgba(255,255,255,
     <h2>Wonder Stones</h2>
     <p class="start-line">Free to play — drag pieces onto the board and fill a row or column to melt it clear. Tap a piece to spin it.</p>
     <p class="start-line" id="dailyStartLine">🗓️ Today's Daily Board is ready — the same stones for everyone today.<span id="dailyStreakLine"></span></p>
+    <p class="start-line" id="wwBanner">✨ Wonder Week: loading this week's event…</p>
     <button type="button" id="startBtn">Start playing</button>
+    <details class="more-fold" style="margin-top:12px;text-align:left;">
+      <summary style="cursor:pointer;font-weight:700;text-align:center;padding:10px;">✨ Wonder Weeks — this week's event &amp; your badges</summary>
+      <div id="wwStartList"></div>
+    </details>
     <details class="more-fold" style="margin-top:12px;text-align:left;">
       <summary style="cursor:pointer;font-weight:700;text-align:center;padding:10px;">More — board size</summary>
       <div class="mode-pick" role="group" aria-label="Board size">
@@ -468,6 +473,7 @@ body{background-image:radial-gradient(1100px 640px at 50% -12%,rgba(255,255,255,
     <button type="button" class="btn" id="proBtn">⭐ Go further</button>
     <button type="button" class="btn" id="themeBtn">🎨 Themes</button>
     <button type="button" class="btn" id="dailyBtn">🗓️ Daily</button>
+    <button type="button" class="btn" id="weeksBtn">✨ Weeks</button>
     <button type="button" class="btn" id="shareBtn">📤 Share</button>
     <button type="button" class="btn" id="boostBtn">⚡ Boosts</button>
     <button type="button" class="btn" id="soundBtn">🔊 Sound</button>
@@ -581,6 +587,13 @@ body{background-image:radial-gradient(1100px 640px at 50% -12%,rgba(255,255,255,
     <label class="sound-opt"><input type="radio" name="musicOpt" value="2"> Track 2 — Jewel Drift</label>
     <label class="sound-opt"><input type="radio" name="musicOpt" value="3"> Track 3 — Night Stones</label>
     <button type="button" class="btn" id="soundClose" style="margin-top:12px;">Close</button>
+  </div>
+
+  <div class="panel" id="weeksPanel" hidden>
+    <h3>✨ Wonder Weeks</h3>
+    <p>Every week brings one gentle event — the same week, the same event, for everyone. Finish its one simple goal during that week to earn the week's badge. <b>Badges are yours forever</b> — they never expire. The events never change your points, prices or difficulty; they only add a badge to collect.</p>
+    <div id="wwPanelList"></div>
+    <button type="button" class="btn" id="weeksClose" style="margin-top:12px;">Close</button>
   </div>
 
 
@@ -2043,8 +2056,10 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (!entry) return;
     var color = entry.piece.bomb ? THEME.bombColor : THEME.palette[entry.piece.color - 1];
     var preColors = game.board.map(function(row){ return row.slice(); });
+    wwBeforeMove();
     var res = place(game, meta, slot, r, c, rngForRun);
     if (!res.ok){ invalidFeedback(slot); say('That spot doesn’t fit — try another.'); return; }
+    wwAfterMove(res);
     teachHide('drag');
     if (res.linkStones > 0) teachShow('wonderlink', '🔗 Wonder Link! Connect 6 or more stones of one colour and the whole link melts away.');
     else if (res.falls && res.falls.length) teachShow('wonderfall', 'When stones melt away, the stones above drop down to fill the gap.');
@@ -2376,7 +2391,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     return '<b>Level stars:</b> ★ ' + totalStars(save.stars) + ' total · ' + keys.map(function(n){ return 'L' + n + ' ' + '★★★'.slice(0, save.stars[n]|0); }).join(' · ');
   }
   function hidePanels(except){
-    ['helpPanel','shopPanel','proPanel','themePanel','sharePanel','profilePanel','soundPanel','boostPanel','boostSoonPanel','shortfallPanel'].forEach(function(id){
+    ['helpPanel','shopPanel','proPanel','themePanel','sharePanel','profilePanel','soundPanel','boostPanel','boostSoonPanel','shortfallPanel','weeksPanel'].forEach(function(id){
       if (id === except) return;
       var el = document.getElementById(id);
       if (el) el.hidden = true;
@@ -2521,6 +2536,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function newSeed(){ return Math.floor(Math.random() * 2000000000) + 1; }
   function startRun(mode, seed, target){
     runMode = mode; runSeed = seed; challengeTarget = target || 0; runLines = 0;
+    wwRunStart(mode);
     rngForRun = mulberry32(seed >>> 0);
     game = createGame(meta, rngForRun, mode === 'normal' ? chosenMode : 'classic', mode === 'normal' && (save.lvl || 1) <= 2);
     if (mode === 'normal') settleStones();
@@ -3095,7 +3111,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       if (!save.stars) save.stars = {};
       var prevBest = save.stars[beaten]|0;
       if (earned > prevBest) save.stars[beaten] = earned;
-      save.lvl = beaten + 1; persist(); sfx('win'); sfx('stars', earned);
+      save.lvl = beaten + 1; persist(); wwLevelCleared(); sfx('win'); sfx('stars', earned);
       crumbleBoard(function(){
         overlayCard.innerHTML =
           '<h2>💥 Level ' + beaten + ' complete!</h2>' +
@@ -3167,6 +3183,130 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   document.addEventListener('gesturestart', function(ev){ ev.preventDefault(); });
   document.addEventListener('gesturechange', function(ev){ ev.preventDefault(); });
   document.addEventListener('dblclick', function(ev){ ev.preventDefault(); }, { passive:false });
+  /* ================= WONDER WEEKS — rotating weekly event =================
+     One gentle event per ISO week, seeded by the week number so every
+     player shares the same week: week % 3 picks the event (0 = First-Try,
+     1 = Link, 2 = Big Melt). Badges live in their OWN localStorage key
+     (wonderstones.weeks.v1) and never expire; the existing save's shape is
+     never touched. The event changes badge conditions ONLY — never
+     points, prices or difficulty. */
+  var WW_KEY = 'wonderstones.weeks.v1';
+  var WW_EVENTS = [
+    { id:'first', icon:'🎯', name:'First-Try Week', rule:'Clear a level on your first try of the week to earn the badge.' },
+    { id:'link', icon:'🔗', name:'Link Week', rule:'Form one Wonder Link of 8 or more stones to earn the badge.' },
+    { id:'melt', icon:'🔥', name:'Big Melt Week', rule:'Melt 40 or more stones in a single run to earn the badge.' }
+  ];
+  function wwISOWeek(d){
+    var date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    var dayNum = (date.getUTCDay() + 6) % 7;           /* Mon=0 .. Sun=6 */
+    date.setUTCDate(date.getUTCDate() - dayNum + 3);   /* Thursday of this week */
+    var firstThu = new Date(Date.UTC(date.getUTCFullYear(), 0, 4));
+    var fDay = (firstThu.getUTCDay() + 6) % 7;
+    firstThu.setUTCDate(firstThu.getUTCDate() - fDay + 3);
+    var week = 1 + Math.round((date - firstThu) / (7 * 24 * 3600 * 1000));
+    return { year: date.getUTCFullYear(), week: week };
+  }
+  function wwEventFor(d){
+    var w = wwISOWeek(d);
+    var idx = ((w.week % 3) + 3) % 3;
+    return { year: w.year, week: w.week, idx: idx, ev: WW_EVENTS[idx],
+             key: w.year + '-W' + (w.week < 10 ? '0' : '') + w.week };
+  }
+  function wwLoad(){
+    try {
+      var v = JSON.parse(localStorage.getItem(WW_KEY) || 'null');
+      if (v && typeof v === 'object' && Array.isArray(v.badges) && v.attempts && typeof v.attempts === 'object') return v;
+    } catch(e){}
+    return { badges: [], attempts: {} };
+  }
+  function wwStore(st){ try { localStorage.setItem(WW_KEY, JSON.stringify(st)); } catch(e){} }
+  function wwHasBadge(st, key){ return st.badges.some(function(b){ return b.week === key; }); }
+  var wwRunMelted = 0;    /* stones cleared/melted so far in the current run */
+  var wwMoveMaxLink = 0;  /* biggest Wonder Link group seen in the current move */
+  /* Observe Wonder Link sizes through the game's own finder: the wrapper
+     returns the original result untouched and only remembers the biggest
+     group melted during the current move (placement links AND chain links
+     from the gravity settle both pass through findLinkGroups). */
+  var wwFindLinks = findLinkGroups;
+  findLinkGroups = function(board, seeds){
+    var groups = wwFindLinks(board, seeds);
+    try { for (var i = 0; i < groups.length; i++) if (groups[i].length > wwMoveMaxLink) wwMoveMaxLink = groups[i].length; } catch(e){}
+    return groups;
+  };
+  function wwToast(text){
+    var t = document.createElement('div');
+    t.className = 'sg-toast';
+    t.textContent = text;
+    document.body.appendChild(t);
+    setTimeout(function(){ if (t.parentNode) t.parentNode.removeChild(t); }, 6000);
+  }
+  function wwAward(){
+    var cur = wwEventFor(new Date());
+    var st = wwLoad();
+    if (wwHasBadge(st, cur.key)) return false;
+    st.badges.push({ week: cur.key, event: cur.ev.id, name: cur.ev.name, date: dateKeyLocal(new Date()) });
+    wwStore(st);
+    wwToast('✨ Wonder Week badge earned: ' + cur.ev.name + '! Yours forever — see it under ✨ Wonder Weeks.');
+    wwRender();
+    return true;
+  }
+  function wwRunStart(mode){
+    wwRunMelted = 0;
+    if (mode !== 'normal') return;
+    var cur = wwEventFor(new Date());
+    var st = wwLoad();
+    st.attempts[cur.key] = (st.attempts[cur.key] || 0) + 1;
+    wwStore(st);
+  }
+  function wwBeforeMove(){ wwMoveMaxLink = 0; }
+  function wwAfterMove(res){
+    if (!res || !res.ok) return;
+    if (res.clearedCells) wwRunMelted += res.clearedCells.length;
+    var cur = wwEventFor(new Date());
+    if (cur.ev.id === 'link' && wwMoveMaxLink >= 8) wwAward();
+    else if (cur.ev.id === 'melt' && wwRunMelted >= 40) wwAward();
+  }
+  function wwLevelCleared(){
+    var cur = wwEventFor(new Date());
+    if (cur.ev.id !== 'first') return;
+    var st = wwLoad();
+    if ((st.attempts[cur.key] || 0) <= 1) wwAward();
+  }
+  function wwListHTML(){
+    var cur = wwEventFor(new Date());
+    var st = wwLoad();
+    var html = '';
+    WW_EVENTS.forEach(function(ev){
+      var live = ev.id === cur.ev.id;
+      html += '<p>' + (live ? '▶ ' : '') + ev.icon + ' <b>' + ev.name + '</b>' + (live ? ' — <b>live this week</b>' : '') + '<br>' + ev.rule + '</p>';
+    });
+    html += '<p><b>Your badges:</b></p>';
+    if (!st.badges.length) html += '<p>None yet — finish this week\'s goal and the first one is yours.</p>';
+    else st.badges.slice().reverse().forEach(function(b){
+      html += '<p>🏅 <b>' + b.name + '</b> — earned ' + b.date + ' (' + b.week + ')</p>';
+    });
+    return html;
+  }
+  function wwRender(){
+    var cur = wwEventFor(new Date());
+    var banner = document.getElementById('wwBanner');
+    if (banner) banner.textContent = '✨ Wonder Week: ' + cur.ev.name + ' — ' + cur.ev.rule;
+    var sl = document.getElementById('wwStartList'); if (sl) sl.innerHTML = wwListHTML();
+    var pl = document.getElementById('wwPanelList'); if (pl) pl.innerHTML = wwListHTML();
+  }
+  document.getElementById('weeksBtn').addEventListener('click', function(){
+    var p = document.getElementById('weeksPanel');
+    var opening = p.hidden;
+    hidePanels('weeksPanel');
+    p.hidden = !opening;
+    if (opening) wwRender();
+  });
+  document.getElementById('weeksClose').addEventListener('click', function(){
+    document.getElementById('weeksPanel').hidden = true;
+  });
+  wwRender();
+  window.WonderWeeks = { eventFor: wwEventFor, isoWeek: wwISOWeek, load: wwLoad, KEY: WW_KEY, EVENTS: WW_EVENTS };
+
   /* ---- init: boost credit, then challenge link / daily link / fresh board ---- */
   (function(){ if (!document.querySelector) return; var tm = document.querySelector('.tb-main'); if (tm && !document.getElementById('lvlChip')){ var sp = document.createElement('span'); sp.id = 'lvlChip'; sp.textContent = 'Lv 1'; tm.appendChild(sp); } var ts = document.querySelector('.tb-sub'); if (ts && !document.getElementById('lvlGoal')){ var dv = document.createElement('div'); dv.id = 'lvlGoal'; ts.appendChild(dv); } })();
   applyPackCredit();
@@ -3247,6 +3387,7 @@ if (typeof module !== 'undefined' && module.exports){
     <button type="button" data-target="dailyBtn">🗓️ Daily</button>
     <button type="button" data-target="shareBtn">📤 Share</button>
     <button type="button" data-target="helpBtn">? How to Play</button>
+    <button type="button" data-target="weeksBtn">✨ Wonder Weeks</button>
     <button type="button" data-target="soundBtn">🔊 Sound</button>
     <button type="button" data-target="profileChip">👤 Profile</button>
     <button type="button" data-target="sg-storebtn" data-pc-store="1">🛒 Store</button>
