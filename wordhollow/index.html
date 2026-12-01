@@ -315,6 +315,7 @@ t = Triple Letter · d = Double Letter
     <p><b>The end:</b> when the tile bag is empty and one side plays its last tile, the match ends — the other side's leftover tile points pass to the player who went out. If both sides swap or pass twice running, the match ends and each side loses its own leftover points. Highest score wins.</p>
     <p><b>Earning Wonder:</b> win or lose, you bank <b>1 Wonder for every 5 points you score</b>, plus <b>25 more for a win</b>, when the match ends. Your bank <b>never resets</b>. Wonder packs are only a shortcut — everything can be earned by playing.</p>
     <p><b>Match modes:</b> 🌙 <b>The Deep Hollow</b> and <b>Night Words</b> (a race to 150 against the Keeper at full strength) are the Full Game's deeper matches, in the Store. The standard Keeper picks from among its best plays; the deep Keepers barely hold back.</p>
+    <p><b>☀️ Daily Match:</b> one seeded match a day — the same starter word and tiles for everyone. Finish it (win, lose or tie) to grow your daily streak. Miss a day? One missed day is always forgiven — the streak never punishes you.</p>
     <p><b>The stones:</b> a stone on the circle lights for every 50 points you score in a match.</p>
     <p><b>Your data:</b> everything saves on this device only. Nothing is uploaded.</p>
     <button type="button" class="btn" id="helpClose" style="margin-top:12px;">Close</button>
@@ -368,6 +369,8 @@ t = Triple Letter · d = Double Letter
     <div style="font-size:52px" aria-hidden="true">🔤</div>
     <h2>Word Hollow</h2>
     <p>Outscore the Hollow Keeper, one word at a time — <b>free to play</b>.</p>
+    <p id="dailyLine" style="font-weight:700;margin:10px 0 4px;">☀️ Today's Daily Match is ready.</p>
+    <button type="button" class="btn" id="dailyBtn" style="width:100%;min-height:56px;font-size:1.05rem;font-weight:800;margin:0 0 10px;">☀️ Play today's Daily Match</button>
     <div class="bloom-shelf"><h4>🌸 Bloom Shelf</h4><div data-bloom-shelf="start"></div><p class="bloom-meta" data-bloom-meta="start"></p></div>
     <button type="button" class="btn primary" id="startBtn">Start playing</button>
   </div>
@@ -776,7 +779,7 @@ function createMatch(opts){
   var m = { mode: mode.id, target: mode.target, board: board, bag: bag,
             racks: { you: [], keeper: [] }, scores: { you: 0, keeper: 0 },
             turn: 'you', quiet: 0, over: false, winner: null, endReason: null,
-            starterWord: starter, nextId: 1, lastPlay: null, turns: 0 };
+            starterWord: starter, nextId: 1, lastPlay: null, turns: 0, dailyKey: opts.dailyKey || null };
   drawTiles(m, 'you', RACK_SIZE, rng); drawTiles(m, 'keeper', RACK_SIZE, rng);
   m.rngState = rng;
   return m;
@@ -1056,7 +1059,7 @@ function serializeMatch(m){
   return { mode: m.mode, board: cells, bag: m.bag.join(''),
            racks: { you: m.racks.you.map(function(t){ return t.L; }), keeper: m.racks.keeper.map(function(t){ return t.L; }) },
            scores: { you: m.scores.you, keeper: m.scores.keeper }, turn: m.turn, quiet: m.quiet,
-           over: m.over, winner: m.winner, endReason: m.endReason, starterWord: m.starterWord, turns: m.turns,
+           over: m.over, winner: m.winner, endReason: m.endReason, starterWord: m.starterWord, turns: m.turns, dailyKey: m.dailyKey || null,
            lastPlay: m.lastPlay ? { by: m.lastPlay.by, words: m.lastPlay.words, score: m.lastPlay.score } : null };
 }
 function restoreMatch(data, rng){
@@ -1074,7 +1077,7 @@ function restoreMatch(data, rng){
   m.scores = { you: (data.scores && data.scores.you) | 0, keeper: (data.scores && data.scores.keeper) | 0 };
   m.turn = 'you'; /* a saved match always resumes on the player's turn */
   m.quiet = data.quiet | 0; m.over = !!data.over; m.winner = data.winner || null; m.endReason = data.endReason || null;
-  m.turns = data.turns | 0; m.lastPlay = data.lastPlay || null;
+  m.turns = data.turns | 0; m.lastPlay = data.lastPlay || null; m.dailyKey = data.dailyKey || null;
   m.rngState = rng || Math.random;
   return m;
 }
@@ -1150,6 +1153,32 @@ function persistBlooms(state){
   try { if (typeof localStorage !== 'undefined') localStorage.setItem(BLOOM_KEY, JSON.stringify(state)); } catch(e){}
 }
 
+/* ================= Daily Match (Daily Habit Standard 2026-11-30) =================
+   One seeded match per day: same starter word + same tile bag for everyone
+   that day (Standard mode). Finishing it (win, lose or tie — finishing is
+   what counts) extends a streak WITH GRACE: missing exactly one day is
+   always forgiven and still extends; a gap of 3+ days restarts at 1.
+   Never loss-framed, nothing expires, no Wonder/Gold is created by the
+   streak itself — match Wonder is earned by play exactly as usual. */
+function dateKeyLocal(d){
+  var mo = d.getMonth() + 1, day = d.getDate();
+  return d.getFullYear() + '-' + (mo < 10 ? '0' : '') + mo + '-' + (day < 10 ? '0' : '') + day;
+}
+function dailyStreakNext(lastKey, streak, todayKey){
+  if (lastKey === todayKey) return streak|0;
+  if (!lastKey) return 1;
+  var gap = Math.round((Date.parse(todayKey) - Date.parse(lastKey)) / 86400000);
+  if (gap === 1 || gap === 2) return (streak|0) + 1;
+  return 1;
+}
+function dailyMatchSpec(key){
+  var seed = seedFromString(THEME.saveKey + ':daily:' + key);
+  var rng = mulberry32(seed);
+  var starters = MODES.standard.starters;
+  var starter = starters[Math.floor(rng() * starters.length)];
+  return { key: key, seed: seed, starterWord: starter };
+}
+
 /* ================= Save / profile / sound (device-local only) ================= */
 function newSave(){ return { contentVersion:3, meta:{ bank:0, lifetime:0, hintTokens:0, owned:{} }, setsLit:{}, learned:[], stats:{ words:0, sets:0 }, daily:{ lastKey:null, streak:0, results:{} }, taught:{}, wh:{ matches:0, wins:0, losses:0, ties:0, best:0, mode:'standard' }, whMatch:null }; }
 function loadSave(){
@@ -1207,6 +1236,7 @@ if (typeof module !== 'undefined' && module.exports){
     finishMatch:finishMatch, matchWonder:matchWonder, rackValue:rackValue,
     buildDictIndex:buildDictIndex, generateMoves:generateMoves, keeperChoose:keeperChoose, bestMoveFor:bestMoveFor,
     serializeMatch:serializeMatch, restoreMatch:restoreMatch, FALLBACK_WORDS:FALLBACK_WORDS,
+    dateKeyLocal:dateKeyLocal, dailyStreakNext:dailyStreakNext, dailyMatchSpec:dailyMatchSpec,
     newSave:newSave, loadSave:loadSave, persistSave:persistSave, awardWonder:awardWonder, tryHintEconomy:tryHintEconomy,
     loadSound:loadSound, storeSound:storeSound, SOUND_KEY:SOUND_KEY, isUnlocked:isUnlocked,
     BLOOM_KEY:BLOOM_KEY, BLOOM_SLOTS:BLOOM_SLOTS, BLOOM_SEASON_DAYS:BLOOM_SEASON_DAYS, bloomSeasonIndex:bloomSeasonIndex, bloomTierFor:bloomTierFor, emptyBlooms:emptyBlooms, normalizeBlooms:normalizeBlooms, bloomRollover:bloomRollover, plantBloomInState:plantBloomInState, loadBlooms:loadBlooms, persistBlooms:persistBlooms };
@@ -1308,6 +1338,29 @@ function startNewMatch(mode){
   document.body.classList.toggle('mode-deep', match.mode === 'deep');
   document.body.classList.toggle('mode-night', match.mode === 'night');
   persistAll(); renderAll();
+}
+
+/* ---------- Daily Match ---------- */
+function renderDailyLine(){
+  var el = $('dailyLine'), btn = $('dailyBtn');
+  if (!el) return;
+  var key = dateKeyLocal(new Date());
+  var spec = dailyMatchSpec(key);
+  var done = !!save.daily.results[key];
+  el.textContent = done
+    ? '☀️ Today\'s Daily Match is done — starter: ' + spec.starterWord + '. Daily streak: ' + (save.daily.streak|0) + ' · one missed day is always forgiven.'
+    : '☀️ Today\'s Daily Match is ready — starter: ' + spec.starterWord + '.' + (save.daily.streak > 0 ? ' Daily streak: ' + save.daily.streak + ' · one missed day is always forgiven.' : '');
+  if (btn) btn.textContent = done ? '☀️ Replay today\'s Daily Match' : '☀️ Play today\'s Daily Match';
+}
+function startDailyMatch(){
+  var key = dateKeyLocal(new Date());
+  var spec = dailyMatchSpec(key);
+  match = createMatch({ mode: 'standard', seed: spec.seed, starterWord: spec.starterWord, dailyKey: key });
+  pending = []; selectedTile = null; swapMode = false; swapPicks = []; keeperCells = []; hintCells = []; ended = false;
+  document.body.classList.toggle('mode-deep', false);
+  document.body.classList.toggle('mode-night', false);
+  persistAll(); renderAll();
+  setMsg('☀️ Daily Match — same starter and tiles for everyone today. Your turn.');
 }
 
 /* ---------- rendering ---------- */
@@ -1586,6 +1639,17 @@ function endFlow(){
   save.wh.matches++;
   if (match.winner === 'you') save.wh.wins++; else if (match.winner === 'keeper') save.wh.losses++; else save.wh.ties++;
   save.wh.best = Math.max(save.wh.best, Math.max(0, match.scores.you));
+  var dailyDoneLine = '';
+  if (match.dailyKey){
+    var dKey = match.dailyKey;
+    var firstToday = !save.daily.results[dKey];
+    save.daily.results[dKey] = { you: match.scores.you, keeper: match.scores.keeper, winner: match.winner || 'tie' };
+    save.daily.streak = dailyStreakNext(save.daily.lastKey, save.daily.streak, dKey);
+    save.daily.lastKey = dKey;
+    dailyDoneLine = firstToday
+      ? '<p>☀️ <b>Daily Match complete</b> — daily streak: <b>' + save.daily.streak + '</b>. One missed day is always forgiven.</p>'
+      : '<p>☀️ Daily Match replayed — today already counts. Daily streak: <b>' + save.daily.streak + '</b>.</p>';
+  }
   save.whMatch = null;
   persistSave(save);
   var bloomResult = plantBloomForWin();
@@ -1601,11 +1665,12 @@ function endFlow(){
     '<p style="font-size:19px"><b>You ' + match.scores.you + ' — ' + match.scores.keeper + ' Keeper</b></p>' +
     '<p>' + why + '</p>' +
     '<p>You banked <b>' + won + ' Wonder</b> for this match. Your bank: <b>' + save.meta.bank + '</b> — it never resets.</p>' +
+    dailyDoneLine +
     (bloomResult ? '<p>🌸 A <b>' + bloomResult.tier + ' bloom</b> joins the Bloom Shelf' + (bloomResult.planted ? ' (' + bloomResult.slot + '/12 this season)' : ' — this season\'s shelf is full, so it rests beyond the shelf') + '. ' + bloomState.totalEver + ' bloom' + (bloomState.totalEver === 1 ? '' : 's') + ' ever.</p>' : '') +
     '<button type="button" class="btn primary" id="ovNew">▶ New match</button>' +
     '<button type="button" class="btn" id="ovMode">🌙 Change match mode</button>';
   $('overlay').hidden = false;
-  $('ovNew').addEventListener('click', function(){ $('overlay').hidden = true; startNewMatch(match.mode); setMsg('New match — your turn.'); });
+  $('ovNew').addEventListener('click', function(){ $('overlay').hidden = true; if (match.dailyKey && match.dailyKey === dateKeyLocal(new Date())){ startDailyMatch(); } else { startNewMatch(match.mode); setMsg('New match — your turn.'); } });
   $('ovMode').addEventListener('click', function(){ $('overlay').hidden = true; openPanel('modePanel'); });
 }
 
@@ -1752,6 +1817,14 @@ $('shareCopyBtn').addEventListener('click', function(){
 });
 
 /* ---------- start gate + init ---------- */
+$('dailyBtn').addEventListener('click', function(){
+  started = true;
+  $('startGate').hidden = true;
+  startDailyMatch();
+  if (match.turn === 'keeper' && !match.over){ match.turn = 'you'; }
+  teach('place', 'Tap one of your letter tiles below, then tap a square beside a letter already on the board.');
+  sfx('pick');
+});
 $('startBtn').addEventListener('click', function(){
   started = true;
   $('startGate').hidden = true;
@@ -1765,6 +1838,7 @@ $('startBtn').addEventListener('click', function(){
 window.addEventListener('pagehide', function(){ if (match && started) persistAll(); });
 ensureMatch();
 renderAll();
+renderDailyLine();
 renderBlooms();
 })();
 </script>
