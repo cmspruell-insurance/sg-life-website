@@ -175,6 +175,13 @@ input[type=text]{width:100%;background:#0f0c28;border:1px solid var(--line);bord
 table.stats{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px;}
 table.stats td{padding:7px 4px;border-bottom:1px solid rgba(255,255,255,.06);color:var(--muted);}
 table.stats td:last-child{text-align:right;color:var(--ink);font-weight:700;}
+.beltChip{margin-top:12px;padding:10px 12px;border:1px solid rgba(244,169,59,.45);border-radius:12px;background:rgba(244,169,59,.08);}
+.beltBar{height:8px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden;margin:7px 0 5px;}
+.beltBar>div{height:100%;background:linear-gradient(90deg,#f4a93b,#ffd98a);border-radius:99px;transition:width .4s ease;}
+.beltRow{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:10px;margin:6px 0;border:1px solid rgba(255,255,255,.07);}
+.beltRow.cur{border-color:rgba(244,169,59,.7);background:rgba(244,169,59,.10);}
+.beltRow.locked{opacity:.55;}
+.beltRankUp{margin:12px 0 4px;padding:12px;border-radius:12px;text-align:center;font-weight:800;font-size:17px;color:#22140a;background:linear-gradient(90deg,#f4a93b,#ffd98a);box-shadow:0 4px 18px rgba(244,169,59,.45);}
 .toast{position:absolute;left:50%;bottom:calc(76px + var(--sab));transform:translateX(-50%);z-index:25;
   background:rgba(20,16,48,.92);border:1px solid var(--gold);color:var(--gold2);font-weight:700;font-size:14px;
   padding:10px 16px;border-radius:999px;display:none;white-space:nowrap;}
@@ -324,6 +331,7 @@ button:focus-visible, input[type=text]:focus-visible{outline:2px solid var(--gol
         <tr><td>Record (W–L)</td><td id="stRecord">0–0</td></tr>
         <tr><td>Honor banked</td><td id="stHonor">0</td></tr>
       </table>
+      <div class="beltChip" id="beltChip"><div>🥋 <b id="beltChipName">White Belt</b> · <span id="beltChipScrolls">0 scrolls</span></div><div class="beltBar"><div id="beltChipFill" style="width:0%"></div></div><div class="mini" id="beltChipNext">0/10 scrolls to Yellow Belt</div></div>
       <p class="mini" style="margin-top:10px">Online versus is on the roadmap for the app version — the web game is local: VS CPU, same-device 2P, and the Training Dojo.</p>
     </div>
   </div>
@@ -395,9 +403,23 @@ button:focus-visible, input[type=text]:focus-visible{outline:2px solid var(--gol
       <button class="bigbtn ghost" id="pauseHowBtn" style="text-align:center">? How to play</button>
       <button class="bigbtn ghost" id="pauseWardBtn" style="text-align:center">👘 Wardrobe &amp; Arenas</button>
       <button class="bigbtn ghost" id="pausePowerBtn" style="text-align:center">⚡ Power Shelf</button>
+      <button class="bigbtn ghost" id="pauseBeltBtn" style="text-align:center">🥋 Belt Wall</button>
       <button class="bigbtn ghost" id="pauseStoreBtn" style="text-align:center">🛒 Store</button>
       <button class="bigbtn ghost" id="restartBtn" style="text-align:center">↻ Restart match</button>
       <button class="bigbtn ghost" id="quitBtn" style="text-align:center">Quit to menu</button>
+    </div>
+  </div>
+
+  <!-- BELT WALL -->
+  <div class="overlay" id="beltOv">
+    <div class="sheet">
+      <div class="closeRow"><h2>🥋 The Dojo Belt Wall</h2><button class="xbtn" data-close="beltOv">✕</button></div>
+      <p>Every finished match earns <b>scrolls</b> — <b>3 for a win, 1 for a loss</b>, because a lesson is a scroll too. Scrolls raise your belt. <b>Belts are honour, never power:</b> a belt is a cosmetic title only — it changes no stat, unlocks nothing, gates nothing, and is never sold.</p>
+      <p class="center" id="beltWallSummary">White Belt · 0 scrolls</p>
+      <div class="beltBar"><div id="beltWallFill" style="width:0%"></div></div>
+      <p class="center mini" id="beltWallNext">0/10 scrolls to Yellow Belt</p>
+      <div id="beltWallList"></div>
+      <p class="mini">Scrolls and belts live only in this browser, in their own save — your Honor, shelves and fighters are untouched by them.</p>
     </div>
   </div>
 
@@ -410,7 +432,11 @@ button:focus-visible, input[type=text]:focus-visible{outline:2px solid var(--gol
         <tr><td>Honor earned</td><td id="endHonor">+0</td></tr>
         <tr><td>Honor banked</td><td id="endBank">0</td></tr>
         <tr><td id="endLevelLb">Best ladder level</td><td id="endLevel">—</td></tr>
+        <tr><td>Scrolls earned</td><td id="endScrolls">+0 📜</td></tr>
+        <tr><td>Your belt</td><td id="endBelt">🥋 White Belt</td></tr>
       </table>
+      <p class="center" id="endLesson" hidden>📜 A lesson is a scroll too — +1 scroll for finishing the match.</p>
+      <div class="beltRankUp" id="endRankUp" hidden>🥋 New belt: Green Belt</div>
       <button class="bigbtn" id="nextBtn" style="text-align:center">Next challenger →</button>
       <button class="bigbtn ghost" id="rematchBtn" style="text-align:center">↻ Rematch</button>
       <button class="bigbtn ghost" id="endMenuBtn" style="text-align:center">Back to menu</button>
@@ -1081,6 +1107,78 @@ if(!save.trials) save.trials = {};
 if(!save.hints || typeof save.hints !== "object") save.hints = {};
 if(typeof save.timerOff !== "boolean") save.timerOff = false;
 
+/* ================= DOJO BELT WALL — honour, never power =================
+   Lifetime scrolls from finished matches raise a cosmetic belt title.
+   Wins earn 3 scrolls, losses earn 1 ("a lesson is a scroll too").
+   Belts change NO stat, gate NO content and are never sold. State lives
+   in its own localStorage key; the main save's shape is never touched. */
+const BELT_KEY = "ninjaclash.belts.v1";
+const BELT_RANKS = [
+  { at:0,   name:"White Belt" },
+  { at:10,  name:"Yellow Belt" },
+  { at:25,  name:"Orange Belt" },
+  { at:45,  name:"Green Belt" },
+  { at:70,  name:"Blue Belt" },
+  { at:100, name:"Brown Belt" },
+  { at:140, name:"Black Belt" },
+  { at:200, name:"Black\u00B7Gold Belt" }
+];
+let beltState = { scrolls:0, matchesWon:0, matchesPlayed:0 };
+try{ const br = JSON.parse(localStorage.getItem(BELT_KEY) || "null");
+  if(br && typeof br === "object"){
+    beltState.scrolls = Math.max(0, +br.scrolls || 0);
+    beltState.matchesWon = Math.max(0, +br.matchesWon || 0);
+    beltState.matchesPlayed = Math.max(0, +br.matchesPlayed || 0);
+  } }catch(e){}
+function beltRankFor(scrolls){
+  let idx = 0;
+  for(let i = 0; i < BELT_RANKS.length; i++){ if(scrolls >= BELT_RANKS[i].at) idx = i; }
+  return { idx:idx, at:BELT_RANKS[idx].at, name:BELT_RANKS[idx].name, next:(BELT_RANKS[idx + 1] || null) };
+}
+function beltProgressText(st){
+  const r = beltRankFor(st.scrolls);
+  return r.next ? (st.scrolls + "/" + r.next.at + " scrolls to " + r.next.name) : "Top belt — the wall is yours.";
+}
+function beltProgressPct(st){
+  const r = beltRankFor(st.scrolls);
+  if(!r.next) return 100;
+  return Math.max(0, Math.min(100, Math.round(100 * (st.scrolls - r.at) / (r.next.at - r.at))));
+}
+function persistBelts(){ try{ localStorage.setItem(BELT_KEY, JSON.stringify(beltState)); }catch(e){} }
+function awardBelts(playerWon){
+  const before = beltRankFor(beltState.scrolls);
+  const gained = playerWon ? 3 : 1;
+  beltState.scrolls += gained;
+  beltState.matchesPlayed += 1;
+  if(playerWon) beltState.matchesWon += 1;
+  persistBelts();
+  const after = beltRankFor(beltState.scrolls);
+  return { gained:gained, rank:after, rankUp:(after.idx > before.idx ? after : null) };
+}
+function renderBeltChip(){
+  try{
+    const r = beltRankFor(beltState.scrolls);
+    const nm = document.getElementById("beltChipName"); if(nm) nm.textContent = r.name;
+    const sc = document.getElementById("beltChipScrolls"); if(sc) sc.textContent = beltState.scrolls + " scrolls";
+    const fl = document.getElementById("beltChipFill"); if(fl) fl.style.width = beltProgressPct(beltState) + "%";
+    const nx = document.getElementById("beltChipNext"); if(nx) nx.textContent = beltProgressText(beltState);
+  }catch(e){}
+}
+function renderBeltWall(){
+  const r = beltRankFor(beltState.scrolls);
+  const sum = document.getElementById("beltWallSummary");
+  if(sum) sum.textContent = "🥋 " + r.name + " · " + beltState.scrolls + " scrolls · " + beltState.matchesWon + " wins in " + beltState.matchesPlayed + " matches";
+  const fl = document.getElementById("beltWallFill"); if(fl) fl.style.width = beltProgressPct(beltState) + "%";
+  const nx = document.getElementById("beltWallNext"); if(nx) nx.textContent = beltProgressText(beltState);
+  const list = document.getElementById("beltWallList"); if(!list) return;
+  let html = "";
+  for(let i = 0; i < BELT_RANKS.length; i++){
+    const rk = BELT_RANKS[i], earned = beltState.scrolls >= rk.at, cur = i === r.idx;
+    html += '<div class="beltRow' + (cur ? " cur" : "") + (earned ? "" : " locked") + '"><span>' + (earned ? "🥋 " : "🔒 ") + "<b>" + rk.name + "</b>" + (cur ? " — your belt" : "") + '</span><span>' + rk.at + " scrolls</span></div>";
+  }
+  list.innerHTML = html;
+}
+
 /* ================= WARDROBE & ARENAS — pure look =================
    This shelf is look only: no stats, no damage, no progression. Real
    power-ups live in the POWER block below. Ownership comes from two places and both count:
@@ -1296,6 +1394,7 @@ function renderHonor(){
   document.getElementById("chipName").textContent = nm;
   const av = document.getElementById("chipAv");
   av.style.background = save.profile.color; av.textContent = nm.trim().charAt(0).toUpperCase() || "?";
+  renderBeltChip();
 }
 
 /* ================= AUDIO (synthesized, no autoplay) ================= */
@@ -2459,6 +2558,10 @@ function endMatch(winnerSide, byFinisher){
   if(mode==="cpu" && p1Won && level > save.bestLevel) save.bestLevel = level;
   addHonor(120); matchHonor += 120;
   persist();
+  /* DOJO BELT WALL: every finished match vs a real opponent earns scrolls —
+     3 for the win, 1 for the loss. Training never reaches endMatch, and
+     there is no CPU-vs-CPU/demo mode; the isCPU guard keeps it that way. */
+  const beltRes = (fighters[0] && !fighters[0].isCPU && mode !== "training") ? awardBelts(p1Won) : null;
   document.getElementById("endTitle").textContent = byFinisher ? "FINISH!" : (p1Won ? "🏆 You win!" : (mode==="cpu" ? "Defeated" : "🏆 Player 2 wins!"));
   document.getElementById("endSub").textContent =
     (mode==="cpu" ? (p1Won ? fighters[1].def.name + " falls. The ladder rises…" : fighters[1].def.name + " takes this one. The ladder waits.")
@@ -2467,6 +2570,14 @@ function endMatch(winnerSide, byFinisher){
   document.getElementById("endBank").textContent = save.honor;
   document.getElementById("endLevelLb").textContent = mode==="cpu" ? "Ladder level" : "Best ladder level";
   document.getElementById("endLevel").textContent = mode==="cpu" ? "Level " + level : (save.bestLevel ? "Level " + save.bestLevel : "—");
+  const beltRankNow = beltRankFor(beltState.scrolls);
+  document.getElementById("endScrolls").textContent = beltRes ? ("+" + beltRes.gained + " 📜 (" + beltState.scrolls + " lifetime)") : "+0 📜";
+  document.getElementById("endBelt").textContent = "🥋 " + beltRankNow.name;
+  const lessonEl = document.getElementById("endLesson");
+  if(lessonEl) lessonEl.hidden = !(beltRes && !p1Won);
+  const rankUpEl = document.getElementById("endRankUp");
+  if(rankUpEl){ if(beltRes && beltRes.rankUp){ rankUpEl.textContent = "🥋 New belt: " + beltRes.rankUp.name; rankUpEl.hidden = false; } else rankUpEl.hidden = true; }
+  renderBeltChip();
   document.getElementById("nextBtn").style.display = (mode==="cpu" && p1Won) ? "" : "none";
   document.getElementById("rematchBtn").textContent = mode==="cpu" && !p1Won ? "↻ Try the ladder again" : "↻ Rematch";
   openOv("endOv");
@@ -3768,8 +3879,11 @@ function drawVersus(t){
   ctx.translate(-(1-slide)*160, 0);
   ctx.save(); ctx.translate(W*0.24, GROUND + 60); ctx.scale(2.6, 2.6); ctx.translate(-a.x, -a.y);
   drawNinjaFigure(ctx, Object.assign({}, a, { x:a.x, y:a.y, state:"idle", vx:0 }), t, 1); ctx.restore();
-  ctx.fillStyle = "#fff"; ctx.font = "900 40px system-ui"; ctx.textAlign = "center";
-  ctx.fillText(a.def.name, W*0.25, 90);
+  ctx.fillStyle = "#fff"; ctx.textAlign = "center";
+  const vsName = a.def.name + " — " + beltRankFor(beltState.scrolls).name;
+  let vsFs = 40; ctx.font = "900 " + vsFs + "px system-ui";
+  while(ctx.measureText(vsName).width > W/2 - 24 && vsFs > 19){ vsFs -= 2; ctx.font = "900 " + vsFs + "px system-ui"; }
+  ctx.fillText(vsName, W*0.25, 90);
   ctx.font = "700 16px system-ui"; ctx.fillStyle = "#ffd98a";
   ctx.fillText(a.def.title, W*0.25, 118);
   if(a.powerIcons){ ctx.font = "400 23px system-ui"; ctx.fillText(a.powerIcons, W*0.25, 154); }
@@ -4216,6 +4330,7 @@ $("pauseSoundBtn").addEventListener("click", ()=>{ SFX.ui(); openOv("soundOv"); 
 $("pauseWardBtn").addEventListener("click", ()=>{ SFX.ui(); renderWardrobe(); openOv("wardrobeOv"); });
 $("pausePowerBtn").addEventListener("click", ()=>{ SFX.ui(); renderPower(); openOv("powerOv"); });
 $("pauseStoreBtn").addEventListener("click", ()=>{ SFX.ui(); const sb = document.querySelector(".sg-storebtn"); if(sb) sb.click(); });
+$("pauseBeltBtn").addEventListener("click", ()=>{ SFX.ui(); renderBeltWall(); openOv("beltOv"); });
 /* ---- profile ---- */
 const PROF_COLORS = ["#f4a93b","#2a9d8f","#d8404f","#5b6ee1","#9b5de5","#58c96b","#f7a8c4","#e8e3d8"];
 (function(){
