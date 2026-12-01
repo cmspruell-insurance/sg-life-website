@@ -66,6 +66,7 @@
   .cell.preview-ok{outline:3px solid var(--ok);outline-offset:-3px;}
   .cell.preview-bad{outline:3px solid var(--bad);outline-offset:-3px;}
   .cell.flash{animation:flashAnim .28s ease-out;}
+  .cell.falling{transition:transform .32s cubic-bezier(.3,.7,.35,1);z-index:2;}
   @keyframes flashAnim{
     0%{background:var(--flash);box-shadow:0 0 18px 6px var(--flash);transform:scale(1.12);}
     100%{background:var(--cell);box-shadow:none;transform:scale(1);}
@@ -428,6 +429,7 @@ body{background-image:radial-gradient(1100px 640px at 50% -12%,rgba(255,255,255,
     <p><b>Tap a piece</b> below the board to pick it up (or drag it), then <b>tap the board</b> where it should land. Fill a whole row or column to clear it.</p>
     <p><b>Spin a piece:</b> tap a piece to spin it 90° (or press R on a keyboard). Dragging a piece never spins it — only a tap does. A piece that won't fit one way often fits turned — and a row you complete <b>bursts</b> off the board.</p>
     <p><b>Scoring:</b> 1 point per stone placed, 10 per line cleared — clearing 2 or 3 lines at once multiplies the line points ×2 or ×3.</p>
+    <p><b>Tumble:</b> when a line clears, every stone above the gap <b>drops down</b> to fill it — that's the tumble. If a falling stone finishes a new line, that line clears too and starts a <b>chain</b>: the first chain line pays double, the next triple. Set up deep boards and let them fall.</p>
     <p><b>Glow:</b> every line clear pays 25 Glow (combo clears pay 50, 75 or more per line), plus 1 per piece placed. Your Glow bank <b>never resets</b> — a finished round only ends the board, never your bank or your Circle Level.</p>
     <p><b>Upgrades</b> are bought with Glow and last forever: a bigger tray, bomb stones, charms, and more. Undo tokens are the one spendable extra — Undo returns your last placed piece to the tray (it can't undo a placement that cleared a line).</p>
     <p><b>Second Chance:</b> when no piece fits, you can clear the bottom row once per round to keep going — 120 Glow, or free forever with the Second Chance Charm.</p>
@@ -530,7 +532,7 @@ body{background-image:radial-gradient(1100px 640px at 50% -12%,rgba(255,255,255,
     <button type="button" class="btn" id="soundClose" style="margin-top:12px;">Close</button>
   </div>
 
-  <p class="pitch">A calm block puzzle for grown-ups. Place the stones, clear the lines, bank the Glow — and spend it on upgrades that never run out.</p>
+  <p class="pitch">A calm block puzzle for grown-ups. Place the stones, clear the lines, and watch everything above the gap tumble down — chain the falls, bank the Glow, and spend it on upgrades that never run out.</p>
 <section class="workshop">
   <p class="workshop-main"><a href="https://www.sglifeinsurance.com/apps/">More Life Apps</a> · <a href="https://www.sglifeinsurance.com/games/">Play Games</a></p>
 </section>
@@ -1263,6 +1265,85 @@ function afterMove(game){
   if (anyMoves(game)) return;
   if (!game.secondUsed) game.pendingSecond = true; else game.over = true;
 }
+/* ---- TUMBLE ENGINE (2026-11-30): gravity + cascades ----
+   After any clear, the stones above drop straight down (order preserved in
+   each column); a fall that completes a new line clears it too, and so on.
+   A temporary id grid tracks every stone through the whole resolution so
+   the result can report each surviving stone's total fall for animation. */
+function makeIdGrid(board){
+  var ids = [], pos = {}, n = 0, r, c;
+  for (r = 0; r < board.length; r++){ ids.push([]); for (c = 0; c < board.length; c++){ if (board[r][c]){ n++; ids[r].push(n); pos[n] = [r, c]; } else ids[r].push(0); } }
+  return { ids: ids, pos: pos };
+}
+function gravityStep(game, ids){
+  var N = game.board.length, c, r, write;
+  for (c = 0; c < N; c++){
+    write = N - 1;
+    for (r = N - 1; r >= 0; r--){
+      if (game.board[r][c] !== 0){
+        if (write !== r){
+          game.board[write][c] = game.board[r][c]; game.board[r][c] = 0;
+          if (ids){ ids[write][c] = ids[r][c]; ids[r][c] = 0; }
+          if (game.goldenCells && game.goldenCells[r + ',' + c]){ game.goldenCells[write + ',' + c] = true; delete game.goldenCells[r + ',' + c]; }
+        }
+        write--;
+      }
+    }
+  }
+}
+function clearLineCells(game, lines){
+  var cells = [], seen = {};
+  lines.rows.forEach(function(row){ for (var k = 0; k < game.board.length; k++) seen[row + ',' + k] = true; });
+  lines.cols.forEach(function(col){ for (var k = 0; k < game.board.length; k++) seen[k + ',' + col] = true; });
+  Object.keys(seen).forEach(function(key){ var p = key.split(','); game.board[+p[0]][+p[1]] = 0; cells.push([+p[0], +p[1]]); });
+  return cells;
+}
+function collectFalls(track){
+  var falls = [], r, c, id;
+  for (r = 0; r < track.ids.length; r++) for (c = 0; c < track.ids.length; c++){
+    id = track.ids[r][c];
+    if (id && track.pos[id] && (track.pos[id][0] !== r || track.pos[id][1] !== c)) falls.push({ from: track.pos[id], to: [r, c] });
+  }
+  return falls;
+}
+/* Settle after an initial clear (which was step `firstStep`): drop the
+   stones, then keep clearing lines the fall completes. opts.pay scores each
+   cascade step with the standard formula; opts.chainMult (Tumble's
+   signature) pays cascade step 2 ×2, step 3 ×3. Unpaid settles (Second
+   Chance) clear the lines the fall completes for no points. */
+function settleBoard(game, meta, opts){
+  opts = opts || {};
+  var track = makeIdGrid(game.board);
+  var out = { clearedCells: [], lines: 0, chains: 0, linePoints: 0, scoreGain: 0, goldenHit: 0, falls: [] };
+  var step = opts.firstStep || 1, guard = 0;
+  gravityStep(game, track.ids);
+  var lines = findLines(game.board);
+  while (lines.count > 0 && guard++ < 12){
+    step++;
+    var cells = clearLineCells(game, lines);
+    cells.forEach(function(cell){ track.ids[cell[0]][cell[1]] = 0; });
+    out.clearedCells = out.clearedCells.concat(cells);
+    out.lines += lines.count;
+    out.chains++;
+    if (opts.pay){
+      out.scoreGain += 10 * lines.count * lines.count;
+      var lp = 25 * lines.count * lines.count;
+      if (lines.count >= 2 && meta.owned.comboCharm) lp = Math.round(lp * 1.5);
+      if (opts.chainMult && step >= 2) lp *= step;   /* chain bonus: step 2 pays ×2, step 3 ×3 */
+      var sg = 0;
+      if (game.goldenCells){ cells.forEach(function(cell){ var k = cell[0] + ',' + cell[1]; if (game.goldenCells[k]){ sg++; delete game.goldenCells[k]; } }); }
+      out.goldenHit += sg;
+      lp += 50 * sg;
+      out.linePoints += lp;
+    } else if (game.goldenCells){
+      cells.forEach(function(cell){ delete game.goldenCells[cell[0] + ',' + cell[1]]; });
+    }
+    gravityStep(game, track.ids);
+    lines = findLines(game.board);
+  }
+  out.falls = collectFalls(track);
+  return out;
+}
 function place(game, meta, slot, r, c, rng){
   rng = rng || Math.random;
   if (game.over || game.pendingSecond) return { ok:false, reason:'round-over' };
@@ -1278,17 +1359,25 @@ function place(game, meta, slot, r, c, rng){
       rr = r + dr; cc = c + dc;
       if (rr >= 0 && rr < game.board.length && cc >= 0 && cc < game.board.length && game.board[rr][cc] !== 0){
         game.board[rr][cc] = 0; removed++; placedCells.push([rr, cc]);
+        if (game.goldenCells) delete game.goldenCells[rr + ',' + cc];
       }
     }
     var bombPts = removed * 2;
+    var bombScore = removed;
+    /* The blast drops the stones above it — and a drop can finish lines,
+       which pay into the bomb's points and score (chains ×2, ×3). */
+    var bst = settleBoard(game, meta, { pay: true, chainMult: true, firstStep: 1 });
+    bombPts += bst.linePoints;
+    bombScore += bst.scoreGain;
+    var bombCleared = placedCells.concat(bst.clearedCells);
     if (game.boardMode === 'grand') bombPts *= 2;   /* Grand Board pays double Glow */
-    game.score += removed;
+    game.score += bombScore;
     awardPoints(game, meta, bombPts);
     entry.used = true;
     game.lastMove = null;
     if (game.tray.every(function(t){ return t.used; })) dealTray(game, meta, rng);
     afterMove(game);
-    return { ok:true, bomb:true, removed:removed, clearedCells:placedCells, lines:0, scoreGain:removed, pointsGain:bombPts };
+    return { ok:true, bomb:true, removed:removed, clearedCells:bombCleared, lines:bst.lines, chains:bst.chains, falls:bst.falls, scoreGain:bombScore, pointsGain:bombPts, goldenHit:bst.goldenHit };
   }
 
   for (i = 0; i < piece.shape.cells.length; i++){
@@ -1301,29 +1390,36 @@ function place(game, meta, slot, r, c, rng){
   var goldenHit = 0;
   var lines = findLines(game.board);
   var clearedCells = [];
+  var falls = [], totalLines = 0, chains = 0;
   if (lines.count > 0){
-    var seen = {};
-    lines.rows.forEach(function(row){ for (var k = 0; k < game.board.length; k++){ seen[row + ',' + k] = true; } });
-    lines.cols.forEach(function(col){ for (var k = 0; k < game.board.length; k++){ seen[k + ',' + col] = true; } });
-    Object.keys(seen).forEach(function(key){
-      var p = key.split(','); game.board[+p[0]][+p[1]] = 0; clearedCells.push([+p[0], +p[1]]);
-    });
+    clearedCells = clearLineCells(game, lines);
     scoreGain += 10 * lines.count * lines.count;      /* 10/line, ×2/×3 combo multiplier */
     var linePoints = 25 * lines.count * lines.count;  /* 25/line, combo pays 50/75+ per line */
     if (lines.count >= 2 && meta.owned.comboCharm) linePoints = Math.round(linePoints * 1.5);
     if (game.goldenCells){ clearedCells.forEach(function(cell){ var k = cell[0] + ',' + cell[1]; if (game.goldenCells[k]){ goldenHit++; delete game.goldenCells[k]; } }); }
     if (goldenHit) linePoints += 50 * goldenHit;
     pointsGain += linePoints;
+    totalLines = lines.count;
+    /* TUMBLE: the stones above the clear drop down — and a drop that
+       finishes a new line starts a chain (cascade steps pay ×2, ×3). */
+    var st = settleBoard(game, meta, { pay: true, chainMult: true, firstStep: 1 });
+    clearedCells = clearedCells.concat(st.clearedCells);
+    totalLines += st.lines;
+    chains = st.chains;
+    scoreGain += st.scoreGain;
+    pointsGain += st.linePoints;
+    goldenHit += st.goldenHit;
+    falls = st.falls;
   }
   if (game.boardMode === 'grand') pointsGain *= 2;   /* Grand Board pays double Glow */
   game.score += scoreGain;
   awardPoints(game, meta, pointsGain);
   entry.used = true;
-  game.lastMove = { slot: slot, cells: placedCells, hadClear: lines.count > 0, dealId: game.dealId };
+  game.lastMove = { slot: slot, cells: placedCells, hadClear: totalLines > 0, dealId: game.dealId };
   if (game.tray.every(function(t){ return t.used; })) dealTray(game, meta, rng);
   afterMove(game);
   return { ok:true, bomb:false, placed:placedCells, clearedCells:clearedCells,
-           lines:lines.count, scoreGain:scoreGain, pointsGain:pointsGain, goldenHit:goldenHit };
+           lines:totalLines, chains:chains, falls:falls, scoreGain:scoreGain, pointsGain:pointsGain, goldenHit:goldenHit };
 }
 function useReroll(game, meta, rng){
   rng = rng || Math.random;
@@ -1363,10 +1459,13 @@ function useSecondChance(game, meta){
   game.secondUsed = true;
   game.pendingSecond = false;
   var lastRow = game.board.length - 1;
-  for (var c = 0; c < game.board.length; c++) game.board[lastRow][c] = 0;
+  for (var c = 0; c < game.board.length; c++){ game.board[lastRow][c] = 0; if (game.goldenCells) delete game.goldenCells[lastRow + ',' + c]; }
   game.lastMove = null;
+  /* Everything above the cleared row tumbles down; lines the fall completes
+     clear too — but a Second Chance pays no points for them. */
+  var st = settleBoard(game, meta, { pay: false, chainMult: false, firstStep: 1 });
   if (!anyMoves(game)) game.over = true;
-  return { ok:true, cost: cost };
+  return { ok:true, cost: cost, falls: st.falls, lines: st.lines };
 }
 function endRound(game){ game.pendingSecond = false; game.over = true; }
 
@@ -1850,9 +1949,10 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     rr.disabled = game.over || game.pendingSecond;
     updateLvlHud();
   }
-  function renderBoard(flashMap, fx){
+  function renderBoard(flashMap, fx, fallsMap){
     boardEl.innerHTML = '';
     boardEl.classList.remove('thud', 'thud-big');
+    var fallEls = [];
     var cellCount = flashMap ? Object.keys(flashMap).length : 0;
     var per = cellCount ? Math.max(3, Math.min(7, Math.floor(84 / cellCount))) : 0;
     boardEl.style.gridTemplateColumns = 'repeat(' + boardN() + ', 1fr)';
@@ -1879,7 +1979,13 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
         }
       }
       else if (v !== 0){ d.classList.add('filled'); d.dataset.col = v; d.style.background = THEME.palette[v - 1]; var gsF = gsFaceBg(v); if (gsF){ d.style.backgroundImage = gsF; d.style.backgroundSize = 'cover'; } }
+      if (fallsMap && fallsMap[key] && v !== 0){ d.classList.add('falling'); d.style.transform = 'translateY(calc(' + (-fallsMap[key]) + ' * (100% + 3px)))'; fallEls.push(d); }
       boardEl.appendChild(d);
+    }
+    if (fallEls.length){
+      void boardEl.offsetWidth;   /* commit the raised positions, then let go */
+      requestAnimationFrame(function(){ fallEls.forEach(function(el){ el.style.transform = 'translateY(0)'; }); });
+      setTimeout(function(){ fallEls.forEach(function(el){ el.classList.remove('falling'); el.style.transform = ''; }); }, 450);
     }
     if (flashMap && fx && fx >= 2) boardEl.classList.add(fx >= 3 ? 'thud-big' : 'thud');
   }
@@ -1915,7 +2021,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       else if (entry.piece.golden) teach('golden', '✨ Golden stone! Clear a line through it for +50 Glow per golden stone.');
     });
   }
-  function renderAll(flashMap, fx){ renderHud(); renderBoard(flashMap, fx); if (game.goldenCells){ Object.keys(game.goldenCells).forEach(function(k){ var p = k.split(','); var el = boardEl.children[(+p[0]) * boardN() + (+p[1])]; if (el) el.classList.add('goldcell'); }); } renderTray(); renderShop(); }
+  function fallsMapOf(falls){ var m = {}; (falls || []).forEach(function(f){ m[f.to[0] + ',' + f.to[1]] = f.to[0] - f.from[0]; }); return m; }
+  function renderAll(flashMap, fx, fallsMap){ renderHud(); renderBoard(flashMap, fx, fallsMap); if (game.goldenCells){ Object.keys(game.goldenCells).forEach(function(k){ var p = k.split(','); var el = boardEl.children[(+p[0]) * boardN() + (+p[1])]; if (el) el.classList.add('goldcell'); }); } renderTray(); renderShop(); }
 
   function clearPreview(){
     previewKeys.forEach(function(key){
@@ -1971,6 +2078,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var res = place(game, meta, slot, r, c, rngForRun);
     if (!res.ok){ invalidFeedback(slot); say('That spot doesn’t fit — try another.'); return; }
     dismissTeach('spin'); dismissTeach('drag');
+    if (res.falls && res.falls.length) teach('tumble', '🪨 Tumble! When a line clears, the stones above drop down — and a drop that finishes a new line starts a chain. Chains pay double, then triple.');
     selected = -1;
     runLines += (res.lines || 0);
     sfx(res.lines >= 3 ? 'bigclear' : res.lines > 0 ? 'clear' : (res.bomb ? 'boom' : 'place'), res.lines || 0);
@@ -1980,16 +2088,27 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       var flashMap = {};
       res.clearedCells.forEach(function(cell){ flashMap[cell[0] + ',' + cell[1]] = color; });
       var fxLvl = Math.max(res.lines || 0, res.bomb ? 2 : 0);
-      renderAll(flashMap, fxLvl);
+      /* Phase A: the board as it stood when the piece landed — pre-move
+         stones plus the placed survivors — with cleared cells bursting.
+         Phase B (after the beat) renders the settled board and drops every
+         fallen stone into place. */
+      var fallsMap = fallsMapOf(res.falls);
+      var settledBoard = game.board;
+      var phaseA = preColors.map(function(row){ return row.slice(); });
+      if (res.placed) res.placed.forEach(function(cell){ if (!flashMap[cell[0] + ',' + cell[1]]) phaseA[cell[0]][cell[1]] = entry.piece.color; });
+      game.board = phaseA;
+      renderHud(); renderBoard(flashMap, fxLvl); renderTray(); renderShop();
+      game.board = settledBoard;
       if (res.bomb) fxBombBlast(r, c);
       else if (res.lines > 0) fxOnClear(res, preColors, preGolden, color);
     if (res.goldenHit){ sfx('clear'); say('✨ Golden stone cleared! +' + (50 * res.goldenHit) + ' bonus ' + THEME.currency + ' — quarry gold!'); }
       popPlacedCells(entry, r, c);
       comboSfx(res);
       maybeSurprise(res);
-      setTimeout(function(){ renderBoard(); }, fxLvl >= 2 ? FUN.CLEAR_BIG_MS : FUN.CLEAR_MS);
+      setTimeout(function(){ renderAll(null, null, fallsMap); }, fxLvl >= 2 ? FUN.CLEAR_BIG_MS : FUN.CLEAR_MS);
     } else { renderAll(); popPlacedCells(entry, r, c); if (res.bomb) fxBombBlast(r, c); else fxPlacementFx(res.placed); }
     if (res.bomb) say('💣 Boom! ' + res.removed + ' stones blasted (+' + res.pointsGain + ' ' + THEME.currency + ')');
+    else if (res.chains > 0) say('🪨 Tumble chain ×' + (res.chains + 1) + '! ' + res.lines + ' lines — +' + res.pointsGain + ' ' + THEME.currency);
     else if (res.lines > 1) say('Combo ×' + res.lines + '! +' + res.pointsGain + ' ' + THEME.currency);
     else if (res.lines === 1) say('Line clear! +' + res.pointsGain + ' ' + THEME.currency);
     else say('');
@@ -2888,7 +3007,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (afford) document.getElementById('scBtn').addEventListener('click', function(){
       var res = useSecondChance(game, meta);
       overlayEl.hidden = true;
-      if (res.ok){ persist(); renderAll(); say('Second Chance! Bottom row cleared — keep going.'); if (game.over) showGameOver(); }
+      if (res.ok){ persist(); renderAll(null, null, fallsMapOf(res.falls)); say('Second Chance! Bottom row cleared — keep going.'); if (game.over) showGameOver(); }
     });
     document.getElementById('endBtn').addEventListener('click', function(){
       endRound(game); overlayEl.hidden = true; persist(); renderAll(); showGameOver();
