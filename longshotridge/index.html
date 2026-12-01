@@ -195,6 +195,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
       </div>
       <p id="modeNote" style="font-size:.85rem;opacity:.85;margin-top:6px"></p>
       <p style="font-size:.85rem;margin-top:8px">Volume <input type="range" id="volSlider" min="0" max="100" value="80" style="vertical-align:middle"> · Armory &amp; 🏦 Bank live in the 🛒 Store panel (bottom-right).</p>
+      <p style="font-size:.85rem;margin-top:8px">Scope sensitivity <input type="range" id="sensSlider" min="20" max="100" value="45" style="vertical-align:middle"> <span style="opacity:.85">— aim drags move finer through the scope lens; lower = finer. Unscoped aim is unchanged.</span></p>
     </div>
     <button id="btnStory" type="button" style="width:100%;margin-top:12px">📖 Story Mode — The Long Way Home</button>
     <p style="font-size:.85rem;opacity:.85;margin-top:6px">A six-chapter WWII campaign: you're Pvt. Tommy Reed, a lone rifleman behind the lines in Normandy. Hit only the men the briefing names — medics, surrendering men and civilians are no-shoot. They shoot back.</p>
@@ -668,7 +669,7 @@ function rifleById(id){ return RIFLES[id]||RIFLES.scout; }
 function canBuyRifle(saveObj,rifle){ if(!rifle||!saveObj) return {ok:false,reason:'unknown'}; if(saveObj.meta.rifles&&saveObj.meta.rifles[rifle.id]) return {ok:false,reason:'owned'}; if(rifle.grade && gradeRank(playerGrade(saveObj))<gradeRank(rifle.grade)) return {ok:false,reason:'grade',need:rifle.grade}; return {ok:true}; }
 function buyRifle(saveObj,rifle,currency){ var chk=canBuyRifle(saveObj,rifle); if(!chk.ok) return chk; if(currency==='gold'){ if((saveObj.meta.gold|0)<rifle.gold) return {ok:false,reason:'gold'}; saveObj.meta.gold-=rifle.gold; } else { if((saveObj.meta.bank|0)<rifle.marks) return {ok:false,reason:'marks'}; saveObj.meta.bank-=rifle.marks; } saveObj.meta.rifles[rifle.id]=true; saveObj.meta.rifle=rifle.id; return {ok:true}; }
 function convertMarks(saveObj,amount){ /* amount in Marks; bank-only, never lifetime */ if(!saveObj) return {ok:false,reason:'nosave'}; if(amount!=='max' && (!amount||amount<100||amount%100!==0)) return {ok:false,reason:'amount'}; var amt = amount==='max' ? Math.floor((saveObj.meta.bank|0)/100)*100 : amount; if(amt<100||(saveObj.meta.bank|0)<amt) return {ok:false,reason:'funds'}; saveObj.meta.bank-=amt; var g=amt/100; saveObj.meta.gold=(saveObj.meta.gold|0)+g; saveObj.meta.goldFromConvert=(saveObj.meta.goldFromConvert|0)+g; return {ok:true,gold:g,converted:amt}; }
-function migrateSave(sv){ if(!sv||typeof sv!=='object') sv={}; if(typeof sv.best!=='number') sv.best=0; if(!sv.meta||typeof sv.meta!=='object') sv.meta={}; if(typeof sv.meta.bank!=='number') sv.meta.bank=0; if(typeof sv.meta.lifetime!=='number') sv.meta.lifetime=0; if(!sv.meta.owned||typeof sv.meta.owned!=='object') sv.meta.owned={}; if(typeof sv.meta.gold!=='number') sv.meta.gold=0; if(typeof sv.meta.goldFromConvert!=='number') sv.meta.goldFromConvert=0; if(!sv.meta.rifles||typeof sv.meta.rifles!=='object') sv.meta.rifles={}; if(!sv.meta.rifles.scout) sv.meta.rifles.scout=true; if(!sv.meta.rifle||!RIFLES[sv.meta.rifle]) sv.meta.rifle='scout'; if(!sv.settings||typeof sv.settings!=='object') sv.settings={}; if(['standard','warzone','night','satellite'].indexOf(sv.settings.mode)<0) sv.settings.mode='standard'; if(typeof sv.settings.muted!=='boolean') sv.settings.muted=false; if(typeof sv.settings.volume!=='number') sv.settings.volume=0.8; if(!sv.story||typeof sv.story!=='object') sv.story={done:{}}; if(!sv.story.done||typeof sv.story.done!=='object') sv.story.done={}; if(typeof sv.taught!=='boolean') sv.taught=false; if(typeof sv.introSeen!=='boolean') sv.introSeen=false; if(typeof sv.movieSeen!=='boolean') sv.movieSeen=false; if(typeof sv.ww2MovieSeen!=='boolean') sv.ww2MovieSeen=false; /* the WWII movie plays once for everyone, western veterans included */ if(!sv.teachMap||typeof sv.teachMap!=='object') sv.teachMap={}; return sv; }
+function migrateSave(sv){ if(!sv||typeof sv!=='object') sv={}; if(typeof sv.best!=='number') sv.best=0; if(!sv.meta||typeof sv.meta!=='object') sv.meta={}; if(typeof sv.meta.bank!=='number') sv.meta.bank=0; if(typeof sv.meta.lifetime!=='number') sv.meta.lifetime=0; if(!sv.meta.owned||typeof sv.meta.owned!=='object') sv.meta.owned={}; if(typeof sv.meta.gold!=='number') sv.meta.gold=0; if(typeof sv.meta.goldFromConvert!=='number') sv.meta.goldFromConvert=0; if(!sv.meta.rifles||typeof sv.meta.rifles!=='object') sv.meta.rifles={}; if(!sv.meta.rifles.scout) sv.meta.rifles.scout=true; if(!sv.meta.rifle||!RIFLES[sv.meta.rifle]) sv.meta.rifle='scout'; if(!sv.settings||typeof sv.settings!=='object') sv.settings={}; if(['standard','warzone','night','satellite'].indexOf(sv.settings.mode)<0) sv.settings.mode='standard'; if(typeof sv.settings.muted!=='boolean') sv.settings.muted=false; if(typeof sv.settings.volume!=='number') sv.settings.volume=0.8; if(typeof sv.settings.scopeSens!=='number') sv.settings.scopeSens=45; /* S11.3: scope sensitivity %, separate from unscoped aim */ if(!sv.story||typeof sv.story!=='object') sv.story={done:{}}; if(!sv.story.done||typeof sv.story.done!=='object') sv.story.done={}; if(typeof sv.taught!=='boolean') sv.taught=false; if(typeof sv.introSeen!=='boolean') sv.introSeen=false; if(typeof sv.movieSeen!=='boolean') sv.movieSeen=false; if(typeof sv.ww2MovieSeen!=='boolean') sv.ww2MovieSeen=false; /* the WWII movie plays once for everyone, western veterans included */ if(!sv.teachMap||typeof sv.teachMap!=='object') sv.teachMap={}; return sv; }
 /* FREE-TO-PLAY SPLIT: free = unlimited Standard Range rounds (teaching
    round included), Marks, the Bank and the Armory. Full Game
    (window.SG_FULL_GAME, set by the store module) = Story Mode plus the
@@ -1566,7 +1567,7 @@ function loop(now){
 function setAim(e){ var r=cv.getBoundingClientRect(); var x=(e.touches?e.touches[0].clientX:e.clientX)-r.left, y=(e.touches?e.touches[0].clientY:e.clientY)-r.top; aimX=x/r.width; aimY=y/r.height; }
 cv.addEventListener('mousemove',setAim);
 var dragAnchor=null; /* rescue: touch aim drags are RELATIVE - the view must never jump to wherever the finger happens to land */
-cv.addEventListener('touchmove',function(e){ e.preventDefault(); var t0=e.touches&&e.touches[0]; if(dragAnchor&&t0){ var r=cv.getBoundingClientRect(); aimX=Math.max(0,Math.min(1,dragAnchor.ax+(t0.clientX-dragAnchor.x)/Math.max(1,r.width))); aimY=Math.max(0,Math.min(1,dragAnchor.ay+(t0.clientY-dragAnchor.y)/Math.max(1,r.height))); } else setAim(e); },{passive:false});
+cv.addEventListener('touchmove',function(e){ e.preventDefault(); var t0=e.touches&&e.touches[0]; if(dragAnchor&&t0){ var r=cv.getBoundingClientRect(); var sensF=(typeof lensAmt!=='undefined'&&lensAmt>=0.5)?((save.settings.scopeSens||45)/100):1; /* S11.3: scoped drags run at the scope-sensitivity setting (default 45%), unscoped stay 1:1 */ aimX=Math.max(0,Math.min(1,dragAnchor.ax+(t0.clientX-dragAnchor.x)*sensF/Math.max(1,r.width))); aimY=Math.max(0,Math.min(1,dragAnchor.ay+(t0.clientY-dragAnchor.y)*sensF/Math.max(1,r.height))); } else setAim(e); },{passive:false});
 cv.addEventListener('touchend',function(){ dragAnchor=null; });
 cv.addEventListener('touchcancel',function(){ dragAnchor=null; });
 cv.addEventListener('pointerup',function(){ dragAnchor=null; });
@@ -1756,12 +1757,13 @@ function refreshModeUI(){
   });
   var notes={standard:'The classic hillside range.',warzone:'THE FRONT: the line is alive — enemy soldiers among the plates, and they shoot back. Duck the glint. Trucks worth more; squalls spike the wind — watch the flag snap.',night:'NIGHT PATROL: flare-lit scope — targets glow against the dark. Harder read, ×1.25 score.',satellite: !SG_FULL?'🔒 Aerial Recon is in the Full Game ($6.99 — 🛒 Store, bottom-right).':(satelliteUnlocked(save)?'Period recon photos, top-down: tap to designate — the strike lands 0.5s later. Lead moving targets; red clusters are NO-STRIKE zones (−150). 8 strikes per round.':'Locked: reach Expert grade (best score 5500+) or own the M1 Garand.')};
   document.getElementById('modeNote').textContent=notes[curMode()]||'';
-  document.getElementById('volSlider').value=Math.round(save.settings.volume*100);
+  document.getElementById('volSlider').value=Math.round(save.settings.volume*100); var _ss=document.getElementById('sensSlider'); if(_ss) _ss.value=Math.round(save.settings.scopeSens||45);
   syncHud();
 }
 document.querySelectorAll('#modeSel [data-mode]').forEach(function(b){ b.addEventListener('click',function(){ var m=b.getAttribute('data-mode'); if(premiumMode(m) && !SG_FULL){ document.getElementById('modeNote').textContent='🔒 The Front, Night Patrol and Aerial Recon are in the Full Game ($6.99 — 🛒 Store, bottom-right). The Field Range is free and unlimited.'; return; } if(m==='satellite' && !satelliteUnlocked(save)){ document.getElementById('modeNote').textContent='Locked: reach Expert grade (best score 5500+) or own the M1 Garand.'; return; } save.settings.mode=m; persist(); refreshModeUI(); }); });
 document.getElementById('btnMute').addEventListener('click',function(){ save.settings.muted=!save.settings.muted; persist(); Snd.init(); Snd.setVol(); syncHud(); });
 document.getElementById('volSlider').addEventListener('input',function(){ save.settings.volume=this.value/100; if(save.settings.volume>0) save.settings.muted=false; persist(); Snd.setVol(); syncHud(); });
+var _sensEl=document.getElementById('sensSlider'); if(_sensEl) _sensEl.addEventListener('input',function(){ save.settings.scopeSens=Math.max(20,Math.min(100,parseInt(this.value,10)||45)); persist(); });
 setInterval(function(){ if(state!=='play'){ var fresh=loadSave(); if(fresh.meta.bank!==save.meta.bank||fresh.meta.gold!==save.meta.gold||fresh.meta.rifle!==save.meta.rifle||fresh.best!==save.best){ save=fresh; refreshModeUI(); } } },1200);
 resize(); syncHud(); refreshModeUI(); requestAnimationFrame(loop);
 
@@ -2293,7 +2295,14 @@ window.FBKit=(function(){
 (function(){
 "use strict";
 var KEY='longshotridge.ba.v1';
-function load(){ try{ var v=JSON.parse(localStorage.getItem(KEY)||'null'); if(v&&Array.isArray(v.postcards)) return v; }catch(e){} return {postcards:[]}; }
+function load(){ try{ var v=JSON.parse(localStorage.getItem(KEY)||'null'); if(v&&Array.isArray(v.postcards)){ if(!v.streak||typeof v.streak!=='object') v.streak={last:'',n:0}; return v; } }catch(e){} return {postcards:[], streak:{last:'',n:0}}; }
+function dayGap(a,b){ if(!a||!b) return 999; var da=new Date(a+'T12:00:00'), db=new Date(b+'T12:00:00'); return Math.round((db-da)/86400000); }
+function dailyStreakNext(st, day){ /* streak-with-grace (Daily Habit Standard): same day keeps, next day extends, one missed day is always forgiven and extends, longer gap restarts at 1; never loss-framed */
+  if(!st||!st.last) return {last:day,n:1};
+  var g=dayGap(st.last, day);
+  if(g<=0) return {last:st.last,n:Math.max(1,st.n|0)};
+  if(g<=2) return {last:day,n:(st.n|0)+1};
+  return {last:day,n:1}; }
 function save(v){ try{ localStorage.setItem(KEY, JSON.stringify(v)); return true; }catch(e){ return false; } }
 function dayStr(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function hash(s){ var h=0; for(var i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))|0; return Math.abs(h); }
@@ -2302,7 +2311,8 @@ var daily={ date:today, dist:160+(hh%161), wind:(hh%11)-5 };
 if(daily.wind===0) daily.wind=3;
 var cv=document.getElementById('cv'); if(!cv) return;
 var bar=document.createElement('div'); bar.id='ba-long-bar';
-bar.innerHTML='<span>🎯 <b>Daily Target:</b> '+daily.dist+' m · wind '+daily.wind+' — clear a full match today to save its postcard.</span>';
+var _st0=load().streak;
+bar.innerHTML='<span id="ba-long-line">☀️ <b>Today\'s Daily Target is ready:</b> '+daily.dist+' m · wind '+daily.wind+' — clear a full match today to save its perfect-shot postcard.'+(_st0&&_st0.n>0?' Streak: '+_st0.n+' day'+(_st0.n===1?'':'s')+'.':'')+'</span>';
 var btn=document.createElement('button'); btn.type='button'; btn.id='ba-long-album-btn'; btn.textContent='📬 Postcard album';
 bar.appendChild(btn);
 cv.parentNode.insertBefore(bar, cv);
@@ -2341,6 +2351,8 @@ function savePostcard(){
   var img=snapshot(); if(!img){ window.__baLongshotSaved='snapshot-failed'; return false; }
   var scoreNow=0; try{ scoreNow=window.score|0; }catch(e){}
   v.postcards.push({date:today, dist:daily.dist, wind:daily.wind, score:scoreNow, img:img});
+  v.streak=dailyStreakNext(v.streak, today); window.__baLongshotStreak=v.streak.n;
+  var _ln=document.getElementById('ba-long-line'); if(_ln) _ln.innerHTML='🎯 <b>Daily Target saved</b> — '+daily.dist+' m · wind '+daily.wind+'. Streak: '+v.streak.n+' day'+(v.streak.n===1?'':'s')+' — a missed day is always forgiven.';
   while(v.postcards.length>12) v.postcards.shift();
   if(!save(v)){ window.__baLongshotSaved='storage-failed'; return false; }
   window.__baLongshotSaved='saved'; render(); return true;
@@ -2353,7 +2365,7 @@ setInterval(function(){
   if(prevState==='play' && st==='over' && armed){ armed=false; savePostcard(); }
   prevState=st;
 },250);
-window.__baLongshot={daily:daily, savePostcard:savePostcard, album:load, count:function(){ return load().postcards.length; }};
+window.__baLongshot={daily:daily, savePostcard:savePostcard, album:load, dailyStreakNext:dailyStreakNext, streak:function(){ return load().streak; }, count:function(){ return load().postcards.length; }};
 render();
 })();
 </script>
