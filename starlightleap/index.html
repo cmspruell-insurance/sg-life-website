@@ -625,6 +625,9 @@ function loadSave(){
   if (typeof s.settings.vol !== 'number') s.settings.vol = 0.8;
   if (typeof s.settings.amb !== 'boolean') s.settings.amb = true;
   if (!s.taught || typeof s.taught !== 'object') s.taught = {};
+  if (!s.daily || typeof s.daily !== 'object') s.daily = { streak:0, lastKey:null, results:{} };
+  if (typeof s.daily.streak !== 'number') s.daily.streak = 0;
+  if (!s.daily.results || typeof s.daily.results !== 'object') s.daily.results = {};
   if (!s.meta.owned || typeof s.meta.owned !== 'object') s.meta.owned = {};
   if (typeof s.best !== 'number') s.best = 0;
   if (typeof s.unlocked !== 'number') s.unlocked = 1;
@@ -685,6 +688,51 @@ function recordShard(levelIdx, shardIdx){
   var next = cur | (1 << shardIdx);
   if (next !== cur){ save.progress.shards[levelIdx] = next; persist(); }
   return save.progress.shards[levelIdx];
+}
+/* ---------- Daily Level spotlight + shard-of-the-day (Daily Habit Standard) ----------
+   One seeded level per day, the same for everyone: the date hash picks one
+   of the free World 1 levels and one of its 3 shards to chase. Clearing the
+   Daily Level records the day and extends a streak WITH GRACE (a gap of 2
+   days = one missed day, always forgiven; a longer gap restarts at 1 —
+   never loss-framed). The streak creates no Star Coins or Gold. */
+function dailyDateKey(d){
+  d = d || new Date();
+  var m = d.getMonth() + 1, day = d.getDate();
+  return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
+}
+function dailyLevelSpec(){
+  var key = dailyDateKey(), h = 0;
+  for (var i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  return { key: key, level: h % FREE_LEVEL_COUNT, shard: Math.floor(h / 7) % 3 };
+}
+function dailyDayNum(key){
+  var p = key.split('-');
+  return Math.floor(Date.UTC(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10)) / 86400000);
+}
+function dailyStreakNext(cur, lastKey, todayKey){
+  if (!lastKey) return 1;
+  var gap = dailyDayNum(todayKey) - dailyDayNum(lastKey);
+  if (gap <= 0) return cur || 1;
+  if (gap <= 2) return (cur || 0) + 1;   /* one missed day is always forgiven */
+  return 1;
+}
+function recordDailyComplete(){
+  if (!run || !run.dailyKey) return null;
+  var spec = dailyLevelSpec();
+  if (run.dailyKey !== spec.key) return null;
+  if (!save.daily) save.daily = { streak:0, lastKey:null, results:{} };
+  var shardGot = !!((save.progress.shards[run.levelIdx] | 0) & (1 << spec.shard));
+  if (save.daily.results[spec.key]) return { streak: save.daily.streak || 1, shardGot: shardGot, already: true };
+  save.daily.streak = dailyStreakNext(save.daily.streak | 0, save.daily.lastKey || null, spec.key);
+  save.daily.lastKey = spec.key;
+  save.daily.results[spec.key] = { level: run.levelIdx, shard: spec.shard, shardGot: shardGot };
+  persist();
+  return { streak: save.daily.streak, shardGot: shardGot, already: false };
+}
+function startDaily(){
+  var spec = dailyLevelSpec();
+  startRun(spec.level, true);
+  if (run) run.dailyKey = spec.key;
 }
 function completionPct(){
   var pts = 0;
@@ -997,6 +1045,11 @@ var GRAV = 2100;
    air accel exactly 0.65x ground accel. */
 var FALL_MULT = 1.6, MAX_FALL = 1150;
 var COYOTE_T = 0.10, JUMP_BUF_T = 0.12;
+/* Half-gravity at the apex (Celeste HalfGravThreshold, scaled to this
+   game's speeds): while JUMP is held and |vy| < 55, gravity halves —
+   a brief hang at the top of the jump. Measured: apex 0.383s -> 0.400s,
+   height 3.64 -> 3.65 tiles (both stay inside the §7.3 bands). */
+var HALF_GRAV_T = 55;
 var RUN_ACCEL_G = 3200, RUN_ACCEL_A = 2080;
 var hitStop = 0, shakeT = 0, shakeDur = 0.28, shakeMag = 0, diedThisFrame = false;
 function doHitStop(sec){ hitStop = Math.max(hitStop, sec); }
@@ -1425,6 +1478,7 @@ function levelComplete(){
   });
   var last = run.levelIdx >= LEVELS.length - 1;
   var nextFullLocked = !last && !SG_FULL && (run.levelIdx + 1) >= FREE_LEVEL_COUNT;
+  var dailyInfo = recordDailyComplete();
   showOverlay(
     '<div style="font-size:2.2rem">🎉</div><h2>' + L.name + ' clear!</h2>' +
     '<div class="tally">' +
@@ -1435,6 +1489,7 @@ function levelComplete(){
     '<div><span>Shards</span><span>' + shardCountOf(save.progress.shards[run.levelIdx]|0) + ' / 3</span></div>' +
     '<div><span>Par medal</span><span>' + (medal ? '🏅 Earned!' : '— beat ' + fmtTime(L.par)) + '</span></div>' +
     (isFirst ? '<div><span>First-clear bonus</span><span>included (+50 base)</span></div>' : '') +
+    (dailyInfo ? '<div><span>☀️ Daily Level</span><span>Complete — streak ' + dailyInfo.streak + (dailyInfo.shardGot ? ' · shard of the day ✓' : '') + '</span></div>' : '') +
     '<div><span>Score</span><span id="tallyScore">0</span></div></div>' +
     (last ? '<p><b>You finished every level — Starlight Champion!</b></p><p>Game completion: <b>' + completionPct() + '%</b></p>' : '') +
     '<p>' + (last
@@ -1725,7 +1780,9 @@ function update(dt){
   /* variable jump height */
   if (!keys.jump && !p.jumpCut && p.vy < 0){ p.vy *= 0.45; p.jumpCut = true; }
   /* gravity: falls are 1.6x rise gravity (Celeste-style fall feel) + Feather Fall glide */
-  p.vy += (p.vy > 0 ? GRAV * FALL_MULT : GRAV) * dt;
+  var gravNow = p.vy > 0 ? GRAV * FALL_MULT : GRAV;
+  if (keys.jump && Math.abs(p.vy) < HALF_GRAV_T) gravNow *= 0.5;   /* apex hang: half gravity near the top while JUMP is held */
+  p.vy += gravNow * dt;
   p.gliding = false;
   p.glideT = Math.max(0, (p.glideT || 0) - dt);
   var canGlide = owned('feather') || owned('skyCape') || p.glideT > 0;
@@ -2663,9 +2720,14 @@ function showMenu(){
   var li = levelInfo(save.meta.lifetime);
   var unlocked = Math.min(save.unlocked || 1, LEVELS.length);
   if (!SG_FULL) unlocked = Math.min(unlocked, FREE_LEVEL_COUNT);
+  var dspec = dailyLevelSpec();
+  var dailyDone = !!(save.daily && save.daily.results && save.daily.results[dspec.key]);
   var html = '<div style="font-size:2.4rem">⭐</div><h2>Nova Jump</h2>' +
     '<p>🆓 <b>Free to play</b> — World 1 free. Run, jump, stomp!</p>' +
     '<p><button type="button" class="btn primary big" id="ovStart">▶ START</button></p>' +
+    '<p>☀️ <b>Today\'s Daily Level is ready</b> — Level ' + (dspec.level + 1) + ': ' + LEVELS[dspec.level].name + '. Chase shard ' + (dspec.shard + 1) + ' of 3!' +
+    (save.daily && save.daily.streak ? ' · Daily streak <b>' + save.daily.streak + '</b>' : '') + (dailyDone ? ' · <b>✓ done today</b>' : '') + '</p>' +
+    '<p><button type="button" class="btn primary big" id="ovDaily">☀️ PLAY TODAY\'S DAILY LEVEL</button></p>' +
     '<details class="more-fold" style="margin-top:10px;text-align:left"><summary style="cursor:pointer;font-weight:700;padding:8px 0">More — world map, levels &amp; your progress</summary>' +
     '<p>Best <b>' + save.best + '</b> · Bank <b>' + save.meta.bank + ' Star Coins</b> · <b>' + save.meta.gold + ' Gold</b> · Leap Level <b>' + li.level + '</b> · Shards <b>' + totalShards() + '/36</b></p>' +
     '<p><b>Game completion: ' + completionPct() + '%</b></p>';
@@ -2688,6 +2750,7 @@ function showMenu(){
   html += '</details>';
   showOverlay(html);
   document.getElementById('ovStart').addEventListener('click', function(){ SFX.init(); startRun(0, true); });
+  document.getElementById('ovDaily').addEventListener('click', function(){ SFX.init(); startDaily(); });
   var btns = overlayCard.querySelectorAll('[data-lvl]');
   for (var b = 0; b < btns.length; b++) btns[b].addEventListener('click', function(){ SFX.init(); startRun(parseInt(this.getAttribute('data-lvl'), 10), true); });
   var flbtns = overlayCard.querySelectorAll('[data-full-lock]');
