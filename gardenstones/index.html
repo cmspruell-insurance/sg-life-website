@@ -90,6 +90,7 @@
   .petal-particle{position:absolute;width:9px;height:9px;border-radius:60% 40% 60% 40%;pointer-events:none;z-index:5;animation:petalFly .6s ease-out forwards;}
   @keyframes petalFly{to{transform:translate(var(--dx),var(--dy)) rotate(160deg) scale(.4);opacity:0;}}
   #msg{text-align:center;min-height:24px;font-size:15px;font-weight:700;color:var(--accent);margin:2px 0;}
+  #teachToast{position:absolute;left:50%;bottom:118px;transform:translateX(-50%);z-index:40;background:rgba(10,16,10,.92);color:#fff;font-size:16px;font-weight:800;padding:10px 18px;border-radius:999px;border:2px solid var(--accent);pointer-events:none;text-align:center;max-width:88%;box-shadow:0 6px 18px rgba(0,0,0,.4);}
   .controls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0 4px;position:sticky;bottom:0;z-index:40;background:var(--bg);padding:10px 0 calc(10px + env(safe-area-inset-bottom));}
   .btn{
     background:var(--panel);color:var(--ink);border:none;border-radius:999px;padding:11px 18px;
@@ -390,6 +391,7 @@ body.pc-playing .stage > *:not(#board):not(#tray){pointer-events:none !important
 
   <div id="board" aria-label="Game board"></div>
   <div id="msg" aria-live="polite"></div>
+  <div id="teachToast" hidden></div>
 </main>
 
   <div class="controls">
@@ -496,9 +498,7 @@ body.pc-playing .stage > *:not(#board):not(#tray){pointer-events:none !important
 <div id="startGate" role="dialog" aria-modal="true" aria-label="Start Garden Stones">
   <div class="start-card">
     <div class="start-logo">🌸 Garden<span>Stones</span></div>
-    <p>👆 <b>Tap a stone, then tap a neighbor</b> (or swipe) to swap them and match 3 or more of a kind.</p>
-    <p>🌼 Every match <b>blooms a flower</b> in your garden and earns Petals — chains multiply your score.</p>
-    <p>🌱 <b>No timers, no lives, no failing</b> — play at your own pace. When your moves run out, the garden replants a fresh set and your score keeps growing.</p>
+    <p><b>Free to play</b> — no timers, no failing.</p>
     <button type="button" id="startBtn">Start playing</button>
   </div>
 </div>
@@ -887,7 +887,9 @@ var SHOP = [
   { id:'rerollPack', name:'Reroll Tokens ×3', price:90, perm:false,
     desc:'Three Reroll tokens. Reroll reshuffles the whole board into a fresh, playable layout (your first reroll each round is free).' },
   { id:'undoPack',   name:'Undo Tokens ×3', price:90, perm:false,
-    desc:'Three Undo tokens. Undo itself is free and unlimited for everyone — these classic tokens are a collector keepsake (and still restore board, score, Petals and move wherever tokens are used).' }
+    desc:'Three Undo tokens. Undo itself is free and unlimited for everyone — these classic tokens are a collector keepsake (and still restore board, score, Petals and move wherever tokens are used).' },
+  { id:'moonCharm',  name:'Moon Charm', price:450, perm:true,
+    desc:'+3 moves in every round, forever — stacks with the Extra Moves Charm (30 → 33, or 38 with both).' }
 ];
 function shopItem(id){ for (var i=0;i<SHOP.length;i++) if (SHOP[i].id===id) return SHOP[i]; return null; }
 function buyUpgrade(meta, id){
@@ -902,11 +904,11 @@ function buyUpgrade(meta, id){
   else meta.owned[id] = true;
   return { ok:true };
 }
-function roundMoves(meta){ return BASE_MOVES + (meta.owned.extraMoves ? 5 : 0); }
+function roundMoves(meta){ return BASE_MOVES + (meta.owned.extraMoves ? 5 : 0) + (meta.owned.moonCharm ? 3 : 0); }
 
 /* ================= Save (bank, garden, daily — all device-local) ================= */
 function loadSave(){
-  var fallback = { best:0, meta:newMeta(), garden:[], golden:0, lvl:1, daily:{ lastKey:null, streak:0, results:{} }, round:null };
+  var fallback = { best:0, meta:newMeta(), garden:[], golden:0, lvl:1, daily:{ lastKey:null, streak:0, results:{} }, round:null, taught:{} };
   try {
     var raw = null;
     if (typeof localStorage !== 'undefined') raw = localStorage.getItem(THEME.saveKey);
@@ -928,7 +930,8 @@ function loadSave(){
       daily.streak = data.daily.streak|0;
       if (data.daily.results && typeof data.daily.results === 'object') daily.results = data.daily.results;
     }
-    return { best: data.best|0, meta: meta, garden: garden, golden: data.golden|0, lvl: Math.max(1, data.lvl|0), daily: daily, round: validRoundSnapshot(data.round) };
+    var taught = (data.taught && typeof data.taught === 'object') ? data.taught : {};
+    return { best: data.best|0, meta: meta, garden: garden, golden: data.golden|0, lvl: Math.max(1, data.lvl|0), daily: daily, round: validRoundSnapshot(data.round), taught: taught };
   } catch(e){ return fallback; }
 }
 function persistSave(save){
@@ -1184,6 +1187,7 @@ function useUndo(round, meta){
 /* ================= UI layer (browser only) ================= */
 if (typeof document !== 'undefined' && document.getElementById && document.getElementById('board')){
   var save = loadSave();
+  var taught = (save.taught && typeof save.taught === 'object') ? save.taught : {};
   var meta = save.meta;
   var rngForRun = Math.random;
   var round = createRound(meta, rngForRun);
@@ -1202,6 +1206,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function persist(){
     if (round.score > save.best) save.best = round.score;
     save.meta = meta;
+    save.taught = taught;
     save.round = {
       board: cloneBoard(round.board), score: round.score, roundPetals: round.roundPetals,
       movesLeft: round.movesLeft, over: round.over, rerollsUsed: round.rerollsUsed,
@@ -1212,6 +1217,32 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     persistSave(save);
   }
   function say(text){ msgEl.textContent = text; }
+
+  /* ---- one-shot in-play teaching prompts (REPLACES start-screen instructions):
+     shown once per mechanic at the moment it's first needed; dismissed by the
+     player's next correct action (or a ~4s backstop); taught flags persist in
+     the save (save.taught). Non-blocking, one at a time, never during pause. */
+  var teachEl = document.getElementById('teachToast');
+  var teachCurrent = null, teachTimer = null;
+  function teach(key, text){
+    if (!teachEl || taught[key] || teachCurrent) return;
+    if (!gameStarted || helpOpen || window.__pcHold) return;
+    teachCurrent = key;
+    teachEl.textContent = text;
+    teachEl.hidden = false;
+    clearTimeout(teachTimer);
+    teachTimer = setTimeout(function(){ dismissTeach(key); }, 4000);
+  }
+  function dismissTeach(key){
+    if (!key) return;
+    taught[key] = true;
+    if (teachCurrent === key){
+      teachCurrent = null;
+      clearTimeout(teachTimer);
+      if (teachEl) teachEl.hidden = true;
+    }
+    persist();
+  }
 
   /* ---- garden (persists between sessions — flowers stay planted) ---- */
   function seasonInfo(){ var m = new Date().getMonth(); if (m >= 2 && m <= 4) return { n:'Spring', e:'🌸' }; if (m >= 5 && m <= 7) return { n:'Summer', e:'☀️' }; if (m >= 8 && m <= 10) return { n:'Autumn', e:'🍂' }; return { n:'Winter', e:'❄️' }; }
@@ -2358,6 +2389,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       say('Those two don\'t make a match — swaps need 3 in a row.');
       return;
     }
+    dismissTeach('swap');
     round.lastSwap = takeSnapshot();
     undoStack.push(round.lastSwap);
     round.board = res.board;
@@ -2445,7 +2477,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   document.getElementById('startBtn').addEventListener('click', function(){
     gameStarted = true;
     document.getElementById('startGate').hidden = true;
-    say('Tap a stone, then tap its neighbor to swap.');
+    teach('swap', 'Swap two stones to match');
     noteActivity();
   });
   document.getElementById('helpPopClose').addEventListener('click', function(){
@@ -2486,6 +2518,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (!mv) return;
     hideHint();
     hintCells = mv;
+    teach('hint', 'Stuck? Tap 💡 Hint');
     mv.forEach(function(cell){
       var el = boardEl.children[cell[0] * 8 + cell[1]];
       if (el && el.classList) el.classList.add('hintPulse');
@@ -2496,6 +2529,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     hintTimer = setTimeout(showHint, HINT_IDLE_MS);
   }
   document.getElementById('hintBtn').addEventListener('click', function(){
+    dismissTeach('hint');
     showHint(); sfx('hint');
     say('💡 Try the glowing pair — hints are always free.');
     noteActivity();
