@@ -69,7 +69,7 @@ body.fighting #fightPause{display:flex;}
 #stick1s{left:calc(8px + var(--sal));}
 #stick2s{right:calc(8px + var(--sar));}
 .atkCtl{position:absolute;bottom:calc(16px + var(--sab));z-index:12;display:none;touch-action:none;width:236px;height:132px;}
-.atkCtl.sm{width:196px;height:112px;}
+.atkCtl.sm{width:196px;height:120px;}
 #atk1{right:calc(12px + var(--sar));}
 #atk1s{left:110px;}
 #atk2s{right:110px;}
@@ -90,17 +90,17 @@ body.fighting #fightPause{display:flex;}
   padding:8px 16px;border-radius:999px;pointer-events:none;opacity:0;transition:opacity .3s,transform .3s;
   white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis;}
 #fightHint.show{opacity:1;transform:translateX(-50%) translateY(0);}
-.atkCtl.sm .abtn{width:58px;height:58px;font-size:10px;}
+.atkCtl.sm .abtn{width:64px;height:64px;font-size:10px;} /* §8.5: touch attack buttons ≥64 pt in every mode, 2P included */
 .abtn.on{background:rgba(244,169,59,.88);border-color:var(--gold2);opacity:1;transform:scale(1.13);}
 #atk1 .abtn[data-k="punch"]{left:78px;top:0;}
 #atk1 .abtn[data-k="sword"]{left:158px;top:34px;}
 #atk1 .abtn[data-k="kick"]{left:92px;top:62px;}
 #atk1s .abtn[data-k="punch"]{left:62px;top:0;}
 #atk1s .abtn[data-k="sword"]{left:132px;top:28px;}
-#atk1s .abtn[data-k="kick"]{left:76px;top:54px;}
+#atk1s .abtn[data-k="kick"]{left:76px;top:56px;}
 #atk2s .abtn[data-k="sword"]{left:6px;top:28px;}
 #atk2s .abtn[data-k="punch"]{left:62px;top:0;}
-#atk2s .abtn[data-k="kick"]{left:114px;top:54px;}
+#atk2s .abtn[data-k="kick"]{left:114px;top:56px;}
 body.fighting:not(.twoP) #stick1{display:block;}
 body.fighting:not(.twoP) #atk1{display:block;}
 body.fighting.twoP #stick1s,body.fighting.twoP #atk1s,body.fighting.twoP #atk2s,body.fighting.twoP #stick2s{display:block;}
@@ -921,10 +921,10 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
 const MOVES = {
   punch:   { dur:230, windup:60,  activeEnd:150, range:64, dmg:5,  kb:120, gstun:240, label:"Punch" },
   kick:    { dur:360, windup:100, activeEnd:230, range:82, dmg:8,  kb:200, gstun:300, label:"Kick" },
-  sword:   { dur:480, windup:170, activeEnd:320, range:98, dmg:12, kb:280, gstun:360, label:"Sword" },
+  sword:   { dur:480, windup:200, activeEnd:320, range:98, dmg:12, kb:280, gstun:360, label:"Sword" },
   comboA:  { dur:520, windup:120, activeEnd:340, range:88, dmg:13, kb:320, gstun:320, label:"Combo" },
   comboB:  { dur:560, windup:150, activeEnd:380, range:100,dmg:16, kb:360, gstun:380, label:"Combo" },
-  signature:{dur:640, windup:140, activeEnd:460, range:96, dmg:18, kb:420, gstun:400, label:"Signature" },
+  signature:{dur:640, windup:200, activeEnd:460, range:96, dmg:18, kb:420, gstun:400, label:"Signature" },
   special: { dur:560, windup:130, activeEnd:400, range:96, dmg:14, kb:340, gstun:360, label:"Special" },
   dashhit: { dur:420, windup:40,  activeEnd:300, range:80, dmg:13, kb:300, gstun:320, label:"Dash Strike" },
   rising:  { dur:540, windup:110, activeEnd:360, range:84, dmg:12, kb:300, gstun:320, label:"Rising Strike" },
@@ -2017,7 +2017,7 @@ function makeFighter(charIdx, side, isCPU, aiMul, mods){
     _preJump:0, _landLock:0, _faceVis: side===0 ? 1 : -1, _hurtDur:240, _reactMag:0.5, _hitCount:0, _lastHitT:-999,
     hotT:0, hotTick:0, decoyT:0, _stormStep:0, _stormMul:1, _lastAtkPress:null, _aiAirUsed:false, _koBounced:false, _koSettled:false,
     dirHist:[], awayHeld:0, chargeWindow:0, lastTapDir:null, lastTapT:0, prevInp:{},
-    pressBuf:null, pressBufAt:0, jumpBufAt:0, /* FUN PASS: 150ms input buffer (research §8) */
+    pressBufQ:[], jumpBufAt:0, /* §8.1: rolling press buffer — up to 3 presses, each lives 150 ms + the hit-stop running when it was queued (hit-stop extends cancel windows) */
     dmgMul: (aiMul ? aiMul.dmgMul : 1) * md.dmgMul, speedMul: aiMul ? aiMul.speedMul : 1,
     ai: isCPU ? { think:0, intent:"idle", plan:null, planT:0, scale:aiMul } : null,
     walkPhase:0, hurt:0, winPose:false, slowT:0, burnT:0, poisonT:0, dotT:0, dummy:false };
@@ -2386,6 +2386,17 @@ function spawnDebris(x, y, color){
   dust(x, y, 14);
 }
 function triggerHitStop(ms, shakeAmt){ hitStopT = Math.max(hitStopT, ms||60); if(shakeAmt) shake = Math.max(shake, shakeAmt); }
+/* §8.2/BEST-IN-CLASS (Sakurai discipline): hit-stop is scaled PER MOVE by that
+   move's own damage — light (dmg ≤6) 40 ms ≈ 2.4 f, medium (7–11) 75 ms ≈ 4.5 f,
+   heavy (≥12) 130 ms ≈ 7.8 f, signature/breaking 150 ms ≈ 9 f. One consistent
+   scale; multi-hit moves take the max via triggerHitStop, never stack. */
+function hitStopMsFor(moveKey, dmg){
+  const m = MOVES[moveKey]; const d = (m && m.dmg) || dmg || 5;
+  if(moveKey === "signature" || moveKey === "break") return 150;
+  if(d >= 12) return 130;
+  if(d >= 7) return 75;
+  return 40;
+}
 function spawnFork(x, y, color){ forks.push({ x, y, t:0, ttl:300, color: color || "#ffe95c", seed: Math.random()*997 }); if(forks.length > 6) forks.shift(); }
 /* PASS4 finisher spectacle — one element-matched eruption on the decisive hit.
    All spawns route through pushP / capped arrays, so the 350-particle cap holds. */
@@ -2476,7 +2487,7 @@ function applyHit(att, def, moveKey){
   att.meter = clampMeter(att.meter + meterGainDealt(dmg));
   def.meter = clampMeter(def.meter + meterGainTaken(dmg));
   const hx = def.x - att.face*20, hy = def.y - 80;
-  if(blocking){ SFX.block(); sparks(hx, hy, "#cfd6ff", 6, 120); spawnHitSparks(hx, hy, "#cfd6ff", 3); def.vx = att.face * Math.round((MOVES[moveKey].kb || 180) * 0.45) * (1 - def.stats.kbResist); att.vx = -att.face * 40; /* BLOCK PUSHBACK (frame data): scales with the move's knockback, kbResist-scaled; attacker also recoils slightly on a blocked hit, so blocked jabs cannot pin a defender in the corner forever */ }
+  if(blocking){ SFX.block(); sparks(hx, hy, "#cfd6ff", 6, 120); spawnHitSparks(hx, hy, "#cfd6ff", 3); triggerHitStop(25, 0); /* §8.2: blocked hits freeze briefly too — always less than a landed hit */ def.vx = att.face * Math.round((MOVES[moveKey].kb || 180) * 0.45) * (1 - def.stats.kbResist); att.vx = -att.face * 40; /* BLOCK PUSHBACK (frame data): scales with the move's knockback, kbResist-scaled; attacker also recoils slightly on a blocked hit, so blocked jabs cannot pin a defender in the corner forever */ }
   else{
     // armor: a Breaking Strike in progress shrugs off one hit
     if(def.state==="attack" && def.atk==="break" && def.armor > 0){
@@ -2496,13 +2507,13 @@ function applyHit(att, def, moveKey){
         if(heavyHit){ SFX.heavyHit(); SFX.grunt(true); SFX.hurt(true); }
         else if(dmg >= 7) SFX.hurt(false);
         else if(performance.now() - (def._hurtCueAt || 0) > 160){ def._hurtCueAt = performance.now(); SFX.hurt(false); }
-        if(heavyHit){ spawnComicBurst(hx, hy, { color: att.def.color, word: comicWordFor(moveKey) }); triggerHitStop(moveKey==="break"||moveKey==="signature" ? 85 : 60, moveKey==="break" ? 10 : 8); if(moveKey==="break") spawnInkSplash(hx, hy, att.def.color, att.face); spawnDustRing(def.x); if(att.powerIds && att.powerIds.indexOf("power-core") >= 0) spawnShockwave(hx, hy, att.def.color); zoomPunchT = 90; chromaT = 130;
+        if(heavyHit){ spawnComicBurst(hx, hy, { color: att.def.color, word: comicWordFor(moveKey) }); triggerHitStop(hitStopMsFor(moveKey, dmg), moveKey==="break" ? 10 : 8); if(moveKey==="break") spawnInkSplash(hx, hy, att.def.color, att.face); spawnDustRing(def.x); if(att.powerIds && att.powerIds.indexOf("power-core") >= 0) spawnShockwave(hx, hy, att.def.color); zoomPunchT = 90; chromaT = 130;
           /* PASS3: debris shards scaled by damage on heavy hits */
           const _shards = Math.min(16, 6 + Math.round(dmg * 1.1));
           for(let _si=0; _si<_shards; _si++){ const _sa = Math.random()*Math.PI*2, _ssp = 80+Math.random()*260;
             pushP({ kind: _si%3 ? "spark" : "star", x:hx, y:hy, vx:Math.cos(_sa)*_ssp, vy:Math.sin(_sa)*_ssp-120, t:0, ttl:380+Math.random()*300, color: _si%4 ? "#cbbfa8" : att.def.color, size:3+Math.random()*4 }); } }
-        else if(dmg >= 7) triggerHitStop(50, 3);
-        else triggerHitStop(35, 0); } /* FUN PASS: light hits get a 35ms tier (~2f) — was zero (research §8) */
+        else if(dmg >= 7) triggerHitStop(hitStopMsFor(moveKey, dmg), 3);
+        else triggerHitStop(hitStopMsFor(moveKey, dmg), 0); } /* §8.2: per-move hit-stop scale (hitStopMsFor) — light hits freeze ~2.4f, never zero */
       arcs.push({ x:att.x + att.face*55, y:def.y-84, face:att.face, t:0, ttl:170, kind:moveKey, color:att.def.color });
       arcs.push({ x:att.x + att.face*55, y:def.y-84, face:att.face, t:-40, ttl:190, kind:moveKey, color:att.def.color, rOff:12, alphaMul:0.5 });
       arcs.push({ x:att.x + att.face*55, y:def.y-84, face:att.face, t:-80, ttl:210, kind:moveKey, color:att.def.color, rOff:24, alphaMul:0.3 });
@@ -2574,7 +2585,7 @@ function koFighter(att, def){
   spawnComicBurst(def.x, def.y-84, { word:"K.O.!", color:"#ff5d6c", scale:2.1, ttl:900 });
   spawnDebris(def.x, def.y-40, att.def.color); spawnShockwave(def.x, def.y-70, att.def.color);
   spawnSpeedLines(def.x, def.y-70, att.def.color, 18); zoomPunchT = 90; chromaT = 160;
-  slowmo(0.25, 850); triggerHitStop(90, 14); shake = 14; SFX.hurt(true); SFX.ko();
+  slowmo(0.25, 850); triggerHitStop(200, 14); shake = 14; SFX.hurt(true); SFX.ko(); /* §8.4: K.O. freeze 200 ms = 12 f (spec band 12–20 f), then the slow-mo carries it */
   roundsWon[att.side]++;
   addHonor(40); matchHonor += 40;
   setTimeout(()=>{ if(phase==="fight") endRound(att.side); }, 1250);
@@ -3122,16 +3133,24 @@ function update(dt){
    buffered for 150ms and fire the moment the fighter can act — inputs are
    never eaten by hit-stop or by the tail of the previous move. */
 const PRESS_BUF_MS = 150;
+function queuePress(f, mv){
+  if(!f.pressBufQ) f.pressBufQ = [];
+  f.pressBufQ.push({ mv, at: performance.now(), ext: Math.max(0, hitStopT || 0) });
+  while(f.pressBufQ.length > 3) f.pressBufQ.shift();
+}
 function queueOrAttack(f, foe, mv){
-  if(mv === "grab"){ if(fighterBusy(f)){ f.pressBuf = "grab"; f.pressBufAt = performance.now(); } else tryGrab(f, foe); return; }
-  if(fighterBusy(f)){ f.pressBuf = mv; f.pressBufAt = performance.now(); }
+  if(mv === "grab"){ if(fighterBusy(f)) queuePress(f, "grab"); else tryGrab(f, foe); return; }
+  if(fighterBusy(f)) queuePress(f, mv);
   else tryAttack(f, foe, mv);
 }
 function flushPressBuf(f, foe){
   const now = performance.now();
-  if(f.pressBuf){
-    if(now - f.pressBufAt > PRESS_BUF_MS) f.pressBuf = null;
-    else if(!fighterBusy(f) && !paused && (phase==="fight"||phase==="training")){ const mv = f.pressBuf; f.pressBuf = null; if(mv==="grab") tryGrab(f, foe); else tryAttack(f, foe, mv); }
+  if(f.pressBufQ && f.pressBufQ.length){
+    while(f.pressBufQ.length && now - f.pressBufQ[0].at > PRESS_BUF_MS + (f.pressBufQ[0].ext || 0)) f.pressBufQ.shift();
+    if(f.pressBufQ.length && !fighterBusy(f) && !paused && (phase==="fight"||phase==="training")){
+      const mv = f.pressBufQ.shift().mv;
+      if(mv==="grab") tryGrab(f, foe); else tryAttack(f, foe, mv);
+    }
   }
   if(f.jumpBufAt){
     if(now - f.jumpBufAt > PRESS_BUF_MS) f.jumpBufAt = 0;
@@ -4821,7 +4840,7 @@ window.FBKit=(function(){
     if(document.getElementById('baDailyTrialBtn')) return;
     var def=opponentFor(); if(!def) return;
     var b=document.createElement('button'); b.type='button'; b.className='bigbtn ghost ba-daily-btn'; b.id='baDailyTrialBtn';
-    b.innerHTML='\uD83C\uDF05 DAILY TRIAL \u2014 face '+def.name+'<span>Today\u2019s named opponent: '+def.title+'. One bout, introduced properly.</span>';
+    b.innerHTML='\uD83C\uDF05 DAILY TRIAL \u2014 face '+def.name+'<span>Today\u2019s named opponent: '+def.title+'. One bout, introduced properly.'+((store().streak)?' Streak: '+store().streak+' day'+(store().streak===1?'':'s')+'.':'')+'</span>';
     b.addEventListener('click',function(){ showIntro(); });
     var train=document.getElementById('trainBtn');
     if(train && train.parentNode) train.parentNode.insertBefore(b,train); else menu.appendChild(b);
@@ -4834,7 +4853,43 @@ window.FBKit=(function(){
   var mo=new MutationObserver(wireMenu);
   mo.observe(document.documentElement,{childList:true,subtree:true});
   setTimeout(function(){mo.disconnect();},15000);
-  window.__baNinja={opponentFor:opponentFor,showIntro:showIntro,signatureOf:signatureOf,hitStop:hitStopEffect};
+  /* Daily habit layer (Daily Habit Standard): FINISHING today's Daily Trial
+     bout — win or lose, finishing counts — extends a streak-WITH-GRACE:
+     a 1-day gap extends, a 2-day gap (one missed day) is always forgiven and
+     extends, a longer gap restarts at 1. Never loss-framed, nothing expires,
+     no Honor/Gold created by the streak itself. */
+  function dayDiff(a,b){
+    var pa=a.split('-'), pb=b.split('-');
+    var da=Date.UTC(+pa[0],+pa[1]-1,+pa[2]), db=Date.UTC(+pb[0],+pb[1]-1,+pb[2]);
+    return Math.round((db-da)/86400000);
+  }
+  function dailyStreakNext(prevDay, prevStreak, today){
+    if(prevDay === today) return prevStreak || 1;
+    if(!prevDay) return 1;
+    var gap = dayDiff(prevDay, today);
+    if(gap === 1 || gap === 2) return (prevStreak || 0) + 1;
+    return 1;
+  }
+  function recordDailyComplete(){
+    var d = store(), today = dateKey();
+    if(d.lastCompleteDay === today) return d.streak || 1;
+    var s = dailyStreakNext(d.lastCompleteDay, d.streak || 0, today);
+    saveStore({ lastCompleteDay: today, streak: s });
+    return s;
+  }
+  var endSeen = false;
+  setInterval(function(){
+    var ov = document.getElementById('endOv');
+    var open = !!(ov && ov.classList.contains('open'));
+    if(open && !endSeen && window.__baDailyOpponent != null){
+      endSeen = true;
+      var s = recordDailyComplete();
+      var sub = document.getElementById('endSub');
+      if(sub && s) sub.textContent = (sub.textContent ? sub.textContent + ' · ' : '') + '\uD83C\uDF05 Daily Trial complete \u2014 streak ' + s + ' day' + (s === 1 ? '' : 's') + ' (a missed day is always forgiven)';
+    }
+    if(!open) endSeen = false;
+  }, 600);
+  window.__baNinja={opponentFor:opponentFor,showIntro:showIntro,signatureOf:signatureOf,hitStop:hitStopEffect,dailyStreakNext:dailyStreakNext,recordDailyComplete:recordDailyComplete};
 }catch(e){}})();
 </script>
 
