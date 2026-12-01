@@ -70,6 +70,22 @@ body.pc-practice:not(.pc-paused) #btnBeginStory{display:block}
 #btnMovieSkip{width:100%;margin-top:10px}
 #btnMovieBegin{width:100%;margin-top:10px;min-height:64px;font-size:1.3rem}
 </style>
+<style id="fb-kit-style">
+/* ===== FB UI KIT v1 (Wave 1, 2026-12-01) ===== */
+:root{--fb-accent:#ffd166;--fb-on-accent:#241a02;
+--fb-motion:180ms cubic-bezier(.2,.9,.25,1.2);--fb-motion-slow:280ms cubic-bezier(.2,.9,.25,1)}
+.fb-press{transition:transform var(--fb-motion),filter var(--fb-motion)}
+.fb-press.fb-down,.fb-press:active{transform:scale(.96);filter:brightness(1.07)}
+.fb-live{outline:3px solid var(--fb-accent)!important;outline-offset:2px;filter:brightness(1.14)}
+.fb-ring{--fb-ring-pct:0;position:relative;width:56px;height:56px;border-radius:50%;flex:none;background:conic-gradient(var(--fb-accent) calc(var(--fb-ring-pct)*1%),rgba(127,127,127,.28) 0)}
+.fb-ring::after{content:attr(data-fb-ring-label);position:absolute;inset:5px;border-radius:50%;background:rgba(20,16,8,.88);color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;text-align:center;line-height:1.1}
+.fb-today{display:flex;align-items:center;gap:10px;justify-content:center;margin:12px 0 4px}
+.fb-today-cap{font-size:.85rem;font-weight:700;opacity:.9;text-align:left;line-height:1.3}
+.fb-today-cap span{font-weight:500;opacity:.75}
+/* Pattern 2 — hero start: biggest on screen, >=64px, pill, full width of its card */
+#btnStart{min-height:64px;width:100%;font-size:1.25rem;border-radius:999px}
+@media (prefers-reduced-motion:reduce){.fb-press{transition:none}.fb-press.fb-down,.fb-press:active{transform:none}}
+</style>
 </head>
 <body>
 <div id="wrap">
@@ -2111,6 +2127,57 @@ document.getElementById('btnMovieBegin').addEventListener('click',function(){
     stick.addEventListener('pointercancel',endStick);
   }
 })();
+</script>
+<script id="fb-kit-script">
+/* ===== FB UI KIT v1 helpers (inlined from ui-kit/fb-ui-kit.js) ===== */
+window.FBKit=(function(){
+  function pressFeedback(sel){document.querySelectorAll(sel).forEach(function(el){
+    if(el.dataset.fbPress)return;el.dataset.fbPress='1';el.classList.add('fb-press');
+    el.addEventListener('pointerdown',function(){el.classList.add('fb-down')},{passive:true});
+    ['pointerup','pointerleave','pointercancel'].forEach(function(ev){el.addEventListener(ev,function(){el.classList.remove('fb-down')},{passive:true});});});}
+  function liveGlow(el){if(!el||el.dataset.fbGlow)return;el.dataset.fbGlow='1';
+    var on=function(){el.classList.add('fb-live')},off=function(){el.classList.remove('fb-live')};
+    el.addEventListener('pointerdown',on,{passive:true});el.addEventListener('touchstart',on,{passive:true});
+    ['pointerup','pointerleave','pointercancel','touchend','touchcancel'].forEach(function(ev){el.addEventListener(ev,off,{passive:true});});}
+  function setRing(el,done,goal,label){if(!el)return;var pct=goal>0?Math.round(100*Math.min(1,done/goal)):0;
+    el.style.setProperty('--fb-ring-pct',pct);el.setAttribute('data-fb-ring-label',label||(done+'/'+goal));}
+  function store(key){var d={};try{d=JSON.parse(localStorage.getItem(key)||'{}')||{}}catch(e){}
+    return{get:function(){return d},set:function(p){for(var k in p)d[k]=p[k];try{localStorage.setItem(key,JSON.stringify(d))}catch(e){}}}};
+  function todayKey(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+  function shareText(text){var p={title:document.title,text:text,url:location.href};
+    if(navigator.share){navigator.share(p).catch(function(){});return'native';}
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text+' '+p.url).catch(function(){});return'copied';}
+    return'unavailable';}
+  return{pressFeedback:pressFeedback,liveGlow:liveGlow,setRing:setRing,store:store,todayKey:todayKey,shareText:shareText};
+})();
+
+/* longshotridge Wave 1 — Patterns 1, 2, 5, 7, 8, 17 (additive listeners only) */
+(function(){try{
+  var PRESS='.sg-btn';
+  var GLOW_IDS=["pcStick", "btnFire", "btnDuck", "btnReload"], GLOW_CLS=[];
+  var store=FBKit.store('longshotridge.fbkit.v1');
+  function plays(){var d=store.get();return d.day===FBKit.todayKey()?(d.plays||0):0;}
+  function draw(){var r=document.getElementById('fbTodayRing');if(r)FBKit.setRing(r,plays(),3);}
+  function bump(){store.set({day:FBKit.todayKey(),plays:plays()+1});draw();}
+  function wire(){
+    FBKit.pressFeedback(PRESS);
+    GLOW_IDS.forEach(function(id){FBKit.liveGlow(document.getElementById(id));});
+    GLOW_CLS.forEach(function(sel){document.querySelectorAll(sel).forEach(function(el){FBKit.liveGlow(el);});});
+    var hero=document.getElementById('btnStart');
+    if(hero){
+      if(!document.getElementById('fbTodayRow')&&hero.parentNode){
+        var row=document.createElement('div');row.className='fb-today';row.id='fbTodayRow';
+        row.innerHTML='<div class="fb-ring" id="fbTodayRing" data-fb-ring-label="0/3"></div><div class="fb-today-cap">Today\u2019s plays<br><span>Goal: 3 rounds</span></div>';
+        hero.parentNode.insertBefore(row,hero);draw();
+      }
+      if(!hero.dataset.fbCount){hero.dataset.fbCount='1';hero.addEventListener('click',bump);}
+    }
+  }
+  wire();
+  var mo=new MutationObserver(function(){wire();});
+  mo.observe(document.documentElement,{childList:true,subtree:true});
+  setTimeout(function(){mo.disconnect();},15000);
+}catch(e){}})();
 </script>
 </body>
 </html>
