@@ -134,6 +134,9 @@ body.pc-playing.pc-state-playing #btnJump,body.pc-playing.pc-state-playing #btnA
           <button type="button" class="btn" id="soundBtn">🔊 Sound: On</button>
         </div>
         </details>
+        <div class="controls" style="margin-top:10px">
+          <button type="button" class="btn" id="posterBtn">🎪 Circus Poster <span id="posterCount"></span></button>
+        </div>
         <p class="sub">🆓 <b>Free to play</b> — Stage 1 + Daily Climb free. Full Game ($6.99, 🛒 Store) adds Stages 2–3 + the endless Loop.</p>
       </div>
     </div>
@@ -161,6 +164,20 @@ body.pc-playing.pc-state-playing #btnJump,body.pc-playing.pc-state-playing #btnA
         <div class="controls" style="margin-top:10px">
           <button type="button" class="btn" id="overDailyBtn">☀️ Daily Climb</button>
           <button type="button" class="btn" id="overHowBtn">How to Play</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay" id="posterOverlay" hidden>
+      <div class="ov-card">
+        <div style="font-size:2.2rem">🎪</div>
+        <h2>Bruno's Circus Poster</h2>
+        <p class="sub">Scraps of the torn poster from Bruno's old act are scattered on the girders — 3 hidden on each stage, just off the main climb. Walk through one to keep it. Found scraps stay found, even if Sal falls.</p>
+        <div id="posterGrid" aria-label="Circus poster collection grid"></div>
+        <p id="posterStatus" style="font-weight:700"></p>
+        <p id="posterCaption" hidden></p>
+        <div class="controls" style="margin-top:10px">
+          <button type="button" class="btn" id="posterCloseBtn">Back</button>
         </div>
       </div>
     </div>
@@ -192,6 +209,7 @@ body.pc-playing.pc-state-playing #btnJump,body.pc-playing.pc-state-playing #btnA
     <button type="button" class="pc-menu-btn" id="pcStore">🛒 Store — Rivets &amp; upgrades</button>
     <button type="button" class="pc-menu-btn" id="pcSound">🔊 Sound: On</button>
     <button type="button" class="pc-menu-btn" id="pcHow">How to Play</button>
+    <button type="button" class="pc-menu-btn" id="pcPoster">🎪 Circus Poster</button>
     <button type="button" class="pc-menu-btn" id="pcRestart">↺ Restart stage</button>
     <button type="button" class="pc-menu-btn" id="pcQuit">Quit to title</button>
   </div>
@@ -2714,5 +2732,219 @@ window.AA = {
 })();
 </script>
 
+
+<style>
+/* CIRCUS POSTER (Wave 2) — 3x3 collection grid; each found cell is a window
+   into one original code-drawn poster (SVG in CSS, sprite-window offsets). */
+#posterGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;max-width:300px;margin:12px auto;background:#10132a;padding:4px;border-radius:10px;border:1px solid var(--line);}
+#posterGrid.complete{border-color:var(--accent);box-shadow:0 0 22px rgba(255,209,102,.5);}
+.pcell{aspect-ratio:1/1;border:1.5px dashed #3a3f63;border-radius:6px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:.62rem;color:var(--muted);background:rgba(23,26,46,.85);line-height:1.35;padding:2px;overflow:hidden;}
+.pcell.got{border:1.5px solid var(--accent);background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20300%20300%27%3E%3Crect%20width%3D%27300%27%20height%3D%27300%27%20fill%3D%27%23f7e8c9%27%2F%3E%3Cpath%20d%3D%27M150%206%20L0%20300%20L52%20300%20Z%27%20fill%3D%27%23d94f3d%27%20opacity%3D%27.5%27%2F%3E%3Cpath%20d%3D%27M150%206%20L248%20300%20L300%20300%20Z%27%20fill%3D%27%23d94f3d%27%20opacity%3D%27.5%27%2F%3E%3Cpath%20d%3D%27M150%206%20L104%20300%20L196%20300%20Z%27%20fill%3D%27%23ffd166%27%20opacity%3D%27.45%27%2F%3E%3Ccircle%20cx%3D%2730%27%20cy%3D%2728%27%20r%3D%275%27%20fill%3D%27%23ffb703%27%2F%3E%3Ccircle%20cx%3D%2776%27%20cy%3D%2715%27%20r%3D%275%27%20fill%3D%27%23ffb703%27%2F%3E%3Ccircle%20cx%3D%27224%27%20cy%3D%2715%27%20r%3D%275%27%20fill%3D%27%23ffb703%27%2F%3E%3Ccircle%20cx%3D%27270%27%20cy%3D%2728%27%20r%3D%275%27%20fill%3D%27%23ffb703%27%2F%3E%3Cpath%20d%3D%27M92%2018%20L92%2054%20M208%2018%20L208%2054%27%20stroke%3D%27%237a4e22%27%20stroke-width%3D%274%27%2F%3E%3Cpath%20d%3D%27M78%2054%20L222%2054%27%20stroke%3D%27%237a4e22%27%20stroke-width%3D%276%27%20stroke-linecap%3D%27round%27%2F%3E%3Cpath%20d%3D%27M132%20138%20L100%2060%20M168%20138%20L200%2060%27%20stroke%3D%27%23382618%27%20stroke-width%3D%2712%27%20stroke-linecap%3D%27round%27%20fill%3D%27none%27%2F%3E%3Cellipse%20cx%3D%27150%27%20cy%3D%27168%27%20rx%3D%2727%27%20ry%3D%2736%27%20fill%3D%27%23382618%27%2F%3E%3Ccircle%20cx%3D%27128%27%20cy%3D%27110%27%20r%3D%277%27%20fill%3D%27%23382618%27%2F%3E%3Ccircle%20cx%3D%27172%27%20cy%3D%27110%27%20r%3D%277%27%20fill%3D%27%23382618%27%2F%3E%3Ccircle%20cx%3D%27150%27%20cy%3D%27112%27%20r%3D%2721%27%20fill%3D%27%23382618%27%2F%3E%3Cellipse%20cx%3D%27150%27%20cy%3D%27120%27%20rx%3D%2710%27%20ry%3D%277%27%20fill%3D%27%23a97c50%27%2F%3E%3Cpath%20d%3D%27M150%20178%20L150%20158%27%20stroke%3D%27%237a4e22%27%20stroke-width%3D%273%27%2F%3E%3Cpath%20d%3D%27M150%20158%20L170%20166%20L150%20174%20Z%27%20fill%3D%27%23ffd166%27%2F%3E%3Cpath%20d%3D%27M58%20238%20L150%20178%20L242%20238%20Z%27%20fill%3D%27%23c93b4a%27%2F%3E%3Crect%20x%3D%2788%27%20y%3D%27238%27%20width%3D%27124%27%20height%3D%2744%27%20fill%3D%27%23f2ead8%27%2F%3E%3Crect%20x%3D%27104%27%20y%3D%27238%27%20width%3D%2712%27%20height%3D%2744%27%20fill%3D%27%23c93b4a%27%20opacity%3D%27.8%27%2F%3E%3Crect%20x%3D%27144%27%20y%3D%27238%27%20width%3D%2712%27%20height%3D%2744%27%20fill%3D%27%23c93b4a%27%20opacity%3D%27.8%27%2F%3E%3Crect%20x%3D%27184%27%20y%3D%27238%27%20width%3D%2712%27%20height%3D%2744%27%20fill%3D%27%23c93b4a%27%20opacity%3D%27.8%27%2F%3E%3Crect%20x%3D%27138%27%20y%3D%27252%27%20width%3D%2724%27%20height%3D%2730%27%20fill%3D%27%23382618%27%2F%3E%3Cellipse%20cx%3D%27150%27%20cy%3D%27288%27%20rx%3D%27104%27%20ry%3D%279%27%20fill%3D%27none%27%20stroke%3D%27%23ffb703%27%20stroke-width%3D%274%27%2F%3E%3C%2Fsvg%3E");background-size:300% 300%;background-repeat:no-repeat;}
+#posterCaption{color:var(--accent);font-weight:700;}
+</style>
+<script>
+/* ============================================================================
+   APEX APE — BRUNO'S CIRCUS POSTER (Wave 2 signature addition).
+   Collectible scraps of the torn circus poster from Bruno's old act:
+   3 hidden per stage (9 total), just off the main climb. Pure collection —
+   no Rivets, no unlocks, nothing gated. Found scraps persist in their own
+   localStorage key (apexape.poster.v1) through deaths and restarts.
+   Scrap positions live in POSTER_SCRAPS below — a NEW data table; every
+   scrap sits ON an existing girder surface (same grab idiom as rivets:
+   |dx|<27, |dy|<48 against the surface line), so reachability follows the
+   existing ladder/crane network with the existing move set. STAGE_DEFS,
+   physics, the Rivets economy and Daily Climb are untouched; Daily runs
+   use the same stages, so scraps are collectible there too.
+   ============================================================================ */
+(function(){
+  'use strict';
+  var POSTER_KEY = 'apexape.poster.v1';
+  var POSTER_SCRAPS = [
+    [ { x:880, girder:0 }, { x:900, girder:2 }, { x:620, girder:4 } ],   /* Stage 1 — The Girders */
+    [ { x:900, girder:1 }, { x:430, girder:2 }, { x:560, girder:6 } ],   /* Stage 2 — The Rivet Yard */
+    [ { x:120, girder:2 }, { x:900, girder:1 }, { x:650, girder:4 } ]    /* Stage 3 — The Crane */
+  ];
+  function blankPoster(){ return { scraps: { '0':[false,false,false], '1':[false,false,false], '2':[false,false,false] }, completedAt: null }; }
+  function loadPoster(){
+    try {
+      var v = JSON.parse(localStorage.getItem(POSTER_KEY) || 'null');
+      if (v && v.scraps){
+        var b = blankPoster();
+        for (var k in b.scraps){
+          if (Array.isArray(v.scraps[k])) for (var i = 0; i < 3; i++) b.scraps[k][i] = !!v.scraps[k][i];
+        }
+        b.completedAt = v.completedAt || null;
+        return b;
+      }
+    } catch(e){}
+    return blankPoster();
+  }
+  var poster = loadPoster();
+  function savePoster(){ try { localStorage.setItem(POSTER_KEY, JSON.stringify(poster)); } catch(e){} }
+  function countFound(){ var n = 0; for (var k in poster.scraps) for (var i = 0; i < 3; i++) if (poster.scraps[k][i]) n++; return n; }
+  function isComplete(){ return countFound() === 9; }
+  function collectScrap(si, idx){
+    si = String(si);
+    if (!poster.scraps[si] || poster.scraps[si][idx]) return false;
+    poster.scraps[si][idx] = true;
+    if (isComplete() && !poster.completedAt) poster.completedAt = new Date().toISOString();
+    savePoster();
+    renderPoster();
+    return true;
+  }
+
+  /* ---------- poster panel (start screen + pause menu) ---------- */
+  var PIECE_POS = [[0,0],[50,0],[100,0],[0,50],[50,50],[100,50],[0,100],[50,100],[100,100]];
+  function renderPoster(){
+    var grid = document.getElementById('posterGrid');
+    if (!grid) return;
+    if (!grid.children.length){
+      for (var n = 0; n < 9; n++){
+        var d = document.createElement('div');
+        d.className = 'pcell'; d.setAttribute('data-cell', String(n));
+        grid.appendChild(d);
+      }
+    }
+    for (var c = 0; c < 9; c++){
+      var cell = grid.children[c], st = (c / 3) | 0, ii = c % 3;
+      var got = !!poster.scraps[String(st)][ii];
+      cell.classList.toggle('got', got);
+      if (got){ cell.style.backgroundPosition = PIECE_POS[c][0] + '% ' + PIECE_POS[c][1] + '%'; cell.innerHTML = ''; }
+      else { cell.style.backgroundPosition = ''; cell.innerHTML = '<span>\uD83C\uDFAA<br>Stage ' + (st + 1) + ' \u00B7 ' + (ii + 1) + '</span>'; }
+    }
+    grid.classList.toggle('complete', isComplete());
+    var status = document.getElementById('posterStatus');
+    if (status) status.textContent = 'Scraps found: ' + countFound() + ' / 9';
+    var cap = document.getElementById('posterCaption');
+    if (cap){
+      if (isComplete()){
+        cap.hidden = false;
+        var dt = poster.completedAt ? new Date(poster.completedAt) : null;
+        cap.innerHTML = '<b>Bruno\'s Big Top \u2014 the act that started it all</b>' + ((dt && !isNaN(dt)) ? '<br>Poster restored \u00B7 ' + dt.toLocaleDateString() : '');
+      } else cap.hidden = true;
+    }
+    var pc = document.getElementById('posterCount');
+    if (pc) pc.textContent = '\u2014 ' + countFound() + '/9';
+  }
+  var posterReturn = 'title';
+  function openPoster(from){
+    posterReturn = from || 'title';
+    renderPoster();
+    var o = document.getElementById('posterOverlay');
+    if (o) o.hidden = false;
+  }
+  function closePoster(){
+    var o = document.getElementById('posterOverlay');
+    if (o) o.hidden = true;
+    if (posterReturn === 'pause'){
+      var m = document.getElementById('pcMenu');
+      if (m) m.hidden = false;
+    }
+  }
+  var btn = document.getElementById('posterBtn');
+  if (btn) btn.addEventListener('click', function(){ openPoster('title'); });
+  var pbtn = document.getElementById('pcPoster');
+  if (pbtn) pbtn.addEventListener('click', function(){
+    var m = document.getElementById('pcMenu');
+    if (m) m.hidden = true;
+    openPoster('pause');
+  });
+  var cbtn = document.getElementById('posterCloseBtn');
+  if (cbtn) cbtn.addEventListener('click', closePoster);
+
+  /* ---------- in-world scraps: own rAF, runs after the game's frame ---------- */
+  var active = [], lastStageObj = null, lastStageIdx = -1;
+  var cv = null, cx2 = null;
+  function syncActive(){
+    if (!window.AA || !AA.stage) return;
+    if (AA.stage === lastStageObj && AA.stageIdx === lastStageIdx) return;
+    lastStageObj = AA.stage; lastStageIdx = AA.stageIdx;
+    active = [];
+    var defs = POSTER_SCRAPS[AA.stageIdx] || [];
+    for (var i = 0; i < defs.length; i++){
+      if (!poster.scraps[String(AA.stageIdx)][i])
+        active.push({ stage: AA.stageIdx, idx: i, x: defs[i].x, girder: defs[i].girder, phase: i * 2.1 });
+    }
+  }
+  function scrapY(a){
+    var g = AA.stage.girders[a.girder];
+    return g ? AA.yAt(g, a.x) - 18 : 0;
+  }
+  function drawScraps(){
+    if (!active.length) return;
+    if (!cv){ cv = document.getElementById('game'); if (cv){ try { cx2 = cv.getContext('2d'); } catch(e){ cx2 = null; } } }
+    if (!cx2) return;
+    var t = (typeof ambientT !== 'undefined') ? ambientT : 0;
+    var pad = (typeof HEAD_PAD !== 'undefined') ? HEAD_PAD : 120;
+    var reduced = (typeof REDUCED !== 'undefined') && REDUCED;
+    cx2.save();
+    cx2.translate(0, pad);
+    for (var i = 0; i < active.length; i++){
+      var a = active[i];
+      var y = scrapY(a) + Math.sin(t * 2.4 + a.phase) * 2.5;
+      cx2.save();
+      cx2.translate(a.x, y);
+      cx2.rotate(Math.sin(t * 2 + a.phase) * 0.18);
+      cx2.shadowColor = 'rgba(255,209,102,.95)';
+      cx2.shadowBlur = reduced ? 12 : 14 + Math.sin(t * 3 + a.phase) * 3;
+      cx2.fillStyle = '#f7e8c9';
+      cx2.fillRect(-11, -13, 22, 26);
+      cx2.shadowBlur = 0;
+      cx2.fillStyle = '#e8d5a8';
+      cx2.beginPath(); cx2.moveTo(11, -13); cx2.lineTo(3, -5); cx2.lineTo(11, -5); cx2.closePath(); cx2.fill();
+      cx2.strokeStyle = '#c93b4a'; cx2.lineWidth = 1.6;
+      cx2.strokeRect(-11, -13, 22, 26);
+      cx2.font = '13px sans-serif'; cx2.textAlign = 'center'; cx2.textBaseline = 'middle';
+      cx2.fillText('\uD83C\uDFAA', 0, 2);
+      cx2.restore();
+    }
+    cx2.restore();
+  }
+  function posterLoop(){
+    requestAnimationFrame(posterLoop);
+    if (!window.AA || !AA.player || !AA.stage) return;
+    syncActive();
+    var st = AA.state;
+    if (st !== 'playing' && st !== 'ready' && st !== 'dying' && st !== 'clear') return;
+    if (st === 'playing' && !AA.paused){
+      var p = AA.player;
+      for (var i = active.length - 1; i >= 0; i--){
+        var a = active[i], y = scrapY(a);
+        if (Math.abs(p.x - a.x) < 27 && Math.abs(p.y - y) < 48){
+          active.splice(i, 1);
+          if (collectScrap(a.stage, a.idx)){
+            if (typeof popup === 'function') popup(a.x, y - 26, '\uD83C\uDFAA POSTER SCRAP ' + countFound() + '/9', '#ffd166');
+            if (typeof burst === 'function') burst(a.x, y, 14, ['#ffd166', '#f2ead8', '#ef476f'], 170);
+            if (typeof SFX !== 'undefined' && SFX.pickup) SFX.pickup();
+            if (isComplete() && typeof flash === 'function') flash('\uD83C\uDFAA POSTER COMPLETE!', '#ffd166');
+          }
+        }
+      }
+    }
+    drawScraps();
+  }
+
+  window.AAPoster = {
+    KEY: POSTER_KEY,
+    SCRAPS: POSTER_SCRAPS,
+    load: loadPoster,
+    state: function(){ return poster; },
+    count: countFound,
+    complete: isComplete,
+    isCollected: function(s2, i2){ return !!poster.scraps[String(s2)][i2]; },
+    collect: function(s2, i2){
+      var ok = collectScrap(s2, i2);
+      if (ok) lastStageObj = null;   /* force in-world resync */
+      return ok;
+    },
+    render: renderPoster,
+    open: openPoster,
+    reset: function(){ poster = blankPoster(); savePoster(); lastStageObj = null; renderPoster(); }
+  };
+  if (window.AA) AA.poster = window.AAPoster;
+  renderPoster();
+  requestAnimationFrame(posterLoop);
+})();
+</script>
 </body>
 </html>
