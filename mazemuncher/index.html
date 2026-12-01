@@ -100,6 +100,7 @@
   #flashMsg{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font-size:2rem;font-weight:900;color:var(--accent);text-shadow:0 3px 14px rgba(0,0,0,.7);pointer-events:none;z-index:4;opacity:0;transition:opacity .18s;}
   #teachToast{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:6;pointer-events:none;background:rgba(5,6,18,.88);color:#fff;font-weight:800;font-size:15px;padding:8px 16px;border-radius:999px;border:2px solid var(--accent);box-shadow:0 6px 20px rgba(0,0,0,.45);white-space:nowrap;}
   #teachToast[hidden]{display:none;}
+  #fxHud{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:6;pointer-events:none;background:rgba(5,6,18,.85);color:#fff;font-weight:800;font-size:14px;padding:6px 14px;border-radius:999px;border:2px solid #7ee8fa;box-shadow:0 6px 20px rgba(0,0,0,.45);white-space:nowrap;}
 </style>
 /* PLAYCHROME */
 <style>
@@ -172,6 +173,7 @@ canvas#game{box-shadow:0 0 0 2px var(--line),0 0 26px rgba(61,90,241,.35),0 12px
     <canvas id="game" width="456" height="504"></canvas>
     <div id="flashMsg"></div>
     <div id="teachToast" hidden></div>
+    <div id="fxHud" style="display:none"></div>
     <div id="bigOverlay">
       <div class="ov-card" id="ovCard"></div>
     </div>
@@ -202,7 +204,8 @@ canvas#game{box-shadow:0 0 0 2px var(--line),0 0 26px rgba(61,90,241,.35),0 12px
     <p class="example">⭐ <b>Worked example:</b> eat a glowing power pellet, then chase the blue Gloomie before it flashes back — blue Gloomies are worth 200, then 400, 800, 1600 in a row!</p>
     <p>😱 <b>Daring bonus:</b> slip past a hunting Gloomie within about a tile — without touching it — for +25. Each Gloomie only pays out once every few seconds, so keep moving!</p>
     <p>🔥 <b>Frenzy mode</b> (⭐ part of the Full Game unlock — everything else in Maze Muncher is free): one endless maze that swaps every 90 seconds while the speed keeps rising — chase your own Frenzy best. Watch <b>Ditto</b>: he flips between chasing you and chasing your mirror image, and pulses just before he switches.</p>
-    <p>🍓 A <b>Star Berry</b> pops up mid-maze after 70 and 170 munches — grab it fast for bonus points. Every point you score is also <b>Munch</b> in your bank, and your bank <b>never resets</b>.</p>
+    <p>🍓 A <b>prize</b> pops up mid-maze after 70, 120 and 170 munches — grab it fast for bonus points. It grows with your level: Star Berries early on, then a 💎 Gem, 👑 Crown, 🏆 Trophy and 🌟 Star Crown worth up to 5,000. Every point you score is also <b>Munch</b> in your bank, and your bank <b>never resets</b>.</p>
+    <p>🎁 <b>Power-ups</b> appear on the same tile every so often — grab one before it fades: ❄ <b>Freeze</b> holds every Gloomy perfectly still for 3.5 seconds (your fright time waits, too — frozen seconds never eat it), ⚡ <b>Speed</b> makes you 30% faster for 6 seconds, 🛡 <b>Shield</b> sends the next Gloomy that touches you home as eyes instead of costing a life, 💣 <b>Bomb</b> sends every Gloomy within 4 tiles home for +200 each, and ✖2 <b>Double</b> doubles every point you score for 10 seconds. Power-ups are free in-game events — never bought, never sold.</p>
     <button type="button" class="btn" id="howClose">Close</button>
   </div>
 
@@ -886,7 +889,24 @@ var ghosts = [];
 var state = 'ready'; /* ready | playing | paused | dying | levelclear | gameover */
 var score = 0, lives = 3, level = 1, extraLifeGiven = false;
 var frightTimer = 0, ghostChain = 0, modeIdx = 0, modeTimer = 0, houseTimer = 0;
-var berry = null, berrySpawned = [false, false];
+var berry = null, berrySpawned = [false, false, false];
+/* ---------- power-ups: free in-game events on the prize tile ----------
+   One at a time, on a fair cadence (first at ~15–20s, then every ~25–35s
+   while none is active), announced with a popup + chime, gone unclaimed
+   after ~9s. Never bought, never sold — the shelf items keep their own
+   jobs (Berry Magnet stays berry-only, as sold). */
+var POWER_DEFS = {
+  freeze: { icon: '❄', name: 'FREEZE', color: '#7ee8fa', teach: '❄ Freeze! The Gloomies are frozen solid — slip right past them!' },
+  speed:  { icon: '⚡', name: 'SPEED', color: '#ffd166', teach: '⚡ Speed! You are 30% faster for 6 seconds — the Gloomies are not!' },
+  shield: { icon: '🛡', name: 'SHIELD', color: '#8affd1', teach: '🛡 Shield! The next Gloomy that touches you goes home instead — once!' },
+  bomb:   { icon: '💣', name: 'BOMB', color: '#ff9f1c', teach: '💣 Bomb! Every Gloomy within 4 tiles turns to eyes and heads home, +200 each!' },
+  double: { icon: '✖2', name: 'DOUBLE', color: '#e040fb', teach: '✖2 Double! Every point you score is doubled for 10 seconds!' }
+};
+var POWER_TYPES = ['freeze', 'speed', 'shield', 'bomb', 'double'];
+var power = null;          /* on-field power-up { type, x, y, t } */
+var powerTimer = 16;       /* seconds until the next spawn opportunity */
+var lastPowerType = '';
+var fx = { freeze: 0, speed: 0, double: 0, shield: false, grace: 0 };
 var deathTimer = 0, clearTimer = 0, readyTimer = 0, dotStreak = 0;
 var shake = 0; /* tiered juice: only death / big chains set this */
 var lastElroyStage = 0; /* SFX/visual tell latch for Cruise Elroy stage changes */
@@ -898,7 +918,28 @@ var curLayoutIdx = 0;
 var MODES = [ ['scatter', 7], ['chase', 20], ['scatter', 7], ['chase', 20], ['scatter', 5], ['chase', 20], ['scatter', 5], ['chase', Infinity] ];
 function curMode(){ return MODES[Math.min(modeIdx, MODES.length - 1)][0]; }
 function frightDuration(){ return Math.max(1.4, 6.5 - (level - 1) * 0.7) + (owned('longFright') ? 2 : 0); }
-function berryPoints(){ return [100, 300, 500, 700, 1000][Math.min(level, 5) - 1]; }
+/* Prize ladder: the mid-maze prize grows with the level — Star Berries on
+   the early levels, then Gem / Crown / Trophy / Star Crown from level 6 on
+   with rising points, cycling grander past level 10. (Frenzy prizes key
+   off the maze-swap count as its level.) */
+var PRIZES = [
+  { name: 'Star Berry', icon: '🍓', color: '#ff5d8f', points: 100, grand: false },
+  { name: 'Star Berry', icon: '🍓', color: '#ff5d8f', points: 300, grand: false },
+  { name: 'Star Berry', icon: '🍓', color: '#ff5d8f', points: 500, grand: false },
+  { name: 'Star Berry', icon: '🍓', color: '#ff5d8f', points: 700, grand: false },
+  { name: 'Star Berry', icon: '🍓', color: '#ff5d8f', points: 1000, grand: false },
+  { name: 'Gem', icon: '💎', color: '#4dd0e1', points: 1500, grand: true },
+  { name: 'Crown', icon: '👑', color: '#ffd166', points: 2000, grand: true },
+  { name: 'Trophy', icon: '🏆', color: '#ffb300', points: 3000, grand: true },
+  { name: 'Star Crown', icon: '🌟', color: '#ffe066', points: 4000, grand: true },
+  { name: 'Star Crown', icon: '🌟', color: '#ffe066', points: 5000, grand: true }
+];
+function prizeForLevel(lv){
+  if (lv <= PRIZES.length) return PRIZES[Math.max(1, lv) - 1];
+  var top = PRIZES[PRIZES.length - 1];
+  return { name: top.name, icon: top.icon, color: top.color, points: top.points + (lv - PRIZES.length) * 500, grand: true };
+}
+function berryPoints(){ return prizeForLevel(level).points; }
 
 /* ---------- fx: particles + popups (pooled, capped) ---------- */
 var particles = [], popups = [];
@@ -915,6 +956,7 @@ function popup(x, y, text, color){ popups.push({ x: x, y: y, text: text, color: 
 var flashEl = null;
 function flashMsg(t){ if (!flashEl) return; flashEl.textContent = t; flashEl.style.opacity = '1'; setTimeout(function(){ flashEl.style.opacity = '0'; }, 650); }
 function addScore(n, x, y){
+  if (fx.double > 0) n *= 2; /* ✖2 DOUBLE power-up: every scored point doubles (dots, prizes, ghosts, daring) */
   score += n;
   meta.bank += n; meta.lifetime += n;
   if (!extraLifeGiven && score >= 10000){ extraLifeGiven = true; lives++; popup(player.x, player.y - 1, 'EXTRA LIFE!', '#37d67a'); flashMsg('EXTRA LIFE!'); if (window.SFX) SFX.extraLife(); }
@@ -940,6 +982,9 @@ function resetPositions(){
   player = mkPlayer();
   ghosts = GHOST_DEFS.map(mkGhost);
   frightTimer = 0; ghostChain = 0; houseTimer = 0; berry = null; lastElroyStage = 0;
+  power = null; fx = { freeze: 0, speed: 0, double: 0, shield: false, grace: 0 };
+  powerTimer = 15 + Math.random() * 5; /* first power-up lands ~15–20s in */
+  if (typeof updateFxHud === 'function') updateFxHud();
 }
 function applyLayoutForLevel(){
   curLayoutIdx = gameMode === 'frenzy' ? frenzySwap % 3 : layoutIndexForLevel(level);
@@ -966,7 +1011,7 @@ function startGame(mode){
   dittoMirror = false; dittoTimer = 0; frenzyTimer = 0; frenzySwap = 0; frenzyRamp = 0; frenzyRampStep = 0;
   applyLayoutForLevel(); buildMaze(); resetPositions();
   modeIdx = 0; modeTimer = 0;
-  berrySpawned = [false, false];
+  berrySpawned = [false, false, false];
   state = 'playing'; readyTimer = 2;
   hideOverlay(); refreshHud();
   say(gameMode === 'frenzy' ? '🔥 FRENZY! Endless maze, rising speed — beat your best of ' + save.frenzyBest + '!' : 'Go! Munch every dot — watch out for the Gloomies!');
@@ -977,7 +1022,7 @@ function nextLevel(){
   if (level >= 10) unlockAch('level10');
   applyLayoutForLevel(); buildMaze(); resetPositions();
   levelDeaths = 0;
-  modeIdx = 0; modeTimer = 0; berrySpawned = [false, false];
+  modeIdx = 0; modeTimer = 0; berrySpawned = [false, false, false];
   state = 'playing'; readyTimer = 2; refreshHud();
   say('Level ' + level + ' — faster Gloomies, shorter fright. Go!');
 }
@@ -1055,26 +1100,84 @@ function playerDecide(p, tx, ty){
      snap back to the center, turn, and the overshoot is refunded into
      the new direction, so no speed is lost). A turn pressed outside the
      window stays buffered in `want` and fires at the next junction.
+     Round 2 (2026-11-30): the window is 0.45 tiles — at 30fps one frame
+     of travel is ~0.25 tiles, so the old 0.22 window dropped any press
+     that landed even one frame late (measured: late presses turned only
+     33% of the time). The buffered `want` never expires on its own: it
+     persists until it executes or the player deliberately reverses.
+   - LANE-CENTERING ASSIST: while approaching a junction where `want`
+     is a legal perpendicular turn, the Muncher pre-slides toward the
+     turn lane (up to DRIFT_MAX tiles as the center nears), so the turn
+     starts early and can never clip the wall corner; when no turn is
+     queued the same assist eases the Muncher back onto the lane center
+     line. On the turn itself only the travel axis snaps to the center —
+     the slide carries over as a head start in the new direction.
    - The Muncher stops ONLY at a true dead stop: at a junction center
      with a wall ahead and no legal turn in the held direction. */
-var CORNER_WIN = 0.22;
+var CORNER_WIN = 0.45;
+var CORNER_DRIFT = 0.5;
+var DRIFT_MAX = 0.30;
+var REACH_BACK = 0.22; /* a press first seen just past the junction (up to
+   this far into the next tile) still turns at the junction just passed */
+function laneAssist(p, dt){
+  if (p.dir.x === 0 && p.dir.y === 0) return;
+  var tx = Math.floor(p.x), ty = Math.floor(p.y);
+  var cx = tx + 0.5, cy = ty + 0.5;
+  var horiz = p.dir.x !== 0;
+  var toC = horiz ? (cx - p.x) * p.dir.x : (cy - p.y) * p.dir.y;
+  var off = horiz ? p.y - cy : p.x - cx;
+  var target = 0, w = p.want;
+  var perpW = (w.x !== 0) !== horiz && (w.x !== 0 || w.y !== 0);
+  if (perpW && !(w.x === -p.dir.x && w.y === -p.dir.y) && toC <= CORNER_DRIFT && walkable(tx + w.x, ty + w.y, false)){
+    var ramp = Math.max(0, Math.min(1, 1 - Math.max(toC, 0) / CORNER_DRIFT));
+    target = (horiz ? w.y : w.x) * DRIFT_MAX * ramp;
+  }
+  if (off !== target){
+    var maxSlide = p.speed * 2.4 * dt, delta = target - off;
+    if (delta > maxSlide) delta = maxSlide; else if (delta < -maxSlide) delta = -maxSlide;
+    if (horiz) p.y += delta; else p.x += delta;
+  }
+}
 function advancePlayer(dt){
   var p = player, dist = p.speed * dt, guard = 0;
   if ((p.dir.x !== 0 || p.dir.y !== 0) && p.want.x === -p.dir.x && p.want.y === -p.dir.y){
     p.dir = { x: p.want.x, y: p.want.y };
   }
+  laneAssist(p, dt);
   while (dist > 0.0001 && guard++ < 12){
     var tx = Math.floor(p.x), ty = Math.floor(p.y);
     var cx = tx + 0.5, cy = ty + 0.5;
     var toC = p.dir.x !== 0 ? (cx - p.x) * p.dir.x : (cy - p.y) * p.dir.y;
+    /* REACH-BACK RESCUE: `want` is a legal turn at the junction center
+       just passed (the previous tile) and the Muncher is only just into
+       this tile — a press that landed a frame too late for the in-tile
+       window. Snap back to that center, turn, and refund the frame's
+       remaining distance into the new direction: no speed lost. */
+    if (p.dir.x !== 0 || p.dir.y !== 0){
+      var ptx = tx - p.dir.x, pty = ty - p.dir.y;
+      var pcx = ptx + 0.5, pcy = pty + 0.5;
+      var past = p.dir.x !== 0 ? (p.x - pcx) * p.dir.x : (p.y - pcy) * p.dir.y;
+      if (past > 0.5 && past <= 0.5 + REACH_BACK){
+        var w2 = p.want;
+        if ((w2.x !== p.dir.x || w2.y !== p.dir.y) && !(w2.x === -p.dir.x && w2.y === -p.dir.y) && walkable(ptx + w2.x, pty + w2.y, false)){
+          if (p.dir.x !== 0) p.x = pcx; else p.y = pcy;
+          p.dir = { x: w2.x, y: w2.y };
+          var stepR = Math.min(dist, 1);
+          p.x += p.dir.x * stepR; p.y += p.dir.y * stepR; dist -= stepR;
+          if (p.x < -0.4){ p.x += MW; }
+          if (p.x > MW - 0.6){ p.x -= MW; }
+          continue;
+        }
+      }
+    }
     if (Math.abs(toC) <= CORNER_WIN){
       var w = p.want, turned = false;
       if ((w.x !== p.dir.x || w.y !== p.dir.y) && !(w.x === -p.dir.x && w.y === -p.dir.y) && walkable(tx + w.x, ty + w.y, false)){
-        p.x = cx; p.y = cy;
+        if (p.dir.x !== 0) p.x = cx; else p.y = cy; /* snap the travel axis only — the assist slide is head start in the new lane */
         p.dir = { x: w.x, y: w.y }; turned = true;
       }
       if (!turned && !walkable(tx + p.dir.x, ty + p.dir.y, false)){
-        p.x = cx; p.y = cy; return; /* true dead stop */
+        if (p.dir.x !== 0) p.x = cx; else p.y = cy; return; /* true dead stop */
       }
       var stepC = Math.min(dist, 1);
       p.x += p.dir.x * stepC; p.y += p.dir.y * stepC; dist -= stepC;
@@ -1082,7 +1185,9 @@ function advancePlayer(dt){
       var stepA = Math.min(dist, toC);
       p.x += p.dir.x * stepA; p.y += p.dir.y * stepA; dist -= stepA;
     } else {
-      var stepB = Math.min(dist, 1 + toC);
+      /* cap the past-center step at the tile edge + REACH_BACK (instead of
+         the next center) so a late press next frame can still reach back */
+      var stepB = Math.min(dist, 0.5 + REACH_BACK + toC);
       p.x += p.dir.x * stepB; p.y += p.dir.y * stepB; dist -= stepB;
     }
     if (p.x < -0.4){ p.x += MW; }
@@ -1163,6 +1268,7 @@ function playerSpeed(){
   var s = 7.4 + (level - 1) * 0.3 + (gameMode === 'frenzy' ? frenzyRamp * 0.9 : 0);
   if (frightTimer > 0) s *= 1.04;
   if (owned('speedBoots')) s *= 1.08;
+  if (fx.speed > 0) s *= 1.3; /* ⚡ SPEED power-up: you only, never the Gloomies */
   return s;
 }
 
@@ -1199,19 +1305,79 @@ function eatAt(tx, ty){
     spawnParticles(tx + 0.5, ty + 0.5, '#7ee8fa', 14, 3.4);
     popup(tx + 0.5, ty, 'POWER!', '#7ee8fa'); flashMsg('POWER! Hunt the blue Gloomies!');
   }
-  if (!berrySpawned[0] && dotsEaten >= 70){ berrySpawned[0] = true; spawnBerry(); }
-  if (!berrySpawned[1] && dotsEaten >= 170){ berrySpawned[1] = true; spawnBerry(); }
+  /* prize spawns at 70 / 120 / 170 munches — the 120 spawn only on mazes
+     with enough dots for it to matter (all three current mazes qualify).
+     A spawn waits while a power-up holds the prize tile, and vice versa,
+     so the two never stack on the same tile. */
+  var BERRY_AT = [70, 120, 170];
+  for (var bi = 0; bi < BERRY_AT.length; bi++){
+    if (berrySpawned[bi] || dotsEaten < BERRY_AT[bi]) continue;
+    if (bi === 1 && dotsTotal < 150){ berrySpawned[bi] = true; continue; }
+    if (!berry && !power){ berrySpawned[bi] = true; spawnBerry(); }
+  }
   if (dotsLeft <= 0){
-    if (gameMode === 'frenzy'){ applyLayoutForLevel(); buildMaze(); berrySpawned = [false, false]; flashMsg('MAZE REFILLED!'); return; }
+    if (gameMode === 'frenzy'){ applyLayoutForLevel(); buildMaze(); berrySpawned = [false, false, false]; flashMsg('MAZE REFILLED!'); return; }
     var pb = perfectBonusFor(levelDeaths);
     if (pb){ bonusMunch(pb); unlockAch('firstPerfect'); flashMsg('⭐ PERFECT! +' + pb + ' Munch'); popup(player.x, player.y - 1, 'PERFECT!', '#37d67a'); }
     state = 'levelclear'; clearTimer = 1.2; if (window.SFX){ if (SFX.ambientOff) SFX.ambientOff(); if (SFX.levelClear) SFX.levelClear(); else SFX.jingle(); } flashMsg(pb ? '⭐ PERFECT LEVEL!' : 'LEVEL CLEAR!');
   }
 }
 function spawnBerry(){
-  berry = { x: BERRY_TILE.x + 0.5, y: BERRY_TILE.y + 0.5, t: 9.5 };
+  var lv = gameMode === 'frenzy' ? frenzySwap + 1 : level;
+  var prize = prizeForLevel(lv);
+  berry = { x: BERRY_TILE.x + 0.5, y: BERRY_TILE.y + 0.5, t: 9.5, prize: prize };
   if (window.SFX && SFX.spawn) SFX.spawn();
-  popup(berry.x, berry.y - 0.6, fruitForLevel(gameMode === 'frenzy' ? frenzySwap + 1 : level).name.toUpperCase() + '!', fruitForLevel(gameMode === 'frenzy' ? frenzySwap + 1 : level).color);
+  if (prize.grand) popup(berry.x, berry.y - 0.6, prize.icon + ' ' + prize.name.toUpperCase() + '! +' + prize.points, prize.color);
+  else popup(berry.x, berry.y - 0.6, fruitForLevel(lv).name.toUpperCase() + '!', fruitForLevel(lv).color);
+}
+/* ---------- power-up spawn / collect ---------- */
+function nextPowerDelay(){ return 25 + Math.random() * 10; }
+function spawnPower(){
+  var pool = POWER_TYPES.filter(function(t){ return t !== lastPowerType && !(t === 'shield' && fx.shield); });
+  if (!pool.length) pool = POWER_TYPES.slice();
+  var type = pool[Math.floor(Math.random() * pool.length)];
+  lastPowerType = type;
+  power = { type: type, x: BERRY_TILE.x + 0.5, y: BERRY_TILE.y + 0.5, t: 9 };
+  var def = POWER_DEFS[type];
+  if (window.SFX && SFX.spawn) SFX.spawn();
+  popup(power.x, power.y - 0.6, def.icon + ' ' + def.name + '!', def.color);
+  flashMsg(def.icon + ' A ' + def.name + ' power-up appeared!');
+  teachShow('pu_' + type, def.teach);
+}
+function collectPower(){
+  var type = power.type, def = POWER_DEFS[type];
+  power = null; powerTimer = nextPowerDelay();
+  if (teachActive === 'pu_' + type) teachDone();
+  if (window.SFX && SFX.powerup) SFX.powerup(type);
+  spawnParticles(player.x, player.y, def.color, 16, 3.4);
+  if (type === 'freeze'){ fx.freeze = 3.5; popup(player.x, player.y - 0.8, '❄ FROZEN!', def.color); }
+  else if (type === 'speed'){ fx.speed = 6; popup(player.x, player.y - 0.8, '⚡ SPEED!', def.color); }
+  else if (type === 'double'){ fx.double = 10; popup(player.x, player.y - 0.8, '✖2 DOUBLE!', def.color); }
+  else if (type === 'shield'){ fx.shield = true; popup(player.x, player.y - 0.8, '🛡 SHIELD UP!', def.color); }
+  else if (type === 'bomb'){
+    var hit = 0;
+    ghosts.forEach(function(g){
+      if (g.state !== 'active' && g.state !== 'leaving') return;
+      var dx = g.x - player.x, dy = g.y - player.y;
+      if (dx * dx + dy * dy <= 16){ g.state = 'eyes'; hit++; spawnParticles(g.x, g.y, def.color, 10, 3); }
+    });
+    if (hit > 0){ addScore(200 * hit); shake = Math.max(shake, 0.14); }
+    popup(player.x, player.y - 0.8, '💣 BOOM! +' + (200 * hit), def.color);
+    flashMsg('💣 Bomb! ' + hit + (hit === 1 ? ' Gloomy' : ' Gloomies') + ' sent home!');
+  }
+  updateFxHud();
+}
+/* active-effect readout under the maze: ❄/⚡/✖2 seconds left + 🛡 held */
+var lastFxText = null;
+function updateFxHud(){
+  var el = $('fxHud'); if (!el) return;
+  var parts = [];
+  if (fx.freeze > 0) parts.push('❄ ' + Math.ceil(fx.freeze) + 's');
+  if (fx.speed > 0) parts.push('⚡ ' + Math.ceil(fx.speed) + 's');
+  if (fx.double > 0) parts.push('✖2 ' + Math.ceil(fx.double) + 's');
+  if (fx.shield) parts.push('🛡 SHIELD');
+  var t = parts.join('  ·  ');
+  if (t !== lastFxText){ lastFxText = t; el.textContent = t; el.style.display = t ? '' : 'none'; }
 }
 function magnetEat(){
   if (!owned('magnetSnacks')) return;
@@ -1289,12 +1455,17 @@ function update(dt){
     frenzyTimer += dt;
     var step = Math.floor(gameTime / 10);
     if (step > frenzyRampStep){ frenzyRampStep = step; frenzyRamp = Math.min(3.2, frenzyRamp + 0.18); if (window.SFX) SFX.whoosh(); flashMsg('🔥 SPEED UP!'); }
-    if (frenzyTimer >= 90){ frenzyTimer = 0; frenzySwap++; applyLayoutForLevel(); buildMaze(); berrySpawned = [false, false]; flashMsg('🌀 NEW MAZE!'); say('🌀 Frenzy maze swapped — ' + fruitForLevel(frenzySwap + 1).name + ' maze, speed still rising!'); }
+    if (frenzyTimer >= 90){ frenzyTimer = 0; frenzySwap++; applyLayoutForLevel(); buildMaze(); berrySpawned = [false, false, false]; flashMsg('🌀 NEW MAZE!'); say('🌀 Frenzy maze swapped — ' + fruitForLevel(frenzySwap + 1).name + ' maze, speed still rising!'); }
   }
   if (window.SFX) SFX.ambient(frightTimer > 0, ghosts.some(function(g){ return g.state === 'eyes'; }), dt, dotsTotal > 0 ? dotsLeft / dotsTotal : 1);
 
-  /* mode waves */
-  if (frightTimer > 0){
+  /* mode waves — FREEZE interaction (the documented choice): while the
+     maze is frozen, BOTH the fright timer and the scatter/chase clock
+     hold. Frozen time never eats the player's fright time, and fright
+     resumes for exactly its remaining seconds when the thaw comes. */
+  if (fx.freeze > 0){
+    /* timers held */
+  } else if (frightTimer > 0){
     frightTimer -= dt;
     if (frightTimer <= 0){ frightTimer = 0; ghostChain = 0; }
   } else {
@@ -1320,6 +1491,7 @@ function update(dt){
   /* berry */
   if (berry){
     berry.t -= dt;
+    if (Math.random() < dt * 4) spawnParticles(berry.x, berry.y, berry.prize ? berry.prize.color : '#ff5d8f', 1, 1.1); /* prize sparkle trail */
     if (berry.t <= 0) berry = null;
     else {
       if (owned('berryMagnet')){
@@ -1330,20 +1502,45 @@ function update(dt){
         else if (Math.abs(dy) > 0.05 && walkable(bx, by + (dy > 0 ? 1 : -1), false)) berry.y += Math.sign(dy) * Math.min(stepB, Math.abs(dy));
       }
       if (Math.abs(berry.x - player.x) < 0.55 && Math.abs(berry.y - player.y) < 0.55){
-        var bp = berryPoints();
+        var bp = berry.prize ? berry.prize.points : berryPoints();
+        var bc = berry.prize ? berry.prize.color : '#ff5d8f';
         meta.fruitsEaten = (meta.fruitsEaten | 0) + 1;
         if (meta.fruitsEaten >= 100) unlockAch('fruits100');
         if (window.SFX) SFX.fruit();
         addScore(bp, berry.x, berry.y);
-        popup(berry.x, berry.y - 0.5, '+' + bp, '#ff5d8f');
-        spawnParticles(berry.x, berry.y, '#ff5d8f', 14, 3);
+        popup(berry.x, berry.y - 0.5, '+' + bp, bc);
+        spawnParticles(berry.x, berry.y, bc, 14, 3);
         berry = null;
       }
     }
   }
 
+  /* power-ups: effect timers, spawn cadence, field lifetime, pickup.
+     All of it lives in the playing branch, so pause/dying/clear hold
+     every timer exactly where it was. */
+  if (fx.freeze > 0) fx.freeze -= dt;
+  if (fx.speed > 0) fx.speed -= dt;
+  if (fx.double > 0) fx.double -= dt;
+  if (fx.grace > 0) fx.grace -= dt;
+  if (!power && !berry){ powerTimer -= dt; if (powerTimer <= 0) spawnPower(); }
+  if (power){
+    power.t -= dt;
+    /* if another toast was up at spawn time, the one-shot teach retries
+       while the power-up is still on the field */
+    if (save.taught && !save.taught['pu_' + power.type] && !teachActive) teachShow('pu_' + power.type, POWER_DEFS[power.type].teach);
+    if (Math.random() < dt * 4) spawnParticles(power.x, power.y, POWER_DEFS[power.type].color, 1, 1.2);
+    if (power.t <= 0){
+      if (teachActive === 'pu_' + power.type) teachDone();
+      power = null; powerTimer = nextPowerDelay();
+    } else if (Math.abs(power.x - player.x) < 0.55 && Math.abs(power.y - player.y) < 0.55){
+      collectPower();
+    }
+  }
+  updateFxHud();
+
   /* ghosts */
   ghosts.forEach(function(g){
+    if (fx.freeze > 0) return; /* FREEZE: every Gloomy holds perfectly still */
     g.bob += dt * 4;
     if (g.daringCd > 0) g.daringCd -= dt; /* SUBSTANCE (rescue pass): near-miss cooldown */
     if (g.state === 'inhouse'){
@@ -1356,6 +1553,7 @@ function update(dt){
 
   /* collisions */
   for (var k = 0; k < ghosts.length; k++){
+    if (fx.freeze > 0) break; /* frozen Gloomies: pass through safely, and they cannot be eaten */
     var gh = ghosts[k];
     if (gh.state !== 'active' && gh.state !== 'leaving') continue;
     var ddx = gh.x - player.x, ddy = gh.y - player.y;
@@ -1373,6 +1571,20 @@ function update(dt){
         spawnParticles(gh.x, gh.y, gh.def.color, 16, 3.6);
         flashMsg(gh.def.name + ' munched! +' + pts);
       } else if (gh.state === 'active'){
+        if (fx.shield){
+          /* SHIELD: the touch costs no life — the shield shatters and the
+             Gloomy is sent home as eyes, with a short grace so a second
+             Gloomy in the same crowd cannot chain the hit. */
+          fx.shield = false; fx.grace = 1.5;
+          gh.state = 'eyes';
+          if (window.SFX && SFX.shatter) SFX.shatter();
+          popup(player.x, player.y - 0.8, '🛡 SHIELD DOWN!', '#8affd1');
+          flashMsg('🛡 Your shield shattered — that Gloomy went home instead!');
+          spawnParticles(player.x, player.y, '#8affd1', 18, 3.6);
+          updateFxHud();
+          continue;
+        }
+        if (fx.grace > 0) continue;
         die(); return;
       }
     }
@@ -1542,6 +1754,22 @@ function draw(){
     var fruitCol = fruitForLevel(gameMode === 'frenzy' ? frenzySwap + 1 : level).color;
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.beginPath(); ctx.ellipse(bx, berry.y * T + 10, 7, 2.4, 0, 0, 6.283); ctx.fill();
+    /* prize pulse: an expanding glow ring in the prize's own colour, so
+       the prize is unmissable anywhere on the maze */
+    var bpulse = (now * 1.4) % 1;
+    ctx.strokeStyle = berry.prize ? berry.prize.color : fruitCol;
+    ctx.globalAlpha = 0.55 * (1 - bpulse);
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(bx, by, 8 + bpulse * 9, 0, 6.283); ctx.stroke();
+    ctx.globalAlpha = 1;
+    if (berry.prize && berry.prize.grand){
+      /* grand prizes (levels 6+) draw as their trophy icon, big and glowing */
+      ctx.save();
+      ctx.shadowColor = berry.prize.color; ctx.shadowBlur = 16 + Math.sin(now * 6) * 5;
+      ctx.font = '19px serif'; ctx.textAlign = 'center';
+      ctx.fillText(berry.prize.icon, bx, by + 7);
+      ctx.restore();
+    } else {
     ctx.save();
     ctx.shadowColor = fruitCol; ctx.shadowBlur = 12;
     ctx.fillStyle = fruitCol;
@@ -1559,12 +1787,54 @@ function draw(){
     ctx.closePath(); ctx.fill();
     ctx.strokeStyle = '#37d67a'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(bx, by - 7); ctx.quadraticCurveTo(bx + 3, by - 11, bx + 6, by - 10); ctx.stroke();
+    }
+  }
+  /* power-up — a glowing icon on the prize tile: pulse ring, dark disc,
+     the icon itself, and a claim-timer arc that drains over its 9s */
+  if (power){
+    var pux = power.x * T, puy = power.y * T + Math.sin(now * 5) * 2;
+    var pdef = POWER_DEFS[power.type];
+    var ppulse = (now * 1.4 + 0.5) % 1;
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath(); ctx.ellipse(pux, power.y * T + 10, 8, 2.6, 0, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = pdef.color; ctx.globalAlpha = 0.6 * (1 - ppulse); ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(pux, puy, 9 + ppulse * 9, 0, 6.283); ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.save();
+    ctx.shadowColor = pdef.color; ctx.shadowBlur = 14;
+    ctx.fillStyle = 'rgba(10,12,30,0.88)';
+    ctx.beginPath(); ctx.arc(pux, puy, 10.5, 0, 6.283); ctx.fill();
+    ctx.restore();
+    ctx.font = power.type === 'double' ? '900 11px ' + UI_FONT : '13px serif';
+    ctx.textAlign = 'center'; ctx.fillStyle = pdef.color;
+    ctx.fillText(pdef.icon, pux, puy + 4.5);
+    ctx.strokeStyle = pdef.color; ctx.lineWidth = 2; ctx.globalAlpha = 0.9;
+    ctx.beginPath(); ctx.arc(pux, puy, 13.5, -1.57, -1.57 + 6.283 * Math.max(0, power.t / 9)); ctx.stroke();
+    ctx.globalAlpha = 1;
   }
   /* ghosts */
   ghosts.forEach(function(g){ drawGhost(g, now); });
+  /* FREEZE overlay: every Gloomy out of the house wears an ice shell */
+  if (fx.freeze > 0){
+    ghosts.forEach(function(g){
+      if (g.state === 'inhouse') return;
+      var gx = g.x * T, gy = g.y * T;
+      ctx.fillStyle = 'rgba(150,220,255,0.34)';
+      ctx.strokeStyle = 'rgba(220,245,255,0.85)'; ctx.lineWidth = 1.6;
+      rrPath(ctx, gx - 13, gy - 15, 26, 30, 6); ctx.fill(); ctx.stroke();
+      ctx.font = '10px serif'; ctx.textAlign = 'center';
+      ctx.fillText('❄', gx, gy - 19);
+    });
+  }
   /* player */
   if (state !== 'dying' || deathTimer > 0.6) drawPlayer(now);
   else drawDeath();
+  /* SHIELD: a held shield shows as a soft breathing ring on the Muncher */
+  if (fx.shield && state === 'playing'){
+    ctx.strokeStyle = 'rgba(138,255,209,' + (0.55 + Math.sin(now * 5) * 0.25).toFixed(3) + ')';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(player.x * T, player.y * T, T * 0.78, 0, 6.283); ctx.stroke();
+  }
   /* particles */
   particles.forEach(function(p){
     ctx.globalAlpha = Math.max(0, 1 - p.t / p.life);
@@ -1938,6 +2208,16 @@ var SFX = (function(){
     start: function(){ [392, 523, 659, 784].forEach(function(f, i){ tone(f, 0.1, 'triangle', 0.09, null, i * 0.07); }); },
     gameOver: function(){ [392, 330, 262, 196].forEach(function(f, i){ tone(f, 0.17, 'triangle', 0.09, null, i * 0.13); }); },
     spawn: function(){ tone(1174, 0.09, 'sine', 0.045, 1568); tone(1568, 0.12, 'sine', 0.035, null, 0.08); },
+    /* power-up pickup: a different little figure per type */
+    powerup: function(kind){
+      if (kind === 'freeze'){ tone(1318, 0.12, 'sine', 0.09, 1975); tone(1760, 0.16, 'sine', 0.07, 2637, 0.07); }
+      else if (kind === 'speed'){ tone(523, 0.07, 'square', 0.07, 1046); tone(784, 0.07, 'square', 0.07, 1568, 0.06); tone(1046, 0.1, 'square', 0.06, 2093, 0.12); }
+      else if (kind === 'bomb'){ tone(98, 0.3, 'sine', 0.16, 40); noise(0.28, 0.05, 500); tone(196, 0.18, 'sawtooth', 0.06, 49, 0.02); }
+      else if (kind === 'shield'){ tone(880, 0.1, 'triangle', 0.09); tone(1174, 0.14, 'triangle', 0.09, null, 0.08); }
+      else { tone(659, 0.08, 'triangle', 0.09); tone(988, 0.08, 'triangle', 0.09, null, 0.07); tone(1318, 0.12, 'triangle', 0.09, null, 0.14); }
+    },
+    /* shield shatter: bright glass crackle */
+    shatter: function(){ noise(0.16, 0.05, 3400); tone(1568, 0.1, 'square', 0.05, 784); tone(2093, 0.12, 'square', 0.04, 1046, 0.05); },
     ambientOff: function(){ sirenTo(0, 0.08); },
     ambient: function(fright, eyes, dt, dotsFrac){
       if (!ac) return;
@@ -2290,7 +2570,7 @@ document.addEventListener('DOMContentLoaded', function(){
     if (cand !== stickDir && stickDir){
       var curMag = (stickDir === 'left' || stickDir === 'right') ? ax : ay;
       var candMag = (cand === 'left' || cand === 'right') ? ax : ay;
-      if (candMag < curMag * 1.3 && candMag < 30) return; /* diagonal hysteresis: no flicker between axes */
+      if (candMag < curMag * 1.15 && candMag < 20) return; /* diagonal hysteresis, loosened 2026-11-30: a clear diagonal intent resolves to the dominant axis sooner, flicker guard kept */
     }
     if (cand !== stickDir){ stickDir = cand; pcSetDir(cand); }
   }
