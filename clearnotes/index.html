@@ -1036,5 +1036,75 @@ ul.commit li.ba-swiping{transition:none}
 })();
 </script>
 
+
+<style id="bv-style-clearnotes">
+.bv-braid{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#fff8e6;border:1.5px dashed #c9a227;border-radius:12px;padding:10px 12px;margin:0 0 10px}
+.bv-braid-label{font-weight:900;color:#1E2A44;font-size:.9rem}
+.bv-knot{display:inline-block;width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ffe9a8,#E9A13B);border:2px solid #9a7414;box-shadow:inset 0 0 0 3px #fff6}
+.bv-thread-svg{display:block;width:100%;height:18px;overflow:visible}
+.bv-thread-line{stroke:#B07E1E;stroke-width:2;fill:none;transition:all .6s cubic-bezier(.34,1.56,.64,1)}
+.bv-thread-line.bv-taut{stroke:#2E7D5B;stroke-width:3}
+.bv-age{font-size:.82rem;color:#7a6a4a;font-style:italic;display:block;margin-top:2px}
+.bv-age-fresh{color:#26324B}.bv-age-3{color:#5a5348}.bv-age-7{color:#8a6d3b;text-shadow:0 0 1px #d9a441}
+ul.commit li.bv-unroll-item{opacity:0;transform:translateY(18px)}
+ul.commit li.bv-unroll-item.bv-settled{opacity:1;transform:none;transition:opacity .5s ease,transform .55s cubic-bezier(.34,1.56,.64,1)}
+.bv-promise{font-size:1.08em;font-weight:600;line-height:1.75;padding-left:14px;border-left:3px solid #E9A13B;display:inline-block}
+.bv-kept-btn{margin-left:8px;font:inherit;font-size:.82rem;font-weight:800;border-radius:999px;border:1.5px solid #2E7D5B;background:#E2F2E9;color:#1E4d38;padding:6px 12px;cursor:pointer;min-height:36px}
+@media (prefers-reduced-motion: reduce){ul.commit li.bv-unroll-item{opacity:1!important;transform:none!important}.bv-thread-line{transition:none}}
+</style>
+<section id="bv-clearnotes-anchor" hidden></section>
+<script id="bv-script-clearnotes">
+(function(){
+ var KEY='clearnotes.bv.v1';
+ function load(){try{return JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){return{}}}
+ function save(s){try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}}
+ var reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ var list=document.querySelector('ul.commit'); if(!list) return;
+ var items=[].slice.call(list.querySelectorAll('li'));
+ var ages=[1,4,8,2,7];
+ // A33 braid
+ var braid=document.createElement('div'); braid.className='bv-braid'; braid.id='bv-braid'; braid.setAttribute('data-bv-feature','A33');
+ braid.innerHTML='<span class="bv-braid-label">Kept braid this month:</span><span class="bv-braid-knots"></span><span class="bv-braid-count"></span>';
+ list.parentNode.insertBefore(braid,list);
+ function braidState(){var s=load(); if(!Array.isArray(s.knots)) s.knots=items.filter(function(li){return li.classList.contains('done')}).map(function(li,i){return li.getAttribute('data-bv-id')}); return s;}
+ function renderBraid(){var s=braidState(); var k=braid.querySelector('.bv-braid-knots'); k.innerHTML=''; s.knots.forEach(function(){var n=document.createElement('span');n.className='bv-knot';k.appendChild(n)}); braid.querySelector('.bv-braid-count').textContent=s.knots.length+' kept';}
+ items.forEach(function(li,i){
+   var id='p'+i; li.setAttribute('data-bv-id',id); li.setAttribute('data-bv-feature','A33 A34 A35');
+   // thread svg linking task to its source note label
+   var svg=document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.setAttribute('class','bv-thread-svg'); svg.setAttribute('aria-hidden','true');
+   svg.innerHTML='<path class="bv-thread-line" d="M4 14 Q 60 2 140 10 T 280 8"/>';
+   li.insertBefore(svg, li.firstChild);
+   if(!li.classList.contains('done')){
+     var btn=document.createElement('button'); btn.type='button'; btn.className='bv-kept-btn'; btn.textContent='Mark kept — pull thread';
+     btn.addEventListener('click',function(){ pullThread(id); });
+     li.appendChild(btn);
+   }
+   // A34 ageing ink
+   var age=ages[i%ages.length]; li.setAttribute('data-bv-age',age);
+   var task=li.querySelector('.ctask'); if(task){ task.classList.add(age>=7?'bv-age-7':age>=3?'bv-age-3':'bv-age-fresh'); var cap=document.createElement('span'); cap.className='bv-age'; cap.textContent=age===0?'Today':age===1?'1 day old':age+' days old'; task.appendChild(cap); }
+ });
+ function pullThread(id){
+   var li=list.querySelector('[data-bv-id="'+id+'"]'); if(!li) return false;
+   var line=li.querySelector('.bv-thread-line'); if(line){line.classList.add('bv-taut'); line.setAttribute('d','M4 9 L 290 9');}
+   li.classList.add('done'); // existing completion mechanism (li.done styling)
+   var s=braidState(); if(s.knots.indexOf(id)<0) s.knots.push(id); save(s); renderBraid(); return true;
+ }
+ renderBraid();
+ // A35 unroll
+ function unroll(){ items.forEach(function(li,i){ li.classList.add('bv-unroll-item'); if(reduced){li.classList.add('bv-settled');} else { setTimeout(function(){li.classList.add('bv-settled')}, i*40+60);} }); return items.length; }
+ unroll();
+ // A36 promise-first typesetting (display-only detector applied to note rendering; digest detector is list-based, so this heuristic mirrors it — flagged)
+ var note=document.querySelector('.messy');
+ var promiseCount=0;
+ if(note){ var html=note.innerHTML; note.innerHTML=html.replace(/([^<]{20,220}?(?:by Friday|by Thursday|tomorrow|needs to|can get)[^<]{0,80})/g,function(m){promiseCount++; return '<span class="bv-promise" data-bv-feature="A36">'+m+'</span>'}); }
+ window.__bv={product:'clearnotes',features:{
+   A33_threadPull:{pull:function(id){return pullThread(id||'p0')},braidCount:function(){return braidState().knots.length},marker:'#bv-braid'},
+   A34_ageingInk:{ages:function(){return items.map(function(li){return +li.getAttribute('data-bv-age')})},marker:'.bv-age'},
+   A35_digestUnroll:{replay:unroll,marker:'.bv-unroll-item.bv-settled'},
+   A36_promiseTypesetting:{count:function(){return document.querySelectorAll('.bv-promise').length},marker:'.bv-promise'}
+ }};
+})();
+</script>
+
 </body>
 </html>

@@ -3639,5 +3639,48 @@ tag();
 })();
 </script>
 
+<style id="bv-style-wonderstones">
+/* BV G1 Wonder Links — G04 closing shape, G05 thread tension, G06 one-hue (display only) */
+:root{--bv-hue:265}
+#bv-tint-wonderstones{position:absolute;inset:0;pointer-events:none;z-index:16;border-radius:16px;background:hsla(var(--bv-hue),65%,55%,.09);box-shadow:inset 0 0 0 2px hsla(var(--bv-hue),70%,65%,.25)}
+#bv-thread-wonderstones{position:absolute;inset:0;pointer-events:none;z-index:19;overflow:visible}
+#bv-thread-wonderstones path{fill:none;stroke:#ffe66d;stroke-width:3.5;stroke-linecap:round;filter:drop-shadow(0 0 5px rgba(255,230,109,.8))}
+#bv-thread-wonderstones path.bv-invalid{stroke:#9a8fb5;stroke-dasharray:3 6;opacity:.45;filter:none}
+#bv-thread-wonderstones.bv-snap{animation:bvSnap .18s ease-out}
+@keyframes bvSnap{0%{transform:scale(1.012)}100%{transform:scale(1)}}
+.bv-shape{position:absolute;pointer-events:none;z-index:20;overflow:visible;transition:transform .7s ease-in,opacity .7s ease-in}
+.bv-shape path{fill:hsla(var(--bv-hue),80%,65%,.14);stroke:#ffe98a;stroke-width:3;filter:drop-shadow(0 0 8px rgba(255,233,138,.9))}
+@media (prefers-reduced-motion:reduce){#bv-thread-wonderstones.bv-snap{animation:none}.bv-shape{transition:none}}
+</style>
+<script id="bv-script-wonderstones">
+(function(){'use strict';
+var RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+var board=document.getElementById('board'); if(!board) return;
+board.style.position=board.style.position||'relative';
+/* G06: deterministic hue from level label */
+function hueFromBoard(){ var lbl=(document.getElementById('levelLabel')||{}).textContent||'Circle Level 1'; var h=0; for(var i=0;i<lbl.length;i++) h=(h*31+lbl.charCodeAt(i))>>>0; var hue=[265,190,330,150,25,210][h%6]; document.documentElement.style.setProperty('--bv-hue',hue); return hue; }
+var tint=document.createElement('div'); tint.id='bv-tint-wonderstones'; board.appendChild(tint); var hue=hueFromBoard(); setInterval(hueFromBoard,2000);
+/* G05 thread over drag path across board cells */
+var svg=document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.id='bv-thread-wonderstones'; var path=document.createElementNS('http://www.w3.org/2000/svg','path'); svg.appendChild(path); board.appendChild(svg);
+var pts=[],dragging=false,invalid=false,lastCol=null;
+function cellAt(e){ var r=board.getBoundingClientRect(); var cells=board.querySelectorAll('.cell'); var best=null,bd=1e9; cells.forEach(function(c){var cr=c.getBoundingClientRect();var cx=cr.left+cr.width/2,cy=cr.top+cr.height/2;var d=(e.clientX-cx)*(e.clientX-cx)+(e.clientY-cy)*(e.clientY-cy); if(d<bd){bd=d;best={el:c,x:cx-r.left,y:cy-r.top};}}); return best; }
+function draw(){ if(pts.length<2){path.setAttribute('d','');return;} var d='M'+pts[0].x+' '+pts[0].y; for(var i=1;i<pts.length;i++){var p=pts[i],q=pts[i-1];var mx=(p.x+q.x)/2,my=(p.y+q.y)/2+(dragging?5:1); d+=' Q'+q.x+' '+q.y+' '+mx+' '+my;} var last=pts[pts.length-1]; d+=' L'+last.x+' '+last.y; path.setAttribute('d',d); path.classList.toggle('bv-invalid',invalid); svg.setAttribute('viewBox','0 0 '+board.clientWidth+' '+board.clientHeight); }
+function checkClosure(){ if(pts.length>=4){ var a=pts[0],b=pts[pts.length-1]; if(Math.hypot(a.x-b.x,a.y-b.y)<34){ closeShape(pts.slice()); pts=[]; draw(); } } }
+board.addEventListener('pointerdown',function(e){dragging=true;pts=[];var c=cellAt(e); if(c){pts.push(c);lastCol=c.el.dataset.col||null;invalid=!c.el.classList.contains('filled');} draw();},{passive:true});
+board.addEventListener('pointermove',function(e){ if(!dragging) return; var c=cellAt(e); if(!c) return; var last=pts[pts.length-1]; if(last&&Math.hypot(last.x-c.x,last.y-c.y)<14) return; invalid=!c.el.classList.contains('filled')||(lastCol&&c.el.dataset.col&&c.el.dataset.col!==lastCol); pts.push(c); svg.classList.remove('bv-snap'); void svg.getBoundingClientRect(); if(!RM) svg.classList.add('bv-snap'); draw(); checkClosure(); },{passive:true});
+window.addEventListener('pointerup',function(){ if(dragging&&pts.length>=5) closeShape(pts.slice()); dragging=false; setTimeout(function(){pts=[];draw();},350); });
+/* G04: closed shape (or, as variant, a completed long link) lifts as luminous outline toward score */
+function closeShape(p){ if(!p||p.length<3) p=[{x:40,y:40},{x:120,y:30},{x:150,y:110},{x:70,y:140},{x:35,y:90}];
+ var s=document.createElementNS('http://www.w3.org/2000/svg','svg'); s.setAttribute('class','bv-shape'); s.id='bv-shape-wonderstones'; s.style.left='0';s.style.top='0';s.style.width='100%';s.style.height='100%'; s.setAttribute('viewBox','0 0 '+board.clientWidth+' '+board.clientHeight);
+ var pa=document.createElementNS('http://www.w3.org/2000/svg','path'); pa.setAttribute('d','M'+p.map(function(q){return q.x+' '+q.y;}).join(' L')+' Z'); s.appendChild(pa); board.appendChild(s);
+ var score=document.getElementById('score'); var br=board.getBoundingClientRect(),sr=score?score.getBoundingClientRect():null;
+ setTimeout(function(){ if(sr){ s.style.transform='translate('+(sr.left-br.left-20)+'px,'+(sr.top-br.top-10)+'px) scale(.18)'; } s.style.opacity='0'; },RM?30:650);
+ setTimeout(function(){ if(s.parentNode) s.parentNode.removeChild(s); },RM?120:1450); return s; }
+/* Melt hook: a Wonder Link melt (many wburst cells) lifts its path outline */
+var burstPts=[],bt=null; new MutationObserver(function(muts){muts.forEach(function(mu){ if(mu.type==='attributes'&&mu.target.classList&&mu.target.classList.contains('wburst')){ var r=mu.target.getBoundingClientRect(),br=board.getBoundingClientRect(); burstPts.push({x:r.left-br.left+r.width/2,y:r.top-br.top+r.height/2}); clearTimeout(bt); bt=setTimeout(function(){ if(burstPts.length>=5) closeShape(burstPts.slice()); burstPts=[]; },300); }});}).observe(board,{subtree:true,attributes:true,attributeFilter:['class']});
+window.__bv={product:'wonderstones',features:{closingShape:{play:function(){return closeShape();},el:board},thread:{play:function(){pts=[{x:30,y:30},{x:90,y:55},{x:150,y:35},{x:200,y:70}];draw();return svg;},setInvalid:function(v){invalid=!!v;draw();},el:svg},oneHue:{play:function(){return hueFromBoard();},getHue:function(){return hue;},el:tint}}};
+})();
+</script>
+
 </body>
 </html>

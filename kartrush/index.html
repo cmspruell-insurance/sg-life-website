@@ -3312,5 +3312,140 @@ setInterval(tick,250);
 })();
 </script>
 
+<style id="bv-style-kartrush">
+/* BV visual pass (G16-G19) — additive, display-only */
+#bv-canvas-kartrush{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:9}
+#gameCanvas.bv-freeze-grey{filter:grayscale(.94) contrast(1.05)}
+.bv-postcard{position:absolute;inset:0;z-index:12;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(160deg,rgba(8,10,22,.88),rgba(8,10,22,.62));pointer-events:none;text-align:center;padding:20px}
+.bv-postcard[hidden]{display:none}
+.bv-postcard .bv-pc-name{font-family:Georgia,serif;font-style:italic;font-weight:700;font-size:clamp(34px,9vw,64px);letter-spacing:.5px;color:#fff;text-shadow:0 4px 18px rgba(0,0,0,.6);text-transform:uppercase}
+.bv-postcard .bv-pc-flavour{color:#f4f1e6;font-size:clamp(14px,3.6vw,19px);margin-top:8px;max-width:520px}
+.bv-pc-swatches{display:flex;gap:8px;margin-top:16px}
+.bv-pc-swatches i{display:block;width:64px;height:18px;border-radius:99px;border:2px solid rgba(255,255,255,.75)}
+.bv-album{margin-top:12px;text-align:left;font-size:13px;color:var(--muted,#a7b0c8)}
+.bv-album b{color:var(--ink,#f4f1e6)}
+.bv-album .bv-album-chip{display:inline-block;background:#232a4d;border:1px solid #39406b;border-radius:999px;padding:3px 9px;margin:2px 3px 2px 0;color:#f4f1e6;font-size:12px}
+</style>
+
+<script id="bv-script-kartrush">
+(function(){
+'use strict';
+var SLUG='kartrush', KEY='kartrush.bv.v1';
+var reduced=false; try{ reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){}
+var stage=document.getElementById('stage'), gameCv=document.getElementById('gameCanvas');
+if(!stage||!gameCv) return;
+var ov=document.createElement('canvas'); ov.id='bv-canvas-kartrush'; ov.width=960; ov.height=600; ov.setAttribute('data-bv','kartrush'); stage.appendChild(ov);
+var ox=ov.getContext('2d');
+var pc=document.createElement('div'); pc.className='bv-postcard'; pc.id='bv-postcard'; pc.hidden=true; pc.setAttribute('data-bv-postcard','0'); stage.appendChild(pc);
+var FLAVOUR={'Sunny Meadows':'Golden fields, soft bends, and a crowd that waves at every kart.','Harbor Hairpins':'Salt air, stacked crates, and hairpins tight enough to test any drift.','Canyon Dash':'Red rock, dust devils, and straights that beg for a boost.','Neon Night Circuit':'The city glows, the road hums, and every corner is lit in neon.','Mall Dash':'Shopfronts, escalators, and a food-court shortcut with your name on it.','Aqua Tube':'Under the water, through the glass, past the coral crowds.','Cloudway':'Above the clouds, where the kerbs are made of vapour.'};
+function flavourFor(tr){ if(!tr) return 'A new circuit, a fresh postcard for the album.'; return FLAVOUR[tr.name]||('Welcome to '+tr.name+' — mind the kerbs, chase the line, send it home.'); }
+function loadStore(){ try{ var s=JSON.parse(localStorage.getItem(KEY)||'{}'); return (s&&typeof s==='object')?s:{}; }catch(e){ return {}; } }
+function saveStore(s){ try{ localStorage.setItem(KEY, JSON.stringify(s)); }catch(e){} }
+var store=loadStore(); if(!Array.isArray(store.postcards)) store.postcards=[];
+function albumEl(hostId){ var host=document.getElementById(hostId); if(!host) return; var el=host.querySelector('.bv-album'); if(!el){ el=document.createElement('div'); el.className='bv-album'; host.appendChild(el); } renderAlbum(el); }
+function renderAlbum(el){ if(!el) return; var names=store.postcards.map(function(i){ var T=window.TRACKS; return (T&&T[i])?T[i].name:('Track '+(i+1)); }); el.innerHTML='<b>📬 Postcard album</b> — '+(names.length? names.map(function(n){return '<span class="bv-album-chip">'+n+'</span>';}).join('') : 'no postcards yet — start a race to collect your first.'); }
+function refreshAlbums(){ document.querySelectorAll('.bv-album').forEach(renderAlbum); var g=document.querySelector('#garageOverlay .card'); if(g) albumEl2(g); var s=document.querySelector('#startOverlay .card'); if(s) albumEl2(s); }
+function albumEl2(card){ var el=card.querySelector('.bv-album'); if(!el){ el=document.createElement('div'); el.className='bv-album'; card.appendChild(el); } renderAlbum(el); }
+/* ---------- state ---------- */
+var F={ freeze:{active:false,count:0,until:0,usedThisRace:false}, streaks:{active:false,count:0,forcedUntil:0,lastSpeed:0}, postcard:{active:false,count:0,lastTrack:-1}, ribbon:{active:false,count:0,points:[],particles:[],outcome:'',solid:false} };
+var lastState='', lastDrift=false, lastCharge=0;
+function player(){ var G=window.G; return (G&&G.player)?G.player:null; }
+function toScreen(wx,wy){ var G=window.G; if(!G||!G.cam) return {x:480,y:300}; var sc=G.cam.zoom||0.6; return {x:(wx-G.cam.x)*sc+480, y:(wy-G.cam.y)*sc+300}; }
+/* ---------- G18 postcard ---------- */
+function showPostcard(idx){
+  var T=window.TRACKS; var tr=(T&&T[idx])||(window.G&&window.G.track&&window.G.track.def?{name:window.G.track.def.name||'Drift Rush Circuit',ground:'#58b368',road:'#6b6f78',edge:'#ffffff'}:null);
+  if(!tr && window.G) tr={name:'Drift Rush Circuit',ground:'#58b368',road:'#6b6f78',edge:'#ffd166'};
+  if(!tr) tr={name:'Drift Rush Circuit',ground:'#58b368',road:'#6b6f78',edge:'#ffd166'};
+  var ground=tr.ground||'#58b368', road=tr.road||'#6b6f78', edge=tr.edge||'#ffffff';
+  pc.innerHTML='<div class="bv-pc-name">'+tr.name+'</div><div class="bv-pc-flavour">'+flavourFor(tr)+'</div><div class="bv-pc-swatches"><i style="background:'+ground+'"></i><i style="background:'+road+'"></i><i style="background:'+edge+'"></i></div>';
+  pc.hidden=false; F.postcard.active=true; F.postcard.count++; F.postcard.lastTrack=idx;
+  pc.setAttribute('data-bv-postcard', String(F.postcard.count));
+  if(store.postcards.indexOf(idx)<0){ store.postcards.push(idx); saveStore(store); }
+  refreshAlbums();
+  setTimeout(function(){ pc.hidden=true; F.postcard.active=false; }, reduced?500:1200);
+}
+/* ---------- G16 photo finish ---------- */
+function triggerFreeze(){
+  if(F.freeze.active) return false;
+  F.freeze.active=true; F.freeze.count++; F.freeze.usedThisRace=true; F.freeze.until=performance.now()+(reduced?250:950);
+  stage.setAttribute('data-bv-freeze', String(F.freeze.count));
+  if(!reduced) gameCv.classList.add('bv-freeze-grey');
+  return true;
+}
+function endFreeze(){ F.freeze.active=false; gameCv.classList.remove('bv-freeze-grey'); }
+/* ---------- G19 ribbon ---------- */
+function ribbonComplete(outcome){
+  F.ribbon.outcome=outcome; F.ribbon.active=false;
+  var pts=F.ribbon.points;
+  if(outcome==='shatter'){ for(var i=0;i<Math.min(36,pts.length*2);i++){ var p=pts[Math.floor(Math.random()*pts.length)]||{x:480,y:300}; F.ribbon.particles.push({x:p.x,y:p.y,vx:(Math.random()-0.5)*160,vy:(Math.random()-0.5)*160,life:1}); } }
+  stage.setAttribute('data-bv-ribbon', outcome);
+}
+function triggerRibbon(){
+  F.ribbon.points=[]; F.ribbon.active=true; F.ribbon.count++; F.ribbon.solid=false;
+  for(var i=0;i<28;i++){ F.ribbon.points.push({x:180+i*18, y:330+Math.sin(i*0.45)*46, a:1}); }
+  F.ribbon.solid=true; ribbonComplete('shatter'); F.ribbon.tested=true; return true;
+}
+/* ---------- G17 streaks ---------- */
+function triggerStreaks(){ F.streaks.forcedUntil=performance.now()+1400; F.streaks.count++; stage.setAttribute('data-bv-streaks', String(F.streaks.count)); return true; }
+/* ---------- main loop (display only) ---------- */
+function frame(now){
+  requestAnimationFrame(frame);
+  var G=window.G, p=player();
+  ox.clearRect(0,0,960,600);
+  /* G18 auto: postcard on race start */
+  if(G && G.state!==lastState){
+    if((G.state==='countdown'||G.state==='race') && (lastState==='menu'||lastState===''||lastState==='results')){ F.freeze.usedThisRace=false; showPostcard(G.trackIdx|0); }
+    lastState=G.state;
+  }
+  /* G16 auto: final lap, top-3, close rival */
+  if(G && p && G.state==='race' && !F.freeze.usedThisRace && !F.freeze.active){
+    try{
+      var lapsTotal=3; var sorted=(G.karts||[]).slice().sort(function(a,b){ return ((b.lap||1)+(b.prog||0))-((a.lap||1)+(a.prog||0)); });
+      var rank=sorted.indexOf(p)+1; var rival=sorted[rank===1?1:0];
+      var gap=rival?Math.abs(((rival.lap||1)+(rival.prog||0))-((p.lap||1)+(p.prog||0))):9;
+      if((p.lap||1)>=lapsTotal && rank>=1 && rank<=3 && gap<0.012 && (p.prog||0)>0.85) triggerFreeze();
+    }catch(e){}
+  }
+  if(F.freeze.active && now>F.freeze.until) endFreeze();
+  if(F.freeze.active && p){
+    var s=toScreen(p.x,p.y);
+    ox.save(); ox.strokeStyle=(p.color||'#ffd166'); ox.lineWidth=5; ox.shadowColor=(p.color||'#ffd166'); ox.shadowBlur=18;
+    ox.beginPath(); ox.arc(s.x,s.y,30,0,7); ox.stroke();
+    ox.fillStyle='#37d67a'; ox.beginPath(); ox.arc(880,54,13,0,7); ox.fill(); ox.fillStyle='#fff'; ox.font='900 11px system-ui'; ox.textAlign='center'; ox.fillText('FINISH',880,88); ox.restore();
+    stage.setAttribute('data-bv-freeze-active','1');
+  } else stage.removeAttribute('data-bv-freeze-active');
+  /* G17 streaks */
+  var spd=p?Math.abs(p.vf||0):0; F.streaks.lastSpeed=spd;
+  var streakOn = spd>390 || now<F.streaks.forcedUntil;
+  F.streaks.active=streakOn;
+  if(streakOn){
+    var tint=(p&&p.drift)?(p.color||'#ffd166'):'rgba(255,240,190,0.85)';
+    ox.save(); ox.strokeStyle=tint; ox.lineCap='round';
+    var n=14, len=30+Math.min(90, spd*0.14)+(now<F.streaks.forcedUntil?40:0);
+    for(var i=0;i<n;i++){ var y=36+((i*47+((now*0.35)>>(0)))%540); var yy=36+((i*53+Math.floor(now*0.3))%540); var xoff=(now*(0.4+i*0.03))%1100; ox.globalAlpha=0.28+0.4*((i%5)/5); ox.lineWidth=3+(i%3); ox.beginPath(); ox.moveTo(1020-xoff, yy); ox.lineTo(1020-xoff-len, yy); ox.stroke(); }
+    ox.restore(); ox.globalAlpha=1; stage.setAttribute('data-bv-streaks-active','1');
+  } else stage.removeAttribute('data-bv-streaks-active');
+  /* G19 ribbon: record while drifting */
+  if(p && p.drift){ var sp=toScreen(p.x,p.y); var last=F.ribbon.points[F.ribbon.points.length-1]; if(!last||Math.hypot(sp.x-last.x,sp.y-last.y)>6){ F.ribbon.points.push({x:sp.x,y:sp.y,a:1}); if(F.ribbon.points.length>220) F.ribbon.points.shift(); } F.ribbon.active=true; F.ribbon.solid=(p.driftCharge||0)>=0.8; lastCharge=p.driftCharge||0; }
+  else if(F.ribbon.active && F.ribbon.points.length>3 && !F.ribbon.tested){ ribbonComplete((p&&p.spin>0)?'crumble':(lastCharge>=0.8?'shatter':'fade')); }
+  if(F.ribbon.points.length>1){
+    ox.save(); ox.lineCap='round'; ox.lineJoin='round';
+    for(var j=1;j<F.ribbon.points.length;j++){ var a=F.ribbon.points[j]; ox.globalAlpha=Math.max(0.12, j/F.ribbon.points.length)*(F.ribbon.outcome==='crumble'?0.45:0.9); ox.strokeStyle=F.ribbon.outcome==='crumble'?'#8a8f9e':(F.ribbon.solid?'#ffd166':'rgba(120,200,255,0.9)'); ox.lineWidth=F.ribbon.solid?7:4; ox.beginPath(); ox.moveTo(F.ribbon.points[j-1].x,F.ribbon.points[j-1].y); ox.lineTo(a.x,a.y); ox.stroke(); }
+    ox.restore(); ox.globalAlpha=1;
+    if(!F.ribbon.active && F.ribbon.outcome!=='shatter'){ F.ribbon.points.forEach(function(q){ q.a-=0.02; }); F.ribbon.points=F.ribbon.points.filter(function(q){return q.a>0;}); }
+  }
+  if(F.ribbon.particles.length){ F.ribbon.particles=F.ribbon.particles.filter(function(q){return q.life>0;}); F.ribbon.particles.forEach(function(q){ q.x+=q.vx*0.016; q.y+=q.vy*0.016; q.life-=0.03; ox.fillStyle='rgba(255,209,102,'+Math.max(0,q.life).toFixed(2)+')'; ox.fillRect(q.x,q.y,4,4); }); if(!F.ribbon.particles.length && F.ribbon.outcome==='shatter') F.ribbon.points=[]; }
+}
+requestAnimationFrame(frame);
+refreshAlbums();
+window.__bv={product:SLUG, features:{
+  photoFinish:{trigger:triggerFreeze, get active(){return F.freeze.active;}, get count(){return F.freeze.count;}},
+  speedStreaks:{trigger:triggerStreaks, get active(){return F.streaks.active;}, get count(){return F.streaks.count;}, get lastSpeed(){return F.streaks.lastSpeed;}},
+  postcard:{trigger:function(i){ showPostcard((typeof i==='number')?i:((window.G&&window.G.trackIdx)|0)); return true; }, get active(){return F.postcard.active;}, get count(){return F.postcard.count;}, get album(){return store.postcards.slice();}, get lastTrack(){return F.postcard.lastTrack;}},
+  driftRibbon:{trigger:triggerRibbon, get active(){return F.ribbon.active;}, get count(){return F.ribbon.count;}, get points(){return F.ribbon.points.length;}, get outcome(){return F.ribbon.outcome;}, get particles(){return F.ribbon.particles.length;}}
+}};
+})();
+</script>
+
 </body>
 </html>

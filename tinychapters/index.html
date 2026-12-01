@@ -1071,5 +1071,110 @@ try{
 })();
 </script>
 
+
+<style id="bv-style-tinychapters">
+.bv-wrap{max-width:820px;margin:0 auto;padding:18px 20px}
+.bv-card{background:#FFFDF7;border:1.5px solid #F0E2CB;border-radius:22px;padding:22px;box-shadow:0 10px 30px rgba(62,42,36,.10)}
+.bv-book{display:flex;gap:0;align-items:stretch;margin:14px auto;max-width:420px}
+.bv-spine{background:#1E2A4A;color:#E9C46A;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;font-weight:900;border-radius:8px 0 0 8px;padding:14px 6px;min-height:220px;text-align:center}
+.bv-pages{background:repeating-linear-gradient(90deg,#FFFDF7 0 3px,#F0E2CB 3px 4px);border:1px solid #F0E2CB;border-left:none}
+.bv-cover{flex:1;background:#1E2A4A;color:#FFF8EC;border-radius:0 12px 12px 0;padding:22px;display:grid;place-items:center;text-align:center;min-height:220px}
+.bv-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:12px}
+.bv-day{background:#FFF8EC;border:1px solid #F0E2CB;border-radius:10px;min-height:52px;padding:6px;text-align:center;font-size:.85rem}
+.bv-day.bv-has{background:#FDE3DA;cursor:pointer}
+.bv-wave{display:flex;gap:2px;align-items:flex-end;height:18px;justify-content:center;margin-top:4px}
+.bv-wave span{width:3px;background:#E4573D;display:block}
+@media (prefers-reduced-motion:no-preference){.bv-day.bv-playing .bv-wave span{animation:bvWaveA .5s ease-in-out infinite alternate}}
+@keyframes bvWaveA{from{transform:scaleY(.5)}to{transform:scaleY(1.3)}}
+.bv-dividers{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-top:12px}
+.bv-divider{border:1px solid #F0E2CB;border-radius:14px;padding:12px;text-align:center;background:#FFFDF7;opacity:.45}
+.bv-divider.bv-earned{opacity:1}
+.bv-swatch{width:44px;height:44px;border-radius:50%;border:3px solid transparent;cursor:pointer;min-height:44px}
+.bv-swatch[aria-pressed="true"]{border-color:#3E2A24}
+</style>
+<script id="bv-script-tinychapters">
+(function(){
+"use strict";
+var KEY="tinychapters.bv.v1", reduced=false; try{reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;}catch(e){}
+function load(){try{return JSON.parse(localStorage.getItem(KEY)||"{}")||{};}catch(e){return{};}}
+function save(o){try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
+function lines(){try{var a=JSON.parse(localStorage.getItem("tinychapters.entries.v1")||"[]");return Array.isArray(a)?a:[];}catch(e){return[];}}
+function otdEntries(){try{var d=JSON.parse(localStorage.getItem("tinychapters.onthisday.v1")||"null");return d&&d.entries?d.entries:[];}catch(e){return[];}}
+function captureCount(){return lines().length;}
+function captureDates(){var ds=otdEntries().map(function(e){return e.date;}).filter(Boolean); if(lines().length)ds.push(new Date().toISOString().slice(0,10)); return ds;}
+var PALETTES={navy:{name:"Navy & Gold",spine:"#1E2A4A",foil:"#E9C46A",tint:"#E4F1F8"},coral:{name:"Coral",spine:"#E4573D",foil:"#FFF8EC",tint:"#FDE3DA"},teal:{name:"Teal",spine:"#17807F",foil:"#FFF8EC",tint:"#DDF0EE"},mustard:{name:"Mustard",spine:"#E9A820",foil:"#3E2A24",tint:"#FBEED3"},plum:{name:"Plum",spine:"#6B3A5B",foil:"#F2C14E",tint:"#F3E2EE"}};
+function curPal(){var o=load();return PALETTES[o.binding]||PALETTES.navy;}
+function childName(){var el=document.getElementById("csF2"); if(el&&el.value)return el.value.trim(); return "Mia";}
+/* Sections */
+var host=document.createElement("section"); host.className="bv-wrap"; host.id="bvBookWrap";
+host.innerHTML='<div class="bv-card" id="bvBookCard"><h2 style="font-size:1.4rem;margin:0 0 6px">This Year&rsquo;s Book — watch it grow</h2><p style="opacity:.8;margin:0">Every voice capture adds pages. The spine thickens as the book grows, with the page count in foil on the spine.</p><div class="bv-book"><div class="bv-spine" id="bvSpine">Tiny Chapters</div><div class="bv-pages" id="bvPages"></div><div class="bv-cover" id="bvCover"><div><div style="font-size:2rem">📖</div><b id="bvCoverName">This Year&rsquo;s Book</b><p id="bvPageCount" style="opacity:.85;margin:6px 0 0"></p></div></div></div>'
++'<h3 style="margin:18px 0 6px">One journal per child, bound in colour</h3><p style="opacity:.8;margin:0 0 10px">Choose a binding colour at setup — it colours the spine, dividers and foil name everywhere this child&rsquo;s captures appear.</p><div id="bvSwatches" style="display:flex;gap:8px;flex-wrap:wrap"></div>'
++'<h3 style="margin:20px 0 6px">Living month grid</h3><p style="opacity:.8;margin:0">Days with a capture show a waveform — tap to play its moment. Empty days stay soft cream.</p><div class="bv-grid" id="bvMonthGrid"></div><p id="bvPlayNote" style="opacity:.8;margin:8px 0 0" role="status"></p>'
++'<h3 style="margin:20px 0 6px">Hand-drawn chapter dividers</h3><p style="opacity:.8;margin:0">A seedling grows into a tree through the year. One divider is earned per completed month and prints as the hardcover&rsquo;s divider page.</p><div class="bv-dividers" id="bvDividers"></div></div>';
+var anchor=document.getElementById("tc-weekly"); if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(host,anchor); else document.body.appendChild(host);
+/* A13 */
+function renderBook(countOverride){
+ var count=(typeof countOverride==="number")?countOverride:captureCount();
+ var pages=12+count*2; var spineW=Math.min(72,22+count*3); var pageW=Math.min(90,10+count*4);
+ var pal=curPal(); var spine=document.getElementById("bvSpine"), pg=document.getElementById("bvPages"), cover=document.getElementById("bvCover");
+ if(spine){spine.style.width=spineW+"px"; spine.style.background=pal.spine; spine.style.color=pal.foil; spine.textContent=childName()+" · "+pages+" pages"; spine.setAttribute("data-bv-pages",pages);}
+ if(pg)pg.style.width=pageW+"px";
+ if(cover){cover.style.background=pal.spine; var n=document.getElementById("bvCoverName"); if(n){n.textContent=childName()+"\u2019s Book"; n.style.color=pal.foil;}}
+ var pc=document.getElementById("bvPageCount"); if(pc)pc.textContent=pages+" pages · "+count+" captures";
+ return pages;
+}
+/* A16 */
+function applyBinding(keyName){
+ if(!PALETTES[keyName])keyName="navy"; var o=load(); o.binding=keyName; save(o);
+ document.querySelectorAll(".bv-swatch").forEach(function(b){b.setAttribute("aria-pressed",b.getAttribute("data-bv-color")===keyName?"true":"false");});
+ renderBook(); renderDividers(); return keyName;
+}
+var sw=document.getElementById("bvSwatches");
+Object.keys(PALETTES).forEach(function(k){var b=document.createElement("button"); b.type="button"; b.className="bv-swatch"; b.style.background=PALETTES[k].spine; b.title=PALETTES[k].name; b.setAttribute("data-bv-color",k); b.setAttribute("aria-pressed","false"); b.setAttribute("aria-label","Binding colour "+PALETTES[k].name); b.addEventListener("click",function(){applyBinding(k);}); sw.appendChild(b);});
+/* A14 */
+var playingDay=null;
+function playCapture(day,el){
+ playingDay=day; document.querySelectorAll(".bv-day").forEach(function(d){d.classList.remove("bv-playing");});
+ if(el)el.classList.add("bv-playing");
+ var note=document.getElementById("bvPlayNote");
+ /* Behaviour flag: captures in tinychapters.entries.v1 are text lines with no audio URL, so no playable audio exists in the data model. We animate the waveform and narrate via the existing AppSfx flavour + speechSynthesis if available, as the existing player path. */
+ if(note)note.textContent="Playing day "+day+" — waveform animated; this capture is a text line (no audio file in the data model), so the moment is read aloud where speech is available.";
+ try{if(window.speechSynthesis){var idx=day-1; var txt=lines()[idx%Math.max(1,lines().length)]||"A tiny chapter moment."; var u=new SpeechSynthesisUtterance(String(txt)); speechSynthesis.cancel(); speechSynthesis.speak(u);}}catch(e){}
+ if(window.AppSfx&&AppSfx.flavor)try{AppSfx.flavor();}catch(e){}
+ setTimeout(function(){if(el)el.classList.remove("bv-playing");},1200);
+ return day;
+}
+function renderMonthGrid(seedDays){
+ var now=new Date(); var y=now.getFullYear(), m=now.getMonth(); var daysIn=new Date(y,m+1,0).getDate();
+ var has={}; captureDates().forEach(function(d){var dt=new Date(d+"T12:00:00"); if(dt.getFullYear()===y&&dt.getMonth()===m)has[dt.getDate()]=1;});
+ if(seedDays)seedDays.forEach(function(d){has[d]=1;});
+ var grid=document.getElementById("bvMonthGrid"); if(!grid)return Object.keys(has).length;
+ grid.innerHTML=""; for(var d=1;d<=daysIn;d++){var cell=document.createElement("div"); cell.className="bv-day"+(has[d]?" bv-has":""); cell.setAttribute("data-bv-day",d); cell.setAttribute("data-bv-capture",has[d]?"1":"0"); cell.innerHTML="<b>"+d+"</b>"+(has[d]?'<div class="bv-wave" aria-hidden="true"><span style="height:8px"></span><span style="height:16px"></span><span style="height:11px"></span><span style="height:18px"></span></div>':""); if(has[d]){(function(day,el){el.addEventListener("click",function(){playCapture(day,el);}); el.setAttribute("role","button"); el.setAttribute("tabindex","0");})(d,cell);} grid.appendChild(cell);}
+ return Object.keys(has).length;
+}
+/* A15 */
+function dividerSVG(stage,tint){
+ var h=20+stage*7; var leaves=stage===0?"":'<circle cx="50" cy="'+(38-stage*2)+'" r="'+(4+stage*2)+'" fill="#17807F" opacity=".8"/>';
+ var path="M50 88 C49 "+(88-h*0.4)+" 51 "+(88-h*0.7)+" 50 "+(88-h);
+ return '<svg viewBox="0 0 100 95" width="90" height="86" aria-hidden="true"><path d="M12 90 C30 88 70 92 88 89" stroke="#7A5F52" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="'+path+'" stroke="#7A5F52" stroke-width="2.5" fill="none" stroke-linecap="round"/>'+leaves+'<ellipse cx="50" cy="90" rx="14" ry="3" fill="'+tint+'"/></svg>';
+}
+function renderDividers(seedMonths){
+ var months={}; captureDates().forEach(function(d){months[d.slice(0,7)]=1;});
+ if(seedMonths)seedMonths.forEach(function(mm){months[mm]=1;});
+ var earned=Object.keys(months).length; var pal=curPal();
+ var box=document.getElementById("bvDividers"); if(!box)return earned;
+ box.innerHTML=""; for(var i=0;i<12;i++){var isE=i<earned; var div=document.createElement("div"); div.className="bv-divider"+(isE?" bv-earned":""); div.setAttribute("data-bv-divider",i+1); div.setAttribute("data-bv-earned",isE?"1":"0"); div.style.background=isE?pal.tint:"#FFFDF7"; div.innerHTML=dividerSVG(i,pal.tint)+"<b>Month "+(i+1)+"</b><br><small>"+(isE?"Earned — prints as a divider page":"Not yet earned")+"</small>"; box.appendChild(div);}
+ return earned;
+}
+applyBinding(load().binding||"navy"); renderMonthGrid(); renderDividers();
+window.__bv={product:"tinychapters",features:{
+ bookGrow:{render:renderBook},
+ monthGrid:{render:renderMonthGrid,play:playCapture,note:"Captures are text lines with no audio URL in tinychapters.entries.v1; tap animates waveform and reads the line via speechSynthesis/AppSfx (existing player path)."},
+ dividers:{render:renderDividers},
+ binding:{apply:applyBinding,palettes:Object.keys(PALETTES)}
+}};
+})();
+</script>
+
 </body>
 </html>

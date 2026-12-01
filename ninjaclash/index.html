@@ -4667,5 +4667,243 @@ window.FBKit=(function(){
 }catch(e){}})();
 </script>
 
+<style id="bv-style-ninjaclash">
+#bv-ink-ninjaclash{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:24;display:none}
+.bv-arena-chip{position:absolute;top:8px;right:8px;z-index:12;pointer-events:none;font:700 10px system-ui;letter-spacing:.6px;padding:3px 8px;border-radius:999px;background:rgba(8,6,24,.55);color:#fff;border:1px solid rgba(255,255,255,.35)}
+@media (prefers-reduced-motion:reduce){#bv-ink-ninjaclash{opacity:.92}}
+</style>
+<script id="bv-script-ninjaclash">
+/* BV G4 — Shadow Clash visual pass (G24-G27). Display/motion only.
+   Runtime wraps (no textual edits to game code): render (post-pass for
+   G25 rim/shadow tint + G27 wear), applyHit (G26 effect-colour law),
+   koFighter (G24 match-point detection). Damage/frame data untouched:
+   wraps call the originals unchanged and only recolour/repaint after. */
+(function(){
+"use strict";
+var RM = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+var SPECIAL = {special:1, signature:1, break:1, rising:1, comboA:1, comboB:1, dashhit:1, rend:1, tailsweep:1, airslash:1, airsmash:1, airdive:1};
+var NEUTRAL = ["#ffffff", "#ffd98a"];
+var ARENA_LIGHT = {
+  "Moonlit Dojo": "#7db4ff",
+  "Neon Rooftop": "#e879f9",
+  "Bamboo Grove": "#ffd166",
+  "Ember Shrine": "#ff8c42",
+  "Shadow Arena — Night Dojo": "#8b7fd4",
+  "Cherry Blossom Arena": "#ffb3c8"
+};
+var S = {
+  ink: { fired:false, active:false, t0:0, color:"#f0762b", winnerSide:0, loser:null, count:0 },
+  light: { color:"#7db4ff", name:"", passes:0 },
+  law: { recolored:0, lastMove:null, lastSpecial:false, lastAccent:null, audits:0 },
+  wear: { override:{}, passes:0 },
+  wraps: {}
+};
+function arenaLight(){
+  var name = "";
+  try { name = (typeof activeArena === "function") ? (activeArena()||{}).name || "" : ""; } catch(e){}
+  var col = ARENA_LIGHT[name] || "#ffd166";
+  S.light.color = col; S.light.name = name;
+  return { name:name, color:col };
+}
+/* ---------- G24: Finishing Ink-Burst Frame ---------- */
+var inkCv = null, inkCtx = null;
+function ensureInk(){
+  if (inkCv) return inkCv;
+  var st = document.getElementById("stage"); if (!st) return null;
+  inkCv = document.createElement("canvas"); inkCv.id = "bv-ink-ninjaclash";
+  inkCv.width = 960; inkCv.height = 540;
+  st.appendChild(inkCv); inkCtx = inkCv.getContext("2d");
+  var chip = document.createElement("div"); chip.className = "bv-arena-chip"; chip.id = "bv-arena-chip"; chip.style.borderColor = S.light.color; st.appendChild(chip);
+  return inkCv;
+}
+function silhouette(c, x, y, s, face){
+  c.save(); c.translate(x, y); c.scale(face * s, s); c.fillStyle = "#000";
+  c.beginPath(); c.arc(1, -101, 13, 0, 7); c.fill();
+  c.beginPath(); c.moveTo(-14, -88); c.lineTo(15, -88); c.lineTo(11, -42); c.lineTo(-10, -42); c.closePath(); c.fill();
+  c.lineWidth = 9; c.strokeStyle = "#000"; c.lineCap = "round";
+  c.beginPath(); c.moveTo(-2, -46); c.lineTo(-9, 0); c.moveTo(3, -46); c.lineTo(13, -2); c.stroke();
+  c.beginPath(); c.moveTo(-11, -80); c.lineTo(-30, -58); c.moveTo(13, -80); c.lineTo(30, -62); c.stroke();
+  c.restore();
+}
+function inkBurst(winnerSide, opts){
+  opts = opts || {};
+  if (S.ink.fired && !opts.force) return false;
+  ensureInk(); if (!inkCtx) return false;
+  var win = null, lose = null;
+  try { if (typeof fighters !== "undefined" && fighters.length === 2){ win = fighters[winnerSide]; lose = fighters[1 - winnerSide]; } } catch(e){}
+  S.ink.fired = true; S.ink.active = true; S.ink.t0 = performance.now();
+  S.ink.winnerSide = winnerSide;
+  S.ink.color = opts.color || (win && win.def ? win.def.color : "#f0762b");
+  S.ink.loser = lose ? { x: lose.x, y: lose.y, face: lose.face, s: 1.3 * (lose.stats ? lose.stats.hScale : 1) }
+                     : { x: 620, y: 468, face: -1, s: 1.3 };
+  S.ink.count++;
+  try { if (typeof triggerHitStop === "function") triggerHitStop(RM ? 200 : 600, 0); } catch(e){}
+  inkCv.style.display = "block";
+  requestAnimationFrame(inkTick);
+  return true;
+}
+function inkTick(now){
+  if (!S.ink.active) return;
+  var el = now - S.ink.t0;
+  var floodMs = RM ? 300 : 600, wipeMs = RM ? 250 : 500, total = floodMs + wipeMs;
+  var c = inkCtx, Wd = inkCv.width, Hd = inkCv.height;
+  c.clearRect(0, 0, Wd, Hd);
+  if (el >= total){ S.ink.active = false; inkCv.style.display = "none"; return; }
+  c.save();
+  if (el >= floodMs){
+    var p = (el - floodMs) / wipeMs; /* diagonal brush wipe */
+    c.beginPath();
+    c.moveTo(-Wd * 0.2 + p * Wd * 1.5, 0); c.lineTo(Wd + 40, 0); c.lineTo(Wd + 40, Hd); c.lineTo(-Wd * 0.2 + p * Wd * 1.5 - Hd * 0.6, Hd);
+    c.closePath(); c.clip();
+  }
+  c.globalAlpha = RM ? 0.92 : 1;
+  c.fillStyle = S.ink.color; c.fillRect(0, 0, Wd, Hd);
+  var L = S.ink.loser;
+  var sx = (typeof W !== "undefined" ? L.x / W : L.x / 960) * Wd, sy = (L.y / 540) * Hd;
+  silhouette(c, sx, sy, L.s * (Wd / 960), L.face);
+  c.restore();
+  requestAnimationFrame(inkTick);
+}
+/* ---------- wraps ---------- */
+try {
+  if (typeof koFighter === "function"){
+    var _ko = koFighter;
+    koFighter = function(att, def){
+      var r = _ko(att, def);
+      try {
+        var w = att && att.side;
+        if (typeof roundsWon !== "undefined" && w != null && roundsWon[w] >= 2) inkBurst(w, {});
+      } catch(e){}
+      return r;
+    };
+    S.wraps.koFighter = true;
+  }
+} catch(e){ S.wraps.koFighter = false; }
+try {
+  if (typeof applyHit === "function"){
+    var _ah = applyHit;
+    applyHit = function(att, def, moveKey){
+      var p0 = 0, a0 = 0, cb0 = 0, sw0 = 0, is0 = 0, fk0 = 0;
+      try { p0 = particles.length; a0 = arcs.length; cb0 = comicBursts.length; sw0 = shockwaves.length; is0 = inkSplashes.length; fk0 = forks.length; } catch(e){}
+      var r = _ah(att, def, moveKey);
+      try {
+        var special = !!SPECIAL[moveKey];
+        var accent = att && att.def ? att.def.color : "#ffd98a";
+        S.law.lastMove = moveKey; S.law.lastSpecial = special; S.law.lastAccent = accent;
+        function recolorList(list, from, isArc){
+          for (var i = from; i < list.length; i++){
+            var o = list[i]; if (!o || o.color == null) continue;
+            o.color = special ? accent : NEUTRAL[i % 2];
+            S.law.recolored++;
+          }
+        }
+        if (typeof particles !== "undefined") for (var i = p0; i < particles.length; i++){ var pt = particles[i]; if (pt && (pt.kind === "spark" || pt.kind === "star")){ pt.color = special ? accent : NEUTRAL[i % 2]; S.law.recolored++; } }
+        if (typeof arcs !== "undefined") recolorList(arcs, a0, true);
+        if (typeof comicBursts !== "undefined") recolorList(comicBursts, cb0);
+        if (typeof shockwaves !== "undefined") recolorList(shockwaves, sw0);
+        if (typeof inkSplashes !== "undefined") recolorList(inkSplashes, is0);
+        if (typeof forks !== "undefined") recolorList(forks, fk0);
+      } catch(e){}
+      return r;
+    };
+    S.wraps.applyHit = true;
+  }
+} catch(e){ S.wraps.applyHit = false; }
+/* ---------- G25 + G27 post-render pass ---------- */
+function wearFrac(f){
+  var o = S.wear.override[f.side];
+  if (o != null) return o;
+  return f.maxHp ? f.hp / f.maxHp : 1;
+}
+function postPass(){
+  if (typeof fighters === "undefined" || fighters.length !== 2) return;
+  if (typeof phase !== "undefined" && (phase === "menu" || phase === "versus")) return;
+  var L = arenaLight();
+  var chip = document.getElementById("bv-arena-chip");
+  if (chip){ chip.textContent = "◐ " + (L.name || "Arena") + " light"; chip.style.borderColor = L.color; chip.style.boxShadow = "0 0 8px " + L.color; }
+  var c = ctx;
+  c.save();
+  try {
+    c.setTransform(viewScale, 0, 0, viewScale, 0, 0);
+    var camOn = false;
+    try { camOn = applyCam(); } catch(e){}
+    var t = performance.now();
+    for (var i = 0; i < fighters.length; i++){
+      var f = fighters[i];
+      var s = 1.3 * (f.stats ? f.stats.hScale : 1), wS = f.stats ? f.stats.wScale : 1;
+      /* G25: arena-tinted shadow (multiply) + coloured rim */
+      c.save(); c.globalCompositeOperation = "multiply"; c.globalAlpha = 0.35;
+      c.fillStyle = L.color; c.beginPath(); c.ellipse(f.x, GROUND + 9, 46 * wS, 9, 0, 0, 7); c.fill(); c.restore();
+      c.save(); c.globalAlpha = 0.5; c.strokeStyle = L.color; c.lineWidth = 2.6; c.shadowColor = L.color; c.shadowBlur = 8;
+      c.beginPath(); c.ellipse(f.x, f.y - 68 * s, 30 * wS * s, 68 * s, 0, Math.PI * 1.02, Math.PI * 1.62); c.stroke(); c.restore();
+      /* G27: accumulating wear */
+      var frac = wearFrac(f), wear = frac <= 0.25 ? 2 : frac <= 0.5 ? 1 : 0;
+      if (wear){
+        c.save(); c.translate(f.x, f.y); c.scale((f._faceVis == null ? f.face : f._faceVis) * s, s);
+        /* dust / scuff marks */
+        c.strokeStyle = "rgba(30,22,14,0.55)"; c.lineWidth = 1.8; c.lineCap = "round";
+        c.beginPath(); c.moveTo(-8, -72); c.lineTo(-2, -66); c.moveTo(4, -58); c.lineTo(10, -53); c.moveTo(-6, -34); c.lineTo(0, -30); c.stroke();
+        c.fillStyle = "rgba(203,191,168,0.5)";
+        c.beginPath(); c.arc(-6, -22, 2.2, 0, 7); c.arc(6, -14, 1.8, 0, 7); c.arc(0, -40, 1.6, 0, 7); c.fill();
+        /* torn sash: jagged strip at the waist in darkened accent */
+        c.strokeStyle = f.def.color2 || "#333"; c.lineWidth = 3.4;
+        c.beginPath(); c.moveTo(-13, -45);
+        for (var j = 1; j <= 5; j++) c.lineTo(-13 + j * 5.4, -45 + (j % 2 ? 3.4 : -0.6));
+        c.stroke();
+        if (wear >= 2){
+          /* loosened wrap dangling from the forearm */
+          c.strokeStyle = f.def.color2 || "#333"; c.lineWidth = 2.6;
+          c.beginPath(); c.moveTo(16, -62); c.quadraticCurveTo(21, -48 + Math.sin(t / 210 + f.side) * 2.4, 18, -36); c.stroke();
+          /* brow-cut decal */
+          c.strokeStyle = "#c22730"; c.lineWidth = 2.2;
+          c.beginPath(); c.moveTo(3, -110); c.lineTo(9, -105); c.stroke();
+          c.fillStyle = "rgba(194,39,48,0.8)"; c.beginPath(); c.arc(9.4, -103.4, 1.3, 0, 7); c.fill();
+          /* heavier breathing: visible breath puffs at a quickened rate */
+          var bp = (t / 340 + f.side * 0.5) % 1;
+          c.globalAlpha = 0.35 * (1 - bp); c.fillStyle = "#eef4ff";
+          c.beginPath(); c.arc(14 + bp * 7, -100 + bp * 3, 2 + bp * 3.4, 0, 7); c.fill();
+          c.globalAlpha = 1;
+        }
+        c.restore();
+      }
+    }
+    S.light.passes++; S.wear.passes++;
+    if (camOn) { try { c.setTransform(viewScale, 0, 0, viewScale, 0, 0); } catch(e){} }
+  } catch(e){}
+  c.restore();
+}
+try {
+  if (typeof render === "function"){
+    var _rd = render;
+    render = function(t){ var r = _rd(t); try { postPass(); } catch(e){} return r; };
+    S.wraps.render = true;
+  }
+} catch(e){ S.wraps.render = false; }
+/* reset the once-per-match ink flag when a fresh match begins */
+setInterval(function(){
+  try {
+    if (typeof roundsWon !== "undefined" && roundsWon[0] === 0 && roundsWon[1] === 0 && typeof phase !== "undefined" && (phase === "versus" || phase === "intro")) S.ink.fired = false;
+  } catch(e){}
+}, 500);
+window.__bv = {
+  product: "ninjaclash",
+  state: S,
+  features: {
+    inkBurst: { trigger: function(side){ return inkBurst(side == null ? 0 : side, { force:true, color:(arguments[1] || null) }); },
+                triggerColor: function(side, color){ return inkBurst(side, { force:true, color:color }); },
+                state: function(){ return { fired:S.ink.fired, active:S.ink.active, count:S.ink.count, color:S.ink.color }; } },
+    arenaLight: { current: function(){ return arenaLight(); }, map: ARENA_LIGHT, passes: function(){ return S.light.passes; } },
+    effectLaw: { audit: function(){ S.law.audits++; return { neutral: NEUTRAL.slice(), specialMoves: Object.keys(SPECIAL), recolored: S.law.recolored, lastMove: S.law.lastMove, lastSpecial: S.law.lastSpecial, lastAccent: S.law.lastAccent, wrap: !!S.wraps.applyHit }; },
+                 state: function(){ return S.law; } },
+    wear: { stateFor: function(frac){ return frac <= 0.25 ? 2 : frac <= 0.5 ? 1 : 0; },
+            setOverride: function(side, frac){ S.wear.override[side] = frac; return wearFrac({ side:side, hp:1, maxHp:1 }); },
+            clearOverride: function(){ S.wear.override = {}; },
+            passes: function(){ return S.wear.passes; } }
+  }
+};
+try { localStorage.setItem("ninjaclash.bv.v1", JSON.stringify({ installed: Date.now(), wraps: S.wraps })); } catch(e){}
+})();
+</script>
+
 </body>
 </html>

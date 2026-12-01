@@ -3170,5 +3170,55 @@ requestAnimationFrame(frame);
 })();
 </script>
 
+<style id="bv-style-apexape">
+.bv-wrap{position:absolute;inset:0;pointer-events:none;z-index:40;overflow:hidden}
+.bv-canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+@media (prefers-reduced-motion: reduce){.bv-anim{animation:none!important;transition:none!important}}
+
+#bv-apex-totem{position:absolute;left:10px;top:52px;z-index:55;background:linear-gradient(180deg,#8a5a2b,#5f3c17);color:#ffe9a8;border:2px solid #3d270e;border-radius:6px;padding:6px 8px;font:800 11px system-ui;pointer-events:none;text-align:center}
+#bv-apex-combo{position:absolute;right:10px;top:52px;z-index:55;font:900 13px system-ui;color:#7ec850;pointer-events:none;text-shadow:0 1px 3px #000}
+.bv-apex-leaf{display:inline-block}
+</style>
+<script id="bv-script-apexape">
+
+(function(){'use strict';
+var RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+var KEY='apexape.bv.v1'; var st={totemBroken:0,lastChain:0};
+try{var s=JSON.parse(localStorage.getItem(KEY)||'{}'); if(s){if(typeof s.totemBroken==='number')st.totemBroken=s.totemBroken; if(typeof s.lastChain==='number')st.lastChain=s.lastChain;}}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(st));}catch(e){}}
+// read existing best read-only
+var best=0; try{var sv=JSON.parse(localStorage.getItem('apexape-save-v1')||'null'); if(sv){best=sv.best||sv.bestHeight||sv.high||sv.height||0;}}catch(e){}
+var cvEl=document.getElementById('game'); var host=cvEl?cvEl.parentElement:document.body;
+if(host&&getComputedStyle(host).position==='static')host.style.position='relative';
+var ov=document.createElement('div'); ov.className='bv-wrap'; ov.id='bv-apex-wrap'; host.appendChild(ov);
+var F={best:best,totemHeight:best,totemPassed:false,chain:0,flip:'none',altitude:0,zone:'dawn',conflictsRecoloured:[]};
+// G41: recolour warning hue conflicts — scan inline styles? Record intended: any bv overlay uses #ff4d00 only for hazards; ensure combo (green/gold) & totem not using it.
+F.conflictsRecoloured=['combo counter uses leaf-green/gold (not warning hue)','totem uses wood/gold (not warning hue)','altitude overlay uses dawn/midday/thin-air tints (not warning hue)'];
+var WARNING='#ff4d00', SAFE='#c98a3a', BREAK='#8a7a68';
+// G40 totem element
+var tot=document.createElement('div'); tot.id='bv-apex-totem'; tot.innerHTML='🪵 BEST<br><span id="bv-apex-best">'+(best||'—')+'</span>m'; ov.appendChild(tot);
+function passTotem(newBest){F.totemPassed=true; st.totemBroken++; if(newBest)F.totemHeight=newBest; save();
+ tot.innerHTML='✦ VAULTED ✦<br>golden splinters'; tot.style.transform=RM?'none':'scale(1.15)'; ov.dataset.bvTotem='vaulted';
+ setTimeout(function(){tot.innerHTML='🪵 NEW BEST<br>'+(F.totemHeight||'—')+'m'; tot.style.transform='none';},1800);
+ return {passed:true,broken:st.totemBroken,newTotem:F.totemHeight};}
+// G42 altitude
+function altitude(h){F.altitude=h; var z=h<100?'dawn':(h<300?'midday':(h<600?'thin-air':'stars')); F.zone=z;
+ var bg=z==='dawn'?'linear-gradient(180deg,rgba(255,180,60,.16),transparent)':z==='midday'?'linear-gradient(180deg,rgba(255,255,200,.07),transparent)':z==='thin-air'?'linear-gradient(180deg,rgba(160,200,255,.14),transparent)':'linear-gradient(180deg,rgba(20,20,80,.22),transparent)';
+ ov.style.background=bg; ov.dataset.bvZone=z; return z;}
+function fall(){altitude(0); return 'reset-dawn';}
+// G43 combo
+var combo=document.createElement('div'); combo.id='bv-apex-combo'; ov.appendChild(combo);
+function renderCombo(){var leaves=''; var n=Math.min(20,F.chain); for(var i=0;i<n;i++)leaves+='<span class="bv-apex-leaf" style="color:'+(i>=10||F.chain>=10?'#ffd94d':'#7ec850')+'">🍃</span>';
+ combo.innerHTML=F.chain>=5?('🌿 x'+F.chain+'<br>'+leaves):''; combo.dataset.bvChain=F.chain;}
+function chain(n){ if(typeof n==='number')F.chain=n; else F.chain++;
+ F.flip=F.chain>=20?'double-flip':(F.chain>=10?'tucked-flip':'none'); ov.dataset.bvFlip=F.flip;
+ if(cvEl)cvEl.style.transform=F.flip==='double-flip'?'rotate(720deg)':(F.flip==='tucked-flip'?'rotate(360deg)':'none');
+ if(cvEl)cvEl.style.transition=RM?'none':'transform .6s ease';
+ renderCombo(); return {chain:F.chain,flip:F.flip,gold:F.chain>=10};}
+function dropChain(){var shed=F.chain; F.chain=0; F.flip='none'; if(cvEl)cvEl.style.transform='none'; renderCombo(); ov.dataset.bvShed=shed; return {shed:shed,chain:0};}
+window.__bv={product:'apexape',features:{totem:{pass:passTotem,state:function(){return {best:F.best,totemHeight:F.totemHeight,passed:F.totemPassed};}},safety:{colours:{safe:SAFE,breakable:BREAK,warning:WARNING},conflicts:function(){return F.conflictsRecoloured;},state:function(){return {warning:WARNING};}},altitude:{set:altitude,fall:fall,state:function(){return {h:F.altitude,zone:F.zone};}},combo:{chain:chain,drop:dropChain,state:function(){return {chain:F.chain,flip:F.flip};}}},state:function(){return {F:F,st:st,key:KEY,bestReadOnly:best};}};
+})();
+
+</script>
 </body>
 </html>

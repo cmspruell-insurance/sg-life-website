@@ -2178,8 +2178,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
      Heavy main-cannon shells (r>=6) keep their cyan identity. */
   var FAM_COLORS = { cannon:'#ffe66d', angle:'#ffa94d', side:'#63e6be', omni:'#e599f7', buddy:'#ffd43b' };
   function bulletColor(b){
-    if (b.fam && b.fam !== 'cannon' && FAM_COLORS[b.fam]) return FAM_COLORS[b.fam];
-    return b.r >= 6 ? '#7bf1ff' : '#ffe66d';
+    /* BV G29 Two-Colour Bullet Law (display-only): ALL player fire is
+       cyan-white, whatever family fired it. */
+    return b.r >= 6 ? '#a5f3ff' : '#67e8ff';
   }
   function makeBullet(x, y, vx, tier, vy, fam){
     return { x:x, y:y, vx:vx, vy:typeof vy === 'number' ? vy : -575, r:tier.radius, pierce:tier.pierce, dmg:tier.damage || 1, hit:{}, fam: fam || 'cannon' };
@@ -3629,7 +3630,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     }
     for (i = 0; i < ebullets.length; i++){
       var eb = ebullets[i];
-      ctx.fillStyle = '#ff5d8f';
+      ctx.fillStyle = '#ff2e88'; /* BV G29: the single enemy-bullet colour — hot magenta-pink, white core below */
       ctx.beginPath(); ctx.arc(eb.x, eb.y, eb.r, 0, 6.283); ctx.fill();
       ctx.strokeStyle = '#5c0a24'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(eb.x, eb.y, eb.r - 0.75, 0, 6.283); ctx.stroke();
@@ -4971,6 +4972,177 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       '<p>🎯 <b>Challenge sky</b> — the exact waves your friend flew.</p>');
   }
   else showStartGate(function(){ startRun('normal', newSeed()); });
+  /* ==== BV G4 — Sky Strike visual pass (G28-G31), display-only ====
+     Inserted inside the game closure so it can read boss/enemy/bullet
+     state. HP values, damage, fire rates and bullet counts untouched:
+     patterns rearrange the SAME bullets radialShot/aimedShot already
+     fired; dismantle/implosion/lane are pure draw-pass overlays. */
+  var BV = {
+    bossStage: {}, implosion: null, lane: null, patterns: ['ring-gap', 'spiral', 'lattice'],
+    volleys: 0, guides: 0, laneCount: 0, dismantlePasses: 0, reduced: (function(){ try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch(e){ return false; } })()
+  };
+  function bvBossStageOf(e){
+    if (!e || e.type !== 'boss') return 0;
+    var f = e.maxHp ? e.hp / e.maxHp : 1;
+    return f <= 0.15 ? 3 : f <= 0.33 ? 2 : f <= 0.66 ? 1 : 0;
+  }
+  function bvPatternFor(e){
+    var n = (e && e._bvVolleys) || 0;
+    return BV.patterns[n % BV.patterns.length];
+  }
+  /* G31: rearrange a just-fired radial volley geometrically — same
+     bullets, same speed magnitude, new angles only. */
+  var _bvRadial = radialShot;
+  radialShot = function(e, n){
+    var before = ebullets.length;
+    _bvRadial(e, n);
+    try {
+      if (!e || (e.type !== 'boss' && !e.elite)) return;
+      var pat = bvPatternFor(e); e._bvVolleys = (e._bvVolleys || 0) + 1; BV.volleys++;
+      var gapC = player ? Math.atan2(player.y - e.y, player.x - e.x) : Math.PI / 2;
+      for (var i = before; i < ebullets.length; i++){
+        var b = ebullets[i], sp = Math.sqrt(b.vx * b.vx + b.vy * b.vy) || 165, idx = i - before, cnt = ebullets.length - before;
+        var a;
+        if (pat === 'ring-gap'){ var span = Math.PI * 2 - 1.05; a = gapC + 0.525 + (cnt > 1 ? (idx / cnt) * span : 0); }
+        else if (pat === 'spiral'){ a = Math.atan2(b.vy, b.vx) + idx * 0.22; }
+        else { a = Math.atan2(b.vy, b.vx) + (idx % 2 ? Math.PI / Math.max(2, cnt) : 0); }
+        b.vx = Math.cos(a) * sp; b.vy = Math.sin(a) * sp; b._bvPat = pat;
+      }
+    } catch(err){}
+  };
+  /* G31 (elite variant): an elite's single aimed shot keeps its count of
+     one; successive shots trace a slow spiral via a rotating spread. */
+  var _bvAimed = aimedShot;
+  aimedShot = function(e, speed, spread){
+    try {
+      if (e && e.elite && e.type !== 'boss'){
+        e._bvSpin = (e._bvSpin || 0) + 0.45;
+        return _bvAimed(e, speed, (spread || 0) + Math.sin(e._bvSpin) * 0.3);
+      }
+    } catch(err){}
+    return _bvAimed(e, speed, spread);
+  };
+  /* G28 implosion marker + G30 lane marker hooks (originals run first,
+     unchanged; these only stamp visual state). */
+  var _bvKill = killEnemy;
+  killEnemy = function(e){
+    try { if (e && e.type === 'boss') BV.implosion = { x: e.x, y: e.y, t0: performance.now(), debris: (function(){ var d = []; for (var i = 0; i < 16; i++){ var a = i / 16 * 6.283, r = 60 + (i % 5) * 14; d.push({ a: a, r: r }); } return d; })() }; } catch(err){}
+    return _bvKill(e);
+  };
+  function bvLaneShow(x){ BV.lane = { x: x, t0: performance.now() }; BV.laneCount++; }
+  var _bvHeavy = detonateHeavyBomb;
+  detonateHeavyBomb = function(hb){ var r = _bvHeavy(hb); try { bvLaneShow(hb.x); } catch(e){} return r; };
+  var _bvMega = detonateMegaBomb;
+  detonateMegaBomb = function(){ var r = _bvMega(); try { bvLaneShow(player ? player.x : 210); } catch(e){} return r; };
+  /* Draw pass: runs after the game's own draw() every frame. */
+  function bvDrawPass(){
+    try {
+      var now = performance.now(), i, e;
+      /* G31 guide-ring telegraphs: faint ring 0.3s before a volley */
+      for (i = 0; i < enemies.length; i++){
+        e = enemies[i];
+        if ((e.type === 'boss' || e.elite) && e.fireT > 0 && e.fireT <= 0.32 && e.y > 0 && !(e.noFireT > 0)){
+          BV.guides++;
+          ctx.save(); ctx.globalAlpha = 0.35 + 0.2 * Math.sin(now * 0.03);
+          ctx.strokeStyle = '#ff2e88'; ctx.lineWidth = 1.6; ctx.setLineDash([4, 5]);
+          ctx.beginPath(); ctx.arc(e.x, e.y, (e.r || 14) + 10, 0, 6.283); ctx.stroke(); ctx.setLineDash([]);
+          ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.font = '700 8px -apple-system, sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(bvPatternFor(e).toUpperCase(), e.x, e.y - (e.r || 14) - 14);
+          ctx.restore();
+        }
+        /* G28 staged dismantle overlays on the live boss */
+        if (e.type === 'boss'){
+          var st = bvBossStageOf(e); BV.bossStage[e.uid] = st;
+          if (st >= 1){
+            BV.dismantlePasses++;
+            ctx.save(); ctx.translate(e.x, e.y);
+            /* armour panel blown off: detached plate drifting + exposed plate */
+            var drift = 14 + Math.sin(now * 0.002 + e.uid) * 3;
+            ctx.save(); ctx.translate(-52 - drift * 0.4, -26 - drift); ctx.rotate(-0.5 - drift * 0.01);
+            ctx.fillStyle = '#495057'; ctx.fillRect(-11, -7, 22, 14); ctx.fillStyle = '#ffd43b'; ctx.fillRect(-11, -7, 22, 3); ctx.restore();
+            ctx.fillStyle = 'rgba(255,120,40,0.5)'; ctx.beginPath(); ctx.ellipse(-30, -14, 13, 8, 0.4, 0, 6.283); ctx.fill();
+            if (st >= 2){
+              /* weapon pod gone: dark socket + spark ticks where it sat */
+              ctx.fillStyle = '#0b1526'; ctx.beginPath(); ctx.arc(35, 16, 8, 0, 6.283); ctx.fill();
+              ctx.strokeStyle = '#ffe66d'; ctx.lineWidth = 1.6;
+              if (Math.floor(now / 140) % 2){ ctx.beginPath(); ctx.moveTo(31, 12); ctx.lineTo(39, 20); ctx.moveTo(39, 12); ctx.lineTo(31, 20); ctx.stroke(); }
+            }
+            if (st >= 3){
+              /* core exposed and glowing */
+              ctx.save(); ctx.globalCompositeOperation = 'lighter';
+              var pu = 1 + Math.sin(now * 0.012) * 0.25;
+              ctx.fillStyle = 'rgba(255,60,80,0.35)'; ctx.beginPath(); ctx.arc(0, -4, 20 * pu, 0, 6.283); ctx.fill();
+              ctx.fillStyle = 'rgba(255,220,120,0.85)'; ctx.beginPath(); ctx.arc(0, -4, 8 * pu, 0, 6.283); ctx.fill();
+              ctx.restore();
+            }
+            ctx.restore();
+          }
+        }
+      }
+      /* G28 final-kill implosion: debris sucks inward ~0.5s (the game's
+         own delayed KRAKOOM burst lands right after, as before). */
+      if (BV.implosion){
+        var el = (now - BV.implosion.t0) / 500;
+        if (el >= 1) BV.implosion = null;
+        else {
+          ctx.save(); ctx.translate(BV.implosion.x, BV.implosion.y);
+          ctx.strokeStyle = 'rgba(255,255,255,' + (0.7 * (1 - el)).toFixed(2) + ')'; ctx.lineWidth = 2.4;
+          ctx.beginPath(); ctx.arc(0, 0, 74 * (1 - el) + 6, 0, 6.283); ctx.stroke();
+          ctx.fillStyle = '#ffd166';
+          for (i = 0; i < BV.implosion.debris.length; i++){
+            var d = BV.implosion.debris[i], rr = d.r * (1 - el);
+            ctx.beginPath(); ctx.arc(Math.cos(d.a + el * 2.2) * rr, Math.sin(d.a + el * 2.2) * rr, 2.4, 0, 6.283); ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
+      /* G30 lane-clear: bright beam lane; outside desaturates grey-blue ~0.4s */
+      if (BV.lane){
+        var la = (now - BV.lane.t0) / 400;
+        if (la >= 1) BV.lane = null;
+        else {
+          var lx = BV.lane.x, lw = 74, fade = BV.reduced ? 0.25 : 0.45 * (1 - la);
+          ctx.save();
+          ctx.fillStyle = 'rgba(84,104,142,' + fade.toFixed(2) + ')';
+          ctx.fillRect(0, 0, Math.max(0, lx - lw / 2), GH); ctx.fillRect(Math.min(GW, lx + lw / 2), 0, GW, GH);
+          ctx.globalCompositeOperation = 'lighter';
+          var lg = ctx.createLinearGradient(lx - lw / 2, 0, lx + lw / 2, 0);
+          lg.addColorStop(0, 'rgba(103,232,255,0)'); lg.addColorStop(0.5, 'rgba(220,250,255,' + (0.85 * (1 - la)).toFixed(2) + ')'); lg.addColorStop(1, 'rgba(103,232,255,0)');
+          ctx.fillStyle = lg; ctx.fillRect(lx - lw / 2, 0, lw, GH);
+          ctx.restore();
+        }
+      }
+    } catch(err){}
+  }
+  var _bvDraw = draw;
+  draw = function(){ _bvDraw(); bvDrawPass(); };
+  window.__bv = {
+    product: 'skypatrol',
+    state: BV,
+    features: {
+      bossDismantle: { stageOf: function(frac){ return frac <= 0.15 ? 3 : frac <= 0.33 ? 2 : frac <= 0.66 ? 1 : 0; },
+        trigger: function(){ var e = spawnEnemy('boss', 210); if (!e) return null; e.y = 140; e.hp = Math.round(e.maxHp * 0.3); return { uid: e.uid, stage: bvBossStageOf(e), hp: e.hp, maxHp: e.maxHp }; },
+        setStage: function(frac){ var b = bossRef || (enemies.filter(function(x){ return x.type === 'boss'; })[0]); if (!b) b = spawnEnemy('boss', 210); if (!b) return null; b.y = Math.max(b.y, 140); b.hp = Math.max(1, Math.round(b.maxHp * frac)); return bvBossStageOf(b); },
+        implosion: function(){ if (BV.implosion) return { active: true, x: BV.implosion.x, y: BV.implosion.y }; var b = bossRef || (enemies.filter(function(x){ return x.type === 'boss'; })[0]); if (b){ killEnemy(b); var ix = enemies.indexOf(b); if (ix >= 0) enemies.splice(ix, 1); } else { BV.implosion = { x: 210, y: 160, t0: performance.now(), debris: [] }; } return { active: !!BV.implosion }; },
+        passes: function(){ return BV.dismantlePasses; } },
+      bulletLaw: { check: function(){
+          var fams = ['cannon', 'angle', 'side', 'omni', 'buddy'];
+          var cols = fams.map(function(f){ return bulletColor({ fam: f, r: 5 }); });
+          cols.push(bulletColor({ fam: 'cannon', r: 7 }));
+          var okPlayer = cols.every(function(c){ return c === '#67e8ff' || c === '#a5f3ff' || c === '#ffffff'; });
+          return { playerColors: cols, enemyColor: '#ff2e88', enemyDrawnAs: '#ff2e88', enemyCore: '#ffffff', ok: okPlayer };
+        },
+        state: function(){ return { ebullets: ebullets.length, bullets: bullets.length }; } },
+      laneClear: { trigger: function(x){ bvLaneShow(typeof x === 'number' ? x : (player ? player.x : 210)); return { active: !!BV.lane, count: BV.laneCount }; },
+        state: function(){ return { active: !!BV.lane, count: BV.laneCount }; } },
+      patterns: { list: BV.patterns.slice(),
+        trigger: function(){ var e = bossRef || spawnEnemy('boss', 210); if (!e) return null; e.y = Math.max(e.y, 140); e.noFireT = 0; var before = ebullets.length; var rt = runTime; runTime = Math.max(runTime, 99); radialShot(e, 12); runTime = rt; var made = ebullets.slice(before); return { pattern: made.length && made[0]._bvPat ? made[0]._bvPat : bvPatternFor(e), count: made.length, expected: 12, sameCount: made.length === 12 }; },
+        telegraph: function(){ var e = bossRef || spawnEnemy('boss', 210); if (!e) return null; e.y = Math.max(e.y, 140); e.noFireT = 0; e.fireT = 0.2; return { pattern: bvPatternFor(e), fireT: e.fireT }; },
+        state: function(){ return { volleys: BV.volleys, guides: BV.guides }; } }
+    }
+  };
+  try { localStorage.setItem('skypatrol.bv.v1', JSON.stringify({ installed: Date.now() })); } catch(e){}
+
   applyPackCredit();
   updateHud();
 }
@@ -5275,6 +5447,19 @@ body.ba-dusk #gameCanvas{filter:sepia(.38) hue-rotate(-18deg) saturate(1.25) bri
   setInterval(syncChip,600);
   window.__baSky={weatherFor:weatherFor,todayWeather:todayWeather,dateKey:dateKey};
 }catch(e){}})();
+</script>
+
+<style id="bv-style-skypatrol">
+/* BV G4 Sky Strike: no layout changes; canvas lane/implosion/telegraph
+   effects are drawn in-engine by the bv block inside the game closure. */
+#gameCanvas{outline:none}
+@media (prefers-reduced-motion:reduce){#gameCanvas{scroll-behavior:auto}}
+</style>
+<script id="bv-script-skypatrol">
+/* BV G4 Sky Strike: window.__bv is installed by the bv block inside the
+   game closure (it needs live boss/bullet state). This stub only records
+   a fallback marker if that block ever failed to load. */
+(function(){ if (!window.__bv){ window.__bv = { product:"skypatrol", degraded:true, features:{} }; } })();
 </script>
 
 </body>

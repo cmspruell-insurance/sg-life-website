@@ -2235,5 +2235,113 @@ window.addEventListener('scroll',function(){if(!ticking){ticking=true;requestAni
 })();
 </script>
 
+
+<style id="bv-style-aloud">
+.bv-lantern-page{background:#fff8e6;border:3px solid #ffd66e;border-radius:22px;padding:20px;margin:14px 0;font-family:Georgia,serif;font-size:1.15rem;line-height:1.9;position:relative}
+.bv-word{border-radius:6px;padding:1px 2px;transition:background .25s,box-shadow .25s}
+.bv-word.bv-glow{background:radial-gradient(circle,#ffe89a 0%,#fff3c4 70%);box-shadow:0 0 14px 6px rgba(255,183,3,.55)}
+.bv-sparkle{position:relative;background:linear-gradient(90deg,#ffe89a,#ffd6f2);border-radius:6px;box-shadow:0 0 10px 3px rgba(255,150,220,.6)}
+.bv-zone-edge{box-shadow:0 0 0 6px var(--bv-zone,#ffd66e),0 0 34px 10px var(--bv-zone,#ffd66e)}
+.bv-spines{display:flex;align-items:flex-end;gap:5px;overflow-x:auto;padding:12px 6px;min-height:74px;background:#fffdf8;border:2px dashed #cbe7f5;border-radius:16px}
+.bv-spine{flex:0 0 auto;height:62px;border-radius:6px 6px 3px 3px;color:#fff;font-weight:900;font-size:.62rem;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;overflow:hidden;padding:4px 1px}
+.bv-spine.bv-notitle{color:transparent}
+.bv-panel{background:#fffdf8;border:2px solid #cbe7f5;border-radius:20px;padding:16px;margin:12px 0}
+.bv-panel input{font:inherit;padding:12px;border-radius:12px;border:2px solid #cbe7f5;min-height:48px}
+.bv-panel button{min-height:48px;border-radius:999px;padding:10px 20px;font:inherit;font-weight:900;background:#ffb703;border:none;cursor:pointer;color:#3a2703}
+@media (prefers-reduced-motion: reduce){.bv-word{transition:none}}
+</style>
+<script id="bv-script-aloud">
+(function(){
+"use strict";
+/* HARD RULE honoured: this block never stores, captures or references any image/photo. Text + counts only. */
+var KEY="aloud.bv.v1";
+var reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+var GENRES={"animal":{label:"Animal tales",color:"#34c98e",edge:"rgba(52,201,142,.55)"},"sea":{label:"Sea tales",color:"#38b6e8",edge:"rgba(56,182,232,.55)"},"bedtime":{label:"Bedtime classics",color:"#8b7cf6",edge:"rgba(139,124,246,.55)"},"wonder":{label:"Wonder & fantasy",color:"#e9a13b",edge:"rgba(233,161,59,.55)"}};
+var GENRE_BY_ID={"kids-peter-rabbit":"animal","kids-aesop":"animal","kids-pooh":"animal","kids-just-so":"animal","kids-jungle-book":"animal","kids-black-beauty":"animal","kids-pinocchio":"sea","kids-velveteen":"bedtime","kids-heidi":"bedtime","kids-anne":"bedtime","kids-alice-kids":"wonder","kids-oz":"wonder"};
+var state={finished:{},childName:"",sparkled:{}};
+try{var r=JSON.parse(localStorage.getItem(KEY)||"null");if(r&&typeof r==="object"){state.finished=r.finished||{};state.childName=r.childName||"";state.sparkled=r.sparkled||{};}}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
+function genreFor(id,title){if(GENRE_BY_ID[id])return GENRE_BY_ID[id];var t=((title||"")+"").toLowerCase();if(/sea|ocean|whale|island|sail|mermaid/.test(t))return "sea";if(/rabbit|bear|fox|wolf|horse|jungle|animal|tortoise/.test(t))return "animal";if(/fairy|wizard|wonder|magic|oz|alice/.test(t))return "wonder";return "bedtime";}
+/* UI panels */
+var kids=document.getElementById("kids");
+var spineWrap=document.createElement("div");spineWrap.className="bv-panel";spineWrap.setAttribute("data-bv-feature","A56");spineWrap.innerHTML='<strong>\uD83D\uDCDA My Growing Bookshelf</strong><div class="bv-spines" id="bv-spines" data-bv-marker="spines"></div><p id="bv-spine-note" style="font-size:.9rem">Finished stories grow a spine here. Hear a story twice and its title appears.</p>';
+if(kids)kids.insertBefore(spineWrap,kids.firstChild);
+var reader=document.getElementById("reader");
+var panel=document.createElement("div");panel.className="bv-panel";panel.setAttribute("data-bv-feature","A53 A54 A55");
+panel.innerHTML='<strong>\uD83C\uDF1F Reading Lantern</strong><div class="bv-lantern-page" id="bv-lantern-page" data-bv-marker="lantern-page"></div><p id="bv-lantern-status" role="status"></p><label>Child\u2019s name (text only, for Name-in-the-Story Sparkle) <input id="bv-child-name" type="text" autocomplete="off" placeholder="e.g. Ari"></label> <button type="button" id="bv-save-name">Save name</button> <button type="button" id="bv-lantern-demo">Try the lantern</button>';
+if(reader)reader.parentNode.insertBefore(panel,reader);
+var nameInput=document.getElementById("bv-child-name"); if(nameInput)nameInput.value=state.childName||"";
+document.getElementById("bv-save-name").addEventListener("click",function(){state.childName=nameInput.value.trim();save();applySparkle();});
+/* A54 zone */
+function setGenreZone(genre,bookId,title){
+ var g=GENRES[genre]||GENRES.bedtime; var frame=document.getElementById("bookframe");
+ if(frame){frame.style.setProperty("--bv-zone",g.edge);frame.classList.add("bv-zone-edge");}
+ document.body.setAttribute("data-bv-genre",genre);
+ var st=document.getElementById("bv-lantern-status"); if(st)st.textContent=g.label+" \u2014 the edges glow "+genre+".";
+ return {genre:genre,color:g.color};
+}
+/* A53 lantern — narration is sentence-level (.sent.hl / S.idx), so glow travels sentence-by-sentence with a word-width sweep inside the sentence (flagged). */
+var lantern={timer:null,sentIdx:-1,wordIdx:0,words:[],running:false,sample:false,startAt:0};
+function renderSample(text){
+ var page=document.getElementById("bv-lantern-page"); page.innerHTML="";
+ (text||"Peter ran fast. The little rabbit squeezed under the gate and ran home for tea.").split(/\s+/).forEach(function(w,i){var sp=document.createElement("span");sp.className="bv-word";sp.textContent=w;sp.setAttribute("data-bv-word",i);page.appendChild(sp);page.appendChild(document.createTextNode(" "));});
+ return page.querySelectorAll(".bv-word");
+}
+function startLantern(text){
+ stopLantern(); var words=renderSample(text); lantern.words=[].slice.call(words); lantern.wordIdx=0; lantern.running=true; lantern.sample=true; lantern.startAt=Date.now();
+ function step(){
+   lantern.words.forEach(function(w){w.classList.remove("bv-glow");});
+   if(lantern.wordIdx>=lantern.words.length){lantern.running=false;return;}
+   var w=lantern.words[lantern.wordIdx]; w.classList.add("bv-glow"); w.style.paddingLeft=Math.min(10,2+w.textContent.length)+"px"; w.style.paddingRight=Math.min(10,2+w.textContent.length)+"px";
+   lantern.wordIdx++; lantern.timer=setTimeout(step,reduced?60:Math.max(180,Math.min(650,120+w.textContent.length*55)));
+ }
+ step(); return getLanternState();
+}
+function stopLantern(){if(lantern.timer)clearTimeout(lantern.timer);lantern.running=false;}
+function getLanternState(){
+ /* live reader position if available */
+ var S=window.S; var live=null;
+ if(S&&S.sents&&S.sents[S.idx]){var txt=S.sents[S.idx].text;live={sentence:S.idx,totalSentences:S.sents.length,text:txt,playing:!!S.playing};}
+ var cur=lantern.words[lantern.wordIdx-1];
+ return {running:lantern.running,wordIndex:Math.max(0,lantern.wordIdx-1),word:cur?cur.textContent:null,totalWords:lantern.words.length,elapsedMs:Date.now()-lantern.startAt,live:live,mode:"sentence-level narration; word sweep inside sentence"};
+}
+/* poll live reader: when hl sentence changes, sweep glow across that sentence's words in the sample page + zone/sparkle */
+var lastLiveIdx=-1;
+setInterval(function(){
+ var S=window.S; if(!S||!S.book)return;
+ if(S.idx!==lastLiveIdx){lastLiveIdx=S.idx; setGenreZone(genreFor(S.book.id,S.book.title),S.book.id,S.book.title); if(S.sents&&S.sents[S.idx])startLantern(S.sents[S.idx].text); applySparkle();}
+ var prog=document.getElementById("progress");
+ if(prog&&prog.textContent.indexOf("Finished \u2014")===0&&S.book){if(lantern._fin!==S.book.id){lantern._fin=S.book.id;recordFinished(S.book.id,S.book.title,genreFor(S.book.id,S.book.title),(S.sents?S.sents.length*12:300));}}else{lantern._fin=null;}
+},700);
+/* A55 sparkle — text matching only */
+function applySparkle(){
+ var name=(state.childName||"").trim(); if(!name)return {sparkled:0};
+ var count=0; var key=name.toLowerCase();
+ document.querySelectorAll("#pages .sent, #bv-lantern-page .bv-word").forEach(function(el){
+   if(el.textContent.toLowerCase().indexOf(key)>=0&&!state.sparkled[key]){el.classList.add("bv-sparkle");count++;}
+ });
+ if(count){state.sparkled[key]=Date.now();save();}
+ /* TTS emphasis: existing controls expose rate via #rateRange / S.rate — we do NOT alter narration permanently; flag: sparkle + visual emphasis only, no rate/pitch mutation of live TTS (utterances are created per-sentence in existing code with no hook). */
+ return {sparkled:count,name:name,ttsEmphasis:"visual-only-flagged"};
+}
+function sparkleName(name){if(name){state.childName=name;save();if(nameInput)nameInput.value=name;} return applySparkle();}
+document.getElementById("bv-lantern-page").addEventListener("click",function(e){if(e.target.classList.contains("bv-word")){e.target.classList.add("bv-sparkle");}});
+/* A56 spines */
+function renderSpines(){
+ var wrap=document.getElementById("bv-spines"); wrap.innerHTML="";
+ Object.keys(state.finished).forEach(function(id){var f=state.finished[id];var g=GENRES[f.genre]||GENRES.bedtime;var wdt=Math.max(22,Math.min(64,18+Math.round((f.words||300)/40)));
+  var d=document.createElement("div");d.className="bv-spine"+(f.count>=2?"":" bv-notitle");d.style.width=wdt+"px";d.style.background=g.color;d.setAttribute("data-bv-spine",id);d.setAttribute("title",f.title);d.textContent=f.title;wrap.appendChild(d);});
+ return {spines:Object.keys(state.finished).length};
+}
+function recordFinished(id,title,genre,words){
+ if(!id)return renderSpines(); var f=state.finished[id]||{count:0,title:title||id,genre:genre||"bedtime",words:words||300};
+ f.count++; f.title=title||f.title; f.genre=genre||f.genre; f.words=words||f.words; state.finished[id]=f; save(); return renderSpines();
+}
+renderSpines(); renderSample("Welcome to Aloud. The lantern will glow along with the words.");
+document.getElementById("bv-lantern-demo").addEventListener("click",function(){startLantern("Peter Rabbit ran very fast under the garden gate, and Ari smiled all the way home."); sparkleName(state.childName||undefined);});
+window.__bv={product:"aloud",features:{readingLantern:{start:startLantern,stop:stopLantern,getState:getLanternState,marker:"#bv-lantern-page"},shelfColourZones:{set:setGenreZone,mapping:GENRE_BY_ID,zones:GENRES},nameSparkle:{sparkle:sparkleName,apply:applySparkle},growingSpines:{recordFinished:recordFinished,render:renderSpines,marker:"#bv-spines"}},storesImages:false,state:function(){return state;}};
+})();
+</script>
+
 </body>
 </html>

@@ -1071,5 +1071,135 @@ window.addEventListener('scroll',function(){if(!ticking){ticking=true;requestAni
 })();
 </script>
 
+<style id="bv-style-pawday">
+/* ===== bv-2026-12-01 PawDay A01-A04 (display/motion only) ===== */
+.bv-wrap{max-width:640px;margin:28px auto;padding:0 18px}
+.bv-card{background:#fff;border:1.5px solid rgba(232,98,44,.4);border-radius:20px;padding:22px;box-shadow:0 10px 26px rgba(232,98,44,.14)}
+.bv-doorway{position:relative;border-radius:18px;padding:26px 18px 18px;text-align:center;overflow:hidden;background:radial-gradient(ellipse 70% 90% at 50% 30%,#FFF3D6 0%,#FFE3C2 55%,#E8B98A 100%);transition:background 0.6s ease,box-shadow 0.6s ease}
+.bv-doorway::before{content:"";position:absolute;inset:10px 22% auto;height:70%;border:6px solid rgba(139,90,43,.35);border-bottom:none;border-radius:120px 120px 0 0;pointer-events:none}
+.bv-doorway.bv-warmed{background:radial-gradient(ellipse 80% 100% at 50% 30%,#FFF9E3 0%,#FFD98F 55%,#E8622C66 100%);box-shadow:inset 0 0 60px rgba(244,169,59,.55)}
+.bv-doorway img{width:150px;height:150px;object-fit:cover;border-radius:50%;border:5px solid #fff;box-shadow:0 10px 24px rgba(59,42,32,.25);position:relative}
+.bv-caption{font-family:Georgia,'Segoe Script',cursive;font-size:1.5rem;font-weight:700;color:#7a3b12;margin-top:14px;opacity:0;transform:translateY(6px);transition:opacity .5s ease,transform .5s ease}
+.bv-caption.bv-shown{opacity:1;transform:none}
+.bv-light-morning{background:linear-gradient(180deg,#FFF6E0,#FFF8F0)!important}
+.bv-light-midday{background:linear-gradient(180deg,#FFE9B8,#FFF3D6)!important}
+.bv-light-evening{background:linear-gradient(180deg,#FFC98A,#FF9E6B)!important}
+.bv-light-night{background:linear-gradient(180deg,#2B3350,#4A3A5E)!important;color:#FFF3D6!important}
+.bv-constellation{display:flex;justify-content:center;margin:8px 0 2px}
+.bv-room-obj{opacity:.12;transition:opacity .4s ease}
+.bv-room-obj.bv-on{opacity:1}
+.bv-btn{border:1.5px solid #E8622C;background:#E8622C;color:#fff;border-radius:999px;padding:10px 18px;font:inherit;font-weight:800;cursor:pointer;min-height:44px}
+.bv-btn.alt{background:transparent;color:#C94F21}
+@media (prefers-reduced-motion:reduce){.bv-doorway,.bv-caption,.bv-room-obj{transition:none!important}}
+</style>
+<script id="bv-script-pawday">
+(function(){
+"use strict";
+/* Birthday Box insert reuse (A03): the same bvConstellationSVG(traits) output is designed to be
+   printed on the Birthday Box birthday-card insert — same pet data, same pattern, in gold foil on cream.
+   Print production itself is out of scope for this pass. */
+var KEY="pawday.bv.v1";
+function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||"null");return (v&&typeof v==="object")?v:{};}catch(e){return{};}}
+function save(d){try{localStorage.setItem(KEY,JSON.stringify(d));}catch(e){}}
+function readJSON(k){try{var v=localStorage.getItem(k);return v?JSON.parse(v):null;}catch(e){return null;}}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function $(id){return document.getElementById(id);}
+var demo=readJSON("pawday.demo.v1")||{};
+var photos=readJSON("pawday.photos.v1"); if(!Array.isArray(photos)) photos=[];
+var petName=(($("csF2")&&$("csF2").value.trim())||demo.petName||"Biscuit");
+var photoSrc=(photos.length&&photos[0]&&photos[0].dataUrl)||"images/hero-1.jpg";
+var traitsStr=[petName,demo.petName||"",demo.homeSince||"",(($("csF6")&&$("csF6").value)||""),demo.lastBirthday&&demo.lastBirthday.line||""].join("|");
+function hashStr(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+function constellationPoints(seedStr){
+  var h=hashStr(seedStr||traitsStr); var n=5+(h%3); var pts=[];
+  for(var i=0;i<n;i++){ h=Math.imul(h^ (h>>>13),16777619)>>>0; var x=14+((h>>8)%172); h=Math.imul(h^(h>>>11),16777619)>>>0; var y=10+((h>>8)%44); pts.push({x:x,y:y,d:(i%2===0)}); }
+  return pts;
+}
+function constellationSVG(seedStr){
+  var pts=constellationPoints(seedStr);
+  var line=pts.map(function(p){return p.x+","+p.y;}).join(" ");
+  var dots=pts.map(function(p){return p.d?('<path d="M'+p.x+' '+(p.y-5)+' L'+(p.x+5)+' '+p.y+' L'+p.x+' '+(p.y+5)+' L'+(p.x-5)+' '+p.y+' Z" fill="#F4A93B" stroke="#C94F21" stroke-width="1"/>'):('<circle cx="'+p.x+'" cy="'+p.y+'" r="4" fill="#E8622C"/>');}).join("");
+  return '<svg viewBox="0 0 200 64" width="200" height="64" role="img" aria-label="'+esc(petName)+' trait constellation"><polyline points="'+line+'" fill="none" stroke="#E8622C" stroke-width="1.5" stroke-dasharray="3 3" opacity=".7"/>'+dots+'</svg>';
+}
+/* ---------- host section ---------- */
+var host=document.createElement("section"); host.className="bv-wrap"; host.id="bvPawday";
+var anchor=$("baPawday")||$("pdHabit");
+host.innerHTML=
+ '<div class="bv-card" id="bvDailyCard" data-bv-feature="A01 A02 A03">'
+ +'<div class="bv-doorway" id="bvDoorway" data-bv-feature="A01"><img id="bvPetPhoto" alt=""><div class="bv-caption" id="bvCaption"></div></div>'
+ +'<h3 style="text-align:center;margin:14px 0 0;font-size:1.3rem;">'+esc(petName)+' today</h3>'
+ +'<div class="bv-constellation" id="bvConstellationDaily" data-bv-feature="A03"></div>'
+ +'<p style="text-align:center;opacity:.75;margin:2px 0 0;font-size:.9rem;">'+esc(petName)+'&rsquo;s trait constellation — the same stars, every day.</p>'
+ +'</div>'
+ +'<div class="bv-card" id="bvRoomCard" data-bv-feature="A04" style="margin-top:16px;">'
+ +'<h3 style="margin:0 0 4px;font-size:1.2rem;">🏠 '+esc(petName)+'&rsquo;s corner</h3>'
+ +'<p style="margin:0 0 10px;opacity:.8;">A new treasure appears for every month of daily cards. <span id="bvRoomCount"></span></p>'
+ +'<div id="bvRoomScene"></div>'
+ +'</div>';
+if(anchor&&anchor.parentNode){anchor.parentNode.insertBefore(host,anchor);}else{document.body.appendChild(host);}
+$("bvPetPhoto").src=photoSrc; $("bvPetPhoto").alt=petName+" in the doorway, home again";
+$("bvCaption").textContent="Here\u2019s "+petName+" today.";
+$("bvConstellationDaily").innerHTML=constellationSVG();
+/* A03 second surface: birthday video end-card = the yearCard recap card */
+var endHost=document.createElement("div"); endHost.className="bv-constellation"; endHost.id="bvConstellationEndcard"; endHost.setAttribute("data-bv-feature","A03");
+endHost.innerHTML=constellationSVG();
+var yc=$("yearCard"); if(yc) yc.appendChild(endHost);
+/* ---------- A01 homecoming ---------- */
+function todayKey(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+var reduced=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+function playHomecoming(){
+  var dw=$("bvDoorway"),cap=$("bvCaption"); if(!dw) return false;
+  dw.classList.remove("bv-warmed"); cap.classList.remove("bv-shown");
+  var warm=function(){dw.classList.add("bv-warmed");cap.classList.add("bv-shown");dw.setAttribute("data-bv-homecoming","played");};
+  if(reduced){warm();}else{setTimeout(warm,60); setTimeout(function(){},600);}
+  var d=load(); d.homecomingDate=todayKey(); save(d); return true;
+}
+(function(){var d=load(); if(d.homecomingDate!==todayKey()){ playHomecoming(); } else { $("bvDoorway").classList.add("bv-warmed"); $("bvCaption").classList.add("bv-shown"); $("bvDoorway").setAttribute("data-bv-homecoming","already-today"); }})();
+/* ---------- A02 light dial ---------- */
+function lightForHour(h){ return h<11?"morning":(h<17?"midday":(h<21?"evening":"night")); }
+function applyLight(modeOrHour){
+  var mode=(typeof modeOrHour==="number")?lightForHour(modeOrHour):(modeOrHour||lightForHour(new Date().getHours()));
+  ["bvDailyCard","pdMonthCard"].forEach(function(id){var el=$(id); if(!el)return; el.classList.remove("bv-light-morning","bv-light-midday","bv-light-evening","bv-light-night"); el.classList.add("bv-light-"+mode); el.setAttribute("data-bv-light",mode);});
+  return mode;
+}
+applyLight();
+/* ---------- A04 room that fills ---------- */
+var ROOM_OBJECTS=[
+ '<g class="bv-room-obj" data-bv-obj="rug"><ellipse cx="170" cy="168" rx="95" ry="16" fill="#E8622C" opacity=".55"/></g>',
+ '<g class="bv-room-obj" data-bv-obj="bowl"><path d="M60 158 h44 l-6 14 h-32 Z" fill="#4D96FF"/><circle cx="82" cy="156" r="4" fill="#fff"/></g>',
+ '<g class="bv-room-obj" data-bv-obj="toy"><circle cx="268" cy="160" r="11" fill="#F4A93B"/><path d="M260 152 q8 -8 16 0" stroke="#C94F21" fill="none" stroke-width="2"/></g>',
+ '<g class="bv-room-obj" data-bv-obj="window"><rect x="238" y="28" width="64" height="62" rx="6" fill="#BFE3FF" stroke="#8a715c" stroke-width="3"/><line x1="270" y1="28" x2="270" y2="90" stroke="#8a715c" stroke-width="2"/><circle cx="288" cy="42" r="7" fill="#FFC53D"/></g>',
+ '<g class="bv-room-obj" data-bv-obj="bed"><rect x="36" y="128" width="86" height="24" rx="12" fill="#7FB069"/></g>',
+ '<g class="bv-room-obj" data-bv-obj="ball"><circle cx="140" cy="162" r="8" fill="#FF5C8A"/></g>',
+ '<g class="bv-room-obj" data-bv-obj="plant"><rect x="306" y="140" width="16" height="18" fill="#C4833A"/><path d="M314 140 q-12 -18 -4 -26 M314 140 q12 -18 4 -26 M314 140 q0 -22 0 -28" stroke="#2E7D32" stroke-width="3" fill="none"/></g>',
+ '<g class="bv-room-obj" data-bv-obj="photo"><rect x="36" y="34" width="38" height="30" fill="#fff" stroke="#C94F21" stroke-width="3"/><circle cx="55" cy="49" r="8" fill="#E8AC5E"/></g>',
+ '<g class="bv-room-obj" data-bv-obj="bone"><path d="M196 150 a6 6 0 1 1 6 -6 l14 8 a6 6 0 1 1 6 6 a6 6 0 1 1 -6 6 l-14 -8 a6 6 0 1 1 -6 -6Z" fill="#FFF3D6" stroke="#C9A86A"/></g>',
+ '<g class="bv-room-obj" data-bv-obj="blanket"><path d="M120 132 q40 -12 78 0 l0 16 q-39 -10 -78 0Z" fill="#F6B8D0"/></g>',
+ '<g class="bv-room-obj" data-bv-obj="lamp"><line x1="200" y1="96" x2="200" y2="140" stroke="#8a715c" stroke-width="3"/><path d="M186 96 h28 l-6 -18 h-16Z" fill="#FFD54A"/></g>',
+ '<g class="bv-room-obj" data-bv-obj="trophy"><path d="M88 62 h28 v10 a14 14 0 0 1 -28 0Z" fill="#F4A93B"/><rect x="98" y="84" width="8" height="10" fill="#C94F21"/></g>'
+];
+function monthsOfCards(){
+  var now=new Date(); var m=now.getMonth()+1;
+  if(demo.homeSince){ m=Math.min(12,Math.max(1,m)); }
+  var d=load(); var unlocked=Math.max(m, d.roomMonths||0); return Math.min(12,unlocked);
+}
+function renderRoom(months){
+  var n=(typeof months==="number")?Math.max(0,Math.min(12,months)):monthsOfCards();
+  var d=load(); if(n>(d.roomMonths||0)){d.roomMonths=n; save(d);}
+  $("bvRoomScene").innerHTML='<svg viewBox="0 0 340 190" style="width:100%;height:auto;display:block" role="img" aria-label="'+esc(petName)+' corner scene"><rect width="340" height="190" rx="14" fill="#FFF6E8"/><rect y="150" width="340" height="40" fill="#EF9F5F" opacity=".5"/>'+ROOM_OBJECTS.map(function(o,i){return o.replace('class="bv-room-obj"','class="bv-room-obj'+(i<n?" bv-on":"")+'"');}).join("")+'</svg>';
+  $("bvRoomCount").textContent=n+" of 12 treasures home.";
+  $("bvRoomCard").setAttribute("data-bv-room-count",String(n));
+  return n;
+}
+renderRoom();
+window.__bv={product:"pawday",features:{
+ homecoming:{play:playHomecoming,el:function(){return $("bvDoorway");},caption:function(){return $("bvCaption").textContent;}},
+ lightDial:{apply:applyLight,forHour:lightForHour,current:function(){var el=$("bvDailyCard");return el?el.getAttribute("data-bv-light"):null;}},
+ constellation:{svg:constellationSVG,points:function(s){return constellationPoints(s);},dailyEl:function(){return $("bvConstellationDaily");},endcardEl:function(){return $("bvConstellationEndcard");}},
+ room:{render:renderRoom,count:function(){return +($("bvRoomCard").getAttribute("data-bv-room-count")||0);},months:monthsOfCards}
+}};
+})();
+</script>
+
 </body>
 </html>

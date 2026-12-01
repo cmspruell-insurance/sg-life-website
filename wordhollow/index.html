@@ -2409,5 +2409,51 @@ setInterval(hook,400); hook();
 })();
 </script>
 
+
+<style id="bv-style-wordhollow">
+/* BV G2 — Word Duel visuals (display/motion only) */
+:root{--bv-you:#e8a317;--bv-keeper:#3e7cb1;--bv-char:#2b2b2e;--bv-off:#f4f1ea}
+body.bv-duel .hud .stat{background:#2b2b2e!important;background-image:none!important;color:#f4f1ea;border-color:#444!important}
+body.bv-duel .hud .stat small{color:#c9c4b8!important}
+body.bv-duel #statYou{box-shadow:inset 0 0 0 2px var(--bv-you)!important}
+body.bv-duel #statKeeper{box-shadow:inset 0 0 0 2px var(--bv-keeper)!important}
+body.bv-duel .rtile.sel{outline-color:var(--bv-you)!important}
+body.bv-duel .cell.keeper-new .tileface{box-shadow:0 0 0 2px var(--bv-keeper),0 0 14px var(--bv-keeper)!important}
+body.bv-duel .btn{background:#f4f1ea!important;background-image:none!important;color:#2b2b2e}
+body.bv-duel .btn.primary{background:var(--bv-you)!important;color:#1a1405}
+#bv-edge-keeper{position:fixed;top:0;left:0;height:6px;width:0%;background:var(--bv-keeper);box-shadow:0 0 14px 4px var(--bv-keeper);z-index:9600;pointer-events:none;transition:width .5s ease,opacity .5s ease;opacity:.35;border-radius:0 0 6px 0}
+#bv-win-strike{position:fixed;inset:0;z-index:9700;display:none;align-items:center;justify-content:center;flex-direction:column;background:rgba(10,10,12,.72);pointer-events:none}
+#bv-win-strike.on{display:flex}
+#bv-win-strike .bv-ws-word{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;padding:0 12px}
+#bv-win-strike .bv-ws-tile{width:52px;height:56px;border-radius:9px;background:#2b2b2e;color:#fff6e0;border:2px solid var(--bv-you);display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:900;transform-origin:center;animation:bvDomino 1.6s ease both}
+#bv-win-strike .bv-ws-margin{margin-top:14px;color:#f4f1ea;font-size:20px;font-weight:800;text-align:center}
+@keyframes bvDomino{0%{transform:translateY(18px) rotateX(0);opacity:0}25%{opacity:1}55%{transform:translateY(-10px) rotateX(80deg)}80%{transform:translateY(0) rotateX(0)}100%{transform:translateY(0)}}
+@media (prefers-reduced-motion:reduce){#bv-win-strike .bv-ws-tile{animation:none}#bv-edge-keeper{transition:none}}
+</style>
+<script id="bv-script-wordhollow">
+(function(){
+ document.body.classList.add('bv-duel');
+ var reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ var edge=document.createElement('div');edge.id='bv-edge-keeper';edge.setAttribute('data-bv-feature','G12');document.body.appendChild(edge);
+ var strike=document.createElement('div');strike.id='bv-win-strike';strike.setAttribute('data-bv-feature','G10');strike.innerHTML='<div class="bv-ws-word"></div><div class="bv-ws-margin"></div>';document.body.appendChild(strike);
+ var lastWord='',lastMargin=0;
+ function setProgress(v){v=Math.max(0,Math.min(1,+v||0));edge.style.width=(v*100)+'%';edge.style.opacity=(0.25+v*0.75);edge.dataset.bvValue=v;return v;}
+ function showStrike(word,margin){word=(word||'WIN').toUpperCase();var w=strike.querySelector('.bv-ws-word');w.innerHTML='';word.split('').forEach(function(ch,i){var t=document.createElement('span');t.className='bv-ws-tile';t.textContent=ch;t.style.animationDelay=(reduced?0:i*0.12)+'s';w.appendChild(t);});strike.querySelector('.bv-ws-margin').textContent='Won by '+(margin!=null?margin:'')+' points';strike.classList.add('on');strike.dataset.bvWord=word;setTimeout(function(){strike.classList.remove('on')},reduced?1200:3400);return word;}
+ // live hooks: capture your word from preview, keeper progress from keeper line, win from overlay
+ setInterval(function(){
+   var pv=document.getElementById('previewLine');if(pv){var m=/✓\s*([A-Z]+)/i.exec(pv.textContent||'');if(m)lastWord=m[1];}
+   var kl=document.getElementById('keeperLine');if(kl){var km=/for\s+(\d+)/.exec(kl.textContent||'');if(km)setProgress(Math.min(1,(+km[1])/40));}
+   var ov=document.getElementById('overlay');
+   if(ov&&!ov.hidden&&/You win/.test(ov.textContent||'')){var sy=+((document.getElementById('scoreYou')||{}).textContent||0),sk=+((document.getElementById('scoreKeeper')||{}).textContent||0);if(strike.dataset.bvDone!==String(sy)){strike.dataset.bvDone=String(sy);showStrike(lastWord||'HOLLOW',sy-sk);}}
+ },600);
+ window.__bv={product:'wordhollow',features:{
+   G10:{trigger:function(o){o=o||{};return showStrike(o.word||'DUEL',o.margin!=null?o.margin:12);},el:strike},
+   G11:{trigger:function(){document.body.classList.add('bv-duel');return {you:getComputedStyle(document.documentElement).getPropertyValue('--bv-you').trim(),keeper:getComputedStyle(document.documentElement).getPropertyValue('--bv-keeper').trim()};},accents:{you:'#e8a317',keeper:'#3e7cb1'}},
+   G12:{trigger:function(v){return setProgress(v!=null?v:0.7);},el:edge,set:setProgress}
+ }};
+ try{localStorage.setItem('wordhollow.bv.v1',JSON.stringify({g11:1}));}catch(e){}
+})();
+</script>
+
 </body>
 </html>

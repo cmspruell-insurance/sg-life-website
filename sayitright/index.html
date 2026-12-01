@@ -772,5 +772,106 @@ if(ta.value)update();
 })();
 </script>
 
+<style id="bv-style-sayitright">
+/* bv A29-A32 Say It Right */
+.bv-preview{max-width:680px;margin:14px auto 0;background:#EFE9EC;border:1.5px solid rgba(91,51,80,.25);border-radius:18px;padding:14px 16px;text-align:left}
+.bv-preview .bv-pv-label{font-size:.72rem;font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:#7A4468;margin-bottom:8px}
+.bv-bubble{display:inline-block;max-width:88%;background:#fff;color:#33272E;border-radius:18px 18px 18px 4px;padding:11px 14px;box-shadow:0 3px 10px rgba(51,39,46,.12);line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.bv-bubble:empty::before{content:"Your words will appear here, as they will first see them\u2026";color:#A08A93}
+.bv-mirror{max-width:680px;margin:12px auto 0;background:#FFFDF8;border:1.5px solid rgba(91,51,80,.25);border-radius:14px;padding:13px 16px;text-align:left;line-height:1.7;min-height:52px}
+.bv-mirror .bv-m-label{font-size:.72rem;font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:#7A4468;display:block;margin-bottom:6px}
+mark.bv-wash{background:rgba(245,166,35,.38);border-radius:5px;padding:0 3px;cursor:pointer;transition:background .6s ease,opacity .6s ease;color:inherit}
+mark.bv-wash:hover{background:rgba(245,166,35,.55)}
+.bv-fan{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.bv-chip{border:1.5px solid #5B3350;background:#fff;color:#5B3350;border-radius:999px;padding:9px 16px;font:inherit;font-weight:800;cursor:pointer;min-height:44px}
+.bv-chip:hover,.bv-chip.bv-previewing{background:#5B3350;color:#fff}
+.bv-fan-note{font-size:.85rem;color:#8A707C;margin-top:6px}
+.bv-history{max-width:680px;margin:14px auto 0;text-align:left}
+.bv-history .bv-h-label{font-size:.72rem;font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:#7A4468}
+.bv-fp{display:flex;align-items:flex-end;gap:10px;background:#fff;border:1px solid rgba(91,51,80,.2);border-radius:12px;padding:10px 14px;margin-top:8px}
+.bv-fp .bv-fp-text{flex:1;font-size:.9rem;color:#4A3941;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bv-bars{display:flex;gap:8px;align-items:flex-end;height:34px}
+.bv-bar-w{text-align:center;font-size:.6rem;font-weight:800;color:#7A4468}
+.bv-bar{width:12px;border-radius:3px 3px 0 0;background:#E4654F;margin:0 auto}
+.bv-bar.b2{background:#7A4468}.bv-bar.b3{background:#2E9E5B}
+.bv-morph{transition:opacity .25s ease,transform .25s ease}
+.bv-morph.bv-out{opacity:.15;transform:translateY(-4px)}
+@media (prefers-reduced-motion: reduce){mark.bv-wash,.bv-morph{transition:none}}
+</style>
+<script id="bv-script-sayitright">
+(function(){"use strict";
+var KEY='sayitright.bv.v1';
+var ta=document.getElementById('sirVoiceDraft');if(!ta)return;
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+/* ---- A30 phrase heuristics (flagged rule set) ---- */
+var RULES=[
+ {re:/\byou always\b[^.!?]*/gi,why:'accusatory "you always"'},
+ {re:/\byou never\b[^.!?]*/gi,why:'accusatory "you never"'},
+ {re:/\b[A-Z]{4,}\b/g,why:'all-caps shouting'},
+ {re:/[!]{2,}/g,why:'exclamation stacking'},
+ {re:/\b(always|never|every time|immediately|unacceptable|ridiculous|demand)\b/gi,why:'absolute / demanding word'}
+];
+function findPhrases(text){var out=[];(text||'').split(/(?<=[.!?])\s+/).forEach(function(sent){RULES.forEach(function(r){r.re.lastIndex=0;var m;while((m=r.re.exec(sent))!==null){if(m[0].trim().length>=2)out.push({phrase:m[0].trim(),why:r.why,sentence:sent});if(m[0].length===0)r.re.lastIndex++;}});});
+ var seen={},uniq=[];out.forEach(function(p){var k=p.phrase.toLowerCase();if(!seen[k]){seen[k]=1;uniq.push(p);}});return uniq;}
+function fingerprint(text){var t=text||'';var low=' '+t.toLowerCase()+' ';
+ var warm=/\b(please|thank|thanks|appreciate|grateful|hope|glad|sorry)\b/.test(low)?0.85:(/\b(hi|hello)\b/.test(low)?0.6:0.3);
+ var excl=(t.match(/!/g)||[]).length;var caps=(t.match(/\b[A-Z]{4,}\b/g)||[]).length;
+ var direct=Math.min(1,0.35+excl*0.15+caps*0.15+(/\b(must|need|immediately|by (today|tomorrow|friday))\b/.test(low)?0.25:0));
+ var formal=/\b(dear|sincerely|regards|writing to|i am writing)\b/.test(low)?0.85:(/\b(hi|hello)\b/.test(low)?0.45:0.3);
+ if(/\b(always|never)\b/.test(low))warm=Math.max(0.1,warm-0.25);
+ return{warmth:Math.round(warm*100)/100,directness:Math.round(direct*100)/100,formality:Math.round(formal*100)/100};}
+function load(){try{var o=JSON.parse(localStorage.getItem(KEY)||'null');if(o&&Array.isArray(o.prints))return o;}catch(e){}return{prints:[]};}
+function save(o){try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
+/* ---- A29 landing preview ---- */
+var preview=document.createElement('div');preview.className='bv-preview';preview.id='bvPreview';preview.setAttribute('data-bv-feature','A29');
+preview.innerHTML='<div class="bv-pv-label">How they will first see it</div><span class="bv-bubble" id="bvBubble"></span>';
+var mirror=document.createElement('div');mirror.className='bv-mirror';mirror.id='bvMirror';mirror.setAttribute('data-bv-feature','A30');
+var fan=document.createElement('div');fan.id='bvFan';
+var hist=document.createElement('div');hist.className='bv-history';hist.id='bvHistory';hist.setAttribute('data-bv-feature','A32');hist.innerHTML='<span class="bv-h-label">Tone fingerprints \u2014 recent checks</span><div id="bvPrints"></div>';
+var anchor=ta.closest('section')||ta.parentNode;
+var btnP=ta.parentElement.querySelector('p'); /* paragraph holding the CTA link */
+function place(el,ref){if(ref&&ref.parentNode)ref.parentNode.insertBefore(el,ref);else ta.parentNode.appendChild(el);}
+place(preview,btnP);place(mirror,btnP);place(fan,btnP);place(hist,btnP);
+var bubble=document.getElementById('bvBubble');
+function firstSentence(t){var m=(t||'').trim().match(/^[^.!?]+[.!?]?/);return m?m[0].trim():'';}
+var currentPhrases=[],selected=null,previewBackup=null;
+function renderMirror(){var t=ta.value;currentPhrases=findPhrases(t);
+ if(!t.trim()){mirror.innerHTML='<span class="bv-m-label">Draft check \u2014 risky phrases washed warm</span><span style="color:#A08A93">Type above and any phrase that may land hot is washed here \u2014 tap it for gentler rewrites.</span>';return;}
+ var html=esc(t);currentPhrases.forEach(function(p,i){var e=esc(p.phrase);html=html.replace(e,'<mark class="bv-wash" data-bv-idx="'+i+'" title="'+esc(p.why)+'">'+e+'</mark>');});
+ mirror.innerHTML='<span class="bv-m-label">Draft check \u2014 risky phrases washed warm</span>'+html;
+ mirror.querySelectorAll('mark.bv-wash').forEach(function(mk){mk.addEventListener('click',function(){openFan(currentPhrases[+mk.getAttribute('data-bv-idx')],mk);});});}
+function render(){bubble.textContent=firstSentence(ta.value);renderMirror();}
+/* ---- A31 tone fan (rule-based rewrites \u2014 flagged) ---- */
+function rewrite(phrase,mode){var p=phrase;
+ if(mode==='Softer'){p=p.replace(/you always/i,'I have noticed this keeps happening').replace(/you never/i,'it sometimes feels as though this does not happen').replace(/\balways\b/i,'often').replace(/\bnever\b/i,'rarely').replace(/!/g,'.').replace(/\b[A-Z]{4,}\b/g,function(w){return w.charAt(0)+w.slice(1).toLowerCase();});if(p===phrase)p='please \u2014 '+phrase.replace(/!+$/,'');}
+ if(mode==='Clearer'){p=p.replace(/you always/i,'each time this happens,').replace(/you never/i,'when this does not happen,').replace(/!{2,}/g,'!');if(p===phrase)p=phrase.replace(/\s+/g,' ').trim();}
+ if(mode==='Shorter'){p=p.replace(/you always\s*/i,'').replace(/you never\s*/i,'').replace(/!{2,}/g,'!').split(/\s+/).slice(0,6).join(' ');if(!p)p=phrase.split(/\s+/)[0];}
+ return p;}
+function openFan(p,markEl){selected=p;fan.innerHTML='';if(!p)return;
+ var wrap=document.createElement('div');wrap.className='bv-fan';wrap.setAttribute('data-bv-feature','A31');
+ ['Softer','Clearer','Shorter'].forEach(function(mode){var b=document.createElement('button');b.type='button';b.className='bv-chip';b.setAttribute('data-bv-mode',mode);b.textContent=mode+': \u201c'+rewrite(p.phrase,mode)+'\u201d';
+  function prev(){if(previewBackup===null)previewBackup=ta.value;ta.value=ta.value.replace(p.phrase,rewrite(p.phrase,mode));bubble.textContent=firstSentence(ta.value);}
+  function unprev(){if(previewBackup!==null){ta.value=previewBackup;previewBackup=null;bubble.textContent=firstSentence(ta.value);}}
+  b.addEventListener('mouseenter',prev);b.addEventListener('mouseleave',unprev);
+  b.addEventListener('touchstart',function(){prev();},{passive:true});
+  b.addEventListener('click',function(){unprev();applyRewrite(p,mode);});
+  wrap.appendChild(b);});
+ fan.appendChild(wrap);var note=document.createElement('p');note.className='bv-fan-note';note.textContent='Rewrites are rule-based suggestions, not AI \u2014 hover or press to preview, tap to use one.';fan.appendChild(note);}
+function applyRewrite(p,mode){var nw=rewrite(p.phrase,mode);var old=ta.value;ta.value=old.replace(p.phrase,nw);ta.dispatchEvent(new Event('input',{bubbles:true}));render();record();return nw;}
+/* ---- A32 fingerprint strip ---- */
+function record(){var t=ta.value.trim();if(t.length<8)return null;var fp=fingerprint(t);var o=load();o.prints.push({text:t.slice(0,80),fp:fp,at:Date.now()});if(o.prints.length>12)o.prints=o.prints.slice(-12);save(o);renderPrints();return fp;}
+function bar(label,val,cls){return '<span class="bv-bar-w"><span class="bv-bar '+cls+'" style="height:'+Math.max(3,Math.round(val*30))+'px"></span>'+label+'</span>';}
+function renderPrints(){var host=document.getElementById('bvPrints');var o=load();host.innerHTML=o.prints.slice().reverse().map(function(p){return '<div class="bv-fp"><span class="bv-fp-text">'+esc(p.text)+'</span><span class="bv-bars">'+bar('Warm',p.fp.warmth,'')+bar('Direct',p.fp.directness,'b2')+bar('Formal',p.fp.formality,'b3')+'</span></div>';}).join('')||'<p style="color:#8A707C;font-size:.9rem;margin-top:6px">No checks yet \u2014 fingerprints appear here as you write.</p>';}
+var deb=null;ta.addEventListener('input',function(){render();clearTimeout(deb);deb=setTimeout(record,1200);});
+render();renderPrints();if(ta.value)record();
+window.__bv={product:'sayitright',features:{
+ preview:{update:render,text:function(){return bubble.textContent;}},
+ highlighter:{phrases:function(){return findPhrases(ta.value);},render:renderMirror},
+ fan:{open:function(){var ps=findPhrases(ta.value);if(ps.length)openFan(ps[0],null);return ps.length;},rewrite:rewrite,apply:function(mode){var ps=findPhrases(ta.value);return ps.length?applyRewrite(ps[0],mode||'Softer'):null;}},
+ fingerprint:{compute:fingerprint,record:record,list:function(){return load().prints;},render:renderPrints}
+}};
+})();
+</script>
+
 </body>
 </html>

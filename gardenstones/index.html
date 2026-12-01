@@ -3233,5 +3233,50 @@ window.FBKit=(function(){
 }catch(e){}})();
 </script>
 
+<style id="bv-style-gardenstones">
+/* BV G1 Gem Garden — G07 first bloom, G08 pollinator, G09 dew (display only) */
+#bv-bed-gardenstones{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;min-height:54px;margin:4px auto;max-width:500px;width:100%;padding:8px 12px;border-radius:14px;background:linear-gradient(180deg,rgba(90,60,25,.25),rgba(43,26,10,.55));border-top:2px solid rgba(255,255,255,.12)}
+.bv-flower{position:relative;width:44px;height:44px;flex:none}
+.bv-flower svg{width:100%;height:100%;overflow:visible}
+.bv-flower .bv-petal{transform-origin:22px 24px;transform:scale(.15);opacity:.25;transition:transform .9s cubic-bezier(.2,1.4,.3,1),opacity .6s}
+.bv-flower.bv-open .bv-petal{transform:scale(1);opacity:1}
+.bv-flower.bv-blooming .bv-petal{animation:bvBloom 1.6s ease-out both}
+@keyframes bvBloom{0%{transform:scale(.1) rotate(-30deg);opacity:.2}60%{transform:scale(1.25) rotate(8deg);opacity:1}100%{transform:scale(1)}}
+#bv-bee-gardenstones{position:absolute;width:30px;height:30px;z-index:8;pointer-events:none;left:12px;top:8px;transition:left 1.2s ease,top 1.2s ease}
+.bv-dew{position:absolute;left:18%;top:12%;width:38%;height:30%;border-radius:50%;pointer-events:none;z-index:4;background:radial-gradient(ellipse at 30% 30%,rgba(255,255,255,.98),rgba(255,255,255,.25) 55%,transparent 75%);animation:bvDewRoll .45s ease-out both}
+@keyframes bvDewRoll{0%{transform:translate(-8px,0) scale(.6);opacity:0}35%{opacity:1}100%{transform:translate(12px,3px) scale(1.05);opacity:0}}
+@media (prefers-reduced-motion:reduce){.bv-flower .bv-petal{transition:none}.bv-dew{animation:none}#bv-bee-gardenstones{transition:none}}
+</style>
+<script id="bv-script-gardenstones">
+(function(){'use strict';
+var RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+var KEY='gardenstones.bv.v1';
+var strip=document.getElementById('gardenStrip'), board=document.getElementById('board'); if(!strip||!board) return;
+var bed=document.createElement('div'); bed.id='bv-bed-gardenstones'; bed.setAttribute('aria-label','First Bloom portrait bed');
+strip.parentNode.insertBefore(bed,strip.nextSibling);
+function load(){ try{return JSON.parse(localStorage.getItem(KEY))||{};}catch(e){return{};} }
+function save(d){ try{localStorage.setItem(KEY,JSON.stringify(d));}catch(e){} }
+function levelNum(){ var t=(document.getElementById('levelLabel')||{}).textContent||''; var m=t.match(/(\d+)/); return m?parseInt(m[1],10):1; }
+function areaFor(lvl){ return 'Area '+Math.ceil(lvl/5)+' (levels '+((Math.ceil(lvl/5)-1)*5+1)+'–'+(Math.ceil(lvl/5)*5)+')'; } /* areas mapped to 5-level groups — the game has Circle Levels, no distinct areas */
+var COLORS=['#ff5d8f','#ffb703','#8338ec','#2ec4b6','#ff6700','#4361ee'];
+function flowerEl(area,stars,bloom){ var d=document.createElement('div'); d.className='bv-flower'+(bloom?' bv-blooming':' bv-open'); d.dataset.bvArea=area; d.title=area+' — '+stars+' star'+(stars===1?'':'s');
+ var col=COLORS[(area.length+stars)%COLORS.length]; var petals=''; var n=Math.max(1,Math.min(3,stars)); /* one petal opens per star, up to the 3-star scale, shown across 3 petal groups */
+ for(var i=0;i<6;i++){ var on=i< n*2; petals+='<ellipse class="bv-petal" cx="22" cy="13" rx="6" ry="10" fill="'+(on?col:'#5a6b5a')+'" transform="rotate('+(i*60)+' 22 24)" style="transition-delay:'+(i*110)+'ms;'+(on?'':'opacity:.25;transform:scale(.3)')+'"/>'; }
+ d.innerHTML='<svg viewBox="0 0 44 44"><line x1="22" y1="26" x2="22" y2="42" stroke="#2e7d32" stroke-width="3"/>'+petals+'<circle cx="22" cy="24" r="5" fill="#ffe66d"/></svg>'; return d; }
+function renderBed(bloomArea){ bed.innerHTML=''; var data=load(); Object.keys(data).sort().forEach(function(a){ bed.appendChild(flowerEl(a,data[a], a===bloomArea)); }); if(!bed.children.length){ bed.innerHTML='<span style="font-size:12px;color:var(--muted)">🌱 First Bloom portraits will grow here as you finish areas.</span>'; } }
+renderBed(null);
+function award(area,stars){ area=area||areaFor(levelNum()); stars=Math.max(1,Math.min(3,stars||2)); var data=load(); var isNew=!data[area]; data[area]=Math.max(data[area]||0,stars); save(data); renderBed(isNew?area:null); pollinatorFly(); return {area:area,stars:data[area],isNew:isNew}; }
+/* G08 pollinator */
+var bee=document.createElement('div'); bee.id='bv-bee-gardenstones'; bee.innerHTML='<svg viewBox="0 0 30 30"><ellipse cx="15" cy="17" rx="8" ry="6" fill="#ffd94d"/><path d="M11 12 Q8 4 14 6 M19 12 Q22 4 16 6" stroke="#fff" fill="rgba(255,255,255,.7)"/><circle cx="21" cy="15" r="1.6" fill="#222"/></svg>'; strip.style.position='relative'; strip.appendChild(bee);
+function pollinatorFly(){ var target=bed.lastElementChild||strip; var sr=strip.getBoundingClientRect(),tr=target.getBoundingClientRect(); bee.style.left=Math.max(4,(tr.left-sr.left+10))+'px'; bee.style.top='2px'; if(!RM&&bee.animate){ bee.animate([{transform:'translate(0,0)'},{transform:'translate(14px,-6px)'},{transform:'translate(14px,8px)'},{transform:'translate(0,12px)'},{transform:'translate(0,0)'}],{duration:1100,delay:RM?0:900}); } setTimeout(function(){ bee.style.left='12px'; bee.style.top='8px'; },RM?100:2300); }
+/* Win hook: results overlay appearing = a completed round/area finish */
+var lastOv=true; setInterval(function(){ var ov=document.getElementById('overlay'); var vis=!!(ov&&!ov.hidden); if(vis&&!lastOv){ var mv=parseInt((document.getElementById('moves')||{}).textContent,10); var stars=isNaN(mv)?2:(mv>=10?3:mv>=4?2:1); award(null,stars); } lastOv=vis; },700);
+/* G09 dew on matched gems */
+function dew(cell){ if(!cell||cell.querySelector('.bv-dew')) return; var s=document.createElement('span'); s.className='bv-dew'; cell.appendChild(s); setTimeout(function(){ if(s.parentNode) s.parentNode.removeChild(s); },RM?60:500); }
+new MutationObserver(function(muts){ muts.forEach(function(mu){ if(mu.type==='attributes'&&mu.target.classList&&mu.target.classList.contains('matched')) dew(mu.target); }); }).observe(board,{subtree:true,attributes:true,attributeFilter:['class']});
+window.__bv={product:'gardenstones',features:{firstBloom:{play:function(){return award();},award:award,el:bed,areaFor:areaFor},pollinator:{play:pollinatorFly,el:bee},dew:{play:function(){ var c=board.querySelector('.cell.filled')||board.querySelector('.cell'); dew(c); return c; },el:board}}};
+})();
+</script>
+
 </body>
 </html>

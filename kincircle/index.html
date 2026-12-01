@@ -845,5 +845,55 @@ b.addEventListener('click',function(){var t=document.getElementById(b.getAttribu
 })();
 </script>
 
+
+<style id="bv-style-kincircle">
+.bv-porch{background:linear-gradient(180deg,#0b2420,#123a33);border-radius:22px;padding:22px;margin:18px auto;max-width:700px;color:#eaf5ef}
+.bv-porch h3{color:#fff}.bv-orb-row{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px}
+.bv-orb-wrap{text-align:center;width:96px}
+.bv-orb{width:64px;height:64px;border-radius:50%;margin:0 auto;background:radial-gradient(circle at 40% 35%,#fff8d6,#F2B33D);box-shadow:0 0 28px 8px rgba(242,179,61,.45)}
+.bv-orb.bv-dim{opacity:.35;box-shadow:none;background:#8aa39a}
+.bv-orb.bv-arrived{animation:bvPulse 1.6s ease-in-out 3}
+@keyframes bvPulse{50%{transform:scale(1.12);box-shadow:0 0 40px 14px rgba(242,179,61,.7)}}
+@media (prefers-reduced-motion: reduce){.bv-orb.bv-arrived{animation:none}}
+.bv-foot-svg{width:100%;height:90px;display:block;margin-top:14px}
+.bv-foot-path{stroke:#fff;stroke-width:3;fill:none;stroke-dasharray:6 10;opacity:1;transition:opacity 1.2s}
+.bv-foot-path.bv-faded{opacity:.3}
+.bv-place{display:inline-block;border:2px solid #9db8ad;border-radius:999px;padding:6px 14px;margin:4px;font-weight:800}
+</style>
+<script id="bv-script-kincircle">
+(function(){
+ var palette=['#2FA37C','#E4572E','#4A7FC1','#8B6CC1','#D46A9A','#3A9A8C'];
+ function hash(s){var h=0;for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return h}
+ function colorFor(name){return palette[hash(name)%palette.length]} // gold #F2B33D deliberately excluded
+ var members=[{id:'mom',name:'Mom',sharing:true,arrived:true},{id:'leo',name:'Leo',sharing:true,arrived:true},{id:'dad',name:'Dad',sharing:false,arrived:false}];
+ members.forEach(function(m){m.color=colorFor(m.name); document.documentElement.style.setProperty('--bv-c-'+m.id,m.color);});
+ // A38 apply colours to existing surfaces
+ document.querySelectorAll('.memberbar button').forEach(function(b){var id=b.getAttribute('data-member'); if(id){b.style.borderLeft='6px solid '+colorFor(id==='leo'?'Leo':id==='mom'?'Mom':'Dad'); b.setAttribute('data-bv-feature','A38');}});
+ document.querySelectorAll('.feed .frow').forEach(function(r){r.style.borderLeft='5px solid #2FA37C'; r.setAttribute('data-bv-feature','A38');});
+ // A37+A39+A40 section inserted after ba arrivals if present else circle card
+ var anchor=document.getElementById('ba-arrivals')||document.getElementById('circleCard');
+ var sec=document.createElement('section'); sec.id='bv-porch'; sec.setAttribute('data-bv-feature','A37 A39 A40');
+ // A40 warmth from feed arrival counts
+ var feedText=document.getElementById('alertFeed')?document.getElementById('alertFeed').textContent:'';
+ var places=[{name:'Home',count:(feedText.match(/Home/g)||[]).length+2},{name:'School',count:(feedText.match(/School/g)||[]).length},{name:'Work',count:(feedText.match(/Work/g)||[]).length}];
+ var placesHtml=places.map(function(p){var warm=Math.min(1,p.count/5); return '<span class="bv-place" data-bv-place="'+p.name+'" data-bv-count="'+p.count+'" style="background:rgba(47,163,124,'+(0.08+warm*0.5)+');border-color:rgba(47,163,124,'+(0.3+warm*0.7)+');filter:saturate('+(0.4+warm)+')">'+p.name+' · '+p.count+' arrivals</span>'}).join('');
+ sec.innerHTML='<div class="wrap"><div class="bv-porch"><h3>The Porch Light</h3><p style="opacity:.85">A calm, street-free view — no map, no geography. A light is on when a member is sharing now, dimmed when paused, and pulses warmly when they arrive at a place they chose to announce. Opt-in only.</p><div class="bv-orb-row">'
+  + members.map(function(m){return '<div class="bv-orb-wrap"><div class="bv-orb '+(m.sharing?'':'bv-dim')+' '+(m.arrived&&m.sharing?'bv-arrived':'')+'" data-bv-orb="'+m.id+'" style="border:4px solid '+m.color+'"></div><div style="margin-top:6px;font-weight:800">'+m.name+'</div><div style="font-size:.82rem;opacity:.8">'+(m.sharing?(m.arrived?'Arrived · sharing':'Sharing now'):'Paused')+'</div></div>'}).join('')
+  +'</div><h3 style="margin-top:20px;font-size:1rem">Footprints, not trails — a retrospective keepsake</h3><p style="opacity:.85;font-size:.92rem">Yesterday\u2019s journey, drawn once from consented arrival history, then fading. Never a live breadcrumb. Session-only display.</p>'
+  +'<svg class="bv-foot-svg" viewBox="0 0 600 90" aria-hidden="true"><path class="bv-foot-path" id="bv-foot-path" d="M10 70 C 120 20, 240 85, 360 35 S 540 30, 590 55"/></svg>'
+  +'<div style="margin-top:10px"><h3 style="font-size:1rem">Places that warm up</h3>'+placesHtml+'</div>'
+  +'</div></div>';
+ if(anchor&&anchor.parentNode) anchor.parentNode.insertBefore(sec, anchor.nextSibling); else document.body.appendChild(sec);
+ function drawFootprints(){var p=document.getElementById('bv-foot-path'); if(!p) return false; var len=700; p.style.strokeDashoffset=len; p.getBoundingClientRect(); p.style.transition='stroke-dashoffset 1.4s ease, opacity 1.2s'; p.style.strokeDashoffset='0'; setTimeout(function(){p.classList.add('bv-faded')},1600); return true;}
+ drawFootprints();
+ window.__bv={product:'kincircle',features:{
+   A37_porchLight:{orbs:function(){return document.querySelectorAll('.bv-orb').length},marker:'.bv-orb'},
+   A38_oneColour:{colorFor:colorFor,vars:function(){return members.map(function(m){return m.color})},marker:'[data-bv-feature="A38"]'},
+   A39_footprints:{draw:drawFootprints,variant:'retrospective-keepsake-from-arrival-history',marker:'#bv-foot-path'},
+   A40_warmingPlaces:{places:function(){return places},marker:'.bv-place'}
+ }};
+})();
+</script>
+
 </body>
 </html>

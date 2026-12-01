@@ -2343,5 +2343,67 @@ render();
 })();
 </script>
 
+<style id="bv-style-longshotridge">
+.bv-wrap{position:absolute;inset:0;pointer-events:none;z-index:40;overflow:hidden}
+.bv-canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+@media (prefers-reduced-motion: reduce){.bv-anim{animation:none!important;transition:none!important}}
+
+#bv-ls-ui{position:absolute;top:6px;left:6px;z-index:60;pointer-events:auto}
+#bv-ls-ui button{font:700 10px system-ui;padding:5px 8px;border-radius:999px;border:1px solid #d4af37;background:#1a1408;color:#ffe9a8;cursor:pointer}
+#bv-ls-note{position:absolute;inset:8px;z-index:61;background:#f5edd6;color:#2b2118;border-radius:10px;padding:12px;display:none;pointer-events:auto;font-family:Georgia,serif;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+#bv-ls-note.open{display:block}
+.bv-ride{position:absolute;inset:0;z-index:55;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.bv-ring{width:90px;height:90px;border-radius:50%;border:4px solid #ffd94d;box-shadow:0 0 30px #ffd94d;animation:bvRing 1.2s ease-out}
+@keyframes bvRing{from{transform:scale(.3);opacity:1}to{transform:scale(1.6);opacity:0}}
+</style>
+<script id="bv-script-longshotridge">
+
+(function(){'use strict';
+var RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+var KEY='longshotridge.bv.v1'; var st={sketches:0,mission:1,phase:'morning'};
+try{var s=JSON.parse(localStorage.getItem(KEY)||'{}'); if(s){st.sketches=s.sketches||0; st.mission=s.mission||1;}}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(st));}catch(e){}}
+var cvEl=document.getElementById('cv'); var host=cvEl?cvEl.parentElement:document.body;
+if(host&&getComputedStyle(host).position==='static')host.style.position='relative';
+var ov=document.createElement('div'); ov.className='bv-wrap'; ov.id='bv-ls-wrap'; host.appendChild(ov);
+var F={rideCount:0,rideActive:false,angle:0,qualifying:0,birds:0,phase:'morning',sway:0,steady:false,desat:0.35};
+// G37 phase by mission
+function setPhase(m){st.mission=m||st.mission; F.phase=st.mission<=2?'morning':(st.mission<=5?'golden':'dusk'); ov.dataset.bvPhase=F.phase;
+ ov.style.background=F.phase==='dusk'?'linear-gradient(180deg,rgba(255,120,40,.14),transparent 55%)':(F.phase==='golden'?'linear-gradient(180deg,rgba(255,190,60,.10),transparent 55%)':'linear-gradient(180deg,rgba(140,190,255,.06),transparent 55%)'); return F.phase;}
+setPhase(st.mission);
+// secondary motion layer
+var mc=document.createElement('canvas'); mc.className='bv-canvas'; ov.appendChild(mc); var mx=mc.getContext('2d'); var t0=Date.now();
+function frame(){var r=host.getBoundingClientRect(); if(mc.width!==Math.round(r.width)){mc.width=Math.round(r.width||390);mc.height=Math.round(r.height||500);}
+ mx.clearRect(0,0,mc.width,mc.height); var t=(Date.now()-t0)/1000;
+ // mist bands + pine sway ticks + water glint
+ mx.fillStyle='rgba(255,255,255,0.05)'; for(var i=0;i<3;i++){var y=mc.height*0.25+i*30+Math.sin(t*0.3+i)*6; mx.fillRect((Math.sin(t*0.1+i)*20),y,mc.width,10);}
+ mx.strokeStyle='rgba(30,80,40,0.35)'; for(var j=0;j<8;j++){var x=j*mc.width/8+Math.sin(t+j)*3; mx.beginPath();mx.moveTo(x,mc.height);mx.lineTo(x+Math.sin(t*0.8+j)*5,mc.height-28);mx.stroke();}
+ mx.fillStyle='rgba(255,230,150,'+(0.25+0.2*Math.sin(t*2))+')'; mx.fillRect(mc.width*0.7,mc.height*0.72,26,3);
+ if(F.birds>0){mx.fillStyle='rgba(20,20,20,0.7)'; for(var b=0;b<5;b++){mx.fillRect(mc.width*0.3+b*14+((Date.now()-F.birdT)/40), mc.height*0.2-b*4,6,2);}}
+ requestAnimationFrame(frame);} requestAnimationFrame(frame);
+function fire(){F.birds=5; F.birdT=Date.now(); setTimeout(function(){F.birds=0;},1500); return 'flushed';}
+// G36 bullet ride: quality score display-side
+function quality(o){o=o||{}; return (o.distance||0)/1000 + (o.wind||0)/10 + (o.moving?0.5:0);}
+function ride(o){var q=quality(o); F.qualifying++; var capped=(F.qualifying%5===1); var play=q>=0.8&&capped;
+ if(!play) return {played:false,quality:q,reason:q<0.8?'below-threshold':'cap-1-in-5'};
+ F.rideActive=true; F.rideCount++; F.angle=(F.rideCount%3);
+ var el=document.createElement('div'); el.className='bv-ride'; el.dataset.bvRide=F.angle; el.innerHTML='<div class="bv-ring"></div>'; ov.appendChild(el);
+ ov.dataset.bvRide='angle-'+F.angle; setTimeout(function(){el.remove();F.rideActive=false;},RM?100:1200); return {played:true,quality:q,angle:F.angle,duration:1.2};}
+// G38 breath sway
+function sway(hold){F.steady=!!hold; F.sway=hold?0:1; F.desat=hold?0:0.35; ov.dataset.bvSway=hold?'steady':'swaying';
+ if(cvEl)cvEl.style.filter=hold?'saturate(1)':'saturate(0.65)';
+ var scope=document.querySelector('[class*="scope"],[id*="scope"]'); if(scope)scope.style.transform=hold?'none':'translate(1px,1px)';
+ return {sway:F.sway,steady:F.steady,settleSeconds:1.5,desat:F.desat};}
+// G39 notebook
+var ui=document.createElement('div'); ui.id='bv-ls-ui'; ui.innerHTML='<button id="bv-ls-open">Field Notebook</button>'; host.appendChild(ui);
+var note=document.createElement('div'); note.id='bv-ls-note'; note.innerHTML='<h3 style="margin:0 0 6px">Field Notebook — Mission <span id="bv-ls-m"></span></h3><svg viewBox="0 0 300 90" width="100%"><path d="M0 70 L60 40 L120 55 L180 25 L240 45 L300 30" fill="none" stroke="#5a4632" stroke-width="2" stroke-linecap="round"/><circle cx="180" cy="25" r="12" fill="none" stroke="#b33" stroke-width="2"/><text x="196" y="28" font-size="10" fill="#5a4632">target zone</text></svg><p id="bv-ls-wind" style="font-style:italic">Wind: light crosswind from the west — hold a touch left.</p><p id="bv-ls-details"></p><button id="bv-ls-close">Close</button>'; host.appendChild(note);
+function renderNote(){document.getElementById('bv-ls-m').textContent=st.mission; var d=['ridge profile sketched','pine cluster marked','water glint noted','mist line added','bird flight path drawn','dusk shadow noted']; document.getElementById('bv-ls-details').textContent='Sketch details ('+st.sketches+'): '+d.slice(0,Math.min(d.length,st.sketches)).join(' · ');}
+ui.querySelector('#bv-ls-open').addEventListener('click',function(){renderNote();note.classList.add('open');});
+note.addEventListener('click',function(e){if(e.target.id==='bv-ls-close')note.classList.remove('open');});
+function completeMission(){st.sketches++; st.mission++; save(); setPhase(st.mission); renderNote(); return {sketches:st.sketches,mission:st.mission,phase:F.phase};}
+window.__bv={product:'longshotridge',features:{ride:{trigger:ride,quality:quality,state:function(){return F;}},diorama:{setPhase:setPhase,fire:fire,state:function(){return F.phase;}},breath:{set:sway,state:function(){return {sway:F.sway,steady:F.steady};}},notebook:{complete:completeMission,open:function(){renderNote();note.classList.add('open');return st;},state:function(){return st;}}},state:function(){return {F:F,st:st,key:KEY};}};
+})();
+
+</script>
 </body>
 </html>
