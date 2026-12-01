@@ -193,6 +193,43 @@ body.pc-playing:not(.pc-paused) #pcBomb{display:block}
 #gameCanvas{box-shadow:0 12px 32px rgba(0,0,0,.5),0 0 24px rgba(76,201,240,.18)}
 .header-chip,.hud .stat{box-shadow:0 3px 10px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.16)}
 </style>
+<style id="fb-kit-style">
+/* ===== FB UI KIT v1 (Wave 1, 2026-12-01) ===== */
+:root{--fb-accent:#ffb703;--fb-on-accent:#241a02;
+--fb-motion:180ms cubic-bezier(.2,.9,.25,1.2);--fb-motion-slow:280ms cubic-bezier(.2,.9,.25,1)}
+.fb-press{transition:transform var(--fb-motion),filter var(--fb-motion)}
+.fb-press.fb-down,.fb-press:active{transform:scale(.96);filter:brightness(1.07)}
+.fb-live{outline:3px solid var(--fb-accent)!important;outline-offset:2px;filter:brightness(1.14)}
+.fb-ring{--fb-ring-pct:0;position:relative;width:56px;height:56px;border-radius:50%;flex:none;background:conic-gradient(var(--fb-accent) calc(var(--fb-ring-pct)*1%),rgba(127,127,127,.28) 0)}
+.fb-ring::after{content:attr(data-fb-ring-label);position:absolute;inset:5px;border-radius:50%;background:rgba(20,16,8,.88);color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;text-align:center;line-height:1.1}
+.fb-today{display:flex;align-items:center;gap:10px;justify-content:center;margin:12px 0 4px}
+.fb-today-cap{font-size:.85rem;font-weight:700;opacity:.9;text-align:left;line-height:1.3}
+.fb-today-cap span{font-weight:500;opacity:.75}
+/* Pattern 2 — hero start: biggest on screen, >=64px, pill, full width of its card */
+#startGateBtn{min-height:64px;width:100%;font-size:1.25rem;border-radius:999px}
+@media (prefers-reduced-motion:reduce){.fb-press{transition:none}.fb-press.fb-down,.fb-press:active{transform:none}}
+</style>
+<style id="fb-inst-style">
+/* ===== Instructions toggle (2026-12-01 standard) ===== */
+body.fb-noinst #teachToast{display:none!important}
+.fb-inst-btn{cursor:pointer;font:inherit}
+</style>
+<style id="fb-sensory-style">
+/* ===== Sensory standards (2026-12-01): vivid, shine, twinkle, soft corners ===== */
+/* Brightness — a gentle vivid lift on the game canvas, never murky */
+canvas{filter:saturate(1.12) brightness(1.04) contrast(1.03)}
+/* Soft corners — canvas and menu cards on the kit radius scale */
+canvas{border-radius:20px}
+#overlayCard,.overlay-card,.ov-card,.pc-sheet,.pc-card,.pc-menu-card,.menu-card,.sheet{border-radius:20px}
+/* Immersive shine — a top gloss line on menu cards */
+#overlayCard,.overlay-card,.ov-card,.pc-sheet,.pc-card,.pc-menu-card,.menu-card,.sheet{box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 18px 48px rgba(0,0,0,.45)}
+/* Twinkle — subtle sparkle over the start screen; still under reduced motion */
+#overlay::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.45;
+background-image:radial-gradient(2px 2px at 18% 26%,rgba(255,255,255,.95),rgba(255,255,255,0) 60%),radial-gradient(1.6px 1.6px at 74% 18%,rgba(255,244,200,.9),rgba(255,244,200,0) 60%),radial-gradient(2.2px 2.2px at 86% 62%,rgba(255,255,255,.85),rgba(255,255,255,0) 60%),radial-gradient(1.5px 1.5px at 34% 78%,rgba(255,244,200,.85),rgba(255,244,200,0) 60%),radial-gradient(1.8px 1.8px at 58% 42%,rgba(255,255,255,.8),rgba(255,255,255,0) 60%),radial-gradient(1.4px 1.4px at 8% 58%,rgba(255,255,255,.8),rgba(255,255,255,0) 60%);
+animation:fbTwinkle 2.8s ease-in-out infinite alternate}
+@keyframes fbTwinkle{from{opacity:.22}to{opacity:.55}}
+@media (prefers-reduced-motion:reduce){#overlay::before{animation:none;opacity:.3}}
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -5040,6 +5077,86 @@ if (typeof module !== 'undefined' && module.exports){
     stick.addEventListener('lostpointercapture',function(e){ endStick(e,'pointercancel'); });
   }
 })();
+</script>
+<script id="fb-kit-script">
+/* ===== FB UI KIT v1 helpers (inlined from ui-kit/fb-ui-kit.js) ===== */
+window.FBKit=(function(){
+  function pressFeedback(sel){document.querySelectorAll(sel).forEach(function(el){
+    if(el.dataset.fbPress)return;el.dataset.fbPress='1';el.classList.add('fb-press');
+    el.addEventListener('pointerdown',function(){el.classList.add('fb-down')},{passive:true});
+    ['pointerup','pointerleave','pointercancel'].forEach(function(ev){el.addEventListener(ev,function(){el.classList.remove('fb-down')},{passive:true});});});}
+  function liveGlow(el){if(!el||el.dataset.fbGlow)return;el.dataset.fbGlow='1';
+    var on=function(){el.classList.add('fb-live')},off=function(){el.classList.remove('fb-live')};
+    el.addEventListener('pointerdown',on,{passive:true});el.addEventListener('touchstart',on,{passive:true});
+    ['pointerup','pointerleave','pointercancel','touchend','touchcancel'].forEach(function(ev){el.addEventListener(ev,off,{passive:true});});}
+  function setRing(el,done,goal,label){if(!el)return;var pct=goal>0?Math.round(100*Math.min(1,done/goal)):0;
+    el.style.setProperty('--fb-ring-pct',pct);el.setAttribute('data-fb-ring-label',label||(done+'/'+goal));}
+  function store(key){var d={};try{d=JSON.parse(localStorage.getItem(key)||'{}')||{}}catch(e){}
+    return{get:function(){return d},set:function(p){for(var k in p)d[k]=p[k];try{localStorage.setItem(key,JSON.stringify(d))}catch(e){}}}};
+  function todayKey(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+  function shareText(text){var p={title:document.title,text:text,url:location.href};
+    if(navigator.share){navigator.share(p).catch(function(){});return'native';}
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text+' '+p.url).catch(function(){});return'copied';}
+    return'unavailable';}
+  return{pressFeedback:pressFeedback,liveGlow:liveGlow,setRing:setRing,store:store,todayKey:todayKey,shareText:shareText};
+})();
+
+/* skypatrol Wave 1 — Patterns 1, 2, 5, 7, 8, 17 (additive listeners only) */
+(function(){try{
+  var PRESS='.btn';
+  var GLOW_IDS=["pcStick", "pcBomb"], GLOW_CLS=[];
+  var store=FBKit.store('skypatrol.fbkit.v1');
+  function plays(){var d=store.get();return d.day===FBKit.todayKey()?(d.plays||0):0;}
+  function draw(){var r=document.getElementById('fbTodayRing');if(r)FBKit.setRing(r,plays(),3);}
+  function bump(){store.set({day:FBKit.todayKey(),plays:plays()+1});draw();}
+  function wire(){
+    FBKit.pressFeedback(PRESS);
+    GLOW_IDS.forEach(function(id){FBKit.liveGlow(document.getElementById(id));});
+    GLOW_CLS.forEach(function(sel){document.querySelectorAll(sel).forEach(function(el){FBKit.liveGlow(el);});});
+    var hero=document.getElementById('startGateBtn');
+    if(hero){
+      if(!document.getElementById('fbTodayRow')&&hero.parentNode){
+        var row=document.createElement('div');row.className='fb-today';row.id='fbTodayRow';
+        row.innerHTML='<div class="fb-ring" id="fbTodayRing" data-fb-ring-label="0/3"></div><div class="fb-today-cap">Today\u2019s plays<br><span>Goal: 3 rounds</span></div>';
+        hero.parentNode.insertBefore(row,hero);draw();
+      }
+      if(!hero.dataset.fbCount){hero.dataset.fbCount='1';hero.addEventListener('click',bump);}
+    }
+  }
+  wire();
+  var mo=new MutationObserver(function(){wire();});
+  mo.observe(document.documentElement,{childList:true,subtree:true});
+  setTimeout(function(){mo.disconnect();},15000);
+}catch(e){}})();
+</script>
+<script id="fb-inst-script">
+/* skypatrol — Instructions On/Off toggle: pause-menu switch for teaching
+   toasts/hints. OFF suppresses unsolicited instruction overlays only;
+   the How to Play page stays in the menu. Persisted per game. */
+(function(){try{
+  var KEY='skypatrol.instructions.v1';
+  function isOff(){try{return localStorage.getItem(KEY)==='off';}catch(e){return false;}}
+  function apply(){document.body.classList.toggle('fb-noinst',isOff());}
+  function label(b){b.textContent='\uD83E\uDDED Instructions: '+(isOff()?'Off':'On');}
+  apply();
+  function wire(){
+    if(document.getElementById('fbInstBtn'))return;
+    var box=document.querySelector('#pauseOverlay .overlay-card')||document.querySelector('#pauseOverlay');
+    if(!box)return;
+    var b=document.createElement('button');b.type='button';b.id='fbInstBtn';
+    b.className=('fb-inst-btn btn').trim();
+    label(b);
+    b.addEventListener('click',function(){
+      try{localStorage.setItem(KEY,isOff()?'on':'off');}catch(e){}
+      apply();label(b);
+    });
+    box.appendChild(b);
+  }
+  wire();
+  var mo=new MutationObserver(function(){wire();});
+  mo.observe(document.documentElement,{childList:true,subtree:true});
+  setTimeout(function(){mo.disconnect();},20000);
+}catch(e){}})();
 </script>
 </body>
 </html>
