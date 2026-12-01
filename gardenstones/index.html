@@ -494,7 +494,7 @@ body.dusk{background-image:
     <p><b>Rare Bloom:</b> about 1 cascade in 50 turns golden — a golden flower joins your garden and pays a big Petal bonus with its own special chime. Big cascades (chain 4+) ring a soft wind-chime arpeggio.</p>
     <p><b>Petals</b> are earned from every match and banked <b>forever — they never reset</b>. Each patch gives you 30 moves (35 with the Extra Moves Charm); when they run out, the garden simply replants a fresh set — your score, flowers and Petals keep counting. Play as long as you like — there are no lives, no timers and no energy, ever. Undo and hints are always free.</p>
     <p><b>The Garden Shop</b> sells real help with Petals: the Extra Moves Charm, Bloom Bombs that clear a whole color, Reroll tokens that reshuffle the board, and Undo tokens that take back your last swap.</p>
-    <p><b>Challenge a friend:</b> share your score and they play the <i>exact same board</i> you started from. The 🗓️ <b>Daily</b> board is one seeded garden per day, the same for everyone — finish it on back-to-back days to build your streak.</p>
+    <p><b>Challenge a friend:</b> share your score and they play the <i>exact same board</i> you started from. The 🗓️ <b>Daily</b> board is one seeded garden per day, the same for everyone — finish it whenever you visit to grow your streak — it never resets, and a missed day costs nothing.</p>
     <p><b>After 6 PM</b> your garden slips into dusk — the light warms and the fireflies come out.</p>
   </div>
 
@@ -576,6 +576,7 @@ body.dusk{background-image:
   <div class="start-card">
     <div class="start-logo">🌸 Garden<span>Stones</span></div>
     <p><b>Free to play</b> — no timers, no failing.</p>
+    <p id="gardenTodayLine">🌸 <b>Your garden today:</b> a gentle moment is waiting.</p>
     <button type="button" id="startBtn">Start playing</button>
   </div>
 </div>
@@ -2345,8 +2346,12 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var key = dateKeyLocal(new Date());
     var prev = save.daily.results[key];
     if (!prev){
-      var y = dateKeyLocal(new Date(Date.now() - 86400000));
-      save.daily.streak = (save.daily.lastKey === y) ? save.daily.streak + 1 : 1;
+      /* COZY CONTRACT (§10.1 + Daily Habit Standard): the Garden streak NEVER
+         resets and is never loss-framed. Each new day a Daily board is finished
+         simply grows it by one, however long the gap — a missed day costs
+         nothing, ever. (Deliberately unlike the other games' grace-day rule:
+         for Garden, no streak loss is absolute.) */
+      save.daily.streak = (save.daily.streak|0) + 1;
       save.daily.lastKey = key;
     }
     if (!prev || round.score > prev.score)
@@ -2559,6 +2564,25 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       attemptSwap(selected[0], selected[1], cell[0], cell[1]);
     } else { selected = cell; sfx('select'); renderBoard(); }
   });
+
+  /* Daily habit layer — "Your garden today": one gentle, date-seeded goal on
+     the start screen. Display only: nothing is tracked, timed or failed, and
+     missing it costs nothing (cozy contract). Same goal all day, everyone. */
+  var GARDEN_TODAY_GOALS = [
+    'plant 3 flowers, at your own pace.',
+    'make one chain of matches — no rush at all.',
+    'try today\'s Daily board — the same gentle garden for everyone.',
+    'grow your score by 200 points, whenever you like.',
+    'match a golden stone if one sparkles by.',
+    'play for two quiet minutes, just for the blooms.',
+    'tap a free hint and watch what blooms.'
+  ];
+  function gardenTodayGoal(){
+    var seed = seedFromString(THEME.saveKey + ':today:' + dateKeyLocal(new Date()));
+    return GARDEN_TODAY_GOALS[seed % GARDEN_TODAY_GOALS.length];
+  }
+  var gtl = document.getElementById('gardenTodayLine');
+  if (gtl) gtl.innerHTML = '🌸 <b>Your garden today:</b> ' + gardenTodayGoal();
 
   document.getElementById('startGate').hidden = false;
   document.getElementById('startBtn').addEventListener('click', function(){
