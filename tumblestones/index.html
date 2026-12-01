@@ -455,6 +455,16 @@ body{background-image:
 @keyframes gsHeroSweep{0%{background-position:130% 0;}55%,100%{background-position:-130% 0;}}
 #startBtn{background-image:linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.03) 46%,rgba(0,0,0,.10));box-shadow:0 6px 18px rgba(244,185,66,.5),0 12px 26px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.40);}
 @media (prefers-reduced-motion: reduce){.start-card .start-emoji::after{animation:none;}}
+/* --- Quarry Album (Wave 2) --- */
+#board.golden-quarry-frame{border:3px solid #f5b921 !important;box-shadow:0 0 0 2px #ffe97a,0 0 26px rgba(255,217,77,.55),0 18px 38px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.10) !important;}
+#albumToast{position:absolute;left:50%;bottom:160px;transform:translateX(-50%);z-index:41;background:rgba(10,12,24,.94);color:#ffe97a;font-size:15px;font-weight:800;padding:10px 18px;border-radius:999px;border:2px solid #f5b921;pointer-events:none;text-align:center;max-width:88%;box-shadow:0 6px 18px rgba(0,0,0,.4);}
+.album-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0;}
+.album-slot{border-radius:12px;padding:12px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);}
+.album-slot.filled{border-color:#f5b921;background:linear-gradient(135deg,rgba(255,233,122,.22),rgba(245,185,33,.10));color:var(--ink);}
+.album-slot.empty{opacity:.55;filter:grayscale(1);}
+.album-slot .album-icon{font-size:26px;display:block;margin-bottom:4px;}
+.album-slot .album-name{font-weight:800;display:block;}
+.album-slot .album-date,.album-slot .album-hint{font-size:12px;color:var(--muted);display:block;margin-top:2px;}
 </style>
 </head>
 <body>
@@ -491,6 +501,7 @@ body{background-image:
     <p class="start-line">Free to play — no timers, just stones.</p>
     <p class="start-line" id="dailyStartLine">🗓️ Today's Daily Board is ready — the same stones for everyone today.<span id="dailyStreakLine"></span></p>
     <button type="button" id="startBtn">Start playing</button>
+    <button type="button" class="btn" id="albumBtnStart" style="margin-top:10px;">🗂 Quarry Album</button>
     <details class="more-fold" style="margin-top:12px;text-align:left;">
       <summary style="cursor:pointer;font-weight:700;text-align:center;padding:10px;">More — board size</summary>
       <div class="mode-pick" role="group" aria-label="Board size">
@@ -506,6 +517,7 @@ body{background-image:
   <div id="board" aria-label="Game board"></div>
   <div id="msg" aria-live="polite"></div>
   <div id="teachToast" hidden></div>
+  <div id="albumToast" hidden></div>
   <div id="tray" aria-label="Your pieces"></div>
 </main>
 
@@ -520,6 +532,7 @@ body{background-image:
     <button type="button" class="btn" id="shareBtn">📤 Share</button>
     <button type="button" class="btn" id="boostBtn">⚡ Boosts</button>
     <button type="button" class="btn" id="soundBtn">🔊 Sound</button>
+    <button type="button" class="btn" id="albumBtn">🗂 Quarry Album</button>
   </div>
 
   </div>
@@ -630,6 +643,16 @@ body{background-image:
     <label class="sound-opt"><input type="radio" name="musicOpt" value="2"> Track 2 — Star Drift</label>
     <label class="sound-opt"><input type="radio" name="musicOpt" value="3"> Track 3 — Night Slate</label>
     <button type="button" class="btn" id="soundClose" style="margin-top:12px;">Close</button>
+  </div>
+
+  <div class="panel" id="albumPanel" hidden>
+    <h3>🗂 Quarry Album</h3>
+    <p>Your album fills only from feats you actually perform in play. Collect all 8 to unlock the <b>Golden Quarry</b> board frame — purely cosmetic, no points, no currency.</p>
+    <p id="albumProgress"><b>0 of 8 collected</b></p>
+    <div class="album-grid" id="albumGrid"></div>
+    <p id="albumThemeNote">🏆 Complete all 8 feats to unlock the Golden Quarry board frame.</p>
+    <button type="button" class="btn" id="albumThemeToggle" disabled>Golden Quarry frame: locked</button>
+    <button type="button" class="btn" id="albumClose" style="margin-top:12px;">Close</button>
   </div>
 
   <p class="pitch">A calm block puzzle for grown-ups. Place the stones, clear the lines, and watch everything above the gap tumble down — chain the falls, bank the Glow, and spend it on upgrades that never run out.</p>
@@ -2055,6 +2078,88 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     } catch(e){}
     persistSave(save);
   }
+  /* ================= Quarry Album (Wave 2) =================
+     Collection album: fills ONLY from feats actually performed in play.
+     Stored in its OWN key - the existing save shape is never mutated.
+     Slot 5 note: this build has NO Ring Stone. Its real special stones are
+     Bomb and Golden (slots 1-2), so slot 5 uses the game's other real
+     special clear: a multi-line combo clear (2+ lines in one move). */
+  var ALBUM_KEY = 'tumblestones.album.v1';
+  var ALBUM_FEATS = [
+    { id:'bomb',    icon:'\u{1F4A3}', name:'Bomb Blast',   hint:'Clear stones with a Bomb Stone' },
+    { id:'golden',  icon:'\u2728', name:'Golden Touch',    hint:'Clear a line through a Golden Stone' },
+    { id:'chain2',  icon:'\u{1FAA8}', name:'Chain x2',     hint:'Trigger a cascade chain x2' },
+    { id:'chain3',  icon:'\u26D3\uFE0F', name:'Chain x3',  hint:'Trigger a cascade chain x3' },
+    { id:'combo',   icon:'\u{1F4A5}', name:'Combo Clear',  hint:'Clear 2 or more lines in one move' },
+    { id:'bigclear',icon:'\u{1F9F9}', name:'Big Sweep',    hint:'Clear 8 or more stones in one move' },
+    { id:'grand',   icon:'\u{1F451}', name:'Grand Finish', hint:'Finish a Grand Board run' },
+    { id:'star3',   icon:'\u2B50', name:'Three Stars',     hint:'Earn a 3-star level result' }
+  ];
+  function loadAlbum(){
+    var a = { feats:{}, frameOn:false };
+    try {
+      var raw = (typeof localStorage !== 'undefined') ? localStorage.getItem(ALBUM_KEY) : null;
+      if (raw){ var d = JSON.parse(raw); if (d && typeof d === 'object'){ if (d.feats && typeof d.feats === 'object') a.feats = d.feats; a.frameOn = !!d.frameOn; } }
+    } catch(e){}
+    return a;
+  }
+  var album = loadAlbum();
+  function saveAlbum(){ try { if (typeof localStorage !== 'undefined') localStorage.setItem(ALBUM_KEY, JSON.stringify(album)); } catch(e){} }
+  function albumCount(){ var n = 0; ALBUM_FEATS.forEach(function(f){ if (album.feats[f.id]) n++; }); return n; }
+  function albumComplete(){ return albumCount() >= ALBUM_FEATS.length; }
+  function applyAlbumFrame(){ if (boardEl) boardEl.classList.toggle('golden-quarry-frame', !!(albumComplete() && album.frameOn)); }
+  var albumToastEl = document.getElementById('albumToast'), albumToastTimer = null;
+  function albumToast(text){
+    if (!albumToastEl) return;
+    albumToastEl.textContent = text; albumToastEl.hidden = false;
+    clearTimeout(albumToastTimer);
+    albumToastTimer = setTimeout(function(){ albumToastEl.hidden = true; }, 3600);
+  }
+  function collectFeat(id){
+    var feat = null; ALBUM_FEATS.forEach(function(f){ if (f.id === id) feat = f; });
+    if (!feat || album.feats[id]) return false;
+    album.feats[id] = dateKeyLocal(new Date());
+    if (albumComplete()){ album.frameOn = true; }
+    saveAlbum(); applyAlbumFrame(); renderAlbum();
+    if (albumComplete()) albumToast('\u{1F3C6} Album complete! Golden Quarry frame unlocked (8/8)');
+    else albumToast('\u{1F5C2} Album: ' + feat.name + ' collected (' + albumCount() + '/8)');
+    return true;
+  }
+  function albumCheckPlace(res){
+    if (!res || !res.ok) return;
+    if (res.bomb) collectFeat('bomb');
+    if ((res.goldenHit|0) > 0) collectFeat('golden');
+    if ((res.chains|0) >= 1) collectFeat('chain2');
+    if ((res.chains|0) >= 2) collectFeat('chain3');
+    if ((res.lines|0) >= 2) collectFeat('combo');
+    if (res.clearedCells && res.clearedCells.length >= 8) collectFeat('bigclear');
+  }
+  function renderAlbum(){
+    var grid = document.getElementById('albumGrid'); if (!grid) return;
+    var html = '';
+    ALBUM_FEATS.forEach(function(f){
+      var date = album.feats[f.id];
+      if (date) html += '<div class="album-slot filled" data-feat="' + f.id + '"><span class="album-icon">' + f.icon + '</span><span class="album-name">' + f.name + '</span><span class="album-date">Collected ' + date + '</span></div>';
+      else html += '<div class="album-slot empty" data-feat="' + f.id + '"><span class="album-icon">' + f.icon + '</span><span class="album-name">' + f.name + '</span><span class="album-hint">' + f.hint + '</span></div>';
+    });
+    grid.innerHTML = html;
+    var prog = document.getElementById('albumProgress');
+    if (prog) prog.innerHTML = '<b>' + albumCount() + ' of 8 collected</b>';
+    var tog = document.getElementById('albumThemeToggle'), note = document.getElementById('albumThemeNote');
+    if (tog){
+      if (albumComplete()){ tog.disabled = false; tog.textContent = album.frameOn ? 'Golden Quarry frame: On - tap to turn off' : 'Golden Quarry frame: Off - tap to turn on'; }
+      else { tog.disabled = true; tog.textContent = 'Golden Quarry frame: locked'; }
+    }
+    if (note) note.textContent = albumComplete() ? '\u{1F3C6} Album complete - the Golden Quarry frame is yours. It is purely cosmetic.' : '\u{1F3C6} Complete all 8 feats to unlock the Golden Quarry board frame.';
+  }
+  function openAlbumPanel(){
+    var ap = document.getElementById('albumPanel'); if (!ap) return;
+    document.getElementById('shopPanel').hidden = true;
+    document.getElementById('proPanel').hidden = true;
+    renderAlbum();
+    ap.hidden = false;
+  }
+  window.TumbleAlbum = { KEY: ALBUM_KEY, FEATS: ALBUM_FEATS, collect: collectFeat, checkPlace: albumCheckPlace, load: loadAlbum, render: renderAlbum, count: albumCount, complete: albumComplete, open: openAlbumPanel };
   /* ---- one-shot in-play teaching prompts (REPLACES start-screen instructions):
      shown once per mechanic, at the moment it's first needed; dismissed by the
      player's next correct action (or a ~4s backstop); taught flags persist in
@@ -2286,6 +2391,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     dismissTeach('spin'); dismissTeach('drag');
     if (res.falls && res.falls.length) teach('tumble', '🪨 Tumble! When a line clears, the stones above drop down — and a drop that finishes a new line starts a chain. Chains pay double, then triple.');
     selected = -1;
+    albumCheckPlace(res);
     runLines += (res.lines || 0);
     sfx(res.lines >= 3 ? 'bigclear' : res.lines > 0 ? 'clear' : (res.bomb ? 'boom' : 'place'), res.lines || 0);
     if (game.lastDealReshuffled) trayReshuffleFx();
@@ -3260,9 +3366,11 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     setTimeout(function(){ boardEl.classList.remove('rebuilding'); }, 720);
   }
   function showGameOver(){
+    if (game && game.boardMode === 'grand') collectFeat('grand');
     if (runMode === 'normal' && game.score >= lvlTarget(save.lvl || 1)){
       var beaten = save.lvl || 1;
       var earned = starsForScore(game.score, lvlTarget(beaten));
+      if (earned >= 3) collectFeat('star3');
       if (!save.stars) save.stars = {};
       var prevBest = save.stars[beaten]|0;
       if (earned > prevBest) save.stars[beaten] = earned;
@@ -3348,6 +3456,13 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   if (initParams && initParams.get('daily') === '1') pendingRun.mode = 'daily';
   else if (cSeed > 0){ pendingRun.mode = 'challenge'; pendingRun.seed = cSeed; pendingRun.target = cScore > 0 ? cScore : 0; }
   else if (restoredGameData) pendingRun.mode = 'resume';
+  (function(){
+    var ab = document.getElementById('albumBtn'); if (ab) ab.addEventListener('click', openAlbumPanel);
+    var abs = document.getElementById('albumBtnStart'); if (abs) abs.addEventListener('click', openAlbumPanel);
+    var ac = document.getElementById('albumClose'); if (ac) ac.addEventListener('click', function(){ document.getElementById('albumPanel').hidden = true; });
+    var at = document.getElementById('albumThemeToggle'); if (at) at.addEventListener('click', function(){ if (!albumComplete()) return; album.frameOn = !album.frameOn; saveAlbum(); applyAlbumFrame(); renderAlbum(); });
+    renderAlbum(); applyAlbumFrame();
+  })();
   applyTheme(prefs.theme);
   syncModeButtons();
   renderAll(); updateLvlHud();
@@ -3413,6 +3528,7 @@ if (typeof module !== 'undefined' && module.exports){
     <button type="button" data-target="helpBtn">? How to Play</button>
     <button type="button" data-target="soundBtn">🔊 Sound</button>
     <button type="button" data-target="profileChip">👤 Profile</button>
+    <button type="button" data-target="albumBtn">🗂 Quarry Album</button>
     <button type="button" data-target="sg-storebtn" data-pc-store="1">🛒 Store</button>
   </div>
 </div>
