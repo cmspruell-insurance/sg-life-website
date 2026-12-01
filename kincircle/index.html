@@ -132,7 +132,17 @@ body{font-size:17px;line-height:1.6}
 .ux-steps a b{display:block;font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;opacity:.75}
 .ux-steps span{opacity:.6;font-weight:700}
 .ux-demote{background:transparent!important;box-shadow:none!important;border:1.5px solid currentColor!important}
-@media (max-width:560px){.ux-nav .ux-links{gap:9px}.ux-nav .ux-links a{font-size:.88rem}}
+@media (max-width:560px){
+/* slim single-row bar on phones (was wrapping to a 93px two-row stack, brand pushed below the links) */
+.ux-nav{flex-wrap:nowrap;padding:8px 10px}
+.ux-nav .ux-brand{font-size:.95rem}
+.ux-nav .ux-links{flex-wrap:nowrap;gap:10px}
+.ux-nav .ux-links a{font-size:.84rem;white-space:nowrap}
+.ux-nav .ux-links a[href="#ux-how"]{display:none}
+.ux-nav a.ux-join{padding:8px 12px;font-size:.84rem;min-height:40px}
+}
+/* anchor jumps land below the sticky bar, never under it */
+#ux-how,#ux-price,#ux-faq,#signup{scroll-margin-top:64px}
 </style>
 <style data-polish="2026">
 /* ==== polish-2026: visual depth layer (accent #0E3B36) ==== */
@@ -833,15 +843,29 @@ b.addEventListener('click',function(){var t=document.getElementById(b.getAttribu
   render();
   var body=document.getElementById('kcEveningBody');
   if(window.MutationObserver&&body){ new MutationObserver(function(){ render(); }).observe(body,{childList:true}); }
-  /* I4: frosted sticky bar — translucent blur, collapses on scroll-down, returns on scroll-up */
+  /* I4 (header fix 2026-12-01): frosted sticky bar — collapses on a SUSTAINED scroll down,
+     returns on scroll up. The original handler used a 4px direction threshold, so one ordinary
+     finger drag flipped ba-hide 22-26 times (measured) and the header strobed. This version is
+     rAF-throttled and accumulates travel in one direction before toggling: hide only after 56px
+     of sustained downward travel well past the bar, show after 10px upward. Reduced-motion
+     users keep a permanently steady bar. */
   var bars=document.querySelectorAll('.ux-nav');
   bars.forEach(function(b){ b.classList.add('ba-frost'); });
-  var lastY=window.scrollY||0;
-  window.addEventListener('scroll',function(){
-    var y=window.scrollY||0; var hide=y>140&&y>lastY+4;
-    bars.forEach(function(b){ b.classList.toggle('ba-hide',hide); });
-    if(Math.abs(y-lastY)>4) lastY=y;
-  },{passive:true});
+  var reduceMotion=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(!reduceMotion&&bars.length){
+    var navH=bars[0].offsetHeight||56;
+    var lastY=Math.max(0,window.scrollY||0), downAcc=0, upAcc=0, hidden=false, ticking=false;
+    function applyHide(h){ if(h===hidden) return; hidden=h; bars.forEach(function(b){ b.classList.toggle('ba-hide',h); }); }
+    function onScroll(){
+      var y=Math.max(0,window.scrollY||0);
+      var dy=y-lastY; lastY=y;
+      if(y<navH+30){ downAcc=0; upAcc=0; applyHide(false); }
+      else if(dy>0){ downAcc+=dy; upAcc=0; if(downAcc>56&&y>navH+90) applyHide(true); }
+      else if(dy<0){ upAcc+=-dy; downAcc=0; if(upAcc>10) applyHide(false); }
+      ticking=false;
+    }
+    window.addEventListener('scroll',function(){ if(!ticking){ ticking=true; window.requestAnimationFrame(onScroll); } },{passive:true});
+  }
 })();
 </script>
 
@@ -892,6 +916,212 @@ b.addEventListener('click',function(){var t=document.getElementById(b.getAttribu
    A39_footprints:{draw:drawFootprints,variant:'retrospective-keepsake-from-arrival-history',marker:'#bv-foot-path'},
    A40_warmingPlaces:{places:function(){return places},marker:'.bv-place'}
  }};
+})();
+</script>
+
+<style id="kc-places-style">
+/* Saved Places (2026-12-01): the customer's own editable list — stored on-device only. */
+#kc-places .kc-pl-box{background:var(--paper,#fff);border:1.5px solid var(--line,rgba(14,59,54,.25));border-radius:22px;padding:22px;box-shadow:0 14px 34px -18px rgba(14,59,54,.35)}
+#kc-places h2{margin:0 0 4px}
+.kc-pl-sub{color:#54655F;margin:0 0 6px;max-width:560px}
+.kc-pl-guard{font-size:.86rem;color:#7A6A2F;background:rgba(242,179,61,.14);border:1px solid rgba(242,179,61,.5);border-radius:12px;padding:9px 12px;margin:10px 0 14px}
+.kc-pl-find{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 4px}
+.kc-pl-find .kc-pl-findlab{font-weight:800;color:var(--deep);width:100%;font-size:.95rem}
+.kc-pl-chip{font:inherit;font-weight:800;border:1.5px solid var(--line);background:#fff;color:var(--deep);border-radius:999px;padding:10px 16px;cursor:pointer;min-height:44px}
+.kc-pl-chip.sel{border-color:var(--amber);background:var(--amber-soft,#FBEED3)}
+.kc-pl-locate{font-size:.95rem;color:#43554E;background:rgba(47,163,124,.09);border:1px solid rgba(47,163,124,.35);border-radius:12px;padding:10px 12px;margin:8px 0 4px}
+.kc-pl-row{display:flex;gap:12px;align-items:flex-start;background:#fff;border:1.5px solid rgba(14,59,54,.18);border-radius:16px;padding:14px 16px;margin:10px 0}
+.kc-pl-main{flex:1 1 auto;min-width:0}
+.kc-pl-name{font-weight:900;font-size:1.08rem;color:var(--deep)}
+.kc-pl-member{display:inline-block;font-size:.76rem;font-weight:900;color:#3A2703;background:var(--amber,#F2B33D);border-radius:999px;padding:2px 9px;margin-left:8px;vertical-align:2px}
+.kc-pl-addr{color:#43554E;font-size:.95rem;word-break:break-word}
+.kc-pl-note{color:#7A8A83;font-size:.88rem;font-style:italic}
+.kc-pl-actions{display:flex;flex-direction:column;gap:8px;flex:0 0 auto}
+.kc-pl-btn{font:inherit;font-weight:800;border-radius:999px;padding:10px 14px;cursor:pointer;min-height:44px;border:1.5px solid var(--deep);background:#fff;color:var(--deep);text-decoration:none;text-align:center;font-size:.9rem}
+.kc-pl-btn.primary{background:var(--deep);color:#fff}
+.kc-pl-btn.danger{border-color:#C0452F;color:#C0452F}
+.kc-pl-btn.danger.armed{background:#C0452F;color:#fff}
+.kc-pl-add{width:100%;margin-top:8px;font-size:1.02rem}
+.kc-pl-quick{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 2px}
+.kc-pl-quick span{width:100%;font-size:.85rem;color:#7A8A83;font-weight:700}
+.kc-pl-form{display:grid;gap:10px;margin-top:12px;background:rgba(14,59,54,.04);border:1.5px dashed rgba(14,59,54,.3);border-radius:16px;padding:16px}
+.kc-pl-form label{display:grid;gap:4px;font-weight:700;font-size:.92rem;color:var(--deep)}
+.kc-pl-form input,.kc-pl-form select{font:inherit;font-weight:400;width:100%;box-sizing:border-box;padding:12px 14px;min-height:50px;border-radius:12px;border:1.5px solid rgba(14,59,54,.3);background:#fff;color:#22332D}
+.kc-pl-formrow{display:flex;gap:10px;flex-wrap:wrap}
+.kc-pl-formrow .kc-pl-btn{flex:1 1 140px}
+.kc-pl-empty{color:#7A8A83;text-align:center;padding:14px 6px}
+.kc-pl-editing{font-size:.85rem;font-weight:800;color:#7A6A2F}
+</style>
+<script id="kc-places-script">
+/* Saved Places — Christopher's direction 2026-12-01: "an editable list of every place the
+   customer wants to remember how to get back to, or how to locate a family member."
+   Data lives ONLY on this device under the new key 'kincircle.places.v1'. Places are the
+   customer's own saved addresses — this is not live tracking: a linked member is simply
+   whose place it is, and KinCircle never tracks anyone who hasn't joined and opted in. */
+(function(){
+  "use strict";
+  var KEY='kincircle.places.v1';
+  function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');}
+  function load(){ try{ var v=JSON.parse(localStorage.getItem(KEY)||'[]'); return Array.isArray(v)?v:[]; }catch(e){ return []; } }
+  function save(list){ try{ localStorage.setItem(KEY, JSON.stringify(list)); }catch(e){} }
+  function members(){
+    var out=[], seen={};
+    document.querySelectorAll('.memberbar button[data-member]').forEach(function(b){
+      var id=b.getAttribute('data-member'); if(!id||seen[id]) return; seen[id]=1;
+      out.push({id:id, name:(b.textContent||id).trim()});
+    });
+    if(!out.length) out=[{id:'mom',name:'Mom'},{id:'leo',name:'Leo'},{id:'dad',name:'Dad'}];
+    return out;
+  }
+  var MEMBERS=members();
+  function memberName(id){ for(var i=0;i<MEMBERS.length;i++) if(MEMBERS[i].id===id) return MEMBERS[i].name; return ''; }
+  function dirUrl(p){ var dest=(p.address||'').trim()||(p.name||'').trim(); return 'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(dest); }
+
+  var sec=document.createElement('section');
+  sec.id='kc-places';
+  sec.innerHTML='<div class="wrap"><div class="kc-pl-box">'
+    +'<h2>Places to remember</h2>'
+    +'<p class="kc-pl-sub">Every place your family needs to find again — home, school, Grandma&rsquo;s, practice. Save it once, tap <b>Directions back</b> any time, and link a place to a family member so everyone knows whose place is whose.</p>'
+    +'<p class="kc-pl-guard">Your list is kept only on this device. A saved place is just the address you typed in — KinCircle never tracks anyone who hasn&rsquo;t joined your circle and opted in, and your family&rsquo;s location is never sold. Ever.</p>'
+    +'<div class="kc-pl-find" id="kc-pl-find"><span class="kc-pl-findlab">Find a person&rsquo;s places:</span></div>'
+    +'<div class="kc-pl-locate" id="kc-pl-locate" hidden></div>'
+    +'<div id="kc-pl-list"></div>'
+    +'<button type="button" class="kc-pl-btn primary kc-pl-add" id="kc-pl-addbtn">+ Add a place</button>'
+    +'<div class="kc-pl-quick" id="kc-pl-quick"><span>Quick add:</span></div>'
+    +'<form class="kc-pl-form" id="kc-pl-form" hidden>'
+    +'<span class="kc-pl-editing" id="kc-pl-editing" hidden>Editing a saved place — change anything, then save.</span>'
+    +'<label>Place name<input id="kc-pl-name" type="text" autocomplete="off" placeholder="Home, School, Grandma&rsquo;s, Soccer Practice\u2026"></label>'
+    +'<label>Address or map search<input id="kc-pl-addr" type="text" autocomplete="off" placeholder="Street address, or a place name Maps will find"></label>'
+    +'<label>Note (optional)<input id="kc-pl-note" type="text" autocomplete="off" placeholder="Gate code, parking tip, anything worth remembering"></label>'
+    +'<label>Whose place is it? (optional)<select id="kc-pl-member"><option value="">No one in particular</option></select></label>'
+    +'<div class="kc-pl-formrow"><button type="submit" class="kc-pl-btn primary" id="kc-pl-save">Save place</button><button type="button" class="kc-pl-btn" id="kc-pl-cancel">Cancel</button></div>'
+    +'</form>'
+    +'</div></div>';
+  var anchor=document.getElementById('bv-porch')||document.getElementById('ba-arrivals')||document.getElementById('circleCard');
+  if(anchor&&anchor.parentNode){
+    var host=(anchor.id==='circleCard')?(anchor.closest('section')||anchor):anchor;
+    host.parentNode.insertBefore(sec, host.nextSibling);
+  } else document.body.appendChild(sec);
+
+  var listEl=document.getElementById('kc-pl-list'),
+      locateEl=document.getElementById('kc-pl-locate'),
+      form=document.getElementById('kc-pl-form'),
+      nameIn=document.getElementById('kc-pl-name'),
+      addrIn=document.getElementById('kc-pl-addr'),
+      noteIn=document.getElementById('kc-pl-note'),
+      memberSel=document.getElementById('kc-pl-member'),
+      editingNote=document.getElementById('kc-pl-editing'),
+      saveBtn=document.getElementById('kc-pl-save'),
+      findRow=document.getElementById('kc-pl-find'),
+      quickRow=document.getElementById('kc-pl-quick');
+  MEMBERS.forEach(function(m){ var o=document.createElement('option'); o.value=m.id; o.textContent=m.name; memberSel.appendChild(o); });
+
+  var filterMember='', editingId=null;
+
+  // "Find a person" chips
+  var everyoneChip=document.createElement('button');
+  everyoneChip.type='button'; everyoneChip.className='kc-pl-chip sel'; everyoneChip.textContent='Everyone';
+  everyoneChip.setAttribute('data-kc-filter','');
+  findRow.appendChild(everyoneChip);
+  MEMBERS.forEach(function(m){
+    var c=document.createElement('button');
+    c.type='button'; c.className='kc-pl-chip'; c.textContent=m.name;
+    c.setAttribute('data-kc-filter', m.id);
+    findRow.appendChild(c);
+  });
+  findRow.addEventListener('click', function(e){
+    var c=e.target.closest('[data-kc-filter]'); if(!c) return;
+    filterMember=c.getAttribute('data-kc-filter')||'';
+    findRow.querySelectorAll('.kc-pl-chip').forEach(function(x){ x.classList.toggle('sel', x===c); });
+    render();
+  });
+
+  ['Home','School','Work','Grandma\u2019s','Soccer Practice','Doctor'].forEach(function(q){
+    var b=document.createElement('button');
+    b.type='button'; b.className='kc-pl-chip'; b.textContent=q;
+    b.addEventListener('click', function(){ openForm(null); nameIn.value=q; addrIn.focus(); });
+    quickRow.appendChild(b);
+  });
+
+  function render(){
+    var list=load();
+    var shown=filterMember?list.filter(function(p){return p.memberId===filterMember;}):list;
+    if(filterMember){
+      var nm=memberName(filterMember);
+      locateEl.hidden=false;
+      locateEl.innerHTML=shown.length
+        ? '<b>'+esc(nm)+'</b> &mdash; '+shown.length+' saved place'+(shown.length===1?'':'s')+': '+shown.map(function(p){return '<b>'+esc(p.name)+'</b>';}).join(' &middot; ')+'. Tap <b>Directions back</b> on any of them to head there.'
+        : 'No places saved for <b>'+esc(nm)+'</b> yet. Add one below and choose '+esc(nm)+' under &ldquo;Whose place is it?&rdquo;';
+    } else locateEl.hidden=true;
+    if(!list.length){
+      listEl.innerHTML='<p class="kc-pl-empty">No places saved yet. Add the first one — most families start with Home and School.</p>';
+      return;
+    }
+    if(!shown.length){
+      listEl.innerHTML='<p class="kc-pl-empty">Nothing saved for this person yet.</p>';
+      return;
+    }
+    listEl.innerHTML=shown.map(function(p){
+      return '<div class="kc-pl-row" data-kc-place="'+esc(p.id)+'">'
+        +'<div class="kc-pl-main"><span class="kc-pl-name">'+esc(p.name)+'</span>'
+        +(p.memberId?'<span class="kc-pl-member">'+esc(memberName(p.memberId)||p.memberName||'')+'</span>':'')
+        +(p.address?'<div class="kc-pl-addr">'+esc(p.address)+'</div>':'')
+        +(p.note?'<div class="kc-pl-note">'+esc(p.note)+'</div>':'')
+        +'</div>'
+        +'<div class="kc-pl-actions">'
+        +'<a class="kc-pl-btn primary" target="_blank" rel="noopener" href="'+dirUrl(p)+'">Directions back</a>'
+        +'<button type="button" class="kc-pl-btn" data-kc-edit="'+esc(p.id)+'">Edit</button>'
+        +'<button type="button" class="kc-pl-btn danger" data-kc-del="'+esc(p.id)+'">Delete</button>'
+        +'</div></div>';
+    }).join('');
+  }
+
+  function openForm(place){
+    editingId=place?place.id:null;
+    editingNote.hidden=!place;
+    saveBtn.textContent=place?'Save changes':'Save place';
+    nameIn.value=place?place.name:''; addrIn.value=place?place.address:''; noteIn.value=place?place.note:''; memberSel.value=place?(place.memberId||''):'';
+    form.hidden=false;
+    nameIn.focus();
+  }
+  function closeForm(){ form.hidden=true; editingId=null; }
+
+  document.getElementById('kc-pl-addbtn').addEventListener('click', function(){ openForm(null); });
+  document.getElementById('kc-pl-cancel').addEventListener('click', closeForm);
+  form.addEventListener('submit', function(e){
+    e.preventDefault();
+    var name=nameIn.value.trim(); if(!name){ nameIn.focus(); return; }
+    var list=load();
+    var rec={ name:name, address:addrIn.value.trim(), note:noteIn.value.trim(),
+              memberId:memberSel.value||'', memberName:memberSel.value?memberName(memberSel.value):'' };
+    if(editingId){
+      for(var i=0;i<list.length;i++) if(list[i].id===editingId){ rec.id=editingId; list[i]=rec; break; }
+    } else {
+      rec.id='p'+Date.now().toString(36)+Math.floor(Math.random()*1e4).toString(36);
+      list.push(rec);
+    }
+    save(list); closeForm(); render();
+  });
+
+  listEl.addEventListener('click', function(e){
+    var ed=e.target.closest('[data-kc-edit]');
+    if(ed){ var list=load(); for(var i=0;i<list.length;i++) if(list[i].id===ed.getAttribute('data-kc-edit')){ openForm(list[i]); break; } return; }
+    var del=e.target.closest('[data-kc-del]');
+    if(del){
+      if(del.classList.contains('armed')){
+        save(load().filter(function(p){ return p.id!==del.getAttribute('data-kc-del'); }));
+        if(editingId===del.getAttribute('data-kc-del')) closeForm();
+        render();
+      } else {
+        del.classList.add('armed'); del.textContent='Tap again to remove';
+        setTimeout(function(){ del.classList.remove('armed'); del.textContent='Delete'; }, 3000);
+      }
+    }
+  });
+
+  render();
+  window.__kcPlaces={ key:KEY, list:load, members:function(){return MEMBERS;},
+    directions:function(p){ return dirUrl(p); } };
 })();
 </script>
 
