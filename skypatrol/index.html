@@ -51,6 +51,8 @@
   .hud .stat{background:linear-gradient(180deg,rgba(22,44,82,.88),rgba(10,24,48,.88));border:1px solid rgba(232,241,255,.13);border-radius:999px;padding:4px 7px;font-size:12px;font-weight:800;box-shadow:0 2px 8px rgba(0,0,0,.18);display:flex;align-items:baseline;gap:4px;white-space:nowrap;backdrop-filter:blur(3px);}
   .hud .stat small{display:inline;font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;}
   #skyWrap{position:relative;flex:1 1 auto;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;margin:0;padding:6px;overflow:hidden;}
+  #teachToast{position:absolute;top:64px;left:50%;transform:translateX(-50%);z-index:40;pointer-events:none;background:rgba(10,16,32,.88);color:#fff;font-weight:800;font-size:17px;padding:10px 18px;border-radius:999px;border:2px solid var(--accent,#ffd166);box-shadow:0 6px 20px rgba(0,0,0,.45);white-space:nowrap;}
+  #teachToast[hidden]{display:none;}
   #gameCanvas{
     width:420px;height:640px;aspect-ratio:420/640;display:block;
     background:var(--board);border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.35);
@@ -333,11 +335,7 @@ body.pc-playing:not(.pc-paused) #pcBomb{display:block}
 <div id="overlay">
   <div class="overlay-card" id="overlayCard">
     <h2>✈️ Sky Patrol</h2>
-    <div class="start-instructions">
-      <p>👆 <b>Drag to steer</b> — your ship fires on its own.</p>
-      <p>🎯 Shoot down waves and bosses to score points and earn <b>Stars</b>.</p>
-      <p>⭐ Grab Stars and power-ups as they fall — spend Stars in the <b>Hangar</b> to upgrade your guns.</p>
-    </div>
+    <p>Blast the waves, bank Stars — free to play.</p>
     <button type="button" class="btn primary start-big" id="startGateBtn">Start playing</button>
   </div>
 </div>
@@ -888,7 +886,7 @@ function magnetRadius(meta){ return meta.owned.magnet ? 118 : 36; }
 
 /* ================= Save ================= */
 function loadSave(){
-  var fallback = { best:0, bestWave:0, rushBest:0, meta:newMeta(), daily:{ lastKey:null, streak:0, results:{} }, scores:[] };
+  var fallback = { best:0, bestWave:0, rushBest:0, meta:newMeta(), daily:{ lastKey:null, streak:0, results:{} }, scores:[], taught:{} };
   try {
     var raw = null;
     if (typeof localStorage !== 'undefined') raw = localStorage.getItem(THEME.saveKey);
@@ -913,7 +911,7 @@ function loadSave(){
         if (sc && typeof sc === 'object') scores.push({ score: sc.score|0, wave: sc.wave|0, date: String(sc.date || ''), name: String(sc.name || 'Player').slice(0, 24) });
       }
     }
-    return { best: data.best|0, bestWave: data.bestWave|0, rushBest: data.rushBest|0, meta: meta, daily: daily, scores: scores };
+    return { best: data.best|0, bestWave: data.bestWave|0, rushBest: data.rushBest|0, meta: meta, daily: daily, scores: scores, taught: (data.taught && typeof data.taught === 'object') ? data.taught : {} };
   } catch(e){ return fallback; }
 }
 function persistSave(save){
@@ -1055,6 +1053,44 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     '<p>🎯 Shoot down waves and bosses to score points and earn <b>Stars</b>.</p>' +
     '<p>⭐ Grab Stars and power-ups as they fall — spend Stars in the <b>Hangar</b> to upgrade your guns.</p>' +
     '</div>';
+  /* ---- REFINED PHASE 4: one-shot in-game teaching prompts ----
+     No instruction pop-ups anywhere: the game teaches inside play, one
+     small non-blocking toast at a time, the first moment each verb is
+     needed. Dismissed by the player's next correct action (4s backstop);
+     on dismissal the flag persists in save.taught so it never repeats. */
+  if (!save.taught || typeof save.taught !== 'object') save.taught = {};
+  var teachEl = document.createElement('div');
+  teachEl.id = 'teachToast'; teachEl.hidden = true;
+  document.getElementById('skyWrap').appendChild(teachEl);
+  var teachActive = null, teachT = 0, teachBase = 0;
+  function teachShow(key, text, base){
+    if (save.taught[key] || teachActive) return;
+    teachActive = key; teachT = 0; teachBase = base || 0;
+    teachEl.textContent = text; teachEl.hidden = false;
+  }
+  function teachDone(){
+    if (!teachActive) return;
+    save.taught[teachActive] = true;
+    persistSave(save);
+    teachActive = null; teachEl.hidden = true;
+  }
+  function teachTick(dt){
+    if (teachActive){
+      teachT += dt;
+      if (teachActive === 'steer' && player && (Math.abs(player.tx - GW / 2) > 24 || Math.abs(player.ty - (GH - 110)) > 24)) return teachDone();
+      if (teachActive === 'bomb' && bombs < teachBase) return teachDone();
+      if (teachActive === 'grab' && runStars > teachBase) return teachDone();
+      if (teachT >= 4) return teachDone();
+      return;
+    }
+    if (!player || dying > 0) return;
+    if (!save.taught.steer && enemies.length > 0)
+      return teachShow('steer', 'Drag to steer — firing is automatic');
+    if (!save.taught.bomb && bombs > 0 && ((bossRef && enemies.indexOf(bossRef) >= 0) || enemies.some(function(e){ return e.type === 'tank' || e.type === 'carrier' || e.type === 'boss'; })))
+      return teachShow('bomb', 'Big one! Tap BOMB 💣', bombs);
+    if (!save.taught.grab && pickups.length > 0)
+      return teachShow('grab', 'Grab the falling Stars ⭐', runStars);
+  }
   var overlayCard = document.getElementById('overlayCard');
   var score = 0, wave = 0;
 
@@ -1722,6 +1758,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function setPaused(v){
     if (!running || dying > 0) return;
     paused = !!v;
+    teachEl.hidden = paused ? true : !teachActive; /* teaching prompts never show during pause */
     if (paused) syncInfernoRoar(0);
     document.getElementById('pauseBtn').textContent = paused ? '▶' : '⏸';
     pauseOverlayEl.hidden = !paused;
@@ -2541,6 +2578,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     }
     var p = player;
     runTime += dt;
+    teachTick(dt); /* REFINED PHASE 4: contextual teaching prompts */
     if (hotStreakT > 0) hotStreakT -= dt; /* HOT STREAK window ticks down */
     if (!firstPowerDropped && runTime >= 12){ /* FUN PASS 9.4: power-up within first 20s, guaranteed */
       firstPowerDropped = true;
@@ -3988,10 +4026,10 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     overlayCard.innerHTML =
       '<h2>✈️ Sky Patrol</h2>' +
       (profileBadgeHTML() ? '<p class="profile-line">' + profileBadgeHTML() + '</p>' : '') +
-      '<p>Best: <b>' + save.best + '</b> · Bank: <b>' + meta.bank + ' Stars</b></p>' +
+      '<p>Best: <b>' + save.best + '</b> · Bank: <b>' + meta.bank + ' Stars</b> · Free to play</p>' +
       (noteHTML || '') +
       '<button type="button" class="btn primary start-big" id="startGateBtn">Start playing</button>' +
-      '<details class="more-fold"><summary>More — how to play &amp; top scores</summary>' + START_INSTRUCTIONS + topScoresHTML() + '</details>';
+      '<details class="more-fold"><summary>More — top scores</summary>' + topScoresHTML() + '</details>';
     overlayEl.hidden = false;
     document.getElementById('startGateBtn').addEventListener('click', function(){
       overlayEl.hidden = true;
@@ -4006,7 +4044,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       '<p>You left a run in the sky: <b>Wave ' + Math.max(1, savedRun.wave) + ' · Score ' + savedRun.score + '</b></p>' +
       '<button type="button" class="btn primary start-big" id="resumeRunBtn">▶ Resume — Wave ' + Math.max(1, savedRun.wave) + '</button>' +
       '<button type="button" class="btn" id="newRunBtn">Start playing</button>' +
-      '<details class="more-fold"><summary>More — how to play &amp; top scores</summary>' + START_INSTRUCTIONS + topScoresHTML() + '</details>';
+      '<details class="more-fold"><summary>More — top scores</summary>' + topScoresHTML() + '</details>';
     overlayEl.hidden = false;
     document.getElementById('resumeRunBtn').addEventListener('click', function(){ resumeSavedRun(savedRun); });
     document.getElementById('newRunBtn').addEventListener('click', function(){
