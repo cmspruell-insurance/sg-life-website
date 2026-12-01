@@ -277,6 +277,7 @@
     <button type="button" class="mbtn" id="menuSoundBtn">🔊 Sound</button>
     <button type="button" class="mbtn" id="menuProfileBtn">👤 Profile</button>
     <button type="button" class="mbtn" id="menuShareBtn">📤 Share</button>
+    <button type="button" class="mbtn" id="menuShelfBtn">🏆 Best Words Shelf</button>
     <button type="button" class="mbtn" id="menuRestartBtn">↻ Restart this board</button>
   </div>
 </div>
@@ -370,6 +371,29 @@
   <button type="button" class="btn" id="shareClose" style="margin-top:12px;">Close</button>
 </div>
 
+<div class="panel" id="shelfPanel" hidden>
+  <h3>🏆 Best Words Shelf</h3>
+  <p>Your personal records — kept only on this device, never uploaded.</p>
+  <div id="shelfBody"></div>
+  <button type="button" class="btn" id="shelfClose" style="margin-top:12px;">Close</button>
+</div>
+
+<div class="panel" id="wordCardPanel" hidden>
+  <h3>🏆 Your Word Card</h3>
+  <div style="border:2px solid var(--accent);border-radius:14px;padding:14px;margin:10px 0;">
+    <p style="margin:2px 0;font-size:13px;letter-spacing:1px;">🔤 WORD STONES</p>
+    <p style="margin:6px 0;">Best word<br><b id="wcBest" style="font-size:24px;">—</b></p>
+    <p style="margin:4px 0;">Total score <b id="wcScore">0</b> · Plays used <b id="wcPlays">0</b></p>
+    <p style="margin:4px 0;" id="wcMode">🎯 Level 1</p>
+    <p style="margin:4px 0;font-size:13px;" id="wcUrl"></p>
+  </div>
+  <p id="wcText" style="font-size:13px;"></p>
+  <button type="button" class="btn primary" id="wcShareBtn" style="margin:4px 4px 4px 0;">📣 Share Word Card</button>
+  <button type="button" class="btn" id="wcCopyBtn" style="margin:4px 0;">🔗 Copy text</button>
+  <br>
+  <button type="button" class="btn" id="wcClose" style="margin-top:12px;">Close</button>
+</div>
+
 <div id="overlay" hidden>
   <div class="overlay-card" id="overlayCard"></div>
 </div>
@@ -388,6 +412,7 @@
     <h2>🔤 Word<span>Stones</span></h2>
     <p id="gateLine">Build words on the big stone board. Free to play.</p>
     <button type="button" class="gate-start" id="startBtn">▶ Start playing</button>
+    <button type="button" class="mbtn" id="gateShelfBtn" style="margin-top:10px;">🏆 Best Words Shelf</button>
   </div>
 </div>
 
@@ -935,6 +960,7 @@ function newBoard(opts){
     bag: [], rack: [null, null, null, null, null, null, null],
     pending: [],                       /* [{rack, cell, letter, blank}] */
     score: 0, playsLeft: 0, playsMade: 0,
+    bestWord: '', bestWordPts: 0, wordsPlayed: 0,
     status: 'playing', counted: false, paidOut: false, freeReplay: false
   };
   var i;
@@ -1515,6 +1541,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     });
     st.pending = [];
     st.score += ev.total;
+    recordScoredPlay(st, ev);
     st.playsLeft--; st.playsMade++;
     drawRack(st, save.meta);
     sfx(ev.bingo ? 'bingo' : 'play');
@@ -1558,6 +1585,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       st.counted = true;
       save.stats.played++;
       if (won) save.stats.won++;
+      recordFinishedGame(st);
     }
     var payout = 0;
     if (won && !st.paidOut && !st.freeReplay){
@@ -1593,12 +1621,14 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
         (payout ? '<p><b>+' + payout + ' Runes</b> banked — your bank never resets.</p>' : '<p>Free replay — no Runes this time, just the fun.</p>') +
         (st.mode === 'daily'
           ? '<button type="button" class="mbtn primary" id="ovLevels">🎯 Play Levels</button><button type="button" class="mbtn" id="ovAgain">↻ Replay today\'s board (free)</button>'
-          : '<button type="button" class="mbtn primary" id="ovNext">▶ Level ' + (st.level + 1) + '</button><button type="button" class="mbtn" id="ovAgain">↻ Replay this level</button>');
+          : '<button type="button" class="mbtn primary" id="ovNext">▶ Level ' + (st.level + 1) + '</button><button type="button" class="mbtn" id="ovAgain">↻ Replay this level</button>') +
+        '<button type="button" class="mbtn" id="ovWordCard">🏆 Word Card</button>';
     } else {
       card.innerHTML = '<h2>Out of plays</h2>' +
         '<p>You scored <b>' + st.score + '</b> of ' + tgt + '. So close — the next board is a fresh start.</p>' +
         '<button type="button" class="mbtn primary" id="ovAgain">↻ Try again</button>' +
-        (st.mode === 'levels' ? '<button type="button" class="mbtn" id="ovLevels2">📅 Today\'s Daily Board</button>' : '<button type="button" class="mbtn" id="ovLevels">🎯 Play Levels</button>');
+        (st.mode === 'levels' ? '<button type="button" class="mbtn" id="ovLevels2">📅 Today\'s Daily Board</button>' : '<button type="button" class="mbtn" id="ovLevels">🎯 Play Levels</button>') +
+        '<button type="button" class="mbtn" id="ovWordCard">🏆 Word Card</button>';
     }
     $('overlay').hidden = false;
     var again = $('ovAgain'), next = $('ovNext'), lv = $('ovLevels') || $('ovLevels2');
@@ -1617,6 +1647,12 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       save.mode = 'levels';
       ensureLevels();
       persist(); renderAll();
+    });
+    var wcBtn = $('ovWordCard');
+    if (wcBtn) wcBtn.addEventListener('click', function(){
+      $('overlay').hidden = true;
+      renderWordCard(st);
+      openPanel('wordCardPanel');
     });
   }
   function remakeLevels(level, keepSeed){
@@ -1641,7 +1677,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   }
 
   /* ---------- pause menu + panels ---------- */
-  var PANELS = ['helpPanel','proPanel','shopPanel','boostPanel','themePanel','soundPanel','profilePanel','sharePanel'];
+  var PANELS = ['helpPanel','proPanel','shopPanel','boostPanel','themePanel','soundPanel','profilePanel','sharePanel','shelfPanel','wordCardPanel'];
   function closePanels(){ PANELS.forEach(function(id){ $(id).hidden = true; }); }
   function openPanel(id){
     $('pauseMenu').hidden = true;
@@ -1683,6 +1719,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   $('menuSoundBtn').addEventListener('click', function(){ openPanel('soundPanel'); });
   $('menuProfileBtn').addEventListener('click', function(){ renderProfile(); openPanel('profilePanel'); });
   $('menuShareBtn').addEventListener('click', function(){ renderShare(); openPanel('sharePanel'); });
+  $('menuShelfBtn').addEventListener('click', function(){ renderShelf(); openPanel('shelfPanel'); });
   $('menuRestartBtn').addEventListener('click', function(){
     $('pauseMenu').hidden = true;
     var st = current();
@@ -1826,6 +1863,107 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   });
   $('profileClose').addEventListener('click', function(){ $('profilePanel').hidden = true; });
 
+  /* ---------- Word Card + Best Words Shelf (personal records) ---------- */
+  var RECORDS_KEY = 'wordstones.records.v1';
+  function blankRecords(){
+    return { bestWord: null, longestWord: null, bestBingo: null, bestScore: null, mostWords: null };
+  }
+  function loadRecords(){
+    try {
+      var r = JSON.parse(localStorage.getItem(RECORDS_KEY) || 'null');
+      if (r && typeof r === 'object'){
+        var b = blankRecords();
+        ['bestWord','longestWord','bestBingo','bestScore','mostWords'].forEach(function(k){
+          if (r[k] && typeof r[k] === 'object') b[k] = r[k];
+        });
+        return b;
+      }
+    } catch(e){}
+    return blankRecords();
+  }
+  function storeRecords(r){ try { localStorage.setItem(RECORDS_KEY, JSON.stringify(r)); } catch(e){} }
+  function recordTag(st){ return st.mode === 'daily' ? 'Daily' : 'Level ' + st.level; }
+  /* Hooked from the PLAY handler, right where a play is scored. Per-word
+     records update live; game-level records update in recordFinishedGame. */
+  function recordScoredPlay(st, ev){
+    if (!ev || !ev.words || !ev.words.length) return;
+    if (typeof st.bestWordPts !== 'number'){ st.bestWord = ''; st.bestWordPts = 0; }
+    if (typeof st.wordsPlayed !== 'number') st.wordsPlayed = 0;
+    var rec = loadRecords();
+    var tag = recordTag(st), d = todayKey();
+    ev.words.forEach(function(w){
+      st.wordsPlayed++;
+      if (w.score > st.bestWordPts){ st.bestWordPts = w.score; st.bestWord = w.word; }
+      if (!rec.bestWord || w.score > rec.bestWord.points)
+        rec.bestWord = { word: w.word, points: w.score, date: d, mode: tag };
+      if (!rec.longestWord || w.word.length > rec.longestWord.word.length)
+        rec.longestWord = { word: w.word, points: w.score, date: d, mode: tag };
+    });
+    if (ev.bingo && (!rec.bestBingo || ev.total > rec.bestBingo.points)){
+      var main = ev.words[0];
+      for (var i = 1; i < ev.words.length; i++) if (ev.words[i].score > main.score) main = ev.words[i];
+      rec.bestBingo = { word: main.word, points: ev.total, date: d, mode: tag };
+    }
+    storeRecords(rec);
+  }
+  function recordFinishedGame(st){
+    if (typeof st.wordsPlayed !== 'number') return;
+    var rec = loadRecords();
+    var tag = recordTag(st), d = todayKey();
+    if (!rec.bestScore || st.score > rec.bestScore.score)
+      rec.bestScore = { score: st.score, date: d, mode: tag };
+    if (!rec.mostWords || st.wordsPlayed > rec.mostWords.count)
+      rec.mostWords = { count: st.wordsPlayed, date: d, mode: tag };
+    storeRecords(rec);
+  }
+  function renderShelf(){
+    var rec = loadRecords();
+    var el = $('shelfBody');
+    function fmtW(e){ return e ? '<b>' + e.word + '</b> — ' + e.points + ' pts · ' + e.mode + ' · ' + e.date : '—'; }
+    if (!rec.bestWord && !rec.bestScore){
+      el.innerHTML = '<p>No records yet — play a game and your best words land here.</p>';
+      return;
+    }
+    el.innerHTML =
+      '<p>🏆 <b>Highest-scoring word:</b> ' + fmtW(rec.bestWord) + '</p>' +
+      '<p>📏 <b>Longest word:</b> ' + fmtW(rec.longestWord) + '</p>' +
+      '<p>🎉 <b>Best bingo (+35):</b> ' + fmtW(rec.bestBingo) + '</p>' +
+      '<p>⭐ <b>Best game score:</b> ' + (rec.bestScore ? '<b>' + rec.bestScore.score + '</b> pts · ' + rec.bestScore.mode + ' · ' + rec.bestScore.date : '—') + '</p>' +
+      '<p>🔤 <b>Most words in one game:</b> ' + (rec.mostWords ? '<b>' + rec.mostWords.count + '</b> · ' + rec.mostWords.mode + ' · ' + rec.mostWords.date : '—') + '</p>';
+  }
+  /* Spoiler-free: the card only ever shows the player's OWN played words —
+     never a Daily starter word or bag contents. */
+  var lastCardState = null;
+  function wordCardText(st){
+    st = st || lastCardState || current();
+    var bw = st.bestWord || '—';
+    var bp = typeof st.bestWordPts === 'number' ? st.bestWordPts : 0;
+    return 'I scored ' + st.score + ' in Word Stones — best word: ' + bw + ' (' + bp + '). Play: ' + SHARE_URL;
+  }
+  function renderWordCard(st){
+    st = st || current();
+    lastCardState = st;
+    $('wcBest').textContent = st.bestWord ? (st.bestWord + ' · ' + st.bestWordPts + ' pts') : '—';
+    $('wcScore').textContent = st.score;
+    $('wcPlays').textContent = st.playsMade;
+    $('wcMode').textContent = st.mode === 'daily' ? '📅 Today\'s Daily Board' : '🎯 Level ' + st.level;
+    $('wcUrl').textContent = SHARE_URL;
+    $('wcText').textContent = wordCardText(st);
+  }
+  $('wcShareBtn').addEventListener('click', function(){
+    var t = wordCardText();
+    if (navigator.share){ navigator.share({ text: t }).catch(function(){}); }
+    else if (navigator.clipboard){ navigator.clipboard.writeText(t); say('Copied — paste it anywhere to share.'); }
+    else say(t);
+  });
+  $('wcCopyBtn').addEventListener('click', function(){
+    var t = wordCardText();
+    if (navigator.clipboard){ navigator.clipboard.writeText(t); say('Word Card text copied.'); }
+    else say(t);
+  });
+  $('wcClose').addEventListener('click', function(){ $('wordCardPanel').hidden = true; });
+  $('shelfClose').addEventListener('click', function(){ $('shelfPanel').hidden = true; });
+
   /* ---------- share ---------- */
   function shareText(){
     var st = current();
@@ -1867,6 +2005,12 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       ? 'Today\'s Daily Board is cleared ✓ — the Levels are waiting.'
       : '📅 Today\'s Daily Board is ready — starter word ' + dailyStarterFor(key) + '. Free to play.';
   })();
+  $('gateShelfBtn').addEventListener('click', function(){
+    $('startGate').hidden = true;
+    document.body.classList.add('playing');
+    renderShelf();
+    openPanel('shelfPanel');
+  });
   $('startBtn').addEventListener('click', function(){
     $('startGate').hidden = true;
     document.body.classList.add('playing');
@@ -1891,7 +2035,13 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     findHintPlay: findHintPlay,
     setDictionary: setDictionary,
     remakeLevels: remakeLevels,
-    remakeDaily: remakeDaily
+    remakeDaily: remakeDaily,
+    recordScoredPlay: recordScoredPlay,
+    recordFinishedGame: recordFinishedGame,
+    loadRecords: loadRecords,
+    wordCardText: wordCardText,
+    renderShelf: renderShelf,
+    renderWordCard: renderWordCard
   };
 }
 </script>
