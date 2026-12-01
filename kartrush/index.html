@@ -118,6 +118,24 @@ body{background:linear-gradient(180deg,#0b1020 0%,#101736 55%,#0b1020 100%)}
 #vehStartPopBtn{font-size:30px;padding:22px 34px;min-height:84px;border-radius:999px;box-shadow:0 0 0 4px rgba(255,209,102,.5),0 16px 44px rgba(255,209,102,.45);animation:startPopIn .38s cubic-bezier(.2,1.6,.4,1)}
 @keyframes startPopIn{0%{transform:scale(.5);opacity:0}100%{transform:scale(1);opacity:1}}
 .packs button:hover,.bankbox button:hover{filter:brightness(1.15)}
+/* GRAPHICS STANDARD 2026-11-30: gradient surfaces, 1px top border-light and
+   soft shadows across DOM chrome (panels, cards, buttons, select screen) */
+header{background:linear-gradient(180deg,rgba(29,36,71,.98),rgba(11,16,32,.97));box-shadow:0 2px 14px rgba(0,0,0,.35)}
+footer{background:linear-gradient(0deg,rgba(29,36,71,.95),rgba(11,16,32,.97))}
+.btn{background:linear-gradient(180deg,#232b52,var(--panel));border-top:1px solid rgba(255,255,255,.16);box-shadow:0 4px 12px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.06)}
+.btn.primary{background:linear-gradient(180deg,#ffe1a0,var(--accent) 55%,#f0b93e);border-top:1px solid rgba(255,255,255,.55);box-shadow:0 6px 16px rgba(0,0,0,.35),0 0 18px rgba(255,209,102,.22)}
+.chip{border-top:1px solid rgba(255,255,255,.14);box-shadow:0 3px 9px rgba(0,0,0,.3)}
+.card{border-top:1px solid rgba(255,255,255,.20);box-shadow:0 18px 48px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.07)}
+.vehcard{border-top:1px solid rgba(255,255,255,.14);box-shadow:0 6px 16px rgba(0,0,0,.32)}
+.bankbox{background:linear-gradient(165deg,#141b3d,#0e1430 75%);border-top:1px solid rgba(255,255,255,.13);box-shadow:0 6px 16px rgba(0,0,0,.3)}
+.bankbox button,.packs button{background:linear-gradient(180deg,#29325e,#232a4d);border-top:1px solid rgba(255,255,255,.15);box-shadow:0 4px 10px rgba(0,0,0,.28)}
+select{background:linear-gradient(180deg,#131a3d,#0e1430);border-top:1px solid rgba(255,255,255,.12);box-shadow:inset 0 2px 6px rgba(0,0,0,.35)}
+#hud .stat{background:linear-gradient(180deg,rgba(24,30,58,.82),rgba(8,10,22,.72));border-top:1px solid rgba(255,255,255,.16);box-shadow:0 3px 9px rgba(0,0,0,.3)}
+#itemSlot{background:linear-gradient(180deg,rgba(24,30,58,.88),rgba(8,10,22,.75));box-shadow:0 6px 16px rgba(0,0,0,.4),0 0 14px rgba(255,209,102,.18)}
+#vehCanvas{border-top:1px solid rgba(255,255,255,.16);box-shadow:0 8px 22px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.08)}
+.vehchip{background:linear-gradient(180deg,#2b3464,#232a4d);border-top:1px solid rgba(255,255,255,.14);box-shadow:0 3px 8px rgba(0,0,0,.28)}
+#teachToast{box-shadow:0 8px 22px rgba(0,0,0,.5),0 0 14px rgba(255,209,102,.2)}
+#ttBig{border-top:1px solid rgba(255,255,255,.16);box-shadow:0 4px 12px rgba(0,0,0,.35)}
 </style>
 </head>
 <body>
@@ -2001,6 +2019,19 @@ function fmtTime(t){ if(!t||t<=0) return '—'; var m=Math.floor(t/60), s=t-m*60
 
 /* ---------- render: bird's-eye top-down ---------- */
 function shade(hex,amt){ var n=parseInt(String(hex).slice(1),16); if(isNaN(n)) return hex; var r=Math.max(0,Math.min(255,(n>>16)+amt)), g=Math.max(0,Math.min(255,((n>>8)&255)+amt)), b=Math.max(0,Math.min(255,(n&255)+amt)); return 'rgb('+r+','+g+','+b+')'; }
+/* GRAPHICS STANDARD 2026-11-30: pre-baked sprites — radial contact-shadow
+   blob, gold prize halo and a screen vignette, each rendered ONCE to an
+   offscreen canvas and blitted thereafter (no per-frame shadowBlur or
+   gradient churn). */
+var GFX_SPRITES=null;
+function gfxSprites(){
+  if(GFX_SPRITES) return GFX_SPRITES;
+  function make(sz,fn){ var c=document.createElement('canvas'); c.width=sz; c.height=sz; fn(c.getContext('2d'),sz); return c; }
+  var shadow=make(128,function(g,sz){ var gr=g.createRadialGradient(sz/2,sz/2,4,sz/2,sz/2,sz/2); gr.addColorStop(0,'rgba(0,0,0,.85)'); gr.addColorStop(0.55,'rgba(0,0,0,.45)'); gr.addColorStop(1,'rgba(0,0,0,0)'); g.fillStyle=gr; g.fillRect(0,0,sz,sz); });
+  var halo=make(128,function(g,sz){ var gr=g.createRadialGradient(sz/2,sz/2,4,sz/2,sz/2,sz/2); gr.addColorStop(0,'rgba(255,225,140,.85)'); gr.addColorStop(0.4,'rgba(255,200,60,.38)'); gr.addColorStop(1,'rgba(255,190,40,0)'); g.fillStyle=gr; g.fillRect(0,0,sz,sz); });
+  var vig=document.createElement('canvas'); vig.width=W; vig.height=H; var vg=vig.getContext('2d'); var vr=vg.createRadialGradient(W/2,H/2,Math.min(W,H)*0.42,W/2,H/2,Math.max(W,H)*0.72); vr.addColorStop(0,'rgba(0,0,0,0)'); vr.addColorStop(1,'rgba(4,6,16,.20)'); vg.fillStyle=vr; vg.fillRect(0,0,W,H);
+  GFX_SPRITES={shadow:shadow,halo:halo,vig:vig}; return GFX_SPRITES;
+}
 function drawDecorShape(kind,x,y,s,def){
   ctx.save(); ctx.translate(x,y); ctx.scale(s,s);
   if(kind==='store'){ ctx.fillStyle='#2c3050'; ctx.fillRect(-30,-30,60,60); ctx.fillStyle='#ff5da2'; ctx.fillRect(-30,-30,60,12); ctx.fillStyle='#ffe9a8'; ctx.fillRect(-20,-8,40,26); }
@@ -2040,13 +2071,16 @@ function drawKartTop(k){
   var shp=veh.shape||{len:1,wid:1,wheel:1,cab:0,nose:'round'}; var w=46*shp.wid, h=64*shp.len, cls=veh.cls, col=k.color;
   /* soft shadow (hover/fly/ship float higher: lighter, larger, offset) */
   var floaty=(veh.hover||cls==='fly'||cls==='ship');
-  ctx.fillStyle=floaty?'rgba(0,0,0,.20)':'rgba(0,0,0,.32)'; ctx.beginPath(); ctx.ellipse(floaty?5:2,floaty?7:4,w*(floaty?0.62:0.55),h*(floaty?0.58:0.52),0,0,7); ctx.fill();
+  /* GRAPHICS STANDARD 2026-11-30: soft pre-baked radial contact shadow */
+  var shSpr=gfxSprites().shadow, shW=w*(floaty?1.55:1.38), shH=h*(floaty?1.42:1.28);
+  ctx.globalAlpha=floaty?0.55:0.8; ctx.drawImage(shSpr,(floaty?5:2)-shW/2,(floaty?7:4)-shH/2,shW,shH); ctx.globalAlpha=1;
   if(cls==='dino'){
     /* dino body: shaded ellipse, tail, spikes, legs, head; rider on top */
     ctx.fillStyle=shade(col,-38); ctx.beginPath(); ctx.moveTo(0,h*0.18); ctx.lineTo(-w*0.34,h*0.88); ctx.lineTo(w*0.30,h*0.62); ctx.closePath(); ctx.fill();
     ctx.fillStyle='#14141a'; [[-0.42,0.28],[0.42,0.28],[-0.40,-0.18],[0.40,-0.18]].forEach(function(lp){ ctx.beginPath(); ctx.ellipse(w*lp[0],h*lp[1],6,9,0,0,7); ctx.fill(); });
     var dgr=ctx.createLinearGradient(0,-h/2,0,h/2); dgr.addColorStop(0,shade(col,34)); dgr.addColorStop(0.55,col); dgr.addColorStop(1,shade(col,-30));
     ctx.fillStyle=dgr; ctx.beginPath(); ctx.ellipse(0,0,w*0.46,h*0.52,0,0,7); ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,.20)'; ctx.beginPath(); ctx.ellipse(-w*0.14,-h*0.20,w*0.20,h*0.10,-0.45,0,7); ctx.fill(); /* GRAPHICS STANDARD gloss */
     ctx.fillStyle=shade(col,55); for(var sp=0;sp<3;sp++){ ctx.beginPath(); ctx.moveTo(-6,-h*0.28+sp*13); ctx.lineTo(0,-h*0.40+sp*13); ctx.lineTo(6,-h*0.28+sp*13); ctx.closePath(); ctx.fill(); }
     ctx.fillStyle=col; ctx.beginPath(); ctx.arc(w*0.08,-h*0.56,w*0.20,0,7); ctx.fill();
     ctx.fillStyle=shade(col,40); ctx.beginPath(); ctx.arc(w*0.03,-h*0.62,w*0.11,0,7); ctx.fill();
@@ -2074,6 +2108,10 @@ function drawKartTop(k){
     else { roundRect(-w/2,-h/2,w,h,13); ctx.fill(); }
     ctx.fillStyle='rgba(0,0,0,.22)'; roundRect(-w/2,h*0.18,w,h*0.20,8); ctx.fill();
     ctx.fillStyle='rgba(255,255,255,.20)'; ctx.beginPath(); ctx.ellipse(0,-h*0.34,w*0.30,h*0.13,0,0,7); ctx.fill();
+    /* GRAPHICS STANDARD 2026-11-30: gloss sheen — light from top-left in
+       kart-local space, plus a darker shade band along the bottom edge */
+    ctx.fillStyle='rgba(255,255,255,.26)'; ctx.beginPath(); ctx.ellipse(-w*0.17,-h*0.30,w*0.20,h*0.085,-0.45,0,7); ctx.fill();
+    ctx.fillStyle='rgba(0,0,0,.16)'; ctx.beginPath(); ctx.ellipse(w*0.10,h*0.40,w*0.34,h*0.075,0,0,7); ctx.fill();
     /* per-vehicle details */
     if(veh.id==='sprocket'){ ctx.fillStyle='#fff'; ctx.fillRect(-3,-h*0.48,6,h*0.30); }
     if(veh.id==='meadow'){ ctx.fillStyle='#e9fbd8'; ctx.beginPath(); ctx.arc(0,h*0.30,6,0,7); ctx.fill(); ctx.fillStyle='#2e8b3a'; ctx.fillRect(-1.5,h*0.30,3,7); }
@@ -2125,17 +2163,36 @@ function buildTrackLayer(ti){
   g.fillStyle=def.groundAlt; g.globalAlpha=0.35;
   for(var gx=-100;gx<3200;gx+=300) for(var gy=-100;gy<2450;gy+=300){ if(((gx/300)+(gy/300))%2===0) g.fillRect(gx,gy,300,300); }
   g.globalAlpha=1;
+  /* GRAPHICS STANDARD 2026-11-30: surround depth — large soft light/shade
+     patches baked into the layer so the ground reads as layered terrain,
+     not one flat fill (radial gradients exist only in this one-time bake) */
+  for(var gb=0;gb<16;gb++){ var bx=prand(gb*17.3)*3200-100, by=prand(gb*29.7)*2450-100, br2=260+prand(gb*7.9)*380; var gg=g.createRadialGradient(bx,by,10,bx,by,br2); var light=gb%2===0; gg.addColorStop(0, light?'rgba(255,255,255,.07)':'rgba(0,0,0,.09)'); gg.addColorStop(1,'rgba(0,0,0,0)'); g.fillStyle=gg; g.fillRect(bx-br2,by-br2,br2*2,br2*2); }
   /* surface grain: grass/sand/ice speckle off-road + asphalt grain on the ribbon */
   for(var gi2=0;gi2<900;gi2++){ var px2=prand(gi2*3.7)*3200-100, py2=prand(gi2*9.1)*2450-100; g.fillStyle=prand(gi2*5.3)>0.5?'rgba(255,255,255,.05)':'rgba(0,0,0,.06)'; g.fillRect(px2,py2,7,4); }
   tr.decor.forEach(function(d){ drawDecorShape(d.kind,d.x,d.y,d.s,def); });
   /* grandstands near the start line, with crowd sparkle baked in */
   [0,1,2].forEach(function(gsi){ var gw=wps[Math.floor(n*(0.02+gsi*0.012))%n]; var gnx=Math.cos(gw.a+Math.PI/2), gny=Math.sin(gw.a+Math.PI/2); var side=gsi%2?1:-1; g.save(); g.translate(gw.x+gnx*side*(def.halfW+190), gw.y+gny*side*(def.halfW+190)); g.rotate(gw.a+Math.PI/2); drawDecorShape('grandstand',0,0,1.5+gsi*0.2,def); g.restore(); });
   function ribbon(width,color,dash){ g.beginPath(); for(var i=0;i<=n;i++){ var p=wps[i%n]; if(i===0) g.moveTo(p.x,p.y); else g.lineTo(p.x,p.y); } g.closePath(); g.strokeStyle=color; g.lineWidth=width; g.lineJoin='round'; g.lineCap='round'; if(dash) g.setLineDash(dash); else g.setLineDash([]); g.stroke(); g.setLineDash([]); }
+  /* GRAPHICS STANDARD 2026-11-30: ambient-occlusion skirt where the track
+     meets the surround — a wide soft dark ribbon baked under the kerbs */
+  ribbon(def.halfW*2+58, 'rgba(0,0,0,.16)'); ribbon(def.halfW*2+44, 'rgba(0,0,0,.14)');
   /* kerbs: alternating red/white band under the edge */
   ribbon(def.halfW*2+34, def.edgeAlt); ribbon(def.halfW*2+22, def.edge);
   ribbon(def.halfW*2, def.road);
   g.globalAlpha=0.30; ribbon(def.halfW*2-8, def.roadAlt, [90,140]); g.globalAlpha=1;
   for(var ai2=0;ai2<n;ai2+=2){ var aw=wps[ai2], ao=(prand(ai2*7.7)-0.5)*(def.halfW*1.5), anx=Math.cos(aw.a+Math.PI/2), any=Math.sin(aw.a+Math.PI/2); g.fillStyle=prand(ai2*3.1)>0.5?'rgba(255,255,255,.06)':'rgba(0,0,0,.10)'; g.fillRect(aw.x+anx*ao, aw.y+any*ao, 5, 3); }
+  /* GRAPHICS STANDARD 2026-11-30: per-theme road texture, denser than the
+     generic grain above and matched to the surface — dirt gets coarse
+     speckle + light dust, canyon/harbor coarse grain, cloud/aqua soft
+     streaks, night/neon faint glow flecks, asphalt fine grain elsewhere */
+  var th=def.theme||'';
+  var texN = th==='dirt'? 5 : (th==='canyon'||th==='harbor')? 4 : 3;
+  for(var ti2=0;ti2<n*texN;ti2++){ var tw=wps[ti2%n], toff=(prand(ti2*11.3)-0.5)*(def.halfW*1.7), tnx=Math.cos(tw.a+Math.PI/2), tny=Math.sin(tw.a+Math.PI/2), txp=tw.x+tnx*toff+ (prand(ti2*4.7)-0.5)*30, typ=tw.y+tny*toff+(prand(ti2*6.1)-0.5)*30;
+    if(th==='dirt'){ g.fillStyle=prand(ti2*3.9)>0.45?'rgba(60,38,18,.16)':'rgba(255,230,190,.13)'; g.fillRect(txp,typ,6+prand(ti2*8.3)*7,4+prand(ti2*5.7)*4); }
+    else if(th==='canyon'||th==='harbor'){ g.fillStyle=prand(ti2*3.9)>0.5?'rgba(0,0,0,.12)':'rgba(255,240,210,.10)'; g.fillRect(txp,typ,5+prand(ti2*8.3)*5,3+prand(ti2*5.7)*3); }
+    else if(th==='cloud'||th==='aqua'){ g.fillStyle='rgba(255,255,255,.10)'; g.fillRect(txp,typ,16+prand(ti2*8.3)*14,3); }
+    else if(def.night||th==='neon'||th==='orbit'){ g.fillStyle=prand(ti2*3.9)>0.5?'rgba(140,240,255,.07)':'rgba(255,120,220,.05)'; g.fillRect(txp,typ,5,3); }
+    else { g.fillStyle=prand(ti2*3.9)>0.5?'rgba(255,255,255,.05)':'rgba(0,0,0,.09)'; g.fillRect(txp,typ,4,3); } }
   if(def.theme==='cloud'||def.water){ g.fillStyle='rgba(255,255,255,.10)'; for(var si2=0;si2<n;si2+=6){ var sw2=wps[si2]; g.fillRect(sw2.x-30, sw2.y-2, 60, 4); } }
   g.globalAlpha=0.5; ribbon(5, def.lane, [46,64]); g.globalAlpha=1;
   g.fillStyle='rgba(255,255,255,.20)';
@@ -2196,7 +2253,7 @@ function renderWorld(camX,camY,scale,fitAll){
   /* boost pads: gold chevron strips on the racing line (dim while cooling) */
   if(tr.pads) tr.pads.forEach(function(pd){ ctx.save(); ctx.translate(pd.x,pd.y); ctx.rotate(pd.a); ctx.globalAlpha=pd.cool>0?0.4:0.92; ctx.fillStyle='#ffd166'; ctx.fillRect(-26,-30,52,60); ctx.fillStyle='#231a04'; ctx.font='900 28px system-ui'; ctx.textAlign='center'; ctx.fillText('»',0,-4); ctx.fillText('»',0,24); ctx.restore(); });
   /* item boxes */
-  if(G.mode!=='trial') tr.boxes.forEach(function(b){ if(!b.active) return; ctx.save(); ctx.translate(b.x,b.y); ctx.rotate(Math.sin(performance.now()/300+b.x)*0.25); ctx.fillStyle='#ffcf3f'; ctx.strokeStyle='#8a5a00'; ctx.lineWidth=3; ctx.fillRect(-17,-17,34,34); ctx.strokeRect(-17,-17,34,34); ctx.fillStyle='#8a5a00'; ctx.font='900 26px system-ui'; ctx.textAlign='center'; ctx.fillText('?',0,10); ctx.restore(); if(Math.random()<0.08) spawn(b.x+(Math.random()*40-20), b.y+(Math.random()*40-20), 0, -12, .5, '#ffe9a8', 4); });
+  if(G.mode!=='trial') tr.boxes.forEach(function(b){ if(!b.active) return; /* GRAPHICS STANDARD 2026-11-30: pre-baked halo sprite, pulsing alpha ring */ ctx.save(); ctx.globalAlpha=0.55+0.30*Math.sin(performance.now()/300+b.x); var hs2=92+10*Math.sin(performance.now()/300+b.x); ctx.drawImage(gfxSprites().halo,b.x-hs2/2,b.y-hs2/2,hs2,hs2); ctx.restore(); ctx.save(); ctx.translate(b.x,b.y); ctx.rotate(Math.sin(performance.now()/300+b.x)*0.25); ctx.fillStyle='#ffcf3f'; ctx.strokeStyle='#8a5a00'; ctx.lineWidth=3; ctx.fillRect(-17,-17,34,34); ctx.strokeRect(-17,-17,34,34); ctx.fillStyle='#8a5a00'; ctx.font='900 26px system-ui'; ctx.textAlign='center'; ctx.fillText('?',0,10); ctx.restore(); if(Math.random()<0.08) spawn(b.x+(Math.random()*40-20), b.y+(Math.random()*40-20), 0, -12, .5, '#ffe9a8', 4); });
   /* peels + seekers */
   G.peels.forEach(function(pl){ ctx.fillStyle='#ffe135'; ctx.beginPath(); ctx.ellipse(pl.x,pl.y,17,9,0.4,0,7); ctx.fill(); });
   G.seekers.forEach(function(s){ ctx.fillStyle='#b5651d'; ctx.beginPath(); ctx.arc(s.x,s.y,11,0,7); ctx.fill(); ctx.fillStyle='#2e8b3a'; ctx.fillRect(s.x-2,s.y-17,4,8);
@@ -2218,6 +2275,8 @@ function renderWorld(camX,camY,scale,fitAll){
   drawParts();
   ctx.restore();
   if(def.night){ ctx.fillStyle='rgba(10,10,40,.10)'; ctx.fillRect(0,0,W,H); }
+  /* GRAPHICS STANDARD 2026-11-30: gentle baked vignette over the play view */
+  ctx.drawImage(gfxSprites().vig,0,0);
 }
 function render(){
   if(G.state!=='race' && G.state!=='countdown'){ G.seekerWarn=false; var rsw=document.getElementById('seekerWarn'); if(rsw && rsw.style.display!=='none') rsw.style.display='none'; }
