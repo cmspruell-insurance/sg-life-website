@@ -1789,9 +1789,17 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       b.className = 'piece' + (entry.used ? ' used' : '') + (selected === idx ? ' selected' : '');
       b.style.gridTemplateColumns = 'repeat(' + entry.piece.shape.w + ', 17px)';
       b.innerHTML = pieceGridHTML(entry.piece, 17);
-      b.setAttribute('aria-label', entry.piece.bomb ? 'Bomb stone' : 'Piece ' + (idx + 1));
+      b.setAttribute('aria-label', entry.piece.bomb ? 'Bomb stone — blasts a 3 by 3 area clear' : 'Piece ' + (idx + 1));
       b.addEventListener('pointerdown', function(ev){ onPiecePointerDown(ev, idx, b); });
       trayEl.appendChild(b);
+    });
+    /* Best-in-class special-piece clarity (2026-11-30 audit): a special is
+       only "instantly clear" if its first appearance teaches what it does,
+       in play, at the moment it lands in the tray — one-shot teach toast.
+       (Wonder Stones' only special is the bomb; there is no golden stone.) */
+    game.tray.forEach(function(entry){
+      if (entry.used) return;
+      if (entry.piece.bomb) teachShow('bomb', '💣 Bomb stone! Drop it on the board — it blasts a 3×3 area clear.');
     });
   }
   function renderAll(flashMap, fx){ renderHud(); renderBoard(flashMap, fx); renderTray(); renderShop(); }
@@ -2165,7 +2173,12 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     });
   }
   function renderProfileStats(){
-    document.getElementById('profileStats').innerHTML = '<b>Best score:</b> ' + save.best + ' · <b>Circle Level:</b> ' + levelInfo(meta.lifetime).level + '<br><b>Lifetime ' + THEME.currency + ':</b> ' + meta.lifetime + ' · <b>Bank:</b> ' + meta.bank + '<br><b>Daily streak:</b> ' + save.daily.streak + (save.daily.streak === 1 ? ' day' : ' days');
+    document.getElementById('profileStats').innerHTML = '<b>Best score:</b> ' + save.best + ' · <b>Circle Level:</b> ' + levelInfo(meta.lifetime).level + '<br><b>Lifetime ' + THEME.currency + ':</b> ' + meta.lifetime + ' · <b>Bank:</b> ' + meta.bank + '<br><b>Daily streak:</b> ' + save.daily.streak + (save.daily.streak === 1 ? ' day' : ' days') + '<br>' + starMapHTML();
+  }
+  function starMapHTML(){
+    var keys = Object.keys(save.stars || {}).map(function(k){ return +k; }).filter(function(n){ return n > 0 && (save.stars[n]|0) > 0; }).sort(function(a, b){ return a - b; });
+    if (!keys.length) return '<b>Level stars:</b> none yet — beat a level goal to earn your first ★';
+    return '<b>Level stars:</b> ★ ' + totalStars(save.stars) + ' total · ' + keys.map(function(n){ return 'L' + n + ' ' + '★★★'.slice(0, save.stars[n]|0); }).join(' · ');
   }
   function hidePanels(except){
     ['helpPanel','shopPanel','proPanel','themePanel','sharePanel','profilePanel','soundPanel','boostPanel','boostSoonPanel','shortfallPanel'].forEach(function(id){
