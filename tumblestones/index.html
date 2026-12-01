@@ -45,7 +45,7 @@
   .level-fill{height:100%;background:var(--accent);border-radius:99px;transition:width .4s;}
   #board{
     display:grid;grid-template-columns:repeat(8,1fr);gap:3px;
-    width:min(92vw,440px);margin:6px auto;padding:8px;
+    width:min(94vw,560px);margin:6px auto;padding:8px;
     background:var(--board);border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.28);
     touch-action:none;user-select:none;
   }
@@ -212,7 +212,7 @@
   .controls .btn{flex:0 0 auto;padding:9px 13px;font-size:13.5px;min-height:44px;}
   .panel{position:fixed;top:0;bottom:0;left:50%;transform:translateX(-50%);width:min(560px,100%);margin:0;border-radius:0;z-index:90;overflow-y:auto;padding:calc(16px + env(safe-area-inset-top)) 18px calc(20px + env(safe-area-inset-bottom));}
 
-  #board{width:min(100%,calc(100dvh - 262px),500px);margin:0 auto;}
+  #board{width:min(100%,calc(100dvh - 196px),560px);margin:0 auto;}
   #tray{margin:4px auto 2px;}
   #msg{margin:2px 0;}
 
@@ -313,6 +313,8 @@ body.pc-playing .stage > *:not(#board):not(#tray){pointer-events:none !important
 #ghost .pgl{font-size:13px;}
 @keyframes funHintPulse{0%,100%{box-shadow:inset 0 0 0 2px rgba(255,255,255,.25);}50%{box-shadow:inset 0 0 0 3px #fff,0 0 12px rgba(255,255,255,.85);}}
 .cell.hint-pulse{animation:funHintPulse .9s ease-in-out infinite;z-index:2;}
+@keyframes nearGlowPulse{0%,100%{box-shadow:inset 0 0 0 2px rgba(255,214,90,.45),0 0 6px rgba(255,190,60,.35);}50%{box-shadow:inset 0 0 0 3px rgba(255,220,110,.95),0 0 14px rgba(255,196,64,.8);}}
+.cell.nearglow{background:rgba(255,196,64,.20);animation:nearGlowPulse 1.6s ease-in-out infinite;z-index:1;}
 .piece.hint-piece{animation:funHintPulse .9s ease-in-out infinite;}
 @keyframes funNope{0%{transform:translateX(0);}30%{transform:translateX(-5px);}65%{transform:translateX(5px);}100%{transform:translateX(0);}}
 .piece.nope{animation:funNope .12s ease-in-out;}
@@ -321,7 +323,7 @@ body.pc-playing .stage > *:not(#board):not(#tray){pointer-events:none !important
 .sg-toast{pointer-events:none !important;}
 body:has(#overlay:not([hidden])) #pcPauseBtn,body:has(.panel:not([hidden])) #pcPauseBtn{display:none !important;}
 @media (prefers-reduced-motion: reduce){
-  #board.thud,#board.thud-big,#board.wobble,#board.wobble-big,#board.fx-thock,.cell.tburst,.cell.wburst,.cell.hint-pulse,.piece.hint-piece,#startBtn,.boulder{animation:none !important;}
+  #board.thud,#board.thud-big,#board.wobble,#board.wobble-big,#board.fx-thock,.cell.tburst,.cell.wburst,.cell.hint-pulse,.cell.nearglow,.piece.hint-piece,#startBtn,.boulder{animation:none !important;}
 }
 
 #pcShield.pc-on{display:block;}
@@ -888,6 +890,111 @@ var GLYPHS = ['\u25cf','\u25b2','\u25c6','\u25a0','\u271a','\u2605','\u2665','\u
 var EASY_SHAPES = SHAPES.filter(function(s){ return s.cells.length <= 3 || (s.h === 2 && s.w === 2); });
 function barShape(len){ var cells = []; for (var i = 0; i < len; i++) cells.push([0, i]); return { cells: cells, h: 1, w: len }; }
 
+/* ================= EASIER LINE-UPS (2026-11-30): friendlier deals, gap-aware
+   deal bias, near-line detection, smarter hints =================
+   Shape weights: small, easy-fitting pieces (singles, dominoes, trominoes,
+   the 2x2 square) are drawn far more often than under the old uniform draw;
+   the biggest/awkward shapes stay in the game, just rarer. */
+var SHAPE_WEIGHTS = SHAPES.map(function(s){
+  if (s.cells.length <= 3 || (s.h === 2 && s.w === 2)) return 3;
+  if (s.cells.length === 4) return 2;
+  return 1;
+});
+var SHAPE_POOL = [];
+SHAPES.forEach(function(s, i){ for (var k = 0; k < SHAPE_WEIGHTS[i]; k++) SHAPE_POOL.push(s); });
+function pickShape(rng){
+  return SHAPE_POOL[Math.floor(rng() * SHAPE_POOL.length)];
+}
+/* Empty cells of every row/column within 1-2 stones of full — the gaps a
+   player is trying to fill. Returns [{r, c}, ...], deduped. */
+function nearLineGaps(board){
+  var n = board.length, seen = {}, gaps = [];
+  function emptiesOf(line){
+    var e = [];
+    for (var i = 0; i < n; i++) if (!line[i]) e.push(i);
+    return (e.length >= 1 && e.length <= 2) ? e : null;
+  }
+  var r, c, ge;
+  for (r = 0; r < n; r++){
+    ge = emptiesOf(board[r]);
+    if (ge) ge.forEach(function(cc){ var k = r + ',' + cc; if (!seen[k]){ seen[k] = true; gaps.push({ r: r, c: cc }); } });
+  }
+  for (c = 0; c < n; c++){
+    var col = []; for (var r2 = 0; r2 < n; r2++) col.push(board[r2][c]);
+    ge = emptiesOf(col);
+    if (ge) ge.forEach(function(rr){ var k = rr + ',' + c; if (!seen[k]){ seen[k] = true; gaps.push({ r: rr, c: c }); } });
+  }
+  return gaps;
+}
+/* Can this piece (in ANY rotation, the way a player may spin it) be placed
+   so it covers at least one gap cell? Verified with the engine's canPlace. */
+function pieceCanFillGap(board, piece, gaps){
+  if (piece.bomb) return gaps.length > 0;
+  var shape = piece.shape;
+  for (var k = 0; k < 4; k++){
+    for (var g = 0; g < gaps.length; g++)
+      for (var i = 0; i < shape.cells.length; i++)
+        if (canPlace(board, shape, gaps[g].r - shape.cells[i][0], gaps[g].c - shape.cells[i][1])) return true;
+    shape = rotateShape(shape);
+  }
+  return false;
+}
+function trayCanFillGap(game, gaps){
+  for (var i = 0; i < game.tray.length; i++)
+    if (!game.tray[i].used && pieceCanFillGap(game.board, game.tray[i].piece, gaps)) return true;
+  return false;
+}
+/* Gap-aware deal bias: when a row/column is 1-2 stones from full and no
+   dealt piece can fill any of its gaps, re-roll ONE tray slot a few times
+   looking for a piece that can. Bias, never a guarantee — if nothing turns
+   up, the original piece goes back and the deal stands exactly as dealt. */
+function biasTrayForGaps(game, meta, rng){
+  var gaps = nearLineGaps(game.board);
+  if (!gaps.length || trayCanFillGap(game, gaps)) return false;
+  var grand = game.boardMode === 'grand';
+  for (var s = game.tray.length - 1; s >= 0; s--){
+    if (game.tray[s].used) continue;
+    var original = game.tray[s].piece;
+    for (var attempt = 0; attempt < 12; attempt++){
+      var cand = randomPiece(rng, meta, grand, false);
+      if (pieceCanFillGap(game.board, cand, gaps)){ game.tray[s].piece = cand; return true; }
+    }
+    game.tray[s].piece = original;
+    return false;
+  }
+  return false;
+}
+/* Smarter hint: (a) a placement that completes a line (most lines wins),
+   else (b) a placement that fills the most gaps in near-full lines, else
+   (c) the first placement that fits (the old behaviour). Current tray
+   orientation only, exactly as the hint renderer draws it. */
+function findBestHint(game){
+  var n = game.board.length;
+  var gaps = nearLineGaps(game.board);
+  var gapSet = {}; gaps.forEach(function(g){ gapSet[g.r + ',' + g.c] = true; });
+  var firstFit = null, linePick = null, linePickLines = 0, gapPick = null, gapPickCover = 0;
+  for (var i = 0; i < game.tray.length; i++){
+    var e = game.tray[i];
+    if (e.used) continue;
+    var shape = e.piece.shape;
+    for (var r = 0; r < n; r++) for (var c = 0; c < n; c++){
+      if (!canPlace(game.board, shape, r, c)) continue;
+      if (!firstFit) firstFit = { slot: i, r: r, c: c };
+      if (e.piece.bomb) continue;
+      var sim = game.board.map(function(row){ return row.slice(); });
+      shape.cells.forEach(function(cell){ sim[r + cell[0]][c + cell[1]] = e.piece.color || 1; });
+      var lines = findLines(sim).count;
+      if (lines > linePickLines){ linePickLines = lines; linePick = { slot: i, r: r, c: c, lines: lines }; }
+      if (!lines){
+        var cover = 0;
+        shape.cells.forEach(function(cell){ if (gapSet[(r + cell[0]) + ',' + (c + cell[1])]) cover++; });
+        if (cover > gapPickCover){ gapPickCover = cover; gapPick = { slot: i, r: r, c: c, gaps: cover }; }
+      }
+    }
+  }
+  return linePick || gapPick || firstFit;
+}
+
 /* ================= Level star ratings =================
    Prestige only: stars never mint points, Glow, or items, and no copy
    promises rewards for them. Ratios calibrated 2026-11-30 against the
@@ -1164,7 +1271,7 @@ function randomPiece(rng, meta, grand, gentle){
   }
   if ((meta.owned.bomb || grand) && rng() < 0.12)
     return { shape: BOMB_PIECE, color: 0, bomb: true };
-  var shape = SHAPES[Math.floor(rng() * SHAPES.length)];
+  var shape = pickShape(rng);
   var color = 1 + Math.floor(rng() * THEME.palette.length);
   return { shape: shape, color: color, bomb: false, golden: rng() < 0.05 };
 }
@@ -1197,7 +1304,9 @@ function ensureTrayHasMove(game, meta, rng){
 function dealTray(game, meta, rng){
   var grand = game.boardMode === 'grand';
   var n = traySize(meta, grand), tray = [];
+  var scripted = false;
   if (game.gentle && game.dealId === 0){
+    scripted = true;
     /* Scripted opening tray (first levels): two bars that together fill one
        full line on an empty board, plus a 2x2 — a first clear inside a minute. */
     var N = game.board.length;
@@ -1213,6 +1322,7 @@ function dealTray(game, meta, rng){
   game.tray = tray;
   game.dealId++;
   ensureTrayHasMove(game, meta, rng);
+  if (!scripted) biasTrayForGaps(game, meta, rng);
 }
 function createGame(meta, rng, boardMode, gentle){
   rng = rng || Math.random;
@@ -1433,6 +1543,7 @@ function useReroll(game, meta, rng){
   game.rerollsUsed++;
   game.tray.forEach(function(t){ if (!t.used) t.piece = randomPiece(rng, meta, game.boardMode === 'grand'); });
   ensureTrayHasMove(game, meta, rng);
+  biasTrayForGaps(game, meta, rng);
   game.selected = -1; game.lastMove = null;
   afterMove(game);
   return { ok:true, cost: cost, reshuffled: !!game.lastDealReshuffled };
@@ -1886,13 +1997,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     hintSlot = -1;
   }
   function findHint(){
-    for (var i = 0; i < game.tray.length; i++){
-      var e = game.tray[i];
-      if (e.used) continue;
-      for (var r = 0; r < boardN(); r++) for (var c = 0; c < boardN(); c++)
-        if (canPlace(game.board, e.piece.shape, r, c)) return { slot: i, r: r, c: c };
-    }
-    return null;
+    return findBestHint(game);
   }
   function showHint(){
     if (hintSlot >= 0) return;
@@ -1956,6 +2061,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var cellCount = flashMap ? Object.keys(flashMap).length : 0;
     var per = cellCount ? Math.max(3, Math.min(7, Math.floor(84 / cellCount))) : 0;
     boardEl.style.gridTemplateColumns = 'repeat(' + boardN() + ', 1fr)';
+    var glowSet = {};
+    nearLineGaps(game.board).forEach(function(g){ glowSet[g.r + ',' + g.c] = true; });
     for (var r = 0; r < boardN(); r++) for (var c = 0; c < boardN(); c++){
       var d = document.createElement('div');
       var v = game.board[r][c];
@@ -1979,6 +2086,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
         }
       }
       else if (v !== 0){ d.classList.add('filled'); d.dataset.col = v; d.style.background = THEME.palette[v - 1]; var gsF = gsFaceBg(v); if (gsF){ d.style.backgroundImage = gsF; d.style.backgroundSize = 'cover'; } }
+      else if (glowSet[key]) d.classList.add('nearglow');
       if (fallsMap && fallsMap[key] && v !== 0){ d.classList.add('falling'); d.style.transform = 'translateY(calc(' + (-fallsMap[key]) + ' * (100% + 3px)))'; fallEls.push(d); }
       boardEl.appendChild(d);
     }
@@ -2022,7 +2130,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     });
   }
   function fallsMapOf(falls){ var m = {}; (falls || []).forEach(function(f){ m[f.to[0] + ',' + f.to[1]] = f.to[0] - f.from[0]; }); return m; }
-  function renderAll(flashMap, fx, fallsMap){ renderHud(); renderBoard(flashMap, fx, fallsMap); if (game.goldenCells){ Object.keys(game.goldenCells).forEach(function(k){ var p = k.split(','); var el = boardEl.children[(+p[0]) * boardN() + (+p[1])]; if (el) el.classList.add('goldcell'); }); } renderTray(); renderShop(); }
+  function renderAll(flashMap, fx, fallsMap){ renderHud(); renderBoard(flashMap, fx, fallsMap); if (game.goldenCells){ Object.keys(game.goldenCells).forEach(function(k){ var p = k.split(','); var el = boardEl.children[(+p[0]) * boardN() + (+p[1])]; if (el) el.classList.add('goldcell'); }); } if (!flashMap && nearLineGaps(game.board).length) teach('nearglow', 'That glowing row is nearly full — fill its gaps to clear it.'); renderTray(); renderShop(); }
 
   function clearPreview(){
     previewKeys.forEach(function(key){
@@ -3177,6 +3285,7 @@ if (typeof module !== 'undefined' && module.exports){
     buyUpgrade: buyUpgrade, secondChanceCost: secondChanceCost, rerollCost: rerollCost,
     createGame: createGame, dealTray: dealTray, trayHasMove: trayHasMove, ensureTrayHasMove: ensureTrayHasMove, FUN: FUN, GLYPHS: GLYPHS, EASY_SHAPES: EASY_SHAPES,
     canPlace: canPlace, pieceFitsAnywhere: pieceFitsAnywhere,
+    nearLineGaps: nearLineGaps, pieceCanFillGap: pieceCanFillGap, trayCanFillGap: trayCanFillGap, biasTrayForGaps: biasTrayForGaps, findBestHint: findBestHint, pickShape: pickShape, SHAPE_POOL: SHAPE_POOL,
     anyMoves: anyMoves, findLines: findLines, place: place,
     useReroll: useReroll, useUndo: useUndo, useSecondChance: useSecondChance, endRound: endRound,
     traySize: traySize, emptyBoard: emptyBoard,
