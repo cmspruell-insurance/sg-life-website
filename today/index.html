@@ -261,28 +261,41 @@ footer .fine{margin-top:16px;font-size:.85rem;color:var(--ink-soft)}
   $("greetingLine").textContent = greet + " — here's your day at a glance.";
 
   /* ---------- 1 · NeverMiss ----------
-     NeverMiss's own page stores no card/send data on-device (its only
-     localStorage key is the shared sound flag "appsfx.muted"), so there is
-     nothing to preview from here yet. If a future NeverMiss build stores
-     sends under "nevermiss.sends.v1", render today's from it; otherwise the
-     graceful "Start in NeverMiss" state in the markup stays. */
+     NeverMiss's own page keeps its on-device record under
+     "nevermiss.habit.v1": {reactions:[...], sends:[{when, demo}]}, where
+     each send is logged with an ISO "when" timestamp. Render today's sends
+     (and any dated ahead) from it; otherwise the graceful
+     "Start in NeverMiss" state in the markup stays. */
   try {
-    var nmRaw = localStorage.getItem("nevermiss.sends.v1");
+    var nmRaw = localStorage.getItem("nevermiss.habit.v1");
     if (nmRaw) {
-      var sends = JSON.parse(nmRaw);
+      var nmHabit = JSON.parse(nmRaw) || {};
+      var nmSends = (nmHabit.sends || []).filter(function(s){
+        return s && s.when && !isNaN(new Date(s.when));
+      }).sort(function(a,b){ return new Date(a.when) - new Date(b.when); });
       var todayKey = now.toDateString();
-      var todays = (sends || []).filter(function(s){
-        var d = s && (s.dateISO || s.date || s.sendDate);
-        return d && new Date(d).toDateString() === todayKey;
-      });
-      if (todays.length) {
-        $("nevermissBody").innerHTML = todays.map(function(s){
-          var who = s.name || s.recipient || "Someone special";
-          var what = s.occasion || s.title || "A card";
+      var todays = nmSends.filter(function(s){ return new Date(s.when).toDateString() === todayKey; });
+      var upcoming = nmSends.filter(function(s){ return new Date(s.when).toDateString() !== todayKey && new Date(s.when) > now; });
+      if (todays.length || upcoming.length) {
+        var nmHtml = todays.map(function(s){
+          var d = new Date(s.when);
+          var who = s.name || s.recipient || "";
+          var what = s.occasion || s.title || "Card sent";
           var msg = s.message || s.note || "";
-          return '<div class="preview-chip"><b>' + esc(what) + '</b> for <b>' + esc(who) + '</b>' +
+          return '<div class="preview-chip"><b>' + esc(what) + '</b>' +
+            (who ? ' for <b>' + esc(who) + '</b>' : '') +
+            ' · today ' + esc(d.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"})) +
             (msg ? '<br><span style="color:#5C4A38">' + esc(msg) + '</span>' : '') + '</div>';
-        }).join("") + '<div class="row"><a class="btn small ghost" href="https://www.sglifeinsurance.com/nevermiss/">Open NeverMiss →</a></div>';
+        }).join("");
+        nmHtml += upcoming.map(function(s){
+          var d = new Date(s.when);
+          var who = s.name || s.recipient || "";
+          var what = s.occasion || s.title || "Card coming up";
+          return '<div class="preview-chip"><b>' + esc(what) + '</b>' +
+            (who ? ' for <b>' + esc(who) + '</b>' : '') +
+            ' · ' + esc(d.toLocaleDateString([], {weekday:"short", month:"short", day:"numeric"})) + '</div>';
+        }).join("");
+        $("nevermissBody").innerHTML = nmHtml + '<div class="row"><a class="btn small ghost" href="https://www.sglifeinsurance.com/nevermiss/">Open NeverMiss →</a></div>';
       }
     }
   } catch(e){}
