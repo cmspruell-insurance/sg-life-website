@@ -225,6 +225,14 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
 @keyframes fbTwinkle{from{opacity:.22}to{opacity:.55}}
 @media (prefers-reduced-motion:reduce){#bigOverlay::before{animation:none;opacity:.3}}
 </style>
+<style id="wa-style">
+/* WAVE A — Duo checklist (A8) + streak pop */
+.sg-storebtn{display:none !important}
+body{min-height:100dvh}
+.wa-combo-pop{position:fixed;left:50%;top:24%;transform:translate(-50%,-50%) scale(.6);z-index:7000;pointer-events:none;font-weight:900;font-size:36px;color:#7bf1a8;text-shadow:0 0 16px rgba(55,214,122,.9),0 3px 8px rgba(0,0,0,.6);opacity:0;transition:transform .16s ease-out,opacity .16s ease-out;white-space:nowrap}
+.wa-combo-pop.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+@media (prefers-reduced-motion: reduce){.wa-combo-pop{transition:none}}
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -2999,6 +3007,57 @@ window.FBKit=(function(){
   var mo=new MutationObserver(function(){wire();});
   mo.observe(document.documentElement,{childList:true,subtree:true});
   setTimeout(function(){mo.disconnect();},20000);
+}catch(e){}})();
+</script>
+<script id="wa-script">
+/* WAVE A — controls Store entry, game-over share card (F1), live dot-streak display (mirrors the game's own 2s streak rule; display only, scoring untouched) */
+(function(){try{
+  var shop=document.getElementById('shopBtn');
+  if(shop && !document.getElementById('waStoreBtn')){
+    var sb=document.createElement('button');
+    sb.type='button'; sb.className='btn'; sb.id='waStoreBtn'; sb.textContent='\uD83D\uDED2 Store';
+    sb.addEventListener('click',function(){ var b=document.querySelector('.sg-storebtn'); if(b) b.click(); });
+    shop.parentNode.insertBefore(sb, shop.nextSibling);
+  }
+  function shareText(t){
+    if(window.FBKit && FBKit.shareText){ FBKit.shareText(t); return; }
+    var p={title:document.title,text:t,url:location.href};
+    if(navigator.share){ navigator.share(p).catch(function(){}); return; }
+    if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(t+' '+location.href).catch(function(){}); }
+  }
+  var card=document.getElementById('ovCard');
+  function decorate(){
+    if(!card) return;
+    var txt=card.textContent||'';
+    if(/Game Over/.test(txt) && !card.querySelector('.wa-share-btn')){
+      var b=document.createElement('button');
+      b.type='button'; b.className='btn primary wa-share-btn'; b.textContent='\uD83D\uDCE4 Share result';
+      b.style.cssText='min-height:48px;padding:10px 22px;margin-top:8px';
+      b.addEventListener('click',function(){
+        var h=card.querySelector('h2'); var ps=card.querySelectorAll('p'); var line='';
+        for(var i=0;i<ps.length;i++){ if(/Final score/.test(ps[i].textContent)){ line=ps[i].textContent.trim().replace(/\s+/g,' '); break; } }
+        shareText((h?h.textContent.trim():'Maze Muncher')+(line?' \u00B7 '+line:''));
+      });
+      card.appendChild(b);
+    }
+  }
+  if(card){ new MutationObserver(decorate).observe(card,{childList:true,subtree:true}); }
+  var pop=document.createElement('div'); pop.className='wa-combo-pop'; pop.setAttribute('aria-hidden','true'); document.body.appendChild(pop);
+  var scoreEl=document.getElementById('score');
+  var lastVal=null, streak=0, lastT=0, hideTimer=null;
+  function tick(){
+    var v=parseInt(scoreEl.textContent,10); if(isNaN(v)) return;
+    var now=Date.now();
+    if(lastVal!==null){
+      var d=v-lastVal;
+      if(d===10){ streak=(now-lastT<=2000)?streak+1:1; lastT=now;
+        if(streak>=5){ pop.textContent='\uD83D\uDD25 DOT STREAK \u00D7'+streak; pop.classList.add('on');
+          clearTimeout(hideTimer); hideTimer=setTimeout(function(){ pop.classList.remove('on'); },2100); }
+      } else if(d!==0){ streak=0; }
+    }
+    lastVal=v;
+  }
+  if(scoreEl){ new MutationObserver(tick).observe(scoreEl,{childList:true,characterData:true,subtree:true}); }
 }catch(e){}})();
 </script>
 </body>
