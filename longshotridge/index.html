@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>Longshot Ridge — a sport-shooting range game that banks your Marks</title>
-<meta name="description" content="A sport-shooting range game: scope, sway, breath and wind. Hit bullseye plates at 50–400m, dodge the CEASE FIRE boards, and bank Marks that never reset.">
+<title>Longshot Ridge — a WWII sniper game that banks your Marks</title>
+<meta name="description" content="A WWII sniper game: you are a lone rifleman behind the lines in Normandy. Scope ranked enemy officers by their insignia, duck their return fire, work the period Armory — and get home. Marks banked never reset.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>">
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -23,6 +23,7 @@ button.primary{background:linear-gradient(180deg,#ffe08a,#f5bd45);color:#231a04;
 .touchbtns{display:none;gap:8px}
 .touchbtns button{min-height:56px;min-width:72px;font-size:1rem}
 #btnFire{background:linear-gradient(180deg,#e0473f,#a11d24);min-width:104px;font-size:1.1rem;box-shadow:0 4px 12px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.35)}
+#btnDuck{background:linear-gradient(180deg,#8a743f,#5c4c22);min-width:104px;min-height:76px;font-size:1.1rem;box-shadow:0 4px 12px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.3)}
 #btnPause{min-height:56px}
 button{touch-action:manipulation}
 [hidden]{display:none!important} /* rescue: .modal/.sg-panel set display:flex, which silently defeats the hidden attribute - modals could never close */
@@ -77,7 +78,7 @@ body.pc-practice:not(.pc-paused) #btnBeginStory{display:block}
     <span>Score <b id="hScore">0</b></span><span>Round <b id="hRound">–/3</b></span>
     <span>⏱ <b id="hTime">60</b></span><span>Combo <b id="hCombo">×1</b></span>
     <span>Ammo <b id="hAmmo">5/5</b></span><span>🌬 Wind <b id="hWind">0</b></span>
-    <span>Marks <b id="hBank">0</b></span><span>🪙 Gold <b id="hGold">0</b></span><span>Level <b id="hLevel">1</b></span><span>Mode <b id="hMode">Standard</b></span><span>🔫 <b id="hRifle">Scout</b></span>
+    <span>Marks <b id="hBank">0</b></span><span id="hWounds"></span><span>🪙 Gold <b id="hGold">0</b></span><span>Level <b id="hLevel">1</b></span><span>Mode <b id="hMode">Standard</b></span><span>🔫 <b id="hRifle">Scout</b></span>
     <button id="btnHow" type="button">How to play</button>
     <button id="btnPause" type="button">⏸ Pause</button>
     <button id="btnMute" type="button">🔊 Sound</button>
@@ -87,10 +88,10 @@ body.pc-practice:not(.pc-paused) #btnBeginStory{display:block}
   <button id="btnSkipTeach" type="button" hidden style="position:fixed;top:calc(54px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:45;font-size:.85rem;min-height:40px;padding:8px 16px">Know the ropes? Skip the lesson ▸</button>
   <canvas id="cv"></canvas>
   <div class="bar">
-    <span style="font-size:.85rem">Breath</span><div class="meter"><i id="breathBar" style="width:100%"></i></div>
+    <span style="font-size:.85rem">Steady</span><div class="meter"><i id="breathBar" style="width:100%"></i></div>
     <span id="zoomLbl" style="font-size:.85rem">Zoom 2× — Z / wheel to toggle</span>
     <div class="touchbtns">
-      <button id="btnBreath" type="button">🫁 BREATH</button>
+      <button id="btnDuck" type="button">⬇ DUCK</button>
       <button id="btnFire" type="button">🔴 FIRE</button>
       <button id="btnReload" type="button">↻ RELOAD</button>
     </div>
@@ -114,9 +115,9 @@ body.pc-practice:not(.pc-paused) #btnBeginStory{display:block}
 <div class="modal" id="startModal">
   <div class="card">
     <div style="font-size:2.6rem">🎯</div><h1>Longshot Ridge</h1>
-    <p>Scope the targets. Mind the wind. Hold your breath.</p>
+    <p>Scope the patrols. Mind the wind. Duck their fire. Get home.</p>
     <button class="primary" id="btnStart" type="button">▶ START</button>
-    <p style="font-size:.85rem;opacity:.9;margin-top:8px">🆓 Free to play — Standard Range rounds are free.</p>
+    <p style="font-size:.85rem;opacity:.9;margin-top:8px">🆓 Free to play — Field Range rounds are free.</p>
     <button id="btnModes" type="button" style="width:100%;margin-top:10px">🎛 Modes &amp; More</button>
   </div>
 </div>
@@ -124,12 +125,12 @@ body.pc-practice:not(.pc-paused) #btnBeginStory{display:block}
   <div class="card">
     <canvas id="introArt" width="640" height="300" style="width:100%;border-radius:12px;display:block"></canvas>
     <div id="introFull">
-      <p style="text-align:left;margin-top:12px">Jack "Longshot" Mercer — the best shot Miller's Creek ever produced.</p>
-      <p style="text-align:left;margin-top:6px">Ada Ruiz works his radio. Her word is the only one he trusts.</p>
-      <p style="text-align:left;margin-top:6px">The Barlowe Syndicate is taking the town apart. Today, Jack climbs the ridge.</p>
+      <p style="text-align:left;margin-top:12px">Pvt. Tommy Reed — a rifleman of the line, cut off in the Normandy bocage when the ambush took his squad apart.</p>
+      <p style="text-align:left;margin-top:6px">His own lines are eleven miles east, through country that belongs to the enemy. A Resistance voice named Colette may reach his radio — or may not.</p>
+      <p style="text-align:left;margin-top:6px">One rifle. One compass. Get home.</p>
     </div>
-    <p id="introShort" hidden style="margin-top:12px">Jack's on the ridge. Ada's on the radio.</p>
-    <button class="primary" id="btnIntroGo" type="button" style="margin-top:12px">▶ To the ridge</button>
+    <p id="introShort" hidden style="margin-top:12px">Reed is behind the lines. The way home is east.</p>
+    <button class="primary" id="btnIntroGo" type="button" style="margin-top:12px">▶ Into the hedgerows</button>
     <button id="btnIntroRead" type="button" hidden style="width:100%;margin-top:8px">Read the story</button>
   </div>
 </div>
@@ -146,16 +147,16 @@ body.pc-practice:not(.pc-paused) #btnBeginStory{display:block}
     <div style="margin:12px 0;text-align:left">
       <b>Mode / Environment:</b>
       <div id="modeSel" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
-        <button type="button" data-mode="standard">🏔 Standard Range</button>
-        <button type="button" data-mode="warzone">🏜 Military War Zone</button>
-        <button type="button" data-mode="night">🌙 Night Ops (thermal ×1.25)</button>
-        <button type="button" data-mode="satellite">🛰 Spy Satellite</button>
+        <button type="button" data-mode="standard">🎯 Field Range</button>
+        <button type="button" data-mode="warzone">🌧 THE FRONT</button>
+        <button type="button" data-mode="night">🌙 NIGHT PATROL (flare-lit ×1.25)</button>
+        <button type="button" data-mode="satellite">🛩 AERIAL RECON</button>
       </div>
       <p id="modeNote" style="font-size:.85rem;opacity:.85;margin-top:6px"></p>
       <p style="font-size:.85rem;margin-top:8px">Volume <input type="range" id="volSlider" min="0" max="100" value="80" style="vertical-align:middle"> · Armory &amp; 🏦 Bank live in the 🛒 Store panel (bottom-right).</p>
     </div>
-    <button id="btnStory" type="button" style="width:100%;margin-top:12px">📖 Story Mode — The Barlowe Syndicate</button>
-    <p style="font-size:.85rem;opacity:.85;margin-top:6px">A six-chapter campaign: you're Jack "Longshot" Mercer, Ada Ruiz works the radio, and a syndicate is taking Miller's Creek apart. Hit only the men Ada names — civilians are no-shoot.</p>
+    <button id="btnStory" type="button" style="width:100%;margin-top:12px">📖 Story Mode — The Long Way Home</button>
+    <p style="font-size:.85rem;opacity:.85;margin-top:6px">A six-chapter WWII campaign: you're Pvt. Tommy Reed, a lone rifleman behind the lines in Normandy. Hit only the men the briefing names — medics, surrendering men and civilians are no-shoot. They shoot back.</p>
     <button id="btnMovie" type="button" style="width:100%;margin-top:8px">🎬 Watch the story</button>
     <button id="btnMatch" type="button" style="width:100%;margin-top:8px">🎯 Start Range Match (scored rounds)</button>
     <button class="primary" id="btnModesClose" type="button" style="margin-top:12px">Close</button>
@@ -165,12 +166,15 @@ body.pc-practice:not(.pc-paused) #btnBeginStory{display:block}
   <div class="card"><h2>How to play</h2>
     <p>Pop-up bullseye plates appear at 50–400m. Closer rings score more, farther targets multiply more.</p>
     <p>Wind drifts every shot sideways by distance — hold off into the wind. Red CEASE FIRE boards and range flags are NO-SHOOT: hitting one costs points and breaks your combo.</p>
-    <p><b>Example:</b> Wind says 3 → aim one dot INTO the wind at long range, hold BREATH, then fire.</p>
+    <p><b>Example:</b> Wind says 3 → aim one dot INTO the wind at long range, hold still a breath to steady, then fire.</p>
     <p>60 seconds a round, 3 rounds, harder each round. Golden plates are brief and worth big points.</p>
-    <p><b>The view:</b> you start on the ridge in the open — Jack Mercer is right there with his rifle. Tap 🔍 ZOOM and the scope lens opens over the scene, up close on the target area; zoom again to go closer, once more to come back out.</p>
+    <p><b>The view:</b> you start in the open — Reed is right there with his rifle, over your shoulder. Tap 🔍 ZOOM and the scope lens opens over the scene, up close on the target area; zoom again to go closer, once more to come back out.</p>
     <p><b>Hit zones on a man:</b> where your shot lands is what counts. <b>HEAD</b> — he drops instantly, and a headshot pays <b>+25 bonus Marks</b> in Story chapters (+50 points on the practice dummies). <b>CHEST</b> — a clean body shot, down he goes. <b>LEGS</b> — he drops to one knee, wounded and stumbling — a leg hit does <i>not</i> count as the kill until you finish him with another shot. The game shows you the zone on his body every time.</p>
-    <p><b>Practice first:</b> the game opens on the Practice Range — plates and dummy figures, unlimited ammo, no clock, no fail. Learn the zones there. When you're ready, the big gold <b>▶ BEGIN THE STORY</b> button takes you into the real story — which plays as a short movie, not pages of text.</p>
-    <p><b>New:</b> pick a mode before a match — <b>Military War Zone</b> (desert base, fast truck targets, dust-gust wind spikes), <b>Night Ops</b> (thermal scope, heat-signature targets, ×1.25 score), or <b>Spy Satellite</b> (top-down feed; tap to call a strike that lands 0.5s later — lead moving heat signatures and avoid red no-strike zones; unlocks at Expert grade or with the Longbow rifle). Earn Marks, convert 100 Marks = 1 Gold in the 🏦 Bank (Store panel), and climb the 5-rifle Armory — grades gate every rifle on both the Marks and Gold routes.</p>
+    <p><b>⬇ DUCK — they shoot back:</b> in the Story and on The Front, enemy soldiers fire at YOU. First comes the tell: a <b>scope glint</b> and a raised rifle, a beat before the shot (riflemen are slow, a trained sniper is fast). Hold the big <b>DUCK</b> button to drop behind the sandbags — ducked, you cannot be hit, but you cannot shoot either. The first enemy shot of a fight always cracks wide as your warning; after that, the longer you stay up, the truer their aim gets. Three hits and you're medevaced — the chapter restarts, nothing is lost. Ducked behind the bags while the guns are quiet, you patch <b>one</b> wound back. There is no breath button any more: <b>hold still</b> and your aim steadies itself (the Steady meter); firing, moving, and incoming fire break it.</p>
+    <p><b>🎖 Know their ranks:</b> targets are ranked — Rifleman 60, Corporal 100, Sergeant 175, Lieutenant 300, Captain 475, Major 700, Colonel 1000, General 1600 Marks — and rank is read off the man, never marked for you. The rules the 1943 identification handbook taught: <b>silver means officer, gold means general</b>. A peaked cap with <b>silver chin cords</b> is an officer (a lieutenant wears plain silver boards; a captain adds <b>two gold pips</b>). At field grade the boards turn <b>plaited</b> and the pips restart (a major: plaited, no pips; a colonel: plaited, two pips). A sergeant wears silver <b>Tresse braid</b> round his collar; a corporal, one chevron on his <b>left sleeve only</b>. Binoculars and a map case say officer before the insignia does. Officers travel protected — escorts who shoot back, cover, and brief windows: the general steps out from behind his staff car for only a few seconds at a time. Patience is the skill. The range card under your crosshair names the rank — learn the cues on the Zeroing Range dummies, who wear the real insignia.</p>
+    <p><b>Never targets:</b> a <b>medic</b> (red-cross armband), a <b>surrendering soldier</b> (hands up), and <b>civilians</b> are NEVER targets. Hitting one fails the chapter on the spot. Hold your fire.</p>
+    <p><b>Practice first:</b> the game opens on the Zeroing Range — plates and dummy figures in real insignia, unlimited ammo, no clock, no fail, and a range shooter who fires blanks so you can learn the glint and the duck for free. Learn the zones and the ranks there. When you're ready, the big gold <b>▶ BEGIN THE STORY</b> button takes you into the real story — which plays as a short movie, not pages of text.</p>
+    <p><b>Modes:</b> pick before a match — <b>THE FRONT</b> (the line is alive: enemy soldiers among the plates, shooting back), <b>NIGHT PATROL</b> (flare-lit scope, glowing targets, ×1.25 score), or <b>AERIAL RECON</b> (period recon photos, top-down; tap to call a strike that lands 0.5s later — lead moving targets and avoid red no-strike zones; unlocks at Expert grade or with the M1 Garand). Earn Marks, convert 100 Marks = 1 Gold in the 🏦 Bank (Store panel), and climb the 5-rifle Armory: M1903 Springfield → M1903A4 → M1 Garand → M1C Garand → a captured Kar98k ZF — grades gate every rifle on both the Marks and Gold routes.</p>
     <button class="primary" id="btnHowClose" type="button">Got it</button>
   </div>
 </div>
@@ -179,8 +183,8 @@ body.pc-practice:not(.pc-paused) #btnBeginStory{display:block}
     <button class="primary" id="btnAgain" type="button">▶ Play again</button></div>
 </div>
 <div class="modal" id="storyModal" hidden>
-  <div class="card"><h2>📖 The Barlowe Syndicate</h2>
-    <p style="font-size:.92rem">Miller's Creek is being taken over one business at a time. You're Jack "Longshot" Mercer. Ada Ruiz works the radio. Clear the chapters in order — any chapter you've finished can be replayed.</p>
+  <div class="card"><h2>📖 The Long Way Home</h2>
+    <p style="font-size:.92rem">Normandy, 1944. You're Pvt. Tommy Reed, separated from your unit and eleven miles from your own lines. Colette of the Resistance talks you home when the radio allows. Clear the chapters in order — any chapter you've finished can be replayed.</p>
     <div id="storyList" style="text-align:left;margin:12px 0;display:flex;flex-direction:column;gap:8px"></div>
     <button id="btnMovie2" type="button" style="width:100%">🎬 Watch the story</button>
     <button class="primary" id="btnStoryClose" type="button">Close</button></div>
@@ -221,13 +225,13 @@ body.pc-practice:not(.pc-paused) #btnBeginStory{display:block}
     name: 'Longshot Ridge',
     saveKey: 'longshotridge-save-v1',
     altKeys: [],
-    perks: ['Story Mode — The Barlowe Syndicate: the full 6-chapter campaign', 'Military War Zone — desert base, fast truck targets, dust-gust wind', 'Night Ops — thermal scope, heat-signature targets, ×1.25 score', 'Spy Satellite — top-down strike mode (still earned at Expert grade or with the Longbow, as always)'],
+    perks: ['Story Mode — The Long Way Home: the full 6-chapter WWII campaign', 'THE FRONT — enemy soldiers who shoot back, fast trucks, squall wind', 'NIGHT PATROL — flare-lit scope, glowing targets, ×1.25 score', 'AERIAL RECON — top-down strike mode from period recon photos (still earned at Expert grade or with the M1 Garand, as always)'],
     defaultSave: function(){ return { best:0, meta:{ bank:0, lifetime:0, owned:{}, gold:0, goldFromConvert:0, rifles:{scout:true}, rifle:'scout' }, settings:{ mode:'standard', muted:false, volume:0.8 }, game:null }; },
     items: [
     { id:'steadyGrip', name:'Steady Grip', price:'3.99', desc:'25% less scope sway, forever.', effects:[{ owned:'steadyGrip' }] },
-    { id:'bigLungs', name:'Big Lungs', price:'2.99', desc:'+50% breath meter, forever.', effects:[{ owned:'bigLungs' }] },
+    { id:'bigLungs', name:'Big Lungs', price:'2.99', desc:'+50% steadiness, forever — your aim settles deeper and holds longer.', effects:[{ owned:'bigLungs' }] },
     { id:'rangeFinder', name:'Range Finder', price:'2.99', desc:'Shows the exact distance on every target card, forever.', effects:[{ owned:'rangeFinder' }] },
-    { id:'fastBolt', name:'Fast Bolt', price:'3.99', desc:'Bolt cycles in 0.65s instead of 0.9s, forever.', effects:[{ owned:'fastBolt' }] },
+    { id:'fastBolt', name:'Fast Bolt', price:'3.99', desc:'Any action cycles about 30% faster, forever.', effects:[{ owned:'fastBolt' }] },
     { id:'windReader', name:'Wind Reader', price:'4.99', desc:'Shows the exact wind-drift dots right on the reticle, forever.', effects:[{ owned:'windReader' }] },
     { id:'goldenEye', name:'Golden Eye', price:'4.99', desc:'+25% Marks earned from every match, forever.', effects:[{ owned:'goldenEye' }] }
     ]
@@ -461,11 +465,11 @@ body.pc-practice:not(.pc-paused) #btnBeginStory{display:block}
       var LR_GRADE_MIN = { 'Range Cadet':0,'Rifleman':1500,'Sharpshooter':3000,'Marksman':4500,'Expert':5500,'Master':7000,'Master Marksman':9000 };
       function lrGradeFor(sc){ var g='Range Cadet'; LR_GRADES.forEach(function(n){ if(sc>=LR_GRADE_MIN[n]) g=n; }); return g; }
       var LR_RIFLES = [
-        { id:'scout', name:'Scout', sway:1.0, bolt:0.9, maxZoom:4, wind:1.0, marks:0, gold:0, grade:null, desc:'Starter rifle. Honest, simple, proven.' },
-        { id:'marksman', name:'Marksman', sway:0.85, bolt:0.8, maxZoom:5, wind:0.9, marks:2000, gold:20, grade:'Sharpshooter', desc:'Steadier, faster bolt, 5× glass.' },
-        { id:'longbow', name:'Longbow', sway:0.70, bolt:0.75, maxZoom:6, wind:0.8, marks:5000, gold:45, grade:'Expert', desc:'Long-range specialist. Unlocks Spy Satellite too.' },
-        { id:'railspike', name:'Railspike', sway:0.55, bolt:0.6, maxZoom:7, wind:0.65, marks:10000, gold:80, grade:'Master', desc:'Rail-stiff barrel — barely notices wind.' },
-        { id:'orbital', name:'Orbital Lance', sway:0.40, bolt:0.5, maxZoom:8, wind:0.5, marks:20000, gold:150, grade:'Master Marksman', desc:'The top tier. 8× glass, half the wind, half the sway.' }
+        { id:'scout', name:'M1903 Springfield', sway:1.0, bolt:1.1, maxZoom:4, wind:1.0, marks:0, gold:0, grade:null, desc:'The standard bolt gun. 5 rounds, stripper clips, honest and proven.' },
+        { id:'marksman', name:'M1903A4 Springfield', sway:0.85, bolt:1.05, maxZoom:5, wind:0.9, marks:2000, gold:20, grade:'Sharpshooter', desc:'The sniper variant — Weaver scope, steadier, 5 rounds.' },
+        { id:'longbow', name:'M1 Garand', sway:0.70, bolt:0.35, maxZoom:6, wind:0.8, marks:5000, gold:45, grade:'Expert', desc:'Semi-auto: fast follow-ups, 8-round en-bloc clip — and the famous ping. Unlocks Aerial Recon too.' },
+        { id:'railspike', name:'M1C Garand', sway:0.55, bolt:0.32, maxZoom:7, wind:0.65, marks:10000, gold:80, grade:'Master', desc:'The Garand sniper build — M82 scope, cheek pad, barely notices wind.' },
+        { id:'orbital', name:'Kar98k ZF — Captured', sway:0.40, bolt:0.95, maxZoom:8, wind:0.5, marks:20000, gold:150, grade:'Master Marksman', desc:'A captured German sniper rifle, Zeiss glass. The top tier: half the wind, half the sway.' }
       ];
       function lrSave(){ return loadSaveObj(); }
       function lrPersist(){ set(SAVE_KEY, JSON.stringify(loadSaveObj())); }
@@ -601,22 +605,29 @@ var GRADE_LADDER=[{name:'Range Cadet',min:0},{name:'Rifleman',min:1500},{name:'S
 function gradeFor(score){ var g='Range Cadet'; for(var i=0;i<GRADE_LADDER.length;i++){ if(score>=GRADE_LADDER[i].min) g=GRADE_LADDER[i].name; } return g; }
 function gradeRank(name){ for(var i=0;i<GRADE_LADDER.length;i++){ if(GRADE_LADDER[i].name===name) return i; } return -1; }
 function playerGrade(saveObj){ return gradeFor((saveObj&&saveObj.best)|0); }
+/* WWII ARMORY (2026-11-30 conversion): ids are UNCHANGED from the western build,
+   so an owned rifle migrates to its renamed period equivalent automatically.
+   Numbers from ~/workspace/research_notes/longshot-wwii-research-2026-11-30.md:
+   Springfield 5-round internal mag, bolt cycle ~1.1s game tuning (aimed 10-15rpm);
+   Garand 8-round en-bloc, semi-auto follow-ups, clip "ping" on empty (ping:true);
+   Kar98k ZF captured top tier: 5 rounds, Zeiss 4x-class glass, best sway/wind. */
 var RIFLES={
- scout:{id:'scout',name:'Scout',sway:1.0,bolt:0.9,zooms:[2,4],wind:1.0,marks:0,gold:0,grade:null,body:'#5b4632',scope:'#333'},
- marksman:{id:'marksman',name:'Marksman',sway:0.85,bolt:0.8,zooms:[2,4,5],wind:0.9,marks:2000,gold:20,grade:'Sharpshooter',body:'#3f5a3a',scope:'#224'},
- longbow:{id:'longbow',name:'Longbow',sway:0.70,bolt:0.75,zooms:[2,4,6],wind:0.8,marks:5000,gold:45,grade:'Expert',body:'#6b5a2e',scope:'#442'},
- railspike:{id:'railspike',name:'Railspike',sway:0.55,bolt:0.6,zooms:[2,4,6,7],wind:0.65,marks:10000,gold:80,grade:'Master',body:'#37474f',scope:'#135'},
- orbital:{id:'orbital',name:'Orbital Lance',sway:0.40,bolt:0.5,zooms:[2,4,6,8],wind:0.5,marks:20000,gold:150,grade:'Master Marksman',body:'#4a3a6b',scope:'#7a4dff'}
+ scout:{id:'scout',name:'M1903 Springfield',sway:1.0,bolt:1.1,zooms:[2,4],wind:1.0,marks:0,gold:0,grade:null,body:'#5b4632',scope:'#333',mag:5,action:'bolt'},
+ marksman:{id:'marksman',name:'M1903A4 Springfield',sway:0.85,bolt:1.05,zooms:[2,4,5],wind:0.9,marks:2000,gold:20,grade:'Sharpshooter',body:'#3f5a3a',scope:'#224',mag:5,action:'bolt'},
+ longbow:{id:'longbow',name:'M1 Garand',sway:0.70,bolt:0.35,zooms:[2,4,6],wind:0.8,marks:5000,gold:45,grade:'Expert',body:'#6b5a2e',scope:'#442',mag:8,action:'semi',ping:true},
+ railspike:{id:'railspike',name:'M1C Garand',sway:0.55,bolt:0.32,zooms:[2,4,6,7],wind:0.65,marks:10000,gold:80,grade:'Master',body:'#37474f',scope:'#135',mag:8,action:'semi',ping:true},
+ orbital:{id:'orbital',name:'Kar98k ZF — Captured',sway:0.40,bolt:0.95,zooms:[2,4,6,8],wind:0.5,marks:20000,gold:150,grade:'Master Marksman',body:'#4a3a3a',scope:'#5a4a2a',mag:5,action:'bolt'}
 };
+function magOf(){ var rf=curRifle(); return rf.mag||5; }
 function rifleById(id){ return RIFLES[id]||RIFLES.scout; }
 function canBuyRifle(saveObj,rifle){ if(!rifle||!saveObj) return {ok:false,reason:'unknown'}; if(saveObj.meta.rifles&&saveObj.meta.rifles[rifle.id]) return {ok:false,reason:'owned'}; if(rifle.grade && gradeRank(playerGrade(saveObj))<gradeRank(rifle.grade)) return {ok:false,reason:'grade',need:rifle.grade}; return {ok:true}; }
 function buyRifle(saveObj,rifle,currency){ var chk=canBuyRifle(saveObj,rifle); if(!chk.ok) return chk; if(currency==='gold'){ if((saveObj.meta.gold|0)<rifle.gold) return {ok:false,reason:'gold'}; saveObj.meta.gold-=rifle.gold; } else { if((saveObj.meta.bank|0)<rifle.marks) return {ok:false,reason:'marks'}; saveObj.meta.bank-=rifle.marks; } saveObj.meta.rifles[rifle.id]=true; saveObj.meta.rifle=rifle.id; return {ok:true}; }
 function convertMarks(saveObj,amount){ /* amount in Marks; bank-only, never lifetime */ if(!saveObj) return {ok:false,reason:'nosave'}; if(amount!=='max' && (!amount||amount<100||amount%100!==0)) return {ok:false,reason:'amount'}; var amt = amount==='max' ? Math.floor((saveObj.meta.bank|0)/100)*100 : amount; if(amt<100||(saveObj.meta.bank|0)<amt) return {ok:false,reason:'funds'}; saveObj.meta.bank-=amt; var g=amt/100; saveObj.meta.gold=(saveObj.meta.gold|0)+g; saveObj.meta.goldFromConvert=(saveObj.meta.goldFromConvert|0)+g; return {ok:true,gold:g,converted:amt}; }
-function migrateSave(sv){ if(!sv||typeof sv!=='object') sv={}; if(typeof sv.best!=='number') sv.best=0; if(!sv.meta||typeof sv.meta!=='object') sv.meta={}; if(typeof sv.meta.bank!=='number') sv.meta.bank=0; if(typeof sv.meta.lifetime!=='number') sv.meta.lifetime=0; if(!sv.meta.owned||typeof sv.meta.owned!=='object') sv.meta.owned={}; if(typeof sv.meta.gold!=='number') sv.meta.gold=0; if(typeof sv.meta.goldFromConvert!=='number') sv.meta.goldFromConvert=0; if(!sv.meta.rifles||typeof sv.meta.rifles!=='object') sv.meta.rifles={}; if(!sv.meta.rifles.scout) sv.meta.rifles.scout=true; if(!sv.meta.rifle||!RIFLES[sv.meta.rifle]) sv.meta.rifle='scout'; if(!sv.settings||typeof sv.settings!=='object') sv.settings={}; if(['standard','warzone','night','satellite'].indexOf(sv.settings.mode)<0) sv.settings.mode='standard'; if(typeof sv.settings.muted!=='boolean') sv.settings.muted=false; if(typeof sv.settings.volume!=='number') sv.settings.volume=0.8; if(!sv.story||typeof sv.story!=='object') sv.story={done:{}}; if(!sv.story.done||typeof sv.story.done!=='object') sv.story.done={}; if(typeof sv.taught!=='boolean') sv.taught=false; if(typeof sv.introSeen!=='boolean') sv.introSeen=false; if(typeof sv.movieSeen!=='boolean') sv.movieSeen=false; if(!sv.teachMap||typeof sv.teachMap!=='object') sv.teachMap={}; return sv; }
+function migrateSave(sv){ if(!sv||typeof sv!=='object') sv={}; if(typeof sv.best!=='number') sv.best=0; if(!sv.meta||typeof sv.meta!=='object') sv.meta={}; if(typeof sv.meta.bank!=='number') sv.meta.bank=0; if(typeof sv.meta.lifetime!=='number') sv.meta.lifetime=0; if(!sv.meta.owned||typeof sv.meta.owned!=='object') sv.meta.owned={}; if(typeof sv.meta.gold!=='number') sv.meta.gold=0; if(typeof sv.meta.goldFromConvert!=='number') sv.meta.goldFromConvert=0; if(!sv.meta.rifles||typeof sv.meta.rifles!=='object') sv.meta.rifles={}; if(!sv.meta.rifles.scout) sv.meta.rifles.scout=true; if(!sv.meta.rifle||!RIFLES[sv.meta.rifle]) sv.meta.rifle='scout'; if(!sv.settings||typeof sv.settings!=='object') sv.settings={}; if(['standard','warzone','night','satellite'].indexOf(sv.settings.mode)<0) sv.settings.mode='standard'; if(typeof sv.settings.muted!=='boolean') sv.settings.muted=false; if(typeof sv.settings.volume!=='number') sv.settings.volume=0.8; if(!sv.story||typeof sv.story!=='object') sv.story={done:{}}; if(!sv.story.done||typeof sv.story.done!=='object') sv.story.done={}; if(typeof sv.taught!=='boolean') sv.taught=false; if(typeof sv.introSeen!=='boolean') sv.introSeen=false; if(typeof sv.movieSeen!=='boolean') sv.movieSeen=false; if(typeof sv.ww2MovieSeen!=='boolean') sv.ww2MovieSeen=false; /* the WWII movie plays once for everyone, western veterans included */ if(!sv.teachMap||typeof sv.teachMap!=='object') sv.teachMap={}; return sv; }
 /* FREE-TO-PLAY SPLIT: free = unlimited Standard Range rounds (teaching
    round included), Marks, the Bank and the Armory. Full Game
    (window.SG_FULL_GAME, set by the store module) = Story Mode plus the
-   premium ranges: War Zone, Night Ops and Spy Satellite. */
+   premium modes: The Front, Night Patrol and Aerial Recon. */
 var SG_FULL = (typeof window !== 'undefined' && window.SG_FULL_GAME === true);
 function premiumMode(m){ return m === 'warzone' || m === 'night' || m === 'satellite'; }
 function satelliteUnlocked(saveObj){ return gradeRank(playerGrade(saveObj))>=gradeRank('Expert') || !!(saveObj&&saveObj.meta&&saveObj.meta.rifles&&saveObj.meta.rifles.longbow); }
@@ -646,6 +657,10 @@ var W=0,H=0; function resize(){ W=cv.width=cv.clientWidth*devicePixelRatio; H=cv
 
 var state='menu', paused=false, round=0, timeLeft=60, score=0, combo=0, shots=0;
 var ammo=5, boltT=0, reloadT=0, breath=100, exhausted=false, holdingBreath=false;
+/* WWII conversion state: DUCK + steadiness + enemy fire. breath IS the
+   steadiness meter now (the breath button is gone; holding still settles it). */
+var ducked=false, duckAmt=0, duckHoldT=0, duckHintAt=0, exposureT=0, wounds=0, woundFlashT=0, shakenT=0, stillT=0, lastAimPX=0.5, lastAimPY=0.5, firstShotWide=false, breatherUsed=false, efTracers=[];
+function steadyBreak(){ breath=Math.min(breath,35); stillT=0; }
 var aimX=0.5, aimY=0.5, zoom=2, wind=0, windTimer=0, spawnT=0, lastT=0;
 var targets=[], particles=[], popups=[], tracer=null, impacts=[];
 var gustT=6, gustActive=0, gustWind=0, vehicles=[], satPending=[], satZones=[], satBuildings=[], satStrikes=8, satDrift=0, heartT=0, wasHolding=false, satSpawnT=0;
@@ -709,6 +724,10 @@ var Snd={ ctx:null, master:null, windGain:null, windSrc:null, windFilter:null,
  whoosh:function(){ if(!this.ctx) return; var t=this.ctx.currentTime; var src=this.ctx.createBufferSource(); src.buffer=this._noiseBuf(0.18); var f=this.ctx.createBiquadFilter(); f.type='bandpass'; f.Q.value=2; f.frequency.setValueAtTime(2600,t); f.frequency.exponentialRampToValueAtTime(500,t+0.16); var g=this.ctx.createGain(); g.gain.setValueAtTime(0.4,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.18); src.connect(f); f.connect(g); g.connect(this.master); src.start(t); src.stop(t+0.2); },
  thud:function(){ if(!this.ctx) return; var t=this.ctx.currentTime; var o=this.ctx.createOscillator(); o.type='sine'; o.frequency.setValueAtTime(110,t); o.frequency.exponentialRampToValueAtTime(50,t+0.15); var g=this.ctx.createGain(); g.gain.setValueAtTime(0.4,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.16); o.connect(g); g.connect(this.master); o.start(t); o.stop(t+0.18); },
  buzz:function(){ if(!this.ctx) return; var t=this.ctx.currentTime; [0,0.16,0.32].forEach(function(off){ var o=Snd.ctx.createOscillator(); o.type='sawtooth'; o.frequency.value=138*Snd.pv(); var g=Snd.ctx.createGain(); g.gain.setValueAtTime(0.26,t+off); g.gain.exponentialRampToValueAtTime(0.001,t+off+0.13); o.connect(g); g.connect(Snd.master); o.start(t+off); o.stop(t+off+0.14); }); },
+ clipPing:function(){ if(!this.ctx) return; var t=this.ctx.currentTime+0.12; var o=this.ctx.createOscillator(); o.type='triangle'; o.frequency.value=2350*this.pv(); var g=this.ctx.createGain(); g.gain.setValueAtTime(0.30,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.35); o.connect(g); g.connect(this.master); o.start(t); o.stop(t+0.4); this.click(3400,0.12,0.03,0.22); this.click(1500,0.2,0.04,0.15); }, /* the en-bloc PING */
+ enemyShot:function(){ if(!this.ctx) return; var t=this.ctx.currentTime; var src=this.ctx.createBufferSource(); src.buffer=this._noiseBuf(0.16); var f=this.ctx.createBiquadFilter(); f.type='highpass'; f.frequency.value=900; var g=this.ctx.createGain(); g.gain.setValueAtTime(0.7,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.15); src.connect(f); f.connect(g); g.connect(this.master); src.start(t); src.stop(t+0.18); var o=this.ctx.createOscillator(); o.type='sine'; o.frequency.setValueAtTime(55,t); o.frequency.exponentialRampToValueAtTime(28,t+0.22); var og=this.ctx.createGain(); og.gain.setValueAtTime(0.5,t); og.gain.exponentialRampToValueAtTime(0.001,t+0.24); o.connect(og); og.connect(this.master); o.start(t); o.stop(t+0.26); }, /* an enemy rifle crack, thinner and meaner than yours */
+ crackBy:function(){ if(!this.ctx) return; var t=this.ctx.currentTime; var src=this.ctx.createBufferSource(); src.buffer=this._noiseBuf(0.14); var f=this.ctx.createBiquadFilter(); f.type='bandpass'; f.Q.value=1.4; f.frequency.setValueAtTime(3200,t); f.frequency.exponentialRampToValueAtTime(700,t+0.12); var g=this.ctx.createGain(); g.gain.setValueAtTime(0.55,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.14); src.connect(f); f.connect(g); g.connect(this.master); src.start(t); src.stop(t+0.16); }, /* a round snapping past your ear / into the sandbags */
+ playerHit:function(){ if(!this.ctx) return; this.thud(); var t=this.ctx.currentTime; var o=this.ctx.createOscillator(); o.type='sawtooth'; var f=this.ctx.createBiquadFilter(); f.type='bandpass'; f.frequency.value=420; f.Q.value=2; var g=this.ctx.createGain(); g.gain.setValueAtTime(0.22,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.18); o.frequency.setValueAtTime(160,t); o.frequency.exponentialRampToValueAtTime(70,t+0.16); o.connect(f); f.connect(g); g.connect(this.master); o.start(t); o.stop(t+0.2); }, /* your own grunt when a round finds you */
  zoomSnd:function(){ this.click(2300,0,0.04,0.22); this.click(1500,0.05,0.04,0.22); }
 };
 function curMode(){ return save.settings.mode||'standard'; }
@@ -724,7 +743,7 @@ function buildLayers(mode){
   var night=mode==='night', war=mode==='warzone', dpr=devicePixelRatio||1;
   var far=lrLayer(function(g,w,h){ var gr=g.createLinearGradient(0,0,0,h);
     if(night){ gr.addColorStop(0,'#04070a'); gr.addColorStop(.5,'#0a1410'); gr.addColorStop(1,'#0d1a10'); }
-    else if(war){ gr.addColorStop(0,'#f2d9a0'); gr.addColorStop(.55,'#dfba74'); gr.addColorStop(1,'#c49a52'); }
+    else if(war){ gr.addColorStop(0,'#9aa78f'); gr.addColorStop(.55,'#7d8b74'); gr.addColorStop(1,'#5f6d58'); }
     else { gr.addColorStop(0,'#8fc0ea'); gr.addColorStop(.5,'#bcd9ef'); gr.addColorStop(1,'#dfe9d8'); }
     g.fillStyle=gr; g.fillRect(0,0,w,h);
     if(night){ var rnd=lrRand(7); g.fillStyle='#cfe8d2'; for(var i=0;i<70;i++){ g.globalAlpha=.25+rnd()*.6; g.fillRect(rnd()*w,rnd()*h*.4,1.6,1.6); } g.globalAlpha=1; g.fillStyle='#e8f2dc'; g.beginPath(); g.arc(w*.82,h*.13,h*.045,0,7); g.fill(); }
@@ -744,7 +763,7 @@ function buildLayers(mode){
     var r2=lrRand(99); for(var i=0;i<260;i++){ g.fillStyle=night?'rgba(30,60,38,.5)':(war?'rgba(120,88,40,.45)':'rgba(46,84,40,.4)'); var sx=r2()*w, sy=h*.47+r2()*h*.4; g.fillRect(sx,sy,2+r2()*4*dpr,1.5+r2()*2.5*dpr); }
     /* SET DRESSING (detail pass): silhouettes on the mid ridge, drawn once into the layer */
     var gy=h*.545; /* approx ground line where the mid ridge meets the field */
-    if(!night && !war){ /* Miller's Creek valley: water tower, barn, telegraph poles with sagging wires */
+    if(!night && !war){ /* Normandy valley: water tower, barn, telegraph poles with sagging wires */
       g.fillStyle='#4e4234'; var twx=w*.80, twt=h*.335, twl=h*.10; /* water tower */
       g.fillRect(twx-2*dpr,gy-twl,3*dpr,twl); g.fillRect(twx+twl*.34,gy-twl,3*dpr,twl); g.beginPath(); g.moveTo(twx-twl*.30,gy-twl); g.lineTo(twx+twl*.42,gy-twl); g.lineTo(twx+twl*.36,gy-twl*1.34); g.lineTo(twx-twl*.24,gy-twl*1.34); g.closePath(); g.fill();
       g.fillStyle='#5d4a33'; g.fillRect(twx-twl*.30,gy-twl*1.40,twl*.72,twl*.07); g.fillStyle='rgba(255,255,255,.55)'; g.font='700 '+Math.max(7,twl*.13)+'px sans-serif'; g.textAlign='center'; g.fillText("MILLER'S CREEK",twx+twl*.06,gy-twl*1.16);
@@ -793,39 +812,41 @@ function newTarget(){
   var r=round||1;
   var roll=Math.random();
   var type='bull';
-  if(curMode()==='warzone' && roll<0.16) type='vehicle';
+  if(curMode()==='warzone' && roll>=0.16 && roll<0.44) type='soldier';
+  else if(curMode()==='warzone' && roll<0.16) type='vehicle';
   else if(roll<0.14) type='noshoot'; else if(roll<0.20) type='gold'; else if(roll<0.48) type='moving';
   var dist=Math.round((50+Math.random()*350)/10)*10;
   var t={type:type, dist:dist, x:0.12+Math.random()*0.76, y:0.38+Math.random()*0.34,
     r: Math.max(14, 46 - dist/12) * (type==='gold'?0.55:1) * (1-(r-1)*0.08),
     vx: type==='vehicle' ? (Math.random()<0.5?-1:1)*(0.09+Math.random()*0.05) : type==='moving' ? (Math.random()<0.5?-1:1)*(0.02+Math.random()*0.03)*(1+(r-1)*0.4)*roundRamp : 0,
     life: type==='gold'?2.2: type==='vehicle'?9: 6+Math.random()*3, maxLife:6, cardT:0, value: type==='vehicle'?220:0};
+  if(type==='soldier'){ var rk=['rifleman','rifleman','corporal','sergeant'][Math.floor(Math.random()*4)]; var cu2=cuesFor(rk); t.rank=rk; t.color='#4c5548'; t.pants='#3a4038'; t.skin='#d9a066'; t.headgear=cu2.headgear; t.board=cu2.board; t.pips=cu2.pips; t.collar=cu2.collar; t.chevron=cu2.chevron; t.binocs=cu2.binocs; t.mapcase=cu2.mapcase; t.sniper=(round>=3 && Math.random()<0.2); t.shoot=null; t.r=Math.max(16, 40-dist/14); t.life=7+Math.random()*3; t.shoot=mkShooter(t); }
   t.maxLife=t.life; targets.push(t);
 }
 function spawnTeachTarget(stage){
   /* S11.1 teach one variable at a time: (0) stationary, close 100m, zeroed, wind 0, sway ~none -> (1) distance only -> (2) wind introduced -> (3) first mover */
   var defs=[
-    {dist:100, x:0.5, y:0.52, r:40, vx:0, hint:'📻 Ada: "First plate\'s close, Jack. Aim, hold BREATH, tap FIRE."'},
-    {dist:180, x:0.38, y:0.5, r:34, vx:0, hint:'📻 Ada: "Farther one now. Same shot — distance only shrinks the plate."'},
-    {dist:260, x:0.6, y:0.5, r:30, vx:0, hint:'📻 Ada: "Wind\'s up — watch my flag. Aim a touch INTO it."'},
-    {dist:200, x:0.3, y:0.52, r:32, vx:0.035, hint:'📻 Ada: "That one walks. Lead it — fire where it\'s heading."'}
+    {dist:100, x:0.5, y:0.52, r:40, vx:0, hint:'"First plate\'s close. Aim, hold still a breath to steady, tap FIRE."'},
+    {dist:180, x:0.38, y:0.5, r:34, vx:0, hint:'"Farther one now. Same shot — distance only shrinks the plate."'},
+    {dist:260, x:0.6, y:0.5, r:30, vx:0, hint:'"Wind\'s up — watch my flag. Aim a touch INTO it."'},
+    {dist:200, x:0.3, y:0.52, r:32, vx:0.035, hint:'"That one walks. Lead it — fire where it\'s heading."'}
   ];
   var d=defs[Math.min(stage,defs.length-1)];
   targets.push({type:'bull', dist:d.dist, x:d.x, y:d.y, r:d.r, vx:d.vx, life:30, maxLife:30, cardT:0, value:0});
   popups.push({txt:d.hint, x:W/2, y:H*0.24, c:'#ffd166', sz:19, life:3});
 }
-function swayAmp(){ var a = 6+2.5*zoom; a*=curRifle().sway; if(owned('steadyGrip')) a*=0.75; if(holdingBreath&&!exhausted) a*=SWAY_BREATH_FLOOR; if(exhausted) a*=1.6; if(teachActive) a*=(teachStage===0?0.12:0.55); return a; }
+function swayAmp(){ var a = 6+2.5*zoom; a*=curRifle().sway; if(owned('steadyGrip')) a*=0.75; var bf=Math.max(0,Math.min(1, breath/(owned('bigLungs')?150:100))); a*= (1-(1-SWAY_BREATH_FLOOR)*bf); /* breath folded in: hold still and your steadiness (the old breath meter) deepens until sway hits the floor; firing, moving and incoming fire break it */ if(shakenT>0) a*=1.5; if(duckAmt>0.3) a*=1.4; if(teachActive) a*=(teachStage===0?0.12:0.55); return a; }
 function swayAt(t){ var a=swayAmp(); var sx=Math.sin(t*1.3)*a + Math.sin(t*0.7+2)*a*0.4; var sy=Math.sin(t*1.7+1)*a*0.7; if(zoom>=4) { sx+=Math.sin(t*7)*1.6; sy+=Math.cos(t*7)*1.2; } return {x:sx,y:sy}; } /* heartbeat pulse at high zoom */
 
-function startMatch(){ save=loadSave(); exitPractice(); storyActive=false; storyChapter=-1; hideStoryUI(); Snd.init(); if(premiumMode(curMode()) && !SG_FULL){ save.settings.mode='standard'; persist(); refreshModeUI(); popup('🔒 That range is in the Full Game — Standard Range round started', W/2, H*0.3, '#ffd166', 20); } if(curMode()==='satellite' && !satelliteUnlocked(save)){ save.settings.mode='standard'; persist(); refreshModeUI(); popup('Satellite locked — needs Expert grade or the Longbow', W/2, H*0.3, '#ff5d5d', 20); } score=0; round=1; combo=0; shots=0; teach = (!save.taught && save.best===0 && (save.meta.lifetime|0)===0 && curMode()==='standard'); teachActive=false; teachStage=0; teachHits=0; slowT=0; kickT=0; hitStopT=0; falling=[]; startRound(); document.getElementById('startModal').hidden=true; document.getElementById('modesModal').hidden=true; document.getElementById('endModal').hidden=true; state='play'; paused=false; }
-function startRound(){ timeLeft=60; ammo=5; boltT=0; reloadT=0; breath=100; exhausted=false; targets=[]; impacts=[]; spawnT=0; gustT=5+Math.random()*5; gustActive=0; satPending=[]; roundStartScore=score; shooterShowT=performance.now()/1000; var baseWind = curMode()==='warzone' ? 8 : 6; wind=Math.round((Math.random()*baseWind-baseWind/2))*(1+round*0.5); wind=Math.max(-9,Math.min(9,wind)); if(wind===0) wind=2; windTimer=8;
+function startMatch(){ save=loadSave(); exitPractice(); storyActive=false; storyChapter=-1; hideStoryUI(); Snd.init(); if(premiumMode(curMode()) && !SG_FULL){ save.settings.mode='standard'; persist(); refreshModeUI(); popup('🔒 That ground is in the Full Game — Field Range round started', W/2, H*0.3, '#ffd166', 20); } if(curMode()==='satellite' && !satelliteUnlocked(save)){ save.settings.mode='standard'; persist(); refreshModeUI(); popup('Aerial Recon locked — needs Expert grade or the M1 Garand', W/2, H*0.3, '#ff5d5d', 20); } score=0; round=1; combo=0; shots=0; wounds=0; firstShotWide=false; breatherUsed=false; exposureT=0; ducked=false; duckAmt=0; teach = (!save.taught && save.best===0 && (save.meta.lifetime|0)===0 && curMode()==='standard'); teachActive=false; teachStage=0; teachHits=0; slowT=0; kickT=0; hitStopT=0; falling=[]; startRound(); document.getElementById('startModal').hidden=true; document.getElementById('modesModal').hidden=true; document.getElementById('endModal').hidden=true; state='play'; paused=false; }
+function startRound(){ timeLeft=60; ammo=magOf(); boltT=0; reloadT=0; breath=100; exhausted=false; targets=[]; impacts=[]; spawnT=0; gustT=5+Math.random()*5; gustActive=0; satPending=[]; roundStartScore=score; shooterShowT=performance.now()/1000; var baseWind = curMode()==='warzone' ? 8 : 6; wind=Math.round((Math.random()*baseWind-baseWind/2))*(1+round*0.5); wind=Math.max(-9,Math.min(9,wind)); if(wind===0) wind=2; windTimer=8;
   teachActive = (teach && round===1); if(teachActive){ teachStage=0; teachHits=0; wind=0; }
   if(curMode()==='satellite'){ satStrikes=8; ammo=satStrikes; satBuildings=[]; var nb=6+round; for(var bi=0;bi<nb;bi++) satBuildings.push({x:0.08+Math.random()*0.8,y:0.12+Math.random()*0.7,w:0.09+Math.random()*0.1,h:0.08+Math.random()*0.1}); satZones=[]; for(var zi=0;zi<2;zi++) satZones.push({x:0.15+Math.random()*0.7,y:0.2+Math.random()*0.6,r:0.055,label:'NO-STRIKE'}); for(var si=0;si<4+round;si++) newSatTarget(); }
   else if(teachActive){ spawnTeachTarget(0); }
   else for(var i=0;i<3+round;i++) newTarget(); }
 function newSatTarget(){ var t={type:'sat', x:0.1+Math.random()*0.8, y:0.15+Math.random()*0.65, wx:0.1+Math.random()*0.8, wy:0.15+Math.random()*0.65, r:0.035, speed:0.03+Math.random()*0.035, value:100+Math.round(Math.random()*4)*50, life:20+Math.random()*10, dist:300}; targets.push(t); }
 function designateStrike(nx,ny,nowS){ if(satStrikes<=0){ popup('NO STRIKES LEFT',W/2,H*0.4,'#ff5d5d',24); return; } satStrikes--; ammo=satStrikes; satPending.push(makePendingStrike(nx,ny,nowS)); Snd.beep(); popup('STRIKE CALLED IN…', nx*W, ny*H-24, '#aef', 18); }
-function resolveSatPending(nowS){ for(var i=satPending.length-1;i>=0;i--){ var st=satPending[i]; if(nowS>=st.at){ satPending.splice(i,1); var res=resolveStrike(st,targets,satZones); Snd.boom(); for(var k=0;k<14;k++) addParticle({x:st.x*W,y:st.y*H,vx:(Math.random()-0.5)*6,vy:(Math.random()-0.5)*6,life:0.6,c:'#ffb347',r:3}); impacts.push({x:st.x*W,y:st.y*H,life:2,label:'sat'}); if(res.noStrike && res.hits.length===0){ score=Math.max(0,score-150); combo=0; popup('NO-STRIKE ZONE! −150',st.x*W,st.y*H-30,'#ff5d5d',24); } else if(res.hits.length){ res.hits.forEach(function(ht){ targets.splice(targets.indexOf(ht),1); combo++; var pts=Math.round(ht.value*comboMult(combo)/2); score+=pts; popup('SIGNATURE DOWN +'+pts, st.x*W, st.y*H-30,'#7CFC98',22); }); } else { combo=0; popup('MISS — target moved on',st.x*W,st.y*H-30,'#ccc',18); } } } }
+function resolveSatPending(nowS){ for(var i=satPending.length-1;i>=0;i--){ var st=satPending[i]; if(nowS>=st.at){ satPending.splice(i,1); var res=resolveStrike(st,targets,satZones); Snd.boom(); for(var k=0;k<14;k++) addParticle({x:st.x*W,y:st.y*H,vx:(Math.random()-0.5)*6,vy:(Math.random()-0.5)*6,life:0.6,c:'#ffb347',r:3}); impacts.push({x:st.x*W,y:st.y*H,life:2,label:'sat'}); if(res.noStrike && res.hits.length===0){ score=Math.max(0,score-150); combo=0; popup('NO-STRIKE ZONE! −150',st.x*W,st.y*H-30,'#ff5d5d',24); } else if(res.hits.length){ res.hits.forEach(function(ht){ targets.splice(targets.indexOf(ht),1); combo++; var pts=Math.round(ht.value*comboMult(combo)/2); score+=pts; popup('TARGET DOWN +'+pts, st.x*W, st.y*H-30,'#7CFC98',22); }); } else { combo=0; popup('MISS — target moved on',st.x*W,st.y*H-30,'#ccc',18); } } } }
 function endRound(){ if(round>=3){ endMatch(); } else { var gained=score-roundStartScore; round++; popup('ROUND '+round+' · +'+gained+' last round', W/2,H*0.3,'#ffd166',32); Snd.roundSnd(); startRound(); } }
 function endMatch(){
   state='over';
@@ -855,44 +876,48 @@ function practiceDummyHit(hit, zone, sx, sy){
   var pts = zone==='head'?50 : zone==='legs'?15 : 25;
   score+=pts;
   targets.splice(targets.indexOf(hit),1);
-  falling.push({x:hit.x, y:hit.y, r:hit.r, type:'dummy', kind:'person', color:hit.color, skin:hit.skin, hat:hit.hat, hatBand:hit.hatBand, pants:hit.pants, kneel:zone==='legs'||!!hit.kneeled, rot:0, vr:zone==='head'?0.5:(Math.random()<0.5?-1:1)*(zone==='legs'?1.3:2.8), vy:zone==='head'?2.0:0.4, life:0.75});
+  falling.push({x:hit.x, y:hit.y, r:hit.r, type:'dummy', kind:'person', color:hit.color, skin:hit.skin, hat:hit.hat, hatBand:hit.hatBand, headgear:hit.headgear, board:hit.board, pips:hit.pips, collar:hit.collar, chevron:hit.chevron, binocs:hit.binocs, mapcase:hit.mapcase, pants:hit.pants, kneel:zone==='legs'||!!hit.kneeled, rot:0, vr:zone==='head'?0.5:(Math.random()<0.5?-1:1)*(zone==='legs'?1.3:2.8), vy:zone==='head'?2.0:0.4, life:0.75});
   popup((zone==='head'?'🎯 HEADSHOT':zone==='legs'?'🦵 FINISHED — LEGS':'🎯 CHEST HIT')+' +'+pts, sx, sy-52, zone==='head'?'#ffd166':'#7CFC98', 23);
-  practiceRespawn.push({at:performance.now()/1000+3.5, kind:'dummy', def:{x:hit.x, y:hit.y, r:hit.r, dist:hit.dist, color:hit.color, hat:hit.hat, skin:hit.skin, pants:hit.pants}});
+  practiceRespawn.push({at:performance.now()/1000+3.5, kind:'dummy', def:{x:hit.x, y:hit.y, r:hit.r, dist:hit.dist, color:hit.color, hat:hit.hat, headgear:hit.headgear, board:hit.board, pips:hit.pips, collar:hit.collar, chevron:hit.chevron, binocs:hit.binocs, mapcase:hit.mapcase, rank:hit.rank, pshoot:!!hit.pshoot, skin:hit.skin, pants:hit.pants}});
 }
 function startPractice(){
   save=loadSave(); Snd.init();
   storyActive=false; storyChapter=-1; hideStoryUI();
   practiceActive=true; practiceRespawn=[]; zoneFx=[];
   if(curMode()==='satellite'){ save.settings.mode='standard'; persist(); refreshModeUI(); }
-  score=0; combo=0; shots=0; round=1;
+  score=0; combo=0; shots=0; round=1; wounds=0; firstShotWide=false; breatherUsed=false; exposureT=0; ducked=false; duckAmt=0;
   timeLeft=9999; ammo=99; boltT=0; reloadT=0; breath=100; exhausted=false; holdingBreath=false;
   targets=[]; impacts=[]; particles=[]; popups=[]; falling=[]; satPending=[];
   wind=2; windTimer=9999; gustActive=0; slowT=0; kickT=0; hitStopT=0;
   zoom=2; scCur=1; lensAmt=0;
   shooterShowT=performance.now()/1000;
   [{dist:100,x:0.20,y:0.52,r:40},{dist:200,x:0.50,y:0.47,r:30},{dist:320,x:0.78,y:0.44,r:24}].forEach(function(d){ targets.push({type:'bull', dist:d.dist, x:d.x, y:d.y, r:d.r, vx:0, life:99999, maxLife:99999, cardT:0, value:0}); });
-  [{dist:150,x:0.34,y:0.57,r:31,color:'#8a6d4f',hat:'cap',skin:'#c98d5f'},{dist:230,x:0.63,y:0.54,r:27,color:'#4f5b73',hat:'brim',skin:'#8a5a3b'},{dist:300,x:0.87,y:0.51,r:23,color:'#5f7a4a',hat:null,skin:'#e0ac7e'}].forEach(function(d){ targets.push({type:'dummy', dist:d.dist, x:d.x, y:d.y, r:d.r, vx:0, life:99999, maxLife:99999, cardT:0, value:0, color:d.color, hat:d.hat, skin:d.skin, pants:'#33302a', kneeled:false}); });
+  /* the dummies wear REAL rank insignia — the zeroing range is where you learn to read them */
+  [{dist:150,x:0.30,y:0.57,r:31,rank:'sergeant',skin:'#c98d5f'},{dist:230,x:0.60,y:0.54,r:27,rank:'lieutenant',skin:'#8a5a3b'},{dist:300,x:0.86,y:0.51,r:23,rank:'rifleman',skin:'#e0ac7e'}].forEach(function(d){ var cu=cuesFor(d.rank); targets.push({type:'dummy', dist:d.dist, x:d.x, y:d.y, r:d.r, vx:0, life:99999, maxLife:99999, cardT:0, value:0, color:'#4c5548', hat:null, headgear:cu.headgear, board:cu.board, pips:cu.pips, collar:cu.collar, chevron:cu.chevron, binocs:cu.binocs, mapcase:cu.mapcase, rank:d.rank, skin:d.skin, pants:'#3a4038', kneeled:false}); });
+  /* the range shooter: a sergeant dummy who fires BLANKS at you — he teaches the glint and the duck */
+  var psh={type:'dummy', dist:260, x:0.45, y:0.47, r:25, vx:0, life:99999, maxLife:99999, cardT:0, value:0, color:'#525b4e', hat:null, skin:'#d9a066', pants:'#3a4038', kneeled:false, rank:'sergeant', pshoot:true};
+  var pcu=cuesFor('sergeant'); psh.headgear=pcu.headgear; psh.board=pcu.board; psh.pips=pcu.pips; psh.collar=pcu.collar; psh.chevron=pcu.chevron; psh.binocs=pcu.binocs; psh.mapcase=pcu.mapcase; psh.shoot=mkShooter(psh); targets.push(psh);
   ['startModal','modesModal','endModal','introModal','storyModal','storyBriefModal','storyEndModal','movieModal'].forEach(function(id){ var e=document.getElementById(id); if(e) e.hidden=true; });
   state='play'; paused=false;
   document.body.classList.add('pc-practice');
   syncHud();
-  popups.push({txt:'🎯 PRACTICE RANGE — unlimited ammo, no clock, no fail. The dummies pay for WHERE you hit them.', x:W/2, y:H*0.17, c:'#ffd166', sz:20, life:3.8});
-  popups.push({txt:'📻 Ada: "Head drops him cold. Legs put him on a knee — finish the job."', x:W/2, y:H*0.235, c:'#aef', sz:18, life:3.8});
+  popups.push({txt:'🎯 ZEROING RANGE — behind the lines. Unlimited ammo, no clock, no fail. The dummies wear REAL rank insignia — learn them here.', x:W/2, y:H*0.17, c:'#ffd166', sz:20, life:3.8});
+  popups.push({txt:'Head drops him cold. Legs put him on a knee — finish the job. When the range shooter GLINTS, hold DUCK — he fires blanks, and the lesson is free.', x:W/2, y:H*0.235, c:'#aef', sz:18, life:3.8});
 }
 function exitPractice(){ if(!practiceActive) return; practiceActive=false; practiceRespawn=[]; document.body.classList.remove('pc-practice'); }
 function beginStory(){
   if(!SG_FULL){ openStory(); return; } /* free players get the story list + Full Game pitch */
-  if(!save.movieSeen){ playMovie('chapter1'); return; } /* first time in: the movie, then Chapter 1 */
+  if(!save.ww2MovieSeen){ playMovie('chapter1'); return; } /* first time into the WWII story: the new movie, then Chapter 1 (western veterans see it too — ww2MovieSeen starts false) */
   openStory();
 }
-/* --- THE STORY MOVIE: a ~74-second animated cutscene. Name cards and a few
-   words per beat - nobody has to read an essay. --- */
-var MOVIE_TOTAL=74;
-var MOVIE_BEATS=[{until:10,id:'town'},{until:26,id:'gang'},{until:40,id:'motive'},{until:52,id:'ada'},{until:66,id:'ridge'},{until:74,id:'card'}];
-function movieBeatAt(mt){ var start=0; for(var i=0;i<MOVIE_BEATS.length;i++){ if(mt<MOVIE_BEATS[i].until) return {id:MOVIE_BEATS[i].id, lt:mt-start, start:start}; start=MOVIE_BEATS[i].until; } return {id:'card', lt:8, start:66}; }
+/* --- THE STORY MOVIE: a ~84-second animated cutscene (WWII cut). Name cards
+   and a few words per beat - nobody has to read an essay. --- */
+var MOVIE_TOTAL=84;
+var MOVIE_BEATS=[{until:16,id:'ambush'},{until:32,id:'map'},{until:48,id:'patrol'},{until:62,id:'radio'},{until:76,id:'ridge'},{until:84,id:'card'}];
+function movieBeatAt(mt){ var start=0; for(var i=0;i<MOVIE_BEATS.length;i++){ if(mt<MOVIE_BEATS[i].until) return {id:MOVIE_BEATS[i].id, lt:mt-start, start:start}; start=MOVIE_BEATS[i].until; } return {id:'card', lt:8, start:76}; }
 function playMovie(next){
   movieNext=next||'chapter1'; movieOn=true; movieT=0; movieCues={};
-  save.movieSeen=true; persist();
+  save.movieSeen=true; save.ww2MovieSeen=true; persist();
   if(state==='play') paused=true; /* the game holds while the movie plays - and pc-paused hides the touch controls so nothing floats over the film */
   document.getElementById('btnMovieBegin').hidden=true;
   document.getElementById('btnMovieSkip').hidden=false;
@@ -930,105 +955,98 @@ function renderMovie(){
   var cv2=document.getElementById('movieCv'); if(!cv2) return; var c=cv2.getContext('2d'); if(!c) return;
   var w=cv2.width, h=cv2.height, mt=movieT, bt=movieBeatAt(mt), lt=bt.lt;
   c.clearRect(0,0,w,h);
-  if(bt.id==='town'){
-    var pr=Math.min(1,lt/10);
-    var g=c.createLinearGradient(0,0,0,h); g.addColorStop(0,'#7d9cc4'); g.addColorStop(0.55,'#d9a05f'); g.addColorStop(1,'#8a6a44'); c.fillStyle=g; c.fillRect(0,0,w,h);
-    c.fillStyle='#ffedb5'; c.beginPath(); c.arc(w*0.8,h*(0.42-pr*0.2),34,0,7); c.fill(); /* sun climbing */
-    c.fillStyle='#5d4a33'; c.fillRect(0,h*0.78,w,h*0.22);
-    mvBuilding(c,w*0.04,h*0.79,w*0.20,h*0.34,'#7a5c3e','BANK',true);
-    mvBuilding(c,w*0.28,h*0.79,w*0.17,h*0.27,'#6e5136','STORE',true);
-    mvBuilding(c,w*0.50,h*0.79,w*0.22,h*0.38,'#75603f','SILVER DOLLAR',true);
-    mvBuilding(c,w*0.77,h*0.79,w*0.18,h*0.29,'#63503a','HOTEL',false);
-    if(lt>4.5){ /* the collection: Delgado takes the storekeeper's money bag, in the open street */
-      var fade=Math.min(1,(lt-4.5)/0.8); c.save(); c.globalAlpha=fade;
-      drawFigure(c, w*0.335, h*0.86, 120, {color:'#b09a72', pants:'#4a4038', skin:'#c98d5f', hat:null, hair:'#555'}, mt);
-      drawFigure(c, w*0.435, h*0.86, 124, {color:'#c1272d', pants:'#2e2a26', skin:'#d9a066', hat:'cap'}, mt);
-      var bagx=w*0.335+ (w*0.10)*Math.min(1,Math.max(0,(lt-5.6)/1.2));
-      c.fillStyle='#8a744a'; c.beginPath(); c.ellipse(bagx, h*0.86-52, 11, 14, 0, 0, 7); c.fill(); c.fillStyle='#5d4a26'; c.font='800 13px system-ui'; c.textAlign='center'; c.fillText('$', bagx, h*0.86-47);
-      c.restore();
+  if(bt.id==='ambush'){
+    var g=c.createLinearGradient(0,0,0,h); g.addColorStop(0,'#070b16'); g.addColorStop(0.6,'#0d1420'); g.addColorStop(1,'#131a12'); c.fillStyle=g; c.fillRect(0,0,w,h);
+    c.fillStyle='#dfe8f2'; c.beginPath(); c.arc(w*0.84,h*0.16,22,0,7); c.fill(); /* moon */
+    c.fillStyle='#0a0f0a'; c.fillRect(0,h*0.80,w,h*0.20); /* the sunken lane */
+    /* hedgerow banks left and right, hedge tops ragged */
+    c.fillStyle='#060905'; c.beginPath(); c.moveTo(0,h*0.80); c.lineTo(0,h*0.34); for(var hx1=0;hx1<=10;hx1++){ c.lineTo(w*0.30*hx1/10, h*(0.34+((hx1*37)%5)*0.012)); } c.lineTo(w*0.30,h*0.80); c.closePath(); c.fill();
+    c.beginPath(); c.moveTo(w,h*0.80); c.lineTo(w,h*0.30); for(var hx2=10;hx2>=0;hx2--){ c.lineTo(w*0.70+w*0.30*hx2/10, h*(0.30+((hx2*53)%5)*0.012)); } c.lineTo(w*0.70,h*0.80); c.closePath(); c.fill();
+    /* the patrol walks the lane, silhouettes in US kit */
+    if(lt<5.5){ for(var pi2=0;pi2<4;pi2++){ var px=w*(0.40+pi2*0.075)+lt*w*0.012, py=h*0.815; drawFigure(c, px, py, 108, {color:'#10140f', pants:'#0c0f0b', skin:'#10140f', headgear:'ushelmet', noShadow:true}, mt); } }
+    else { /* the ambush: flashes from the right hedge, the patrol scatters */
+      for(var fl2=0;fl2<5;fl2++){ if(((mt*7+fl2*1.3)%1.7)<0.24){ var fx3=w*(0.74+fl2*0.045), fy3=h*(0.40+fl2*0.07); c.fillStyle='rgba(255,190,80,.95)'; c.beginPath(); c.arc(fx3,fy3,7+((fl2*29)%5),0,7); c.fill(); c.fillStyle='rgba(255,120,40,.5)'; c.beginPath(); c.arc(fx3,fy3,16,0,7); c.fill(); } }
+      drawFigure(c, w*0.40, h*0.815, 108, {color:'#10140f', pants:'#0c0f0b', skin:'#10140f', headgear:'ushelmet', kneel:true, noShadow:true}, mt); /* one man down in the lane */
+      drawFigure(c, w*0.335, h*0.85, 96, {color:'#10140f', pants:'#0c0f0b', skin:'#10140f', headgear:'ushelmet', kneel:true, noShadow:true}, mt); /* Reed, in the ditch, crawling clear */
+      c.strokeStyle='#10140f'; c.lineWidth=5; c.beginPath(); c.moveTo(w*0.335+18,h*0.85-52); c.lineTo(w*0.335+52,h*0.85-66); c.stroke(); /* his rifle, dragged with him */
     }
-    if(lt<4.5) mvCaption(c,w,h,"MILLER'S CREEK", 'a good town — squeezed dry');
-    else mvCaption(c,w,h,'The Barlowe Syndicate collects.', 'Every week. From everyone.');
+    if(lt<6) mvCaption(c,w,h,'NORMANDY — 2 A.M.', 'A patrol walks into an ambush.');
+    else mvCaption(c,w,h,'His squad is scattered.', 'Reed wakes in a ditch. Alone.');
   }
-  else if(bt.id==='gang'){
-    var g2=c.createLinearGradient(0,0,0,h); g2.addColorStop(0,'#191512'); g2.addColorStop(1,'#2c2118'); c.fillStyle=g2; c.fillRect(0,0,w,h);
-    c.fillStyle='rgba(255,205,110,.10)'; c.beginPath(); c.ellipse(w/2,h*0.30,w*0.55,h*0.34,0,0,7); c.fill(); /* lamplight pool */
-    c.fillStyle='#ffe1a0'; c.font='800 26px system-ui'; c.textAlign='center'; c.fillText('THE BARLOWE SYNDICATE', w/2, 52);
-    var gang=[
-      {name:'SILAS BARLOWE', sub:'the boss', col:'#c9a227', fig:{color:'#1d1d22', pants:'#23232a', skin:'#d9a066', hat:'brim', hatBand:'#8a2f23'}},
-      {name:'VINCENT CROWE', sub:'his lieutenant', col:'#e6e1d5', fig:{color:'#e6e1d5', pants:'#3a3a40', skin:'#c98d5f', hat:null, hair:'#222'}},
-      {name:'FRANKIE BLOOM', sub:'the bookie', col:'#2e7d32', fig:{color:'#2e7d32', pants:'#2e2a26', skin:'#e0ac7e', hat:null, hair:'#4a3220'}},
-      {name:'RAY DELGADO', sub:'the enforcer', col:'#c1272d', fig:{color:'#c1272d', pants:'#2e2a26', skin:'#d9a066', hat:'cap'}}];
-    gang.forEach(function(man,i){
-      var enter=lt-1-i*3.6; if(enter<0) return;
-      var fx=w*(0.17+i*0.22) + Math.max(0, 1-Math.min(1,enter/1.1))*w*0.3; /* walks in from the right */
-      drawFigure(c, fx, h*0.80, 300, man.fig, mt);
-      if(enter>1.2) mvNameCard(c, fx, h*0.845, man.name, man.sub, man.col);
-    });
-    mvCaption(c,w,h,'Four men own this town.', 'Nobody voted for them.');
+  else if(bt.id==='map'){
+    var g2=c.createLinearGradient(0,0,0,h); g2.addColorStop(0,'#5a708c'); g2.addColorStop(0.55,'#a89878'); g2.addColorStop(1,'#4c5540'); c.fillStyle=g2; c.fillRect(0,0,w,h);
+    c.fillStyle='#ffedb5'; c.beginPath(); c.arc(w*0.16,h*0.20,26,0,7); c.fill(); /* first light */
+    c.fillStyle='#2c3524'; c.fillRect(0,h*0.78,w,h*0.22);
+    c.fillStyle='#1e2718'; c.beginPath(); c.moveTo(0,h*0.78); c.lineTo(0,h*0.44); for(var hx3=0;hx3<=14;hx3++){ c.lineTo(w*hx3/14, h*(0.44+((hx3*41)%6)*0.011)); } c.lineTo(w,h*0.78); c.closePath(); c.fill(); /* the great hedge */
+    drawFigure(c, w*0.34, h*0.86, 190, {color:'#4b5320', pants:'#3d4423', skin:'#c98d5f', headgear:'ushelmet', kneel:true}, mt); /* Reed on one knee, map out */
+    c.fillStyle='#e8dcc0'; c.save(); c.translate(w*0.415,h*0.86-72); c.rotate(-0.12); c.fillRect(-34,-24,68,48); c.strokeStyle='#8a744a'; c.lineWidth=2; c.beginPath(); c.moveTo(-28,14); c.lineTo(-8,-8); c.lineTo(10,4); c.lineTo(28,-16); c.stroke(); c.fillStyle='#c1272d'; [[-28,14],[28,-16]].forEach(function(pp2){ c.beginPath(); c.arc(pp2[0],pp2[1],3.4,0,7); c.fill(); }); c.restore(); /* the map: here — to the river — to home */
+    mvNameCard(c, w*0.66, h*0.20, 'PVT. TOMMY REED', 'separated — his lines are 11 miles east', '#ffd166');
+    if(lt<8) mvCaption(c,w,h,'His lines are east.', '');
+    else mvCaption(c,w,h,'Eleven miles of enemy country', 'between him and home.');
   }
-  else if(bt.id==='motive'){
-    var g3=c.createLinearGradient(0,0,0,h); g3.addColorStop(0,'#0b1026'); g3.addColorStop(0.6,'#1c1a2e'); g3.addColorStop(1,'#2e1a12'); c.fillStyle=g3; c.fillRect(0,0,w,h);
-    c.fillStyle='#e8ecf2'; for(var s3=0;s3<40;s3++){ c.globalAlpha=0.3+((s3*37)%10)/14; c.fillRect((s3*89)%w, (s3*53)%(h*0.4), 2, 2); } c.globalAlpha=1;
-    c.fillStyle='#12100e'; c.fillRect(0,h*0.8,w,h*0.2);
-    /* the Mercer ranch, burning */
-    var hx=w*0.52, hy=h*0.8, hw2=w*0.30, hh=h*0.30;
-    c.fillStyle='#241a12'; c.fillRect(hx,hy-hh,hw2,hh); c.fillStyle='#171008'; c.beginPath(); c.moveTo(hx-8,hy-hh); c.lineTo(hx+hw2/2,hy-hh*1.35); c.lineTo(hx+hw2+8,hy-hh); c.closePath(); c.fill();
-    c.fillStyle='#ffd98a'; c.fillRect(hx+hw2*0.12,hy-hh*0.55,hw2*0.16,hh*0.3); c.fillRect(hx+hw2*0.62,hy-hh*0.55,hw2*0.16,hh*0.3);
-    for(var fl=0;fl<26;fl++){ var fx2=hx+((fl*67)%100)/100*hw2, fbase=hy-hh*0.92-((fl*31)%10)*3, fh=(26+((fl*47)%30))*(0.8+0.35*Math.sin(mt*11+fl*1.7)); c.fillStyle=fl%3?'rgba(255,120,30,.75)':'rgba(255,196,60,.85)'; c.beginPath(); c.moveTo(fx2-9,fbase); c.quadraticCurveTo(fx2,fbase-fh*1.5,fx2+3,fbase-fh*0.4); c.quadraticCurveTo(fx2+6,fbase-fh*0.9,fx2+9,fbase); c.closePath(); c.fill(); }
-    c.fillStyle='rgba(120,120,130,.35)'; for(var sm=0;sm<7;sm++){ var sx3=hx+hw2*(0.15+sm*0.11), sy3=hy-hh*1.3-((mt*14+sm*23)%70); c.beginPath(); c.ellipse(sx3,sy3,16+((mt*14+sm*23)%70)*0.3,9,0,0,7); c.fill(); } /* smoke */
-    if(lt<7){ drawFigure(c, w*0.20, h*0.86, 150, {color:'#151312', pants:'#151312', skin:'#151312', hat:'brim', noShadow:true}, mt); /* Mercer on the rise, watching */
-      mvCaption(c,w,h,'The Mercer ranch refused to pay.', '');
-    } else { drawFigure(c, w*0.20, h*0.86, 150, {color:'#151312', pants:'#151312', skin:'#151312', hat:'brim', kneel:true, noShadow:true}, mt); /* on one knee by a grave marker */
-      c.strokeStyle='#0d0c0a'; c.lineWidth=7; c.beginPath(); c.moveTo(w*0.285,h*0.86); c.lineTo(w*0.285,h*0.775); c.moveTo(w*0.262,h*0.80); c.lineTo(w*0.308,h*0.80); c.stroke();
-      mvCaption(c,w,h,'They burned it down.', "His partner, Tom, never made it out.");
-    }
+  else if(bt.id==='patrol'){
+    var g3=c.createLinearGradient(0,0,0,h); g3.addColorStop(0,'#8aa3c0'); g3.addColorStop(0.6,'#b6bd9a'); g3.addColorStop(1,'#5c6b4a'); c.fillStyle=g3; c.fillRect(0,0,w,h);
+    c.fillStyle='#67784f'; c.fillRect(0,h*0.66,w,h*0.34); /* the field */
+    c.fillStyle='#33402a'; c.fillRect(0,h*0.60,w,h*0.09); c.fillRect(0,h*0.86,w,h*0.14); /* hedge lines crossing it */
+    /* a German patrol crosses, mid-field — sergeant with binoculars at its head */
+    var pw2=Math.min(1,lt/13), baseX=w*(0.06+pw2*0.62);
+    drawFigure(c, baseX, h*0.80, 132, {color:'#4c5548', pants:'#3a4038', skin:'#d9a066', headgear:'stahlhelm', board:'nco', pips:1, collar:'tresse', binocs:true}, mt);
+    drawFigure(c, baseX+w*0.10, h*0.815, 128, {color:'#525b4e', pants:'#3a4038', skin:'#c98d5f', headgear:'stahlhelm'}, mt);
+    drawFigure(c, baseX+w*0.20, h*0.80, 130, {color:'#48503f', pants:'#3a4038', skin:'#8a5a3b', headgear:'stahlhelm'}, mt);
+    mvNameCard(c, baseX+w*0.05, h*0.845, 'A PATROL', 'every field has eyes', '#c9ccd2');
+    /* Reed, flat in the near hedge — only helmet and rifle above the leaves */
+    c.fillStyle='#26331f'; c.beginPath(); c.ellipse(w*0.72,h*0.97,w*0.20,h*0.10,0,0,7); c.fill();
+    c.fillStyle='#4b5320'; c.beginPath(); c.arc(w*0.70,h*0.905,17,Math.PI,0); c.fill(); c.fillRect(w*0.70-19,h*0.905,38,5);
+    c.strokeStyle='#191713'; c.lineWidth=4; c.beginPath(); c.moveTo(w*0.715,h*0.90); c.lineTo(w*0.60,h*0.845); c.stroke();
+    mvCaption(c,w,h,'Every field has eyes.', 'Every lane has a gun.');
   }
-  else if(bt.id==='ada'){
-    var g4=c.createLinearGradient(0,0,0,h); g4.addColorStop(0,'#20242c'); g4.addColorStop(1,'#14161c'); c.fillStyle=g4; c.fillRect(0,0,w,h);
-    c.fillStyle='#2e3a2e'; c.fillRect(w*0.06,h*0.14,w*0.34,h*0.44); /* the map on her wall */
-    c.strokeStyle='rgba(255,220,150,.5)'; c.lineWidth=1.5; c.beginPath(); c.moveTo(w*0.09,h*0.5); c.lineTo(w*0.18,h*0.36); c.lineTo(w*0.27,h*0.42); c.lineTo(w*0.36,h*0.24); c.stroke();
-    c.fillStyle='#ffd166'; [[0.09,0.5],[0.18,0.36],[0.27,0.42],[0.36,0.24]].forEach(function(p){ c.beginPath(); c.arc(w*p[0],h*p[1],4,0,7); c.fill(); });
-    c.fillStyle='#f2ead8'; c.font='700 13px system-ui'; c.textAlign='left'; c.fillText("MILLER'S CREEK", w*0.08, h*0.115);
-    drawFigure(c, w*0.30, h*0.86, 235, {color:'#7a4a6b', pants:'#4a3040', skin:'#c98d5f', hat:null, hair:'#2a1c12'}, mt); /* Ada */
-    c.fillStyle='#101216'; c.fillRect(w*0.395,h*0.70,w*0.10,h*0.075); c.fillStyle='#ffd166'; c.beginPath(); c.arc(w*0.425,h*0.737,5,0,7); c.fill(); c.fillStyle='#7CFC98'; c.beginPath(); c.arc(w*0.465,h*0.737,3.4,0,7); c.fill(); /* her radio set, dials lit */
-    /* the signal crosses the frame to the ridge */
+  else if(bt.id==='radio'){
+    var g4=c.createLinearGradient(0,0,0,h); g4.addColorStop(0,'#2a2118'); g4.addColorStop(1,'#171208'); c.fillStyle=g4; c.fillRect(0,0,w,h);
+    c.fillStyle='#3a2c1c'; c.fillRect(w*0.05,h*0.12,w*0.36,h*0.46); /* the farmhouse wall map */
+    c.strokeStyle='rgba(255,220,150,.55)'; c.lineWidth=1.6; c.beginPath(); c.moveTo(w*0.08,h*0.5); c.lineTo(w*0.17,h*0.36); c.lineTo(w*0.26,h*0.42); c.lineTo(w*0.37,h*0.24); c.stroke();
+    c.fillStyle='#ffd166'; [[0.08,0.5],[0.17,0.36],[0.26,0.42],[0.37,0.24]].forEach(function(p4){ c.beginPath(); c.arc(w*p4[0],h*p4[1],4,0,7); c.fill(); });
+    c.fillStyle='#f2ead8'; c.font='700 13px system-ui'; c.textAlign='left'; c.fillText('THE WAY EAST', w*0.07, h*0.10);
+    drawFigure(c, w*0.30, h*0.86, 235, {color:'#6e4634', pants:'#40342a', skin:'#c98d5f', hat:null, hair:'#2a1c12'}, mt); /* Colette */
+    c.fillStyle='#101216'; c.fillRect(w*0.395,h*0.70,w*0.10,h*0.075); c.fillStyle='#ffd166'; c.beginPath(); c.arc(w*0.425,h*0.737,5,0,7); c.fill(); c.fillStyle='#7CFC98'; c.beginPath(); c.arc(w*0.465,h*0.737,3.4,0,7); c.fill(); /* her set, dials lit */
     c.strokeStyle='rgba(140,220,255,.8)'; c.lineWidth=2.4;
     for(var wv=0;wv<3;wv++){ var ph6=((mt*0.9+wv/3)%1); c.save(); c.globalAlpha=1-ph6; c.beginPath(); c.arc(w*0.52,h*0.70, 10+ph6*46, -0.7, 0.7); c.stroke(); c.restore(); }
-    c.fillStyle='#0e0c09'; c.beginPath(); c.moveTo(w*0.66,h*0.86); c.lineTo(w*0.80,h*0.60); c.lineTo(w*0.97,h*0.86); c.closePath(); c.fill(); /* the ridge */
+    c.fillStyle='#0e0c09'; c.beginPath(); c.moveTo(w*0.66,h*0.86); c.lineTo(w*0.80,h*0.60); c.lineTo(w*0.97,h*0.86); c.closePath(); c.fill(); /* a hedgerow, far away */
     drawJackFigure(c, w*0.815, h*0.615, 92);
-    if(lt<6) mvCaption(c,w,h,'ADA RUIZ', 'She hears every move they make.');
-    else mvCaption(c,w,h,'She feeds Jack the names.', 'One at a time.');
+    mvNameCard(c, w*0.30, h*0.06, 'COLETTE', 'French Resistance', '#aef');
+    if(lt<6) mvCaption(c,w,h,'A voice finds his radio.', 'She knows every patrol by heart.');
+    else mvCaption(c,w,h,'She talks him home.', 'One field at a time.');
   }
   else if(bt.id==='ridge'){
     var g6=c.createLinearGradient(0,0,0,h); g6.addColorStop(0,'#f7b267'); g6.addColorStop(0.55,'#e2725b'); g6.addColorStop(1,'#7a4a3a'); c.fillStyle=g6; c.fillRect(0,0,w,h);
-    c.fillStyle='#ffe9b0'; c.beginPath(); c.arc(w*0.76,h*0.28,h*0.12,0,7); c.fill(); /* dawn sun */
+    c.fillStyle='#ffe9b0'; c.beginPath(); c.arc(w*0.76,h*0.28,h*0.12,0,7); c.fill(); /* dawn */
     c.fillStyle='#8a5a44'; c.beginPath(); c.moveTo(0,h*0.66); c.quadraticCurveTo(w*0.3,h*0.55,w*0.62,h*0.64); c.quadraticCurveTo(w*0.85,h*0.70,w,h*0.62); c.lineTo(w,h); c.lineTo(0,h); c.closePath(); c.fill();
-    c.fillStyle='rgba(255,217,138,.85)'; for(var tw2=0;tw2<8;tw2++){ c.fillRect(w*(0.58+ (tw2%4)*0.09), h*(0.70+ ((tw2/4)|0)*0.05), 5, 4); } /* the town's windows, far below */
-    c.fillStyle='#4c3a28'; c.beginPath(); c.moveTo(0,h*0.86); c.quadraticCurveTo(w*0.35,h*0.74,w*0.7,h*0.83); c.quadraticCurveTo(w*0.9,h*0.88,w,h*0.85); c.lineTo(w,h); c.lineTo(0,h); c.closePath(); c.fill(); /* Mercer's ridge */
+    c.fillStyle='#4c4636'; c.beginPath(); c.moveTo(0,h*0.86); c.quadraticCurveTo(w*0.35,h*0.74,w*0.7,h*0.83); c.quadraticCurveTo(w*0.9,h*0.88,w,h*0.85); c.lineTo(w,h); c.lineTo(0,h); c.closePath(); c.fill(); /* the ridge */
     drawJackFigure(c, w*0.30, h*0.845, 215);
-    if(lt>0.4 && lt<1.1){ c.fillStyle='rgba(255,230,150,.95)'; c.beginPath(); c.arc(w*0.30+62,h*0.845-202,13+((lt-0.4)/0.7)*10,0,7); c.fill(); } /* one shot cracks out - the ridge answers */
-    if(lt<6.5) mvCaption(c,w,h,'Six names.', '');
-    else mvCaption(c,w,h,'One rifle.', '');
+    if(lt>6.4 && lt<7.1){ c.fillStyle='rgba(255,230,150,.95)'; c.beginPath(); c.arc(w*0.30+62,h*0.845-202,13+((lt-6.4)/0.7)*10,0,7); c.fill(); } /* one shot cracks out */
+    if(lt<6.5) mvCaption(c,w,h,'Get home.', '');
+    else mvCaption(c,w,h,'One rifle. Eleven miles.', '');
   }
   else { /* title card */
     var g5=c.createLinearGradient(0,0,0,h); g5.addColorStop(0,'#0d0f0a'); g5.addColorStop(1,'#1d2416'); c.fillStyle=g5; c.fillRect(0,0,w,h);
     var g7=c.createLinearGradient(0,0,0,h*0.52); g7.addColorStop(0,'#f7b267'); g7.addColorStop(1,'#7a4a3a'); c.fillStyle=g7; c.fillRect(0,0,w,h*0.52);
     c.fillStyle='#ffe9b0'; c.beginPath(); c.arc(w*0.78,h*0.15,h*0.065,0,7); c.fill();
-    c.fillStyle='#4c3a28'; c.beginPath(); c.moveTo(0,h*0.52); c.quadraticCurveTo(w*0.35,h*0.40,w*0.7,h*0.49); c.quadraticCurveTo(w*0.9,h*0.54,w,h*0.52); c.lineTo(w,h*0.52); c.lineTo(0,h*0.52); c.closePath(); c.fill();
+    c.fillStyle='#4c4636'; c.beginPath(); c.moveTo(0,h*0.52); c.quadraticCurveTo(w*0.35,h*0.40,w*0.7,h*0.49); c.quadraticCurveTo(w*0.9,h*0.54,w,h*0.52); c.lineTo(w,h*0.52); c.lineTo(0,h*0.52); c.closePath(); c.fill();
     drawJackFigure(c, w*0.40, h*0.50, h*0.30);
     c.fillStyle='rgba(8,9,6,.55)'; c.fillRect(0,h*0.5,w,h*0.5);
-    c.fillStyle='#ffd166'; c.font='800 44px system-ui'; c.textAlign='center'; c.fillText('THE BARLOWE SYNDICATE', w/2, h*0.68);
-    c.fillStyle='#f2ead8'; c.font='20px system-ui'; c.fillText('A six-chapter story — and it starts on the ridge.', w/2, h*0.76);
+    c.fillStyle='#ffd166'; c.font='800 44px system-ui'; c.textAlign='center'; c.fillText('LONGSHOT RIDGE', w/2, h*0.68);
+    c.fillStyle='#f2ead8'; c.font='20px system-ui'; c.fillText('The long way home — a six-chapter story.', w/2, h*0.76);
   }
 }
-function reload(){ if(curMode()==='satellite') return; if(reloadT>0||ammo===5) return; reloadT=1.6; Snd.reloadSnd(); }
+function reload(){ if(curMode()==='satellite') return; if(reloadT>0||ammo>=magOf()) return; reloadT=1.6; Snd.reloadSnd(); }
 function fire(now){
   if(state!=='play'||paused) return;
   if(curMode()==='satellite' && !storyActive){ designateStrike(aimX,aimY,now/1000); return; }
   if(boltT>0||reloadT>0) return;
+  if(duckAmt>0.5){ var nwD=performance.now()/1000; if(nwD-duckHintAt>2.5){ duckHintAt=nwD; popup('Behind cover — release DUCK to shoot', W/2, H*0.3, '#ffd166', 18); } return; }
   if(ammo<=0){ reload(); return; }
   if(!practiceActive) ammo--; shots++; var rf=curRifle(); boltT = rf.bolt * (owned('fastBolt')?0.65/0.9:1); /* bolt SOUND rides inside Snd.shot now - it cycles after the bang, not with it */
+  if(!practiceActive && ammo===0 && rf.ping) Snd.clipPing(); /* the Garand's en-bloc clip ejects empty: PING */
+  steadyBreak(); /* firing disrupts your steadiness - settle again before the next shot is true */
   kickT=1; /* scope kick */
   var sw=swayAt(now/1000);
   var cx=W/2+sw.x, cy=H/2+sw.y;
@@ -1046,7 +1064,7 @@ function fire(now){
     var tr=t.r*devicePixelRatio*sc;
     var drift=windDriftPx(effWind()*curRifle().wind,t.dist)*sc*devicePixelRatio*0.35;
     var tix=cx+drift;
-    if(t.type==='bad'||t.type==='civ'||t.type==='dummy'){
+    if(t.type==='bad'||t.type==='civ'||t.type==='dummy'||t.type==='escort'||t.type==='medic'||t.type==='surrender'||t.type==='soldier'){
       /* HIT ZONES (2026-11-30): a man is judged against his DRAWN FIGURE, not a
          circle - the impact offset from the figure's centre picks the zone:
          head (instant down), chest (down), legs (wounded, kneeling). */
@@ -1055,7 +1073,7 @@ function fire(now){
       var hw=tr*0.72, topE=-phS*1.04, botE=phS*1.08;
       var en=Math.max(Math.abs(dxp)/hw, dyp<0? dyp/topE : dyp/botE); /* box norm: <=1 is on the figure */
       if(en<nearNorm){ nearNorm=en; nearDx=dxp; nearDy=dyp; nearIx=tix; nearT=t; }
-      if(Math.abs(dxp)<=hw && dyp>=topE && dyp<=botE && en<hitNorm){ hit=t; hitNorm=en; hitIx=tix; hitSx=sx; hitSy=sy; hitZone=zoneForDy(dyp, phS); hitPhS=phS; }
+      if(Math.abs(dxp)<=hw && dyp>=topE && dyp<=botE && en<hitNorm && !(t.general && !t.exposed)){ hit=t; hitNorm=en; hitIx=tix; hitSx=sx; hitSy=sy; hitZone=zoneForDy(dyp, phS); hitPhS=phS; } /* the general cannot be hit behind the staff car — wait for the window */
       return;
     }
     var d=Math.hypot(tix-sx, cy-sy);
@@ -1073,6 +1091,7 @@ function fire(now){
   impacts.push({x:wx,y:wy,life:IMPACT_LIFE_S,label:hit?hit.type:'miss'}); if(impacts.length>20) impacts.shift();
   if(!hit){ var brokeStreak=combo; combo=0;
     if(nearT && nearNorm<=1.8){ if(storyActive && nearT.type==='bad') nearT.duck=1.4; else if(nearT.type!=='bad' && nearT.type!=='civ') nearT.wob=1; } /* near miss: story men duck, plates wobble */
+    if(nearT && nearT.general && !nearT.exposed && nearNorm<=1.2){ Snd.clang(700,0.25); popup('CLANG — he is behind the staff car. Wait for him to step out.', cx, cy-58, '#ffd166', 19); }
     if(nearNorm<=1.8){ Snd.whoosh(); var dir=Math.abs(nearDx)>=Math.abs(nearDy) ? (nearDx<0?'LEFT':'RIGHT') : (nearDy<0?'HIGH':'LOW'); popup('MISS \u2014 '+dir+' \u00b7 CLOSE!',cx,cy-30,'#ffd166',20); }
     else { Snd.thud(); popup('MISS',cx,cy-30,'#ccc',20); }
     if(brokeStreak>=3){ Snd.thud(); popup('STREAK OVER',cx,cy-58,'#ffb3b3',17); }
@@ -1084,7 +1103,10 @@ function fire(now){
     for(var zp=0;zp<10;zp++) addParticle({x:hitIx,y:cy,vx:(Math.random()-0.5)*5,vy:(Math.random()-0.5)*5,life:0.45,c:hitZone==='head'?'#ffd166':'#e8dcc0',r:1.6+Math.random()*2}); /* impact burst at the exact screen impact point */
     Snd.yelp(hitZone); /* his voice reacts - cut short (head), a grunt (chest), a cry + stumble (legs) */
     if(hit.type==='dummy'){ practiceDummyHit(hit, hitZone, hitSx, hitSy); return; }
-    if(storyActive && hit.type==='bad' && hitZone==='legs' && !hit.wounded){
+    if(hit.type==='medic' || hit.type==='surrender'){ /* NEVER TARGETS: hitting one fails the chapter, full stop */
+      if(storyActive){ storyFail(hit.type); } else { score=Math.max(0,score-150); combo=0; Snd.buzz(); popup('⛔ NO-SHOOT! −150', hitSx, hitSy-52, '#ff5d5d', 22); }
+      return; }
+    if((storyActive||hit.type==='soldier') && (hit.type==='bad'||hit.type==='escort'||hit.type==='soldier') && hitZone==='legs' && !hit.wounded){
       /* LEG HIT: wounded, NOT down. He drops to one knee and stumbles; the kill
          does not count until a finisher lands. */
       hit.wounded=true; hit.vx=(hit.vx||0)*0.25;
@@ -1096,12 +1118,15 @@ function fire(now){
     targets.splice(targets.indexOf(hit),1);
     var fvr = hitZone==='head'? (Math.random()<0.5?-1:1)*0.5 : hitZone==='legs'? (Math.random()<0.5?-1:1)*1.3 : (Math.random()<0.5?-1:1)*(2.5+Math.random()*2);
     var fvy = hitZone==='head'? 2.0 : hitZone==='legs'? 0.5 : 0; /* head: drops straight down; chest: staggers back; legs: topples off the knee */
-    falling.push({x:hit.x, y:hit.y, r:hit.r, type:hit.type, kind:'person', color:hit.color, skin:hit.skin, hat:hit.hat, hatBand:hit.hatBand, pants:hit.pants, kneel:hitZone==='legs'||!!hit.wounded, rot:0, vr:fvr, vy:fvy, life:0.75});
+    falling.push({x:hit.x, y:hit.y, r:hit.r, type:hit.type, kind:'person', color:hit.color, skin:hit.skin, hat:hit.hat, hatBand:hit.hatBand, headgear:hit.headgear, board:hit.board, pips:hit.pips, collar:hit.collar, chevron:hit.chevron, binocs:hit.binocs, mapcase:hit.mapcase, pants:hit.pants, kneel:hitZone==='legs'||!!hit.wounded, rot:0, vr:fvr, vy:fvy, life:0.75});
     popup(hitZone==='head'?'🎯 HEADSHOT':hitZone==='legs'?'🦵 FINISHED HIM':'🎯 CHEST HIT — DOWN', hitSx, hitSy-52, hitZone==='head'?'#ffd166':'#7CFC98', 24);
     if(storyActive){
-      if(hit.type==='bad' && hitZone==='head'){ storyBonusMarks+=25; popup('🎯 HEADSHOT BONUS +25 Marks', W/2, H*0.3, '#ffd166', 22); }
+      if(hitZone==='head' && (hit.type==='bad'||hit.type==='escort')){ storyBonusMarks+=25; popup('🎯 HEADSHOT BONUS +25 Marks', W/2, H*0.3, '#ffd166', 22); }
+      if(hit.type==='escort'){ storyBonusMarks+=rankMarks(hit.rank); popup('🎖 ESCORT DOWN — +'+rankMarks(hit.rank)+' Marks (rank)', W/2, H*0.36, '#ffd166', 20); exposureT=0; return; }
+      if(hit.type==='bad'){ storyBonusMarks+=rankMarks(hit.rank); popup('🎖 '+rankName(hit.rank).toUpperCase()+' DOWN — +'+rankMarks(hit.rank)+' Marks (rank)', W/2, H*0.36, '#ffd166', 20); }
       storyResolve(hit); return;
     }
+    if(hit.type==='soldier'){ var rmS=rankMarks(hit.rank); score+=rmS; popup('🎖 '+rankName(hit.rank).toUpperCase()+' DOWN +'+rmS, hitSx, hitSy-58, '#ffd166', 21); exposureT=0; return; }
     return;
   }
   targets.splice(targets.indexOf(hit),1);
@@ -1129,7 +1154,7 @@ function fire(now){
   popup((hit.type==='gold'?'GOLDEN PLATE':hit.type==='vehicle'?'TRUCK DOWN':graze?'GRAZE':rs.label)+' +'+pts+(combo>1?' \u00d7'+combo:''), hitSx, hitSy-40, hit.type==='gold'?'#ffd700':'#7CFC98', 24);
   for(var j=0;j<12;j++) addParticle({x:hitSx,y:hitSy,vx:(Math.random()-0.5)*4,vy:(Math.random()-0.5)*4,life:0.55,c:'#d8c9a0',r:2+Math.random()*3}); /* impact dust at the true ballistic point */
   for(var s2=0;s2<10;s2++) addParticle({x:hitSx,y:hitSy,vx:(Math.random()-0.5)*8,vy:(Math.random()-0.5)*8,life:0.4,c:Math.random()<0.5?'#ffd166':'#fff3b0',r:1.5+Math.random()*1.5}); /* sparks */
-  if(teachActive){ teachHits++; if(teachHits>=4){ teachActive=false; save.taught=true; persist(); popups.push({txt:'📻 Ada: "Basics down, Jack. The whole range is yours now."',x:W/2,y:H*0.24,c:'#7CFC98',sz:20,life:3}); } else { teachStage=teachHits; if(teachStage===2) wind=3; spawnTeachTarget(teachStage); } }
+  if(teachActive){ teachHits++; if(teachHits>=4){ teachActive=false; save.taught=true; persist(); popups.push({txt:'"Basics down. The whole range is yours now."',x:W/2,y:H*0.24,c:'#7CFC98',sz:20,life:3}); } else { teachStage=teachHits; if(teachStage===2) wind=3; spawnTeachTarget(teachStage); } }
 }
 function toggleZoom(){ Snd.zoomSnd(); var zs=curRifle().zooms; var ix=zs.indexOf(zoom); zoom=zs[(ix+1)%zs.length]; if(ix<0) zoom=zs[0]; document.getElementById('zoomLbl').textContent = zoom<=2 ? 'Scene view — Z / wheel opens the scope lens' : 'Scope lens '+zoom+'× ('+curRifle().name+') — Z / wheel to change'; }
 function setPause(p){ if(state!=='play') return; paused=p; if(paused) popup('PAUSED',W/2,H/2,'#fff',36); }
@@ -1159,7 +1184,7 @@ function drawSatellite(now){
   /* grain + scanlines */
   ctx.fillStyle='rgba(0,0,0,.16)'; for(var sy=0;sy<H;sy+=4*devicePixelRatio) ctx.fillRect(0,sy,W,1);
   for(var gi=0;gi<40;gi++){ ctx.fillStyle='rgba(255,255,255,'+(Math.random()*0.05)+')'; ctx.fillRect(Math.random()*W,Math.random()*H,2,2); }
-  ctx.fillStyle='#bfffcf'; ctx.font='bold '+(13*devicePixelRatio)+'px monospace'; ctx.textAlign='left'; ctx.fillText('SAT FEED · THERMAL · STRIKES LEFT '+satStrikes, 12*devicePixelRatio, 22*devicePixelRatio);
+  ctx.fillStyle='#bfffcf'; ctx.font='bold '+(13*devicePixelRatio)+'px monospace'; ctx.textAlign='left'; ctx.fillText('RECON PHOTO · GRID · STRIKES LEFT '+satStrikes, 12*devicePixelRatio, 22*devicePixelRatio);
   ctx.fillStyle='#bfffcf'; ctx.textAlign='right'; ctx.fillText('IMPACT DELAY 0.5s — LEAD YOUR TARGET', W-12*devicePixelRatio, 22*devicePixelRatio);
   impacts.forEach(function(im){ ctx.strokeStyle='#ffeb3b'; ctx.beginPath(); ctx.moveTo(im.x-10,im.y-10); ctx.lineTo(im.x+10,im.y+10); ctx.moveTo(im.x+10,im.y-10); ctx.lineTo(im.x-10,im.y+10); ctx.stroke(); });
   particles.forEach(function(pt){ ctx.globalAlpha=Math.max(0,pt.life*1.6); ctx.fillStyle=pt.c; ctx.beginPath(); ctx.arc(pt.x,pt.y,pt.r,0,7); ctx.fill(); }); ctx.globalAlpha=1;
@@ -1173,9 +1198,43 @@ function lensEase(x){ return 1-Math.pow(1-x,3); }
    flashes, the wind flag. The caller sets the transform first (scene pass =
    pan only at scale 1; lens pass = pan + magnification), so a target lands on
    exactly the same pixels fire() judges it by. */
+function drawSceneProps(mode,t){
+  var scn = storyActive ? (STORY_CHAPTERS[storyChapter]||{}).scene : (curMode()==='warzone' ? 'bocage' : null);
+  if(!scn) return;
+  ctx.save();
+  if(scn==='bocage'){ /* hedgerow banks: earth banks topped with ragged hedge, the whole war in miniature */
+    ctx.fillStyle='rgba(38,48,30,.80)'; ctx.fillRect(0,H*0.40,W,H*0.045); ctx.fillStyle='rgba(24,32,18,.9)';
+    for(var hx=0;hx<16;hx++){ ctx.beginPath(); ctx.ellipse(hx*W/15, H*0.40, W*0.045, H*0.02, 0, 0, 7); ctx.fill(); }
+    ctx.fillStyle='rgba(38,48,30,.6)'; ctx.fillRect(0,H*0.70,W,H*0.032);
+  }
+  if(scn==='village'){ /* ruined stone houses, broken rooflines, a church tower stump */
+    ctx.fillStyle='rgba(96,88,76,.85)'; ctx.fillRect(W*0.03,H*0.30,W*0.16,H*0.34); ctx.fillRect(W*0.80,H*0.32,W*0.15,H*0.32);
+    ctx.fillStyle='rgba(60,54,46,.9)'; ctx.beginPath(); ctx.moveTo(W*0.03,H*0.30); ctx.lineTo(W*0.09,H*0.24); ctx.lineTo(W*0.13,H*0.30); ctx.lineTo(W*0.19,H*0.27); ctx.lineTo(W*0.19,H*0.30); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='rgba(30,28,24,.85)'; ctx.fillRect(W*0.06,H*0.38,W*0.035,H*0.09); ctx.fillRect(W*0.13,H*0.44,W*0.035,H*0.09); ctx.fillRect(W*0.84,H*0.40,W*0.035,H*0.09);
+    ctx.fillStyle='rgba(96,88,76,.85)'; ctx.fillRect(W*0.44,H*0.22,W*0.05,H*0.30); ctx.fillStyle='rgba(60,54,46,.9)'; ctx.beginPath(); ctx.moveTo(W*0.44,H*0.22); ctx.lineTo(W*0.465,H*0.17); ctx.lineTo(W*0.49,H*0.22); ctx.closePath(); ctx.fill();
+  }
+  if(scn==='bridge'||scn==='river'){ /* the river band, light on the water; the bridge in Ch.3 */
+    var grd=ctx.createLinearGradient(0,H*0.66,0,H*0.82); grd.addColorStop(0,'rgba(90,130,160,.65)'); grd.addColorStop(1,'rgba(60,95,125,.8)'); ctx.fillStyle=grd; ctx.fillRect(0,H*0.68,W,H*0.14);
+    ctx.strokeStyle='rgba(230,240,245,.30)'; ctx.lineWidth=Math.max(1,1.4*devicePixelRatio); for(var wv2=0;wv2<5;wv2++){ ctx.beginPath(); ctx.moveTo(W*(0.08+wv2*0.19), H*(0.71+(wv2%3)*0.03)); ctx.lineTo(W*(0.20+wv2*0.19), H*(0.71+(wv2%3)*0.03)); ctx.stroke(); }
+    if(scn==='bridge'){ ctx.fillStyle='rgba(52,48,42,.92)'; ctx.fillRect(0,H*0.655,W,H*0.028); for(var px2=0;px2<4;px2++) ctx.fillRect(W*(0.12+px2*0.24),H*0.655,W*0.03,H*0.10); ctx.strokeStyle='rgba(52,48,42,.75)'; ctx.lineWidth=Math.max(1,1.6*devicePixelRatio); ctx.beginPath(); ctx.moveTo(0,H*0.655); ctx.quadraticCurveTo(W/2,H*0.60,W,H*0.655); ctx.stroke(); }
+  }
+  if(scn==='rail'){ /* rails running off, a boxcar spotted on the siding */
+    ctx.strokeStyle='rgba(40,38,34,.85)'; ctx.lineWidth=Math.max(2,2.4*devicePixelRatio); [0.72,0.78].forEach(function(yy){ ctx.beginPath(); ctx.moveTo(0,H*yy); ctx.lineTo(W,H*(yy-0.02)); ctx.stroke(); });
+    ctx.fillStyle='rgba(96,66,44,.9)'; ctx.fillRect(W*0.60,H*0.34,W*0.30,H*0.20); ctx.fillStyle='rgba(60,40,26,.9)'; ctx.fillRect(W*0.615,H*0.365,W*0.12,H*0.15); ctx.fillStyle='rgba(20,18,16,.9)'; [0.65,0.72,0.79,0.86].forEach(function(wx){ ctx.beginPath(); ctx.arc(W*wx,H*0.555,7*devicePixelRatio,0,7); ctx.fill(); });
+  }
+  if(scn==='chateau'){ /* the château: long stone façade, slate roof, the terrace */
+    ctx.fillStyle='rgba(150,138,116,.9)'; ctx.fillRect(W*0.22,H*0.16,W*0.56,H*0.34);
+    ctx.fillStyle='rgba(70,74,84,.95)'; ctx.beginPath(); ctx.moveTo(W*0.20,H*0.16); ctx.lineTo(W*0.50,H*0.075); ctx.lineTo(W*0.80,H*0.16); ctx.closePath(); ctx.fill();
+    ctx.fillStyle='rgba(40,36,30,.85)'; for(var wn=0;wn<6;wn++){ ctx.fillRect(W*(0.26+wn*0.085),H*0.22,W*0.038,H*0.085); }
+    ctx.fillStyle='rgba(40,36,30,.95)'; ctx.fillRect(W*0.475,H*0.33,W*0.05,H*0.17);
+    ctx.fillStyle='rgba(120,110,92,.9)'; ctx.fillRect(W*0.18,H*0.50,W*0.64,H*0.03);
+  }
+  ctx.restore();
+}
 function drawWorldContent(mode,t){
   var LYR=buildLayers(mode);
   ctx.drawImage(LYR.ground,0,0);
+  drawSceneProps(mode,t);
   ctx.fillStyle=mode==='night'?'rgba(120,255,160,.05)':'rgba(255,255,255,.10)'; ctx.fillRect(0,H*0.34,W,H*0.10);
   ctx.save(); ctx.globalAlpha=0.05; ctx.fillStyle='#fff'; for(var shb=0;shb<3;shb++){ var shy2=H*(0.55+shb*0.13)+Math.sin(t*2.2+shb*2)*3*devicePixelRatio; ctx.fillRect(0,shy2,W,5*devicePixelRatio); } ctx.restore();
   var sc=aimSc();
@@ -1184,11 +1243,16 @@ function drawWorldContent(mode,t){
   targets.forEach(function(tg){
     var tx=tg.x*W, ty=tg.y*H, tr=tg.r*devicePixelRatio;
     if(tg.wob>0 && tg.type!=='bad' && tg.type!=='civ') tx+=Math.sin(t*42+tg.x*20)*3*devicePixelRatio*tg.wob; /* grazed plates wobble on their post */
-    if(tg.type!=='bad'&&tg.type!=='civ'&&tg.type!=='dummy'){ ctx.fillStyle='#8a6d3b'; ctx.fillRect(tx-3,ty,tr*0+6, H*0.1); /* post */ }
-    if(tg.type==='bad'||tg.type==='civ'||tg.type==='dummy'){
-      /* a person, drawn by the shared detailed renderer - clothing colour + hat exactly as Ada briefed, never pre-marked */
+    if(tg.type!=='bad'&&tg.type!=='civ'&&tg.type!=='dummy'&&tg.type!=='escort'&&tg.type!=='medic'&&tg.type!=='surrender'&&tg.type!=='soldier'){ ctx.fillStyle='#8a6d3b'; ctx.fillRect(tx-3,ty,tr*0+6, H*0.1); /* post */ }
+    if(tg.type==='bad'||tg.type==='civ'||tg.type==='dummy'||tg.type==='escort'||tg.type==='medic'||tg.type==='surrender'||tg.type==='soldier'){
+      /* a person, drawn by the shared detailed renderer - uniform + insignia exactly as briefed, never pre-marked */
       var ph=tr*1.05; /* duck shrink is applied inside drawFigure */
-      drawFigure(ctx, tx, ty+ph*0.97, ph*1.86, {color:tg.color, pants:tg.pants||'#2e2a26', skin:tg.skin||'#d9a066', hat:tg.hat, hatBand:tg.hatBand, hair:tg.hair, duck:tg.duck>0, kneel:!!(tg.wounded||tg.kneeled), noShadow:false}, t);
+      drawFigure(ctx, tx, ty+ph*0.97, ph*1.86, {color:tg.color, pants:tg.pants||'#3a4038', skin:tg.skin||'#d9a066', hat:tg.hat, hatBand:tg.hatBand, hair:tg.hair, headgear:tg.headgear, board:tg.board, pips:tg.pips, collar:tg.collar, chevron:tg.chevron, binocs:tg.binocs, mapcase:tg.mapcase, medic:tg.type==='medic', handsUp:tg.type==='surrender', aiming:!!(tg.shoot&&tg.shoot.state==='aim'), duck:tg.duck>0, kneel:!!(tg.wounded||tg.kneeled), noShadow:false}, t);
+      if(tg.shoot && tg.shoot.state==='aim'){ /* THE GLINT: his scope catches the light a beat before he fires — your fair warning */
+        var glA=0.55+0.45*Math.sin(t*30); ctx.save(); ctx.globalAlpha=Math.max(0.15,glA); ctx.fillStyle='#fff8d0'; var gx=tx+tr*0.30, gy=ty-ph*0.90, gr2=tr*0.32;
+        ctx.beginPath(); ctx.moveTo(gx,gy-gr2); ctx.lineTo(gx+gr2*0.22,gy-gr2*0.22); ctx.lineTo(gx+gr2,gy); ctx.lineTo(gx+gr2*0.22,gy+gr2*0.22); ctx.lineTo(gx,gy+gr2); ctx.lineTo(gx-gr2*0.22,gy+gr2*0.22); ctx.lineTo(gx-gr2,gy); ctx.lineTo(gx-gr2*0.22,gy-gr2*0.22); ctx.closePath(); ctx.fill(); ctx.restore(); }
+      if(tg.general && !tg.exposed){ /* behind the staff car: cap and shoulders only — the shot is not there yet */
+        ctx.fillStyle='#3d4438'; ctx.fillRect(tx-tr*1.15, ty-ph*0.30, tr*2.3, ph*0.33); ctx.fillStyle='#2c332a'; ctx.fillRect(tx-tr*1.15, ty-ph*0.30, tr*2.3, ph*0.06); ctx.fillStyle='#bfe3ff'; ctx.fillRect(tx+tr*0.28, ty-ph*0.26, tr*0.42, ph*0.11); ctx.fillStyle='#191919'; ctx.beginPath(); ctx.arc(tx-tr*0.7, ty+ph*0.04, tr*0.20, 0, 7); ctx.arc(tx+tr*0.7, ty+ph*0.04, tr*0.20, 0, 7); ctx.fill(); }
       if(tg.type==='dummy'){ /* the practice dummy wears a painted bullseye on its chest - aim small, learn the zones */
         ctx.fillStyle='rgba(255,255,255,.9)'; ctx.beginPath(); ctx.arc(tx,ty-ph*0.02,tr*0.30,0,7); ctx.fill();
         ctx.fillStyle='#d92b2b'; ctx.beginPath(); ctx.arc(tx,ty-ph*0.02,tr*0.21,0,7); ctx.fill();
@@ -1219,18 +1283,19 @@ function drawWorldContent(mode,t){
     /* range card */
     ctx.fillStyle='rgba(0,0,0,.65)'; ctx.fillRect(tx-tr,ty-tr-26*devicePixelRatio,tr*2,20*devicePixelRatio);
     ctx.fillStyle='#fff'; ctx.font=(11*devicePixelRatio)+'px sans-serif'; ctx.textAlign='center';
-    ctx.fillText((owned('rangeFinder')||tg===aimedTg)? tg.dist+'m' : (tg.dist<=100?'SHORT':tg.dist<=250?'MID':'LONG'), tx, ty-tr-12*devicePixelRatio); /* base game: exact range always shown for the target under your crosshair; Range Finder item shows it on EVERY card */
+    ctx.fillText((owned('rangeFinder')||tg===aimedTg)? (tg.rank? rankName(tg.rank)+' · '+tg.dist+'m' : tg.dist+'m') : (tg.dist<=100?'SHORT':tg.dist<=250?'MID':'LONG'), tx, ty-tr-12*devicePixelRatio); /* the card under your crosshair names his RANK — identification is a scope skill; Range Finder shows it on EVERY card */
   });
   /* impact markers */
   impacts.forEach(function(im){ ctx.strokeStyle='#ffeb3b'; ctx.beginPath(); ctx.moveTo(im.x-8,im.y-8); ctx.lineTo(im.x+8,im.y+8); ctx.moveTo(im.x+8,im.y-8); ctx.lineTo(im.x-8,im.y+8); ctx.stroke(); });
   /* spin-and-fall: hit plates (and story men) react before they vanish */
   falling.forEach(function(f){ var fx=f.x*W, fy=f.y*H, fr=f.r*devicePixelRatio; ctx.save(); ctx.globalAlpha=Math.max(0,Math.min(1,f.life/0.75)); ctx.translate(fx,fy); ctx.rotate(f.rot);
-    if(f.kind==='person'){ var fph=fr*1.05; drawFigure(ctx, 0, fph*0.97, fph*1.86, {color:f.color||'#555', pants:f.pants||'#2e2a26', skin:f.skin||'#d9a066', hat:f.hat, hatBand:f.hatBand, kneel:!!f.kneel, noShadow:true}, t); }
+    if(f.kind==='person'){ var fph=fr*1.05; drawFigure(ctx, 0, fph*0.97, fph*1.86, {color:f.color||'#555', pants:f.pants||'#3a4038', skin:f.skin||'#d9a066', hat:f.hat, hatBand:f.hatBand, headgear:f.headgear, board:f.board, pips:f.pips, collar:f.collar, chevron:f.chevron, binocs:f.binocs, mapcase:f.mapcase, kneel:!!f.kneel, noShadow:true}, t); }
     else if(f.type==='vehicle'){ ctx.fillStyle='#5d6644'; ctx.fillRect(-fr*1.5,-fr*0.55,fr*3,fr*0.95); ctx.fillStyle='#191919'; [-1,1].forEach(function(sgn){ ctx.beginPath(); ctx.arc(sgn*fr*0.95,fr*0.48,fr*0.3,0,7); ctx.fill(); }); }
     else if(f.type==='noshoot'){ ctx.fillStyle='#c1272d'; ctx.fillRect(-fr,-fr*0.7,fr*2,fr*1.4); }
     else { var fcols=f.type==='gold'?['#ffd700','#fff3b0','#ffd700','#b8860b']:['#f7f3e8','#d92b2b','#f7f3e8','#d92b2b']; for(var fi=3;fi>=0;fi--){ ctx.fillStyle=fcols[fi]; ctx.beginPath(); ctx.arc(0,0,fr*(0.3+fi*0.23),0,7); ctx.fill(); } }
     ctx.restore(); });
   drawZoneFx(ctx);
+  efTracers.forEach(function(tr2){ ctx.save(); ctx.globalAlpha=Math.max(0,tr2.life/0.12)*0.85; ctx.strokeStyle='#ffe9a0'; ctx.lineWidth=Math.max(1,1.6*devicePixelRatio); ctx.beginPath(); ctx.moveTo(tr2.x*W, tr2.y*H); ctx.lineTo(W*0.07, H*1.03); ctx.stroke(); ctx.restore(); }); /* his shot, snapping down at you */
   /* wind flag: reads the EFFECTIVE wind (gusts included) and flutters hard in a gust */
   ctx.fillStyle='#333'; ctx.fillRect(W*0.08,H*0.3,3,H*0.18);
   ctx.fillStyle='#ff8c42'; ctx.beginPath(); var ew=effWind(); var fl=Math.abs(ew)*8*devicePixelRatio; var flut=gustActive>0?Math.sin(t*26)*3*devicePixelRatio:Math.sin(t*7)*1*devicePixelRatio; ctx.moveTo(W*0.08,H*0.3); ctx.lineTo(W*0.08+(ew>=0?fl:-fl),H*0.3+8+flut); ctx.lineTo(W*0.08,H*0.3+16); ctx.fill();
@@ -1242,7 +1307,7 @@ function draw(now){
   /* hillside backdrop */
   var mode=(storyActive||(practiceActive&&curMode()==='satellite'))?'standard':curMode();
   var g=ctx.createLinearGradient(0,0,0,H);
-  if(mode==='warzone'){ g.addColorStop(0,'#e8c98a'); g.addColorStop(0.45,'#c9a35f'); g.addColorStop(1,'#9a7a3f'); }
+  if(mode==='warzone'){ g.addColorStop(0,'#a8b39b'); g.addColorStop(0.45,'#7d8b74'); g.addColorStop(1,'#5a6852'); }
   else if(mode==='night'){ g.addColorStop(0,'#060a06'); g.addColorStop(0.45,'#0c140c'); g.addColorStop(1,'#101a10'); }
   else { g.addColorStop(0,'#9fc7e8'); g.addColorStop(0.45,'#87a96b'); g.addColorStop(1,'#5b7a45'); }
   ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
@@ -1274,9 +1339,9 @@ function draw(now){
   ctx.restore();
   var cx=W/2, cy=H/2;
   if(state==='play'){
-    /* Mercer over-the-shoulder - he is IN the scene now, not just a scope view */
+    /* Reed over-the-shoulder - he is IN the scene now, not just a scope view */
     if(lensAmt<0.6){ ctx.save(); ctx.globalAlpha=0.97*(1-lensAmt/0.6); drawMercerOTS(ctx,W,H,t); ctx.restore();
-      var shAgeS=t-shooterShowT; if(shAgeS>=0&&shAgeS<2.4){ ctx.save(); ctx.globalAlpha=Math.max(0,Math.min(1,shAgeS>1.9?(2.4-shAgeS)/0.5:1)); ctx.fillStyle='rgba(255,240,200,.92)'; ctx.font='700 '+Math.max(11,Math.min(W,H)*0.027)+'px system-ui'; ctx.textAlign='left'; ctx.fillText('JACK "LONGSHOT" MERCER', W*0.02, H-Math.min(W,H)*0.36*0.62); ctx.restore(); } }
+      var shAgeS=t-shooterShowT; if(shAgeS>=0&&shAgeS<2.4){ ctx.save(); ctx.globalAlpha=Math.max(0,Math.min(1,shAgeS>1.9?(2.4-shAgeS)/0.5:1)); ctx.fillStyle='rgba(255,240,200,.92)'; ctx.font='700 '+Math.max(11,Math.min(W,H)*0.027)+'px system-ui'; ctx.textAlign='left'; ctx.fillText('PVT. TOMMY REED', W*0.02, H-Math.min(W,H)*0.36*0.62); ctx.restore(); } }
     /* scene aim marker: four SHORT ticks around the aim point - never a line across the screen (the black-line fix) */
     if(lensAmt<0.5){ var swS=swayAt(t), ax=cx+swS.x, ay=cy+swS.y-kickT*kickT*12*devicePixelRatio, tk=11*devicePixelRatio, gp=4*devicePixelRatio;
       ctx.save(); ctx.strokeStyle='rgba(15,15,15,.8)'; ctx.lineWidth=Math.max(1.6,1.8*devicePixelRatio); ctx.beginPath();
@@ -1310,22 +1375,31 @@ function draw(now){
     ctx.fillStyle='#111'; ctx.beginPath(); ctx.arc(rx,ry,2.5,0,7); ctx.fill();
     ctx.restore();
     drawRifleSilhouette(cx,cy,R);
-    if(mode==='night'){ ctx.fillStyle='rgba(140,255,160,.75)'; ctx.font='bold '+(11*devicePixelRatio)+'px monospace'; ctx.textAlign='left'; ctx.fillText('THERMAL · ×1.25', cx-R*0.92, cy-R*0.82); }
-    if(mode==='warzone' && gustActive>0){ ctx.fillStyle='#7a2d12'; ctx.font='bold '+(13*devicePixelRatio)+'px sans-serif'; ctx.textAlign='center'; ctx.fillText('💨 DUST GUST!', cx, cy-R*0.8); }
+    if(mode==='night'){ ctx.fillStyle='rgba(140,255,160,.75)'; ctx.font='bold '+(11*devicePixelRatio)+'px monospace'; ctx.textAlign='left'; ctx.fillText('FLARE-LIT · ×1.25', cx-R*0.92, cy-R*0.82); }
+    if(mode==='warzone' && gustActive>0){ ctx.fillStyle='#7a2d12'; ctx.font='bold '+(13*devicePixelRatio)+'px sans-serif'; ctx.textAlign='center'; ctx.fillText('💨 SQUALL!', cx, cy-R*0.8); }
     ctx.restore();
   }
   drawMotes(t);
   if(tracer&&tracer.life>0){ ctx.strokeStyle='rgba(255,240,180,.9)'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(tracer.x1,tracer.y1); ctx.lineTo(tracer.x2,tracer.y2); ctx.stroke(); }
   particles.forEach(function(p){ ctx.globalAlpha=Math.max(0,p.life*1.6); ctx.fillStyle=p.c; ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,7); ctx.fill(); }); ctx.globalAlpha=1;
+  if(state==='play'){ /* the sandbag line — your cover. It rises as you duck. */
+    var cbH=H*(0.05+0.115*duckAmt), bagW=Math.max(24*devicePixelRatio, W/11), rowsB=3;
+    for(var bx2=-1; bx2<W/bagW+1; bx2++){ for(var by2=0; by2<rowsB; by2++){ var bxx=bx2*bagW + (by2%2? bagW*0.5:0), byy=H-cbH+by2*(cbH/rowsB);
+      ctx.fillStyle= by2%2? '#87764f':'#97855c'; ctx.beginPath(); ctx.ellipse(bxx+bagW/2, byy+cbH/rowsB/2, bagW*0.52, cbH/rowsB*0.62, 0, 0, 7); ctx.fill();
+      ctx.fillStyle='rgba(0,0,0,.16)'; ctx.beginPath(); ctx.ellipse(bxx+bagW/2, byy+cbH/rowsB*0.78, bagW*0.46, cbH/rowsB*0.3, 0, Math.PI, 0); ctx.fill(); } }
+    ctx.fillStyle='rgba(30,26,16,.85)'; ctx.font='700 '+Math.max(10,11*devicePixelRatio)+'px system-ui'; ctx.textAlign='center';
+    if(duckAmt>0.5) ctx.fillText('— BEHIND COVER —', W/2, H-cbH-6*devicePixelRatio);
+  }
+  if(woundFlashT>0){ var wg=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*0.30,W/2,H/2,Math.max(W,H)*0.72); wg.addColorStop(0,'rgba(180,0,0,0)'); wg.addColorStop(1,'rgba(180,0,0,'+(0.55*woundFlashT).toFixed(3)+')'); ctx.fillStyle=wg; ctx.fillRect(0,0,W,H); } /* a hit paints the edges red */
   popups.forEach(function(p){ ctx.globalAlpha=Math.min(1,p.life); ctx.fillStyle=p.c; ctx.font='bold '+p.sz*devicePixelRatio+'px sans-serif'; ctx.textAlign='center'; ctx.fillText(p.txt,p.x,p.y); }); ctx.globalAlpha=1;
   if(reloadT>0){ ctx.fillStyle='#fff'; ctx.font='bold 26px sans-serif'; ctx.textAlign='center'; ctx.fillText('RELOADING…',cx,cy+Math.min(W,H)*0.28); }
   if(paused){ ctx.fillStyle='rgba(0,0,0,.5)'; ctx.fillRect(0,0,W,H); ctx.fillStyle='#fff'; ctx.font='bold 36px sans-serif'; ctx.textAlign='center'; ctx.fillText('PAUSED',cx,cy); }
-  /* round-opening shooter frame over the LENS view (the scene view has Mercer in it already) */
+  /* round-opening shooter frame over the LENS view (the scene view has Reed in it already) */
   var shAge=t-shooterShowT;
   if(state==='play' && lensAmt>=0.5 && shAge>=0 && shAge<2.4){
     var shA=shAge>1.9?(2.4-shAge)/0.5:1; ctx.save(); ctx.globalAlpha=Math.max(0,Math.min(1,shA));
     var swd=Math.min(W,H)*0.36;
-    ctx.fillStyle='rgba(255,240,200,.92)'; ctx.font='700 '+Math.max(11,swd*0.075)+'px system-ui'; ctx.textAlign='left'; ctx.fillText('JACK "LONGSHOT" MERCER', swd*0.05, H-swd*0.58);
+    ctx.fillStyle='rgba(255,240,200,.92)'; ctx.font='700 '+Math.max(11,swd*0.075)+'px system-ui'; ctx.textAlign='left'; ctx.fillText('PVT. TOMMY REED', swd*0.05, H-swd*0.58);
     ctx.fillStyle='rgba(14,12,9,.94)'; ctx.beginPath(); ctx.arc(swd*0.33, H-swd*0.31, swd*0.155, 0, 7); ctx.fill(); /* head */
     ctx.fillStyle='#4a3826'; ctx.fillRect(swd*0.13, H-swd*0.475, swd*0.40, swd*0.045); /* hat brim */
     ctx.fillStyle='rgba(14,12,9,.94)'; ctx.beginPath(); ctx.moveTo(0,H); ctx.quadraticCurveTo(swd*0.28, H-swd*0.52, swd*0.88, H-swd*0.33); ctx.lineTo(swd*1.02, H); ctx.closePath(); ctx.fill(); /* shoulder mass */
@@ -1338,17 +1412,18 @@ function syncHud(){
   document.getElementById('hRound').textContent=practiceActive?'🎯 Practice':storyActive?('📖 '+(storyChapter+1)+'/6'):((round||'–')+'/3');
   document.getElementById('hTime').textContent=practiceActive?'∞':Math.ceil(timeLeft);
   document.getElementById('hCombo').textContent='×'+comboMult(combo).toFixed(2).replace(/\.?0+$/,'');
-  document.getElementById('hAmmo').textContent=practiceActive?'∞':ammo+'/5';
+  document.getElementById('hAmmo').textContent=practiceActive?'∞':ammo+'/'+magOf();
   document.getElementById('hWind').textContent=(wind>0?'→ ':wind<0?'← ':'')+Math.abs(wind);
   document.getElementById('hBank').textContent=save.meta.bank;
   document.getElementById('hGold').textContent=save.meta.gold|0;
-  document.getElementById('hMode').textContent=storyActive?'Story':({standard:'Standard',warzone:'War Zone',night:'Night Ops',satellite:'Satellite'}[curMode()]||'Standard');
+  document.getElementById('hMode').textContent=storyActive?'Story':({standard:'Field Range',warzone:'The Front',night:'Night Patrol',satellite:'Aerial Recon'}[curMode()]||'Field Range');
   document.getElementById('hRifle').textContent=curRifle().name;
   document.getElementById('btnMute').textContent=save.settings.muted?'🔇 Muted':'🔊 Sound';
   if(curMode()==='satellite' && !storyActive) document.getElementById('hAmmo').textContent=satStrikes+' strikes';
   var skb=document.getElementById('btnSkipTeach'); if(skb) skb.hidden=!teachActive; /* the lesson's one-tap exit, offered only while it runs */
   document.getElementById('hLevel').textContent=levelFor(save.meta.lifetime);
   document.getElementById('hBest').textContent=save.best;
+  var hwEl=document.getElementById('hWounds'); if(hwEl) hwEl.textContent=(storyActive||curMode()==='warzone')?('❤️'.repeat(Math.max(0,3-wounds))+'🖤'.repeat(Math.min(3,wounds))):'';
   document.getElementById('breathBar').style.width=Math.max(0,breath)+'%';
 }
 function loop(now){
@@ -1366,9 +1441,9 @@ function loop(now){
   if(movieOn){
     movieT+=rawDt;
     Snd.windLevel(2.2);
-    if(movieT>0.3 && !movieCues.bell){ movieCues.bell=true; Snd.chime([392,494,587],280,0.09); } /* the town bell */
-    if(movieT>40.4 && !movieCues.beep){ movieCues.beep=true; Snd.beep(); } /* Ada's radio wakes */
-    if(movieT>52.4 && !movieCues.shot){ movieCues.shot=true; Snd.shot(320); } /* one shot off the ridge */
+    if(movieT>5.2 && !movieCues.ambush){ movieCues.ambush=true; Snd.enemyShot(); setTimeout(function(){ Snd.enemyShot(); },240); } /* the ambush cracks open */
+    if(movieT>48.4 && !movieCues.beep){ movieCues.beep=true; Snd.beep(); } /* Colette's radio wakes */
+    if(movieT>69.5 && !movieCues.shot){ movieCues.shot=true; Snd.shot(320); } /* one shot off the ridge */
     if(movieT>=MOVIE_TOTAL && !movieCues.ended){ movieCues.ended=true; endMovie(); }
     renderMovie();
   }
@@ -1378,37 +1453,46 @@ function loop(now){
     teachPromptTick(rawDt);
     if(teachKey==='aim' && (Math.abs(aimX-teachAimX)>0.03 || Math.abs(aimY-teachAimY)>0.03)) teachPromptDone('aim');
     else if(teachKey==='fire' && shots>teachShots) teachPromptDone('fire');
-    else if(teachKey==='breath' && holdingBreath) teachPromptDone('breath');
-    else if(teachKey==='reload' && (reloadT>0 || ammo===5)) teachPromptDone('reload');
+    else if(teachKey==='steady' && breath>=(owned('bigLungs')?150:100)*0.92) teachPromptDone('steady');
+    else if(teachKey==='duck' && duckAmt>0.5) teachPromptDone('duck');
+    else if(teachKey==='reload' && (reloadT>0 || ammo>=magOf())) teachPromptDone('reload');
     else if(teachKey==='zoom' && zoom>2) teachPromptDone('zoom');
     if(!teachKey && curMode()!=='satellite'){
       if(ammo<=0 && !save.teachMap.reload) teachPrompt('reload','Tap RELOAD');
       else if(!save.teachMap.aim && targets.length) teachPrompt('aim','Drag AIM stick to aim');
       else if(!save.teachMap.fire) teachPrompt('fire','Tap FIRE');
-      else if(!save.teachMap.breath) teachPrompt('breath','Hold BREATH to steady');
+      else if(!save.teachMap.steady) teachPrompt('steady','Stay still — your aim steadies itself');
       else if(!save.teachMap.zoom) teachPrompt('zoom','Tap 🔍 ZOOM — the scope lens opens over the scene');
     }
     if(!practiceActive){ timeLeft-=dt; if(timeLeft<=0){ if(storyActive) storyFail('time'); else endRound(); } } /* the practice range has no clock */
     boltT=Math.max(0,boltT-dt); reloadT=Math.max(0,reloadT-dt); if(reloadT>0&&reloadT-dt<=0) {}
-    if(reloadT===0&&window._wasReloading){ ammo=5; window._wasReloading=false; }
+    if(reloadT===0&&window._wasReloading){ ammo=magOf(); window._wasReloading=false; }
     if(reloadT>0) window._wasReloading=true;
     var maxB=owned('bigLungs')?150:100;
-    if(holdingBreath&&!exhausted){ breath-=(maxB/BREATH_HOLD_S)*dt; if(breath<=0){ breath=0; exhausted=true; } }
-    else { breath+=(maxB/BREATH_REFILL_S)*dt; if(breath>maxB) breath=maxB; if(exhausted&&breath>40) exhausted=false; }
-    breath=Math.min(breath,maxB);
+    /* STEADINESS (breath folded in): stillness settles the aim; movement, firing
+       and incoming fire break it. Ducked behind cover you recover fastest. */
+    var aimMoved=Math.abs(aimX-lastAimPX)+Math.abs(aimY-lastAimPY)>0.0015; lastAimPX=aimX; lastAimPY=aimY;
+    if(aimMoved||boltT>0) stillT=0; else stillT+=dt;
+    if(duckAmt>0.5){ breath+=(maxB/1.8)*dt; }
+    else if(stillT>0.3){ breath+=(maxB/BREATH_REFILL_S)*dt; }
+    else { breath=Math.max(45, breath-(maxB/6)*dt); }
+    breath=Math.max(0,Math.min(maxB,breath)); exhausted=false;
+    duckAmt += ((ducked?1:0)-duckAmt)*Math.min(1, rawDt/0.09); if(Math.abs((ducked?1:0)-duckAmt)<0.02) duckAmt=ducked?1:0;
+    if(duckAmt>0.5) duckHoldT+=dt; else duckHoldT=0;
+    woundFlashT=Math.max(0,woundFlashT-rawDt*1.4); shakenT=Math.max(0,shakenT-dt);
+    updateEnemyFire(dt);
     var wMax = curMode()==='warzone'?9:6;
     windTimer-=dt; if(windTimer<=0){ windTimer=8; if(!teachActive && !storyActive){ wind=Math.max(-wMax,Math.min(wMax, wind+Math.round(Math.random()*(curMode()==='warzone'?6:4)-(curMode()==='warzone'?3:2)))); if(!wind) wind=1; } }
-    if(!storyActive && !teachActive && !practiceActive && curMode()!=='satellite'){ gustT-=dt; if(gustT<=0 && gustActive<=0){ var warG=curMode()==='warzone'; gustActive=1.6; gustWind=(Math.random()<0.5?-1:1)*(warG?(3+Math.round(Math.random()*3)):(2+Math.round(Math.random()*2))); gustT=warG?6+Math.random()*7:9+Math.random()*8; popup(warG?'💨 DUST GUST — flag snap!':'💨 GUST — watch the flag!', W/2, H*0.22, '#a34d12', 22); Snd.windLevel(effWind()); } if(gustActive>0) gustActive-=dt; }
+    if(!storyActive && !teachActive && !practiceActive && curMode()!=='satellite'){ gustT-=dt; if(gustT<=0 && gustActive<=0){ var warG=curMode()==='warzone'; gustActive=1.6; gustWind=(Math.random()<0.5?-1:1)*(warG?(3+Math.round(Math.random()*3)):(2+Math.round(Math.random()*2))); gustT=warG?6+Math.random()*7:9+Math.random()*8; popup(warG?'💨 SQUALL — flag snap!':'💨 GUST — watch the flag!', W/2, H*0.22, '#a34d12', 22); Snd.windLevel(effWind()); } if(gustActive>0) gustActive-=dt; }
     Snd.windLevel(effWind());
-    if(holdingBreath&&!wasHolding) Snd.breath(true); if(!holdingBreath&&wasHolding) Snd.breath(false); wasHolding=holdingBreath;
-    if(zoom>=4 && curMode()!=='satellite'){ heartT-=dt; if(heartT<=0){ var bf=breath/(owned('bigLungs')?150:100); heartT=holdingBreath?(1.0-0.55*(1-bf)):0.95; Snd.heart(holdingBreath?1+(1-bf)*0.9:1); heartPulse=1; } } /* the beat quickens and swells as your breath runs out */
+    if(zoom>=4 && curMode()!=='satellite'){ heartT-=dt; if(heartT<=0){ var bf=breath/(owned('bigLungs')?150:100); heartT=Math.max(0.42, 0.95-0.4*(1-bf)-(shakenT>0?0.25:0)); Snd.heart(1+(1-bf)*0.9+(shakenT>0?0.5:0)); heartPulse=1; } } /* the beat quickens and swells as your breath runs out */
     if(curMode()==='satellite' && !storyActive){
       resolveSatPending(now/1000);
       satSpawnT-=dt; if(satSpawnT<=0){ satSpawnT=2.6; if(targets.length<5+round) newSatTarget(); }
       targets.forEach(function(tg){ tg.life-=dt; var dx=tg.wx-tg.x, dy=tg.wy-tg.y, dd=Math.hypot(dx,dy); if(dd<0.01){ tg.wx=0.1+Math.random()*0.8; tg.wy=0.15+Math.random()*0.65; } else { tg.x+=dx/dd*tg.speed*dt; tg.y+=dy/dd*tg.speed*dt; } });
     } else {
     if(!storyActive && !practiceActive){ spawnT-=dt; if(spawnT<=0){ spawnT=Math.max(0.7,(1.8-round*0.3)/roundRamp); if(teachActive){ if(targets.length===0) spawnTeachTarget(teachStage); } else if(targets.length<5+round) newTarget(); } }
-    if(practiceActive){ var nowS2=now/1000; for(var ri=practiceRespawn.length-1;ri>=0;ri--){ if(nowS2>=practiceRespawn[ri].at){ var rp=practiceRespawn.splice(ri,1)[0]; if(rp.kind==='plate') targets.push({type:'bull', dist:rp.def.dist, x:rp.def.x, y:rp.def.y, r:rp.def.r, vx:0, life:99999, maxLife:99999, cardT:0, value:0}); else targets.push({type:'dummy', dist:rp.def.dist, x:rp.def.x, y:rp.def.y, r:rp.def.r, vx:0, life:99999, maxLife:99999, cardT:0, value:0, color:rp.def.color, hat:rp.def.hat, skin:rp.def.skin, pants:rp.def.pants||'#33302a', kneeled:false}); } } }
+    if(practiceActive){ var nowS2=now/1000; for(var ri=practiceRespawn.length-1;ri>=0;ri--){ if(nowS2>=practiceRespawn[ri].at){ var rp=practiceRespawn.splice(ri,1)[0]; if(rp.kind==='plate') targets.push({type:'bull', dist:rp.def.dist, x:rp.def.x, y:rp.def.y, r:rp.def.r, vx:0, life:99999, maxLife:99999, cardT:0, value:0}); else { var nd={type:'dummy', dist:rp.def.dist, x:rp.def.x, y:rp.def.y, r:rp.def.r, vx:0, life:99999, maxLife:99999, cardT:0, value:0, color:rp.def.color, hat:rp.def.hat, headgear:rp.def.headgear, board:rp.def.board, pips:rp.def.pips, collar:rp.def.collar, chevron:rp.def.chevron, binocs:rp.def.binocs, mapcase:rp.def.mapcase, rank:rp.def.rank, pshoot:!!rp.def.pshoot, skin:rp.def.skin, pants:rp.def.pants||'#3a4038', kneeled:false}; if(nd.pshoot) nd.shoot=mkShooter(nd); targets.push(nd); } } } }
     zoneFx.forEach(function(f){ f.life-=rawDt; }); zoneFx=zoneFx.filter(function(f){ return f.life>0; });
     targets.forEach(function(tg){ tg.life-=dt; tg.x+=tg.vx*dt; if(tg.x<0.06||tg.x>0.94) tg.vx*=-1; if(tg.wob>0) tg.wob=Math.max(0,tg.wob-dt*1.4); if(tg.duck>0) tg.duck=Math.max(0,tg.duck-dt); });
     falling.forEach(function(f){ f.rot+=f.vr*dt; f.vy+=1.6*dt; f.y+=f.vy*dt; f.life-=dt; }); falling=falling.filter(function(f){ return f.life>0; });
@@ -1436,22 +1520,22 @@ cv.addEventListener('pointerdown',function(e){
 addEventListener('wheel',function(){ if(state==='play') toggleZoom(); },{passive:true});
 addEventListener('keydown',function(e){
   if(e.code==='Space'){ e.preventDefault(); fire(performance.now()); }
-  else if(e.key==='Shift') holdingBreath=true;
+  else if(e.key==='Shift'||e.key==='ArrowDown') ducked=true;
   else if(e.key==='r'||e.key==='R') reload();
   else if(e.key==='z'||e.key==='Z') toggleZoom();
   else if(e.key==='p'||e.key==='P'||e.key==='Escape') setPause(!paused);
 });
-addEventListener('keyup',function(e){ if(e.key==='Shift') holdingBreath=false; });
+addEventListener('keyup',function(e){ if(e.key==='Shift'||e.key==='ArrowDown') ducked=false; });
 document.getElementById('btnFire').addEventListener('click',function(){ fire(performance.now()); });
 document.getElementById('btnReload').addEventListener('click',reload);
 document.getElementById('btnReload2').addEventListener('click',reload);
-var bb=document.getElementById('btnBreath');
-bb.addEventListener('touchstart',function(e){e.preventDefault();holdingBreath=true;},{passive:false});
-bb.addEventListener('touchend',function(){holdingBreath=false;});
-bb.addEventListener('mousedown',function(){holdingBreath=true;}); bb.addEventListener('mouseup',function(){holdingBreath=false;});
+var bb=document.getElementById('btnDuck');
+if(bb){ bb.addEventListener('touchstart',function(e){e.preventDefault();ducked=true;},{passive:false});
+bb.addEventListener('touchend',function(){ducked=false;}); bb.addEventListener('touchcancel',function(){ducked=false;});
+bb.addEventListener('mousedown',function(){ducked=true;}); bb.addEventListener('mouseup',function(){ducked=false;}); bb.addEventListener('mouseleave',function(){ducked=false;}); }
 document.addEventListener('click',function(e){ if(e.target&&e.target.closest&&e.target.closest('button')) Snd.ui(); },true);
 /* ===== SEE THE SHOOTER + STORY BEFORE SHOOTING (Christopher 2026-11-30) =====
-   Jack Mercer is drawn with the game's own flat canvas art - no new assets. */
+   Pvt. Reed is drawn with the game's own flat canvas art - no new assets. */
 /* ===== DETAILED FIGURE RENDERER + HIT ZONES (2026-11-30 detail pass) =====
    One renderer for story men, practice dummies, falling bodies and the story
    movie, so a man looks the same everywhere. Geometry is calibrated to the
@@ -1484,9 +1568,31 @@ function drawFigure(c, cx, feetY, hgt, st, t){
   c.fillStyle='#3a2a1a'; c.fillRect(12.5*u,-40*u,6.5*u,10*u); c.fillStyle='#191919'; c.fillRect(14*u,-44*u,4*u,4.6*u); /* holster + pistol grip, right hip */
   /* arms: sleeves angled down the sides, skin hands */
   c.strokeStyle=shade(st.color==='#e6e1d5'?'#b9b2a2':st.color, 0.88); c.lineWidth=6.4*u; c.lineCap='round';
-  c.beginPath(); c.moveTo(-14.5*u,-80*u); c.lineTo(-19*u,-46*u); c.stroke();
-  c.beginPath(); c.moveTo(14.5*u,-80*u); c.lineTo(18*u,-48*u); c.stroke();
-  c.fillStyle=st.skin||'#d9a066'; c.beginPath(); c.arc(-19*u,-44*u,2.9*u,0,7); c.fill(); c.beginPath(); c.arc(18*u,-46*u,2.9*u,0,7); c.fill();
+  if(st.handsUp){ /* surrendering: both arms up, empty hands - a NEVER target */
+    c.beginPath(); c.moveTo(-14.5*u,-80*u); c.lineTo(-21*u,-106*u); c.stroke();
+    c.beginPath(); c.moveTo(14.5*u,-80*u); c.lineTo(21*u,-106*u); c.stroke();
+    c.fillStyle=st.skin||'#d9a066'; c.beginPath(); c.arc(-21*u,-108*u,2.9*u,0,7); c.fill(); c.beginPath(); c.arc(21*u,-108*u,2.9*u,0,7); c.fill();
+  } else if(st.aiming){ /* he is levelling his rifle at YOU - the telegraph pose */
+    c.beginPath(); c.moveTo(-14.5*u,-80*u); c.lineTo(-19*u,-46*u); c.stroke();
+    c.beginPath(); c.moveTo(14.5*u,-80*u); c.lineTo(24*u,-66*u); c.stroke();
+    c.strokeStyle='#1c1a16'; c.lineWidth=3.4*u; c.beginPath(); c.moveTo(8*u,-58*u); c.lineTo(30*u,-72*u); c.stroke(); /* his rifle, up and pointing your way */
+    c.fillStyle='#3a2c1c'; c.fillRect(6*u,-62*u,9*u,4.5*u); /* stock at his shoulder */
+    c.fillStyle=st.skin||'#d9a066'; c.beginPath(); c.arc(-19*u,-44*u,2.9*u,0,7); c.fill(); c.beginPath(); c.arc(24*u,-66*u,2.9*u,0,7); c.fill();
+  } else {
+    c.beginPath(); c.moveTo(-14.5*u,-80*u); c.lineTo(-19*u,-46*u); c.stroke();
+    c.beginPath(); c.moveTo(14.5*u,-80*u); c.lineTo(18*u,-48*u); c.stroke();
+    c.fillStyle=st.skin||'#d9a066'; c.beginPath(); c.arc(-19*u,-44*u,2.9*u,0,7); c.fill(); c.beginPath(); c.arc(18*u,-46*u,2.9*u,0,7); c.fill();
+  }
+  /* ---- rank & role cues (research file): drawn on the torso, read at lens zoom ---- */
+  if(st.mapcase){ c.fillStyle='#6e5136'; c.fillRect(-21*u,-52*u,8.5*u,11*u); c.fillStyle='rgba(0,0,0,.25)'; c.fillRect(-21*u,-47*u,8.5*u,1.6*u); } /* Kartentasche at the left hip */
+  if(st.binocs){ c.strokeStyle='rgba(20,16,10,.8)'; c.lineWidth=1.6*u; c.beginPath(); c.moveTo(-5*u,-84*u); c.lineTo(0,-64*u); c.lineTo(5*u,-84*u); c.stroke(); c.fillStyle='#191919'; c.fillRect(-5.5*u,-66*u,11*u,6*u); c.fillStyle='#7fb2d9'; c.fillRect(-4.6*u,-64.6*u,3.4*u,2.6*u); c.fillRect(1.2*u,-64.6*u,3.4*u,2.6*u); } /* binoculars on the chest strap */
+  if(st.collar==='tresse'){ c.strokeStyle='#c8c8c0'; c.lineWidth=1.8*u; c.beginPath(); c.moveTo(-6*u,-85*u); c.lineTo(0,-79*u); c.lineTo(6*u,-85*u); c.stroke(); } /* NCO Tresse braid around the collar */
+  if(st.collar==='litzen'){ c.fillStyle='#d8d8d2'; c.fillRect(-5.6*u,-84*u,3.4*u,4.6*u); c.fillRect(2.2*u,-84*u,3.4*u,4.6*u); } /* officer collar Litzen */
+  if(st.collar==='general'){ c.fillStyle='#a31f1f'; c.fillRect(-6*u,-84.5*u,4*u,5.4*u); c.fillRect(2*u,-84.5*u,4*u,5.4*u); c.fillStyle='#d8b25a'; c.fillRect(-5.2*u,-83.4*u,2.4*u,3.2*u); c.fillRect(2.8*u,-83.4*u,2.4*u,3.2*u); } /* general: gold on bright red - the one splash of red */
+  if(st.board){ var bcol = st.board==='goldplait' ? '#d8b25a' : (st.board==='plaited'||st.board==='silver') ? '#c9ccd2' : st.board==='nco' ? '#9aa08f' : null;
+    if(bcol){ [-1,1].forEach(function(sd){ c.fillStyle=bcol; c.fillRect(sd*15.5*u-3.4*u,-86.5*u,6.8*u,3.4*u); if(st.board==='plaited'||st.board==='goldplait'){ c.fillStyle='rgba(0,0,0,.3)'; c.fillRect(sd*15.5*u-3.4*u,-84.9*u,6.8*u,1.1*u); } if(st.pips){ c.fillStyle= st.board==='goldplait' ? '#8a6a1f' : '#d8b25a'; for(var pp=0;pp<st.pips;pp++){ c.beginPath(); c.arc(sd*15.5*u+(pp-(st.pips-1)/2)*3.4*u,-84.8*u,1.15*u,0,7); c.fill(); } } }); } }
+  if(st.chevron){ c.strokeStyle='#c8c8b8'; c.lineWidth=1.7*u; c.beginPath(); c.moveTo(-22.5*u,-62*u); c.lineTo(-18.5*u,-57.5*u); c.lineTo(-14.5*u,-62*u); c.stroke(); } /* Gefreiter chevron - LEFT sleeve only */
+  if(st.medic){ c.fillStyle='#e8e4da'; c.fillRect(-22.6*u,-72*u,7*u,6*u); c.fillStyle='#c1272d'; c.fillRect(-20.1*u,-71*u,2*u,4*u); c.fillRect(-21.1*u,-70*u,4*u,2*u); } /* red-cross armband */
   /* head + face (eyes/brows only when the head is big enough to read) */
   var hr=10.7*u, hy=-88.7*u;
   c.fillStyle=st.skin||'#d9a066'; c.fillRect(-3*u,-82*u,6*u,5*u); /* neck */
@@ -1500,6 +1606,10 @@ function drawFigure(c, cx, feetY, hgt, st, t){
   }
   if(st.hat==='cap'){ c.fillStyle=shade(st.color,0.92); c.beginPath(); c.arc(0,hy-hr*0.22,hr*1.02,Math.PI,0); c.fill(); c.fillStyle=shade(st.color,0.7); c.fillRect(0,hy-hr*0.26,hr*1.55,hr*0.20); c.fillStyle='rgba(255,255,255,.35)'; c.beginPath(); c.arc(0,hy-hr*1.18,hr*0.16,0,7); c.fill(); }
   else if(st.hat==='brim'){ c.fillStyle='#241f1a'; c.fillRect(-hr*1.5,hy-hr*0.42,hr*3,hr*0.30); c.fillRect(-hr*0.82,hy-hr*1.30,hr*1.64,hr*0.95); c.fillStyle=st.hatBand||'#8a2f23'; c.fillRect(-hr*0.82,hy-hr*0.62,hr*1.64,hr*0.24); }
+  if(st.headgear==='stahlhelm'){ c.fillStyle='#454b45'; c.beginPath(); c.arc(0,hy-hr*0.10,hr*1.12,Math.PI*0.98,Math.PI*2.02); c.fill(); c.fillRect(-hr*1.28,hy-hr*0.18,hr*2.56,hr*0.34); c.fillStyle='rgba(255,255,255,.14)'; c.beginPath(); c.arc(0,hy-hr*0.10,hr*1.12,Math.PI*1.15,Math.PI*1.5); c.fill(); } /* Stahlhelm: dome + flared skirt */
+  else if(st.headgear==='peakedS'||st.headgear==='peakedG'){ var gold = st.headgear==='peakedG'; c.fillStyle='#3f463c'; c.beginPath(); c.arc(0,hy-hr*0.30,hr*1.02,Math.PI,0); c.fill(); c.fillRect(-hr*1.02,hy-hr*0.34,hr*2.04,hr*0.30); c.fillStyle='#22241f'; c.fillRect(-hr*1.02,hy-hr*0.10,hr*2.04,hr*0.22); c.fillRect(0,hy-hr*0.02,hr*1.25,hr*0.16); /* band + peak */ c.strokeStyle= gold?'#d8b25a':'#c9ccd2'; c.lineWidth=Math.max(0.8,hr*0.10); c.beginPath(); c.moveTo(-hr*0.95,hy-hr*0.16); c.quadraticCurveTo(0,hy-hr*0.02,hr*0.95,hy-hr*0.16); c.stroke(); /* chin cords: SILVER officer, GOLD general */ c.fillStyle=gold?'#d8b25a':'#c9ccd2'; c.beginPath(); c.arc(0,hy-hr*0.52,hr*0.13,0,7); c.fill(); }
+  else if(st.headgear==='fieldcap'){ c.fillStyle='#4c5548'; c.beginPath(); c.moveTo(-hr*0.95,hy-hr*0.05); c.lineTo(-hr*0.8,hy-hr*0.85); c.lineTo(hr*0.8,hy-hr*0.85); c.lineTo(hr*0.95,hy-hr*0.05); c.closePath(); c.fill(); }
+  else if(st.headgear==='ushelmet'){ c.fillStyle='#4b5320'; c.beginPath(); c.arc(0,hy-hr*0.08,hr*1.10,Math.PI*0.98,Math.PI*2.02); c.fill(); c.fillRect(-hr*1.22,hy-hr*0.14,hr*2.44,hr*0.22); }
   c.restore();
 }
 function drawZoneFx(c){
@@ -1514,7 +1624,7 @@ function drawJackFigure(c,x,y,s){ /* standing figure, feet at (x,y), s = height 
   var u=s/100; c.save(); c.translate(x,y);
   c.fillStyle='#3a3f35'; c.fillRect(-14*u,-38*u,11*u,38*u); c.fillRect(4*u,-38*u,11*u,38*u); /* legs */
   c.fillStyle='#241d16'; c.fillRect(-16*u,-4*u,15*u,4*u); c.fillRect(3*u,-4*u,15*u,4*u); /* boots */
-  c.fillStyle='#6b543a'; c.beginPath(); c.moveTo(-17*u,-40*u); c.lineTo(-13*u,-82*u); c.quadraticCurveTo(0,-88*u,13*u,-82*u); c.lineTo(17*u,-40*u); c.closePath(); c.fill(); /* coat */
+  c.fillStyle='#4b5320'; c.beginPath(); c.moveTo(-17*u,-40*u); c.lineTo(-13*u,-82*u); c.quadraticCurveTo(0,-88*u,13*u,-82*u); c.lineTo(17*u,-40*u); c.closePath(); c.fill(); /* M1943 field jacket, olive drab */
   c.fillStyle='rgba(0,0,0,.16)'; c.beginPath(); c.moveTo(2*u,-84*u); c.lineTo(17*u,-40*u); c.lineTo(9*u,-40*u); c.lineTo(0,-82*u); c.closePath(); c.fill(); /* coat shading */
   c.fillStyle='#2e2418'; c.fillRect(-15*u,-52*u,30*u,4*u); /* belt */
   c.fillStyle='#d8b25a'; c.fillRect(-2*u,-51.4*u,4*u,2.8*u); /* buckle */
@@ -1522,22 +1632,19 @@ function drawJackFigure(c,x,y,s){ /* standing figure, feet at (x,y), s = height 
   c.strokeStyle='#2e2418'; c.lineWidth=3*u; c.beginPath(); c.moveTo(-12*u,-80*u); c.lineTo(12*u,-54*u); c.stroke(); /* strap */
   c.fillStyle='#d9a066'; c.beginPath(); c.arc(0,-92*u,8*u,0,7); c.fill(); /* head */
   c.fillStyle='rgba(24,16,10,.85)'; c.beginPath(); c.arc(2.6*u,-92.5*u,1.1*u,0,7); c.fill(); /* eye, in profile */
-  c.fillStyle='#4a3826'; c.fillRect(-13*u,-99*u,26*u,3*u); c.beginPath(); c.arc(0,-98*u,7.5*u,Math.PI,0); c.fill(); /* hat */
-  c.fillStyle='#8a2f23'; c.fillRect(-7.5*u,-100.5*u,15*u,2*u); /* hat band */
+  c.fillStyle='#4b5320'; c.beginPath(); c.arc(0,-96.5*u,9.2*u,Math.PI,0); c.fill(); c.fillRect(-10.5*u,-97*u,21*u,2.6*u); /* M1 helmet */
   c.strokeStyle='#5a4632'; c.lineWidth=4.6*u; c.beginPath(); c.moveTo(2*u,-52*u); c.lineTo(13*u,-69*u); c.stroke(); /* rifle stock */
   c.strokeStyle='#2b2b2b'; c.lineWidth=3.2*u; c.beginPath(); c.moveTo(11*u,-66*u); c.lineTo(31*u,-97*u); c.stroke(); /* barrel */
   c.strokeStyle='#6b543a'; c.lineWidth=6*u; c.beginPath(); c.moveTo(10*u,-78*u); c.lineTo(14*u,-64*u); c.stroke(); /* arm */
   c.restore();
 }
-/* Mercer over-the-shoulder: the back of the man himself, bottom-left of the
+/* Reed over-the-shoulder: the back of the man himself, bottom-left of the
    scene view - hat, shoulders, rifle up toward the field. */
 function drawMercerOTS(c, w, h, t){
-  var s=Math.min(w,h)*0.36, x=w*0.015, baseY=h+ s*0.06;
+  var s=Math.min(w,h)*0.36, x=w*0.015, baseY=h+ s*0.06 + (typeof duckAmt==='number'? duckAmt*s*0.42 : 0); /* ducked: he sinks behind the bags */
   c.save(); c.translate(x, baseY + Math.sin(t*1.25)*s*0.006); /* breathing */
   c.fillStyle='rgba(12,10,8,.96)'; c.beginPath(); c.arc(s*0.30, -s*0.60, s*0.145, 0, 7); c.fill(); /* head, back of */
-  c.fillStyle='#3d2f1e'; c.fillRect(s*0.10, -s*0.735, s*0.40, s*0.038); /* hat brim */
-  c.fillStyle='#2c2115'; c.fillRect(s*0.185, -s*0.735, s*0.23, -s*0.10); /* hat crown */
-  c.fillStyle='#8a2f23'; c.fillRect(s*0.185, -s*0.755, s*0.23, s*0.02); /* hat band */
+  c.fillStyle='#39411f'; c.beginPath(); c.arc(s*0.30, -s*0.705, s*0.19, Math.PI, 0); c.fill(); c.fillRect(s*0.10, -s*0.715, s*0.40, s*0.032); /* M1 helmet, back of */
   c.fillStyle='rgba(12,10,8,.97)'; c.beginPath(); c.moveTo(-s*0.06, s*0.06); c.quadraticCurveTo(s*0.26, -s*0.52, s*0.86, -s*0.30); c.lineTo(s*1.0, s*0.06); c.closePath(); c.fill(); /* shoulders + coat mass */
   c.fillStyle='rgba(255,235,190,.10)'; c.beginPath(); c.moveTo(s*0.06,-s*0.30); c.quadraticCurveTo(s*0.3,-s*0.47,s*0.52,-s*0.40); c.lineTo(s*0.44,-s*0.28); c.quadraticCurveTo(s*0.28,-s*0.36,s*0.12,-s*0.22); c.closePath(); c.fill(); /* rim light on the shoulder */
   c.strokeStyle='rgba(6,6,6,.97)'; c.lineWidth=Math.max(3,s*0.042); c.lineCap='round'; c.beginPath(); c.moveTo(s*0.50, -s*0.33); c.lineTo(s*1.06, -s*0.78); c.stroke(); /* rifle barrel toward the field */
@@ -1551,8 +1658,8 @@ function drawRidgeScene(c,w,h){ /* the ridge at dawn: sky, sun, two ridge lines,
   c.fillStyle='#8a5a44'; c.beginPath(); c.moveTo(0,h*0.62); c.quadraticCurveTo(w*0.3,h*0.5,w*0.62,h*0.60); c.quadraticCurveTo(w*0.85,h*0.66,w,h*0.58); c.lineTo(w,h); c.lineTo(0,h); c.closePath(); c.fill(); /* far ridge */
   c.fillStyle='#4c3a28'; c.beginPath(); c.moveTo(0,h*0.80); c.quadraticCurveTo(w*0.35,h*0.68,w*0.7,h*0.78); c.quadraticCurveTo(w*0.9,h*0.83,w,h*0.80); c.lineTo(w,h); c.lineTo(0,h); c.closePath(); c.fill(); /* near ridge */
   drawJackFigure(c, w*0.40, h*0.755, h*0.52);
-  c.fillStyle='rgba(255,240,200,.92)'; c.font='700 '+Math.round(h*0.075)+'px system-ui'; c.fillText('JACK "LONGSHOT" MERCER', w*0.06, h*0.16);
-  c.font=Math.round(h*0.055)+'px system-ui'; c.fillStyle='rgba(255,240,200,.75)'; c.fillText('Miller\'s Creek ridge — first light', w*0.06, h*0.245);
+  c.fillStyle='rgba(255,240,200,.92)'; c.font='700 '+Math.round(h*0.075)+'px system-ui'; c.fillText('PVT. TOMMY REED', w*0.06, h*0.16);
+  c.font=Math.round(h*0.055)+'px system-ui'; c.fillStyle='rgba(255,240,200,.75)'; c.fillText('Normandy bocage — first light', w*0.06, h*0.245);
 }
 function drawCardArt(id){ var cv2=document.getElementById(id); if(!cv2) return; var c=cv2.getContext('2d'); if(c) drawRidgeScene(c, cv2.width, cv2.height); }
 function showIntro(){
@@ -1560,14 +1667,14 @@ function showIntro(){
   document.getElementById('introFull').hidden=seen;
   document.getElementById('introShort').hidden=!seen;
   document.getElementById('btnIntroRead').hidden=!seen;
-  document.getElementById('btnIntroGo').textContent=seen?'Skip story ▸':'▶ To the ridge';
+  document.getElementById('btnIntroGo').textContent=seen?'Skip story ▸':'▶ Into the hedgerows';
   document.getElementById('startModal').hidden=true;
   document.getElementById('introModal').hidden=false;
   drawCardArt('introArt');
 }
 document.getElementById('btnIntroRead').addEventListener('click',function(){
   document.getElementById('introFull').hidden=false; document.getElementById('introShort').hidden=true;
-  document.getElementById('btnIntroRead').hidden=true; document.getElementById('btnIntroGo').textContent='▶ To the ridge';
+  document.getElementById('btnIntroRead').hidden=true; document.getElementById('btnIntroGo').textContent='▶ Into the hedgerows';
 });
 document.getElementById('btnIntroGo').addEventListener('click',function(){
   save.introSeen=true; persist(); introHandled=true;
@@ -1591,99 +1698,126 @@ function refreshModeUI(){
     b.style.color = (save.settings.mode===m)?'#231a04':'#eef3e4';
     b.textContent = b.textContent.replace(' 🔒','') + (isLock?' 🔒':'');
   });
-  var notes={standard:'The classic hillside range.',warzone:'Desert base: fast truck targets worth more, gusty wind, dust gusts spike the wind — watch the flag snap.',night:'Thermal scope: targets glow as heat signatures. Harder read, ×1.25 score.',satellite: !SG_FULL?'🔒 Spy Satellite is in the Full Game ($6.99 — 🛒 Store, bottom-right).':(satelliteUnlocked(save)?'Top-down satellite feed: tap to designate — the strike lands 0.5s later. Lead moving signatures; red clusters are NO-STRIKE zones (−150). 8 strikes per round.':'Locked: reach Expert grade (best score 5500+) or own the Longbow rifle.')};
+  var notes={standard:'The classic hillside range.',warzone:'THE FRONT: the line is alive — enemy soldiers among the plates, and they shoot back. Duck the glint. Trucks worth more; squalls spike the wind — watch the flag snap.',night:'NIGHT PATROL: flare-lit scope — targets glow against the dark. Harder read, ×1.25 score.',satellite: !SG_FULL?'🔒 Aerial Recon is in the Full Game ($6.99 — 🛒 Store, bottom-right).':(satelliteUnlocked(save)?'Period recon photos, top-down: tap to designate — the strike lands 0.5s later. Lead moving targets; red clusters are NO-STRIKE zones (−150). 8 strikes per round.':'Locked: reach Expert grade (best score 5500+) or own the M1 Garand.')};
   document.getElementById('modeNote').textContent=notes[curMode()]||'';
   document.getElementById('volSlider').value=Math.round(save.settings.volume*100);
   syncHud();
 }
-document.querySelectorAll('#modeSel [data-mode]').forEach(function(b){ b.addEventListener('click',function(){ var m=b.getAttribute('data-mode'); if(premiumMode(m) && !SG_FULL){ document.getElementById('modeNote').textContent='🔒 War Zone, Night Ops and Spy Satellite are in the Full Game ($6.99 — 🛒 Store, bottom-right). The Standard Range is free and unlimited.'; return; } if(m==='satellite' && !satelliteUnlocked(save)){ document.getElementById('modeNote').textContent='Locked: reach Expert grade (best score 5500+) or own the Longbow rifle.'; return; } save.settings.mode=m; persist(); refreshModeUI(); }); });
+document.querySelectorAll('#modeSel [data-mode]').forEach(function(b){ b.addEventListener('click',function(){ var m=b.getAttribute('data-mode'); if(premiumMode(m) && !SG_FULL){ document.getElementById('modeNote').textContent='🔒 The Front, Night Patrol and Aerial Recon are in the Full Game ($6.99 — 🛒 Store, bottom-right). The Field Range is free and unlimited.'; return; } if(m==='satellite' && !satelliteUnlocked(save)){ document.getElementById('modeNote').textContent='Locked: reach Expert grade (best score 5500+) or own the M1 Garand.'; return; } save.settings.mode=m; persist(); refreshModeUI(); }); });
 document.getElementById('btnMute').addEventListener('click',function(){ save.settings.muted=!save.settings.muted; persist(); Snd.init(); Snd.setVol(); syncHud(); });
 document.getElementById('volSlider').addEventListener('input',function(){ save.settings.volume=this.value/100; if(save.settings.volume>0) save.settings.muted=false; persist(); Snd.setVol(); syncHud(); });
 setInterval(function(){ if(state!=='play'){ var fresh=loadSave(); if(fresh.meta.bank!==save.meta.bank||fresh.meta.gold!==save.meta.gold||fresh.meta.rifle!==save.meta.rifle||fresh.best!==save.best){ save=fresh; refreshModeUI(); } } },1200);
 resize(); syncHud(); refreshModeUI(); requestAnimationFrame(loop);
 
-/* ================= STORY MODE — The Barlowe Syndicate =================
-   A six-chapter campaign on the range engine. You are Jack "Longshot" Mercer;
-   Ada Ruiz works the radio. Precision rules, same soul as CEASE FIRE: only the
-   men Ada names count. A civilian hit fails the chapter. Rewards are EARNED
-   Marks through the same bank free play uses (Gold finale bonus on first clear).
-   Nothing is sold; the campaign rides inside the existing unlock. */
+/* ================= RANKS & IDENTIFICATION (WWII conversion) =================
+   Rank pays steeply and is identified ONLY by period cues, from the research
+   file (1943 Handbook on German Army Identification): silver = officer,
+   gold = general; pips restart per grade band (check the braid first);
+   enlisted rank lives on the LEFT sleeve; at scope distance behaviour and
+   gear (binoculars, map case, who defers to him) outrank the insignia. */
+var RANK_INFO={ rifleman:{name:'Rifleman',marks:60}, corporal:{name:'Corporal',marks:100}, sergeant:{name:'Sergeant',marks:175}, lieutenant:{name:'Lieutenant',marks:300}, captain:{name:'Captain',marks:475}, major:{name:'Major',marks:700}, colonel:{name:'Colonel',marks:1000}, general:{name:'General',marks:1600} };
+var RANK_CUES={
+ rifleman:{headgear:'stahlhelm',board:'plain',pips:0,collar:null,chevron:0,binocs:false,mapcase:false},
+ corporal:{headgear:'stahlhelm',board:'plain',pips:0,collar:null,chevron:1,binocs:false,mapcase:false},
+ sergeant:{headgear:'stahlhelm',board:'nco',pips:1,collar:'tresse',chevron:0,binocs:true,mapcase:false},
+ lieutenant:{headgear:'peakedS',board:'silver',pips:0,collar:'litzen',chevron:0,binocs:true,mapcase:true},
+ captain:{headgear:'peakedS',board:'silver',pips:2,collar:'litzen',chevron:0,binocs:true,mapcase:true},
+ major:{headgear:'peakedS',board:'plaited',pips:0,collar:'litzen',chevron:0,binocs:false,mapcase:true},
+ colonel:{headgear:'peakedS',board:'plaited',pips:2,collar:'litzen',chevron:0,binocs:true,mapcase:true},
+ general:{headgear:'peakedG',board:'goldplait',pips:2,collar:'general',chevron:0,binocs:true,mapcase:true}
+};
+function cuesFor(rank){ return RANK_CUES[rank]||RANK_CUES.rifleman; }
+function rankMarks(rank){ var ri=RANK_INFO[rank]; return ri?ri.marks:60; }
+function rankName(rank){ var ri=RANK_INFO[rank]; return ri?ri.name:'Rifleman'; }
+
+/* ================= STORY MODE — The Long Way Home =================
+   A six-chapter campaign on the range engine (WWII conversion, 2026-11-30 —
+   replaces the western Barlowe Syndicate fiction; save.story.done indices map
+   1:1 onto the new chapters). You are Pvt. Tommy Reed, a U.S. rifleman cut off
+   behind the lines in Normandy, fighting his way home. Colette of the French
+   Resistance talks to him by field radio in the chapters where contact=true.
+   Only the named targets count; medics, surrendering men and civilians are
+   NEVER targets (a hit fails the chapter). Enemies shoot back — duck the
+   glint. Rewards are EARNED Marks (chapter + rank + headshot bonuses) through
+   the same bank free play uses (Gold finale bonus on first clear). */
 var STORY_CHAPTERS=[
- { title:'Chapter 1 — The Red Jacket',
-   brief:'The Barlowe syndicate has been squeezing every shop on Main Street, and tonight their enforcer collects in person at the old lumber warehouse. Ada has eyes on the yard.',
-   intel:'TARGET: Ray Delgado, the enforcer — RED jacket, cap, standing by the warehouse door. Everyone else in the yard is a working civilian. They are NO-SHOOT.',
-   cond:'120m · no wind · 75 seconds', dist:120, wind:0, time:75, marks:150, gold:0,
-   radio:'Ada: "That\'s him in the red jacket, Jack. Clean shot. Nobody else."',
+ { title:'Chapter 1 — The Hedgerows',
+   brief:'A night ambush in the sunken lanes scattered Reed\'s squad. He woke in a ditch with his rifle, a compass, and German patrols combing every hedgerow between him and the American lines, eleven miles east. The first patrol is coming down his lane now.',
+   intel:'TARGETS: the patrol — a SERGEANT (silver Tresse braid around his collar, binoculars on his chest) and two RIFLEMEN (plain shoulder straps, nothing on the sleeve). They shoot back: when a scope GLINTS, he is aiming at you — hold DUCK behind the sandbags. The MEDIC with the red-cross armband is NEVER a target.',
+   cond:'140m · light wind 1 · 90 seconds', dist:140, wind:1, time:90, marks:150, gold:0, contact:false, scene:'bocage',
+   radio:'Reed: "Squad\'s gone. The lines are east, through the bocage. Get home."',
    persons:[
-     {kind:'bad', desc:'the man in the RED jacket', color:'#c1272d', hat:'cap', x:0.62, y:0.55, r:34, vx:0},
-     {kind:'civ', desc:'a dockworker', color:'#5b6b7a', hat:'cap', x:0.30, y:0.58, r:32, vx:0},
-     {kind:'civ', desc:'a woman in a tan coat', color:'#b09a72', hat:null, x:0.45, y:0.50, r:32, vx:0.012},
-     {kind:'civ', desc:'an old man in gray', color:'#7a7a7a', hat:'brim', x:0.80, y:0.60, r:32, vx:0}],
-   outro:'Delgado folds. The yard goes quiet, and for the first time in months the warehouse crew finishes a shift without paying for the privilege. Ada: "One down. They\'ll notice he\'s missing by morning."' },
- { title:'Chapter 2 — The Card Room',
-   brief:'Delgado\'s pockets held a take sheet from the Silver Dollar\'s back-room card game. The syndicate\'s gambling money moves through one man, and tonight he counts it on the patio where everyone can see him — because nobody in Miller\'s Creek dares look.',
-   intel:'TARGET: Frankie Bloom, the bookie — GREEN vest, bare head, counting money at the patio rail. The staff and players around him are civilians. NO-SHOOT.',
-   cond:'180m · light wind 2 · 75 seconds', dist:180, wind:2, time:75, marks:200, gold:0,
-   radio:'Ada: "Green vest, patio rail, counting like he owns the town. He kind of does, Jack. End that."',
+     {kind:'bad', rank:'sergeant', shoot:1, desc:'the SERGEANT — collar braid, binoculars', color:'#4c5548', x:0.55, y:0.54, r:33, vx:0},
+     {kind:'bad', rank:'rifleman', shoot:1, desc:'a RIFLEMAN — left of the sergeant', color:'#525b4e', x:0.36, y:0.58, r:33, vx:0.012},
+     {kind:'bad', rank:'rifleman', shoot:1, desc:'a RIFLEMAN — by the gate', color:'#48503f', x:0.73, y:0.56, r:33, vx:0},
+     {kind:'medic', desc:'a MEDIC — red-cross armband', color:'#4c5548', x:0.22, y:0.52, r:32, vx:0},
+     {kind:'civ', desc:'a French farmer in a brown coat', color:'#6e5136', hat:'cap', x:0.87, y:0.60, r:32, vx:0}],
+   outro:'The patrol is down and the lane is quiet. Reed checks the compass and moves east, one hedgerow at a time. Eleven miles. He has done harder miles.' },
+ { title:'Chapter 2 — The Ruined Village',
+   brief:'The village is a shell of itself — café in ruins, church tower down. A German lieutenant runs the crossroads from the café terrace. And a voice finds Reed\'s captured field radio: Colette, of the Resistance, who knows every patrol by heart.',
+   intel:'TARGETS: the LIEUTENANT (peaked cap with SILVER chin cords, silver shoulder boards, map case, binoculars), his CORPORAL (one chevron, LEFT sleeve only) and a RIFLEMAN. Silver means officer — check the cords. The soldier with his HANDS UP has surrendered: NEVER a target. Neither are the villagers.',
+   cond:'190m · wind 2 · 95 seconds', dist:190, wind:2, time:95, marks:225, gold:0, contact:true, scene:'village',
+   radio:'📻 Colette: "Reed? Colette, réseau. The lieutenant takes his coffee at the café ruins, same hour every day. Silver cords on his cap. I will talk you home, soldat."',
    persons:[
-     {kind:'bad', desc:'the bookie in the GREEN vest', color:'#2e7d32', hat:null, x:0.35, y:0.54, r:30, vx:0},
-     {kind:'civ', desc:'a man in a brown coat', color:'#8a6d4f', hat:null, x:0.18, y:0.60, r:30, vx:0},
-     {kind:'civ', desc:'a waiter in a white shirt', color:'#cfd4d6', hat:null, x:0.55, y:0.52, r:30, vx:0.015},
-     {kind:'civ', desc:'a woman in a blue-gray dress', color:'#4f5b73', hat:null, x:0.72, y:0.58, r:30, vx:0},
-     {kind:'civ', desc:'a man in a plum coat', color:'#6e5a7a', hat:'brim', x:0.86, y:0.52, r:30, vx:0}],
-   outro:'Bloom\'s count stops mid-stack. In his ledger: a single word next to Friday\'s money — SILO. Ada: "I know that place. My uncle lost his farm\'s whole harvest money there. Be ready for two of them."' },
- { title:'Chapter 3 — Two at the Grain Silo',
-   brief:'Every Friday the card money and the Main Street money meet at the grain silo and leave town in one truck. Two bagmen make the handoff. If the truck rolls, the trail goes cold for a month.',
-   intel:'TARGETS: the bagman in the BLUE coat, standing at the silo door — and the bagman in the GRAY suit and hat, walking the truck. The drivers and hands are civilians. NO-SHOOT.',
-   cond:'240m · wind 3 · 90 seconds', dist:240, wind:3, time:90, marks:250, gold:0,
-   radio:'Ada: "Blue coat at the door, gray suit on the move. Both of them, Jack — the truck cannot roll."',
+     {kind:'bad', rank:'lieutenant', shoot:1, desc:'the LIEUTENANT — silver cords, map case', color:'#4c5548', x:0.52, y:0.52, r:29, vx:0},
+     {kind:'bad', rank:'corporal', shoot:1, desc:'the CORPORAL — one chevron, left sleeve', color:'#525b4e', x:0.33, y:0.57, r:29, vx:0.015},
+     {kind:'bad', rank:'rifleman', shoot:1, desc:'a RIFLEMAN — by the fountain', color:'#48503f', x:0.70, y:0.55, r:29, vx:0},
+     {kind:'surrender', desc:'a surrendering soldier — HANDS UP', color:'#4c5548', x:0.15, y:0.54, r:29, vx:0},
+     {kind:'civ', desc:'a French woman in a blue dress', color:'#4f5b73', x:0.85, y:0.58, r:29, vx:0},
+     {kind:'civ', desc:'an old man in a black coat', color:'#2e2a26', hat:'brim', x:0.44, y:0.62, r:29, vx:0}],
+   outro:'The crossroads is leaderless by dusk. Colette, dry as ever: "You shoot like the devil, soldat. The bridge tomorrow — a captain, and he is not careless."' },
+ { title:'Chapter 3 — The Bridge',
+   brief:'The river is the halfway mark — and the only bridge for miles is being wired for demolition by a captain who posts his men well. If the bridge blows, Reed swims a defended river. If the captain falls, the charges may never be fired.',
+   intel:'TARGETS: the CAPTAIN (silver cords, TWO gold pips on silver boards — count the pips, check the braid) and his two RIFLEMEN. His escort SERGEANT shoots back too and pays rank Marks, but the chapter ends with the named targets. Mind the river wind — it pushes everything sideways.',
+   cond:'250m · river wind −3 · 100 seconds', dist:250, wind:-3, time:100, marks:325, gold:0, contact:false, scene:'bridge',
+   radio:'Reed: "One river between me and halfway home. And they\'re wiring the bridge to blow."',
    persons:[
-     {kind:'bad', desc:'the bagman in the BLUE coat', color:'#2456a6', hat:null, x:0.30, y:0.52, r:27, vx:0},
-     {kind:'bad', desc:'the bagman in the GRAY suit and hat', color:'#55565c', hat:'brim', x:0.66, y:0.58, r:27, vx:0.025},
-     {kind:'civ', desc:'a truck driver in overalls', color:'#6b7c59', hat:'cap', x:0.48, y:0.60, r:27, vx:0},
-     {kind:'civ', desc:'a woman in a rust coat', color:'#9a5a3c', hat:null, x:0.82, y:0.52, r:27, vx:-0.012},
-     {kind:'civ', desc:'a hand in a canvas jacket', color:'#a08b62', hat:'cap', x:0.14, y:0.56, r:27, vx:0}],
-   outro:'The truck never rolls. In the gray suit\'s pocket: a toll ledger — every trucker in the valley paying the syndicate to cross their own bridge. Ada: "That bridge was built by my grandfather\'s crew. Take it back, Jack."' },
- { title:'Chapter 4 — The Bridge Toll',
-   brief:'The bridge toll is the syndicate\'s meanest tax: pay to cross, or your load "falls in the river." Tonight the collector works the toll line in person, and he brought family.',
-   intel:'TARGETS: the collector in the BLACK coat, walking the toll line — and the younger Delgado brother in the RED jacket, standing at the booth. Same red jacket as Chapter 1; family habit. Truckers in line are civilians. NO-SHOOT.',
-   cond:'300m · wind −4 · 90 seconds', dist:300, wind:-4, time:90, marks:300, gold:0,
-   radio:'Ada: "Black coat walking, red jacket at the booth. Mind the wind off the river, Jack — it pushes everything sideways."',
+     {kind:'bad', rank:'captain', shoot:1, desc:'the CAPTAIN — silver cords, TWO gold pips', color:'#4c5548', x:0.50, y:0.50, r:26, vx:0},
+     {kind:'escort', rank:'sergeant', shoot:1, desc:'the captain\'s escort — a SERGEANT', color:'#525b4e', x:0.39, y:0.57, r:26, vx:0},
+     {kind:'bad', rank:'rifleman', shoot:1, desc:'a RIFLEMAN — at the near pylon', color:'#48503f', x:0.24, y:0.55, r:26, vx:0.018},
+     {kind:'bad', rank:'rifleman', shoot:1, desc:'a RIFLEMAN — far bank', color:'#525b4e', x:0.76, y:0.53, r:26, vx:0},
+     {kind:'medic', desc:'a MEDIC — red-cross armband', color:'#4c5548', x:0.63, y:0.60, r:26, vx:0},
+     {kind:'civ', desc:'a French ferryman in a canvas jacket', color:'#a08b62', hat:'cap', x:0.88, y:0.56, r:26, vx:0}],
+   outro:'The captain falls reaching for the plunger, and his men scatter into the treeline. Reed crosses at midnight with the charges at the bottom of the river. Halfway home.' },
+ { title:'Chapter 4 — The Rail Yard',
+   brief:'Trains feed the front, and a major runs the yard like a timetable — Reed must pass through it in daylight or lose a day he doesn\'t have. Worse: the yard has a sniper of its own now, and Reed is exactly the target he dreams about.',
+   intel:'TARGETS: the MAJOR (PLAITED — woven — silver boards and NO pips: the braid changes at field grade and the pips restart), their SNIPER (a sergeant with a scoped rifle — his glint is FAST; duck first, shoot after), and two RIFLEMEN.',
+   cond:'300m · wind 4 · 105 seconds', dist:300, wind:4, time:105, marks:450, gold:0, contact:true, scene:'rail',
+   radio:'📻 Colette: "The rail yard, soldat. A major counts trains like sheep. And Reed — they have posted a SNIPER of their own. His glint is quick. Be quicker to the bags."',
    persons:[
-     {kind:'bad', desc:'the collector in the BLACK coat (walking)', color:'#23232a', hat:null, x:0.45, y:0.55, r:24, vx:0.035},
-     {kind:'bad', desc:'the brother in the RED jacket', color:'#c1272d', hat:'cap', x:0.78, y:0.50, r:25, vx:0},
-     {kind:'civ', desc:'a trucker in a denim jacket', color:'#4a6a8a', hat:'cap', x:0.22, y:0.58, r:24, vx:0.02},
-     {kind:'civ', desc:'a woman in a cream coat', color:'#d8cfb8', hat:null, x:0.60, y:0.60, r:24, vx:-0.018},
-     {kind:'civ', desc:'an old man in a brown coat', color:'#7a5c40', hat:'brim', x:0.12, y:0.52, r:24, vx:0},
-     {kind:'civ', desc:'a driver in a green work shirt', color:'#5f7a4a', hat:'cap', x:0.90, y:0.58, r:24, vx:0}],
-   outro:'The toll line cheers as the booth goes dark. And the collector\'s radio, still crackling, gives up a name Ada has waited two years to hear: Vincent Crowe, the lieutenant. Ada: "He runs everything under Barlowe. Everything, Jack."' },
- { title:'Chapter 5 — The Lieutenant',
-   brief:'Vincent Crowe meets his crew at the overlook above the valley — close enough to watch the bridge, the silo, and Main Street all at once. He picked the spot to feel untouchable. It is also, Ada notes, a very long way from any cover.',
-   intel:'TARGETS: Vincent Crowe himself in the WHITE suit, standing centre — plus his two guards, GREEN vest walking left, BLUE coat walking right. The overlook staff are civilians. NO-SHOOT.',
-   cond:'320m · wind 5 · 100 seconds', dist:320, wind:5, time:100, marks:400, gold:0,
-   radio:'Ada: "White suit, centre, like he\'s posing for a portrait. Guards both sides. Long shot, Jack — the longest yet. Breathe."',
+     {kind:'bad', rank:'major', shoot:1, desc:'the MAJOR — plaited boards, NO pips', color:'#4c5548', x:0.55, y:0.50, r:24, vx:0},
+     {kind:'bad', rank:'sergeant', sniper:1, shoot:1, desc:'their SNIPER — a sergeant, scoped rifle', color:'#525b4e', x:0.78, y:0.47, r:24, vx:0},
+     {kind:'bad', rank:'rifleman', shoot:1, desc:'a RIFLEMAN — by the boxcar', color:'#48503f', x:0.28, y:0.56, r:24, vx:0.02},
+     {kind:'bad', rank:'rifleman', shoot:1, desc:'a RIFLEMAN — at the signal gantry', color:'#525b4e', x:0.40, y:0.60, r:24, vx:0},
+     {kind:'surrender', desc:'a surrendering soldier — HANDS UP', color:'#4c5548', x:0.14, y:0.56, r:24, vx:0},
+     {kind:'civ', desc:'a French rail worker in blue overalls', color:'#3c5468', x:0.90, y:0.58, r:24, vx:0}],
+   outro:'The yard goes quiet between trains. Colette: "The château next, soldat. That is where the general sits — and generals do not sit alone."' },
+ { title:'Chapter 5 — The Château',
+   brief:'The château is the brain of the whole sector — and on its terrace, between a staff car and the great door, a general takes the evening air in careful glimpses. His colonel briefs him; his escorts watch the treeline. This is the hardest shot of Reed\'s life, and it must be a patient one.',
+   intel:'TARGETS: the COLONEL first (plaited boards, TWO gold pips) — then the GENERAL (GOLD cords, GOLD boards, gold on red collar tabs). The general stays BEHIND THE STAFF CAR and steps out for only a few seconds at a time: watch, wait, take the window. His escorts — a lieutenant and a sergeant — shoot back and pay rank Marks.',
+   cond:'340m · wind 5 · 115 seconds', dist:340, wind:5, time:115, marks:600, gold:0, contact:true, scene:'chateau',
+   radio:'📻 Colette: "The general takes his air on the terrace, soldat — but only in glimpses, between the car and the door. Patience. Even generals must step into the light."',
    persons:[
-     {kind:'bad', desc:'Vincent Crowe in the WHITE suit', color:'#e6e1d5', hat:null, x:0.50, y:0.52, r:23, vx:0},
-     {kind:'bad', desc:'the guard in the GREEN vest (walking)', color:'#2e7d32', hat:'cap', x:0.24, y:0.58, r:23, vx:0.03},
-     {kind:'bad', desc:'the guard in the BLUE coat (walking)', color:'#2456a6', hat:null, x:0.76, y:0.60, r:23, vx:-0.04},
-     {kind:'civ', desc:'a waiter in a black apron', color:'#3a3f45', hat:null, x:0.38, y:0.62, r:23, vx:0.014},
-     {kind:'civ', desc:'a woman in a rose coat', color:'#b07a8a', hat:null, x:0.64, y:0.50, r:23, vx:0},
-     {kind:'civ', desc:'a man in a khaki jacket', color:'#a89a72', hat:'cap', x:0.10, y:0.55, r:23, vx:0},
-     {kind:'civ', desc:'a girl in a yellow coat', color:'#c9a83c', hat:null, x:0.90, y:0.55, r:23, vx:-0.012}],
-   outro:'Crowe talks before the ambulance comes — fear makes honest men of worse ones. At dawn, Silas Barlowe himself will be at the dam with two guards and the last of the money, settling accounts in person. Ada: "One more morning, Jack. Then we get our town back."' },
- { title:'Chapter 6 — Silas at the Dam',
-   brief:'Dawn at the dam. Silas Barlowe, who built an empire out of other people\'s fear, is moving the last of the money himself — and he has brought two of the town\'s own people along as insurance. This is the shot the whole valley has been waiting for.',
-   intel:'TARGETS: Silas Barlowe in the long BLACK coat and hat, centre — and his two guards, RED jacket walking left, GRAY suit walking right. The two townspeople near him and the dam keeper are hostages and civilians. NO-SHOOT — this one has to be perfect.',
-   cond:'400m · wind 6 · 110 seconds', dist:400, wind:6, time:110, marks:600, gold:5,
-   radio:'Ada: "Four hundred metres, Jack. Wind\'s up. He\'s the one in black, hat, centre. Take your time. Take the town back."',
+     {kind:'bad', rank:'colonel', shoot:1, desc:'the COLONEL — plaited boards, TWO pips', color:'#4c5548', x:0.33, y:0.52, r:23, vx:0},
+     {kind:'bad', rank:'general', general:1, shoot:1, desc:'the GENERAL — GOLD cords, red collar tabs', color:'#454c42', x:0.58, y:0.48, r:23, vx:0},
+     {kind:'escort', rank:'lieutenant', shoot:1, desc:'an escort LIEUTENANT — silver cords', color:'#525b4e', x:0.45, y:0.58, r:23, vx:0},
+     {kind:'escort', rank:'sergeant', shoot:1, desc:'an escort SERGEANT — collar braid', color:'#48503f', x:0.72, y:0.57, r:23, vx:-0.015},
+     {kind:'medic', desc:'a MEDIC — red-cross armband', color:'#4c5548', x:0.17, y:0.55, r:23, vx:0},
+     {kind:'civ', desc:'the château cook in a white apron', color:'#cfd4d6', x:0.86, y:0.52, r:23, vx:0}],
+   outro:'The general falls on his own terrace, and the château empties like a kicked hive — every patrol in the sector turning inward, arguing, leaderless. In the confusion, a lone American with a compass walks east through the hole they left. One river to go.' },
+ { title:'Chapter 6 — The River Crossing',
+   brief:'Dawn, and the far bank is American — Reed can see the guns through his scope. But the crossing is held by a colonel who knows someone is coming, and the river runs cold and wide. This is the last ground between Reed and home.',
+   intel:'TARGETS: the COLONEL, two SERGEANTS (one is their sniper — his glint is fast), and a RIFLEMAN. The longest shots of the journey, in river wind. Duck the glints, spend your patience, and go home.',
+   cond:'380m · river wind 6 · 110 seconds', dist:380, wind:6, time:110, marks:700, gold:5, contact:false, scene:'river',
+   radio:'Reed: "That smudge on the far bank — those are our guns. One crossing. Get home."',
    persons:[
-     {kind:'bad', desc:'Silas Barlowe in the BLACK coat and hat', color:'#1d1d22', hat:'brim', x:0.55, y:0.50, r:21, vx:0},
-     {kind:'bad', desc:'the guard in the RED jacket (walking)', color:'#c1272d', hat:'cap', x:0.30, y:0.58, r:22, vx:0.03},
-     {kind:'bad', desc:'the guard in the GRAY suit (walking)', color:'#55565c', hat:'brim', x:0.80, y:0.58, r:22, vx:-0.03},
-     {kind:'civ', desc:'a hostage in a tan coat', color:'#b09a72', hat:null, x:0.47, y:0.57, r:22, vx:0},
-     {kind:'civ', desc:'a hostage in a blue-gray coat', color:'#4f5b73', hat:null, x:0.64, y:0.57, r:22, vx:0},
-     {kind:'civ', desc:'the dam keeper in overalls', color:'#6b7c59', hat:'cap', x:0.15, y:0.55, r:22, vx:0}],
-   outro:'Barlowe goes down with the money cases at his feet, and the two townspeople run — free. By noon the toll booth is firewood, the card room is a bakery again, and somebody has painted over the syndicate\'s sign on the silo. Ada, one last time: "Miller\'s Creek is quiet again, Jack. Come down off that ridge. Breakfast is on the town." THE END.' }
+     {kind:'bad', rank:'colonel', shoot:1, desc:'the COLONEL — plaited boards, TWO pips', color:'#4c5548', x:0.50, y:0.50, r:21, vx:0},
+     {kind:'bad', rank:'sergeant', shoot:1, desc:'a SERGEANT — collar braid', color:'#525b4e', x:0.29, y:0.56, r:21, vx:0.02},
+     {kind:'bad', rank:'sergeant', sniper:1, shoot:1, desc:'their SNIPER — a sergeant, scoped rifle', color:'#48503f', x:0.68, y:0.53, r:21, vx:0},
+     {kind:'bad', rank:'rifleman', shoot:1, desc:'a RIFLEMAN — at the ferry post', color:'#525b4e', x:0.83, y:0.57, r:21, vx:-0.018},
+     {kind:'medic', desc:'a MEDIC — red-cross armband', color:'#4c5548', x:0.13, y:0.55, r:21, vx:0},
+     {kind:'surrender', desc:'a surrendering soldier — HANDS UP', color:'#4c5548', x:0.40, y:0.61, r:21, vx:0}],
+   outro:'The last shot echoes off the water — and then, from the far bank, a voice Reed hasn\'t heard in eleven miles: "HOLD FIRE — that\'s one of ours!" He wades the shallows with his rifle held high, and American hands pull him up the bank. Eleven miles of enemy country. One soldier. Home. THE END.' }
 ];
 function storyDoneCount(){ var n=0; if(save.story&&save.story.done) for(var k in save.story.done) if(save.story.done[k]) n++; return n; }
 function storyUnlocked(i){ return i===0 || !!(save.story&&save.story.done[i]) || !!(save.story&&save.story.done[i-1]); }
@@ -1691,7 +1825,7 @@ function hideStoryUI(){ var sb=document.getElementById('storyBar'); if(sb) sb.hi
 function renderStoryList(){
   var el=document.getElementById('storyList'); if(!el) return;
   if (!SG_FULL){
-    el.innerHTML='<p style="font-size:.95rem">🔒 <b>Story Mode is in the Full Game.</b> The Barlowe Syndicate is a 6-chapter campaign — you are Jack "Longshot" Mercer, Ada Ruiz works the radio, and only the men she names count. Free play on the Standard Range stays unlimited either way.</p><p style="font-size:.9rem;opacity:.9">Unlock it in the 🛒 Store (bottom-right) — $6.99, one payment, yours forever. The Full Game also adds War Zone, Night Ops and Spy Satellite.</p>';
+    el.innerHTML='<p style="font-size:.95rem">🔒 <b>Story Mode is in the Full Game.</b> The Long Way Home is a 6-chapter WWII campaign — you are Pvt. Tommy Reed, a lone rifleman behind the lines, and only the named targets count. Free play on the Field Range stays unlimited either way.</p><p style="font-size:.9rem;opacity:.9">Unlock it in the 🛒 Store (bottom-right) — $6.99, one payment, yours forever. The Full Game also adds The Front, Night Patrol and Aerial Recon.</p>';
     return;
   }
   var html='';
@@ -1704,13 +1838,68 @@ function renderStoryList(){
   el.querySelectorAll('[data-story-ch]').forEach(function(b){ b.addEventListener('click',function(){ openBrief(parseInt(this.getAttribute('data-story-ch'),10)); }); });
 }
 function openStory(){ save=loadSave(); renderStoryList(); document.getElementById('startModal').hidden=true; document.getElementById('modesModal').hidden=true; document.getElementById('storyEndModal').hidden=true; document.getElementById('storyModal').hidden=false; }
+/* ================= ENEMY FIRE — the signature mechanic =================
+   FAIRNESS CONTRACT (asserted in the harness):
+   - Every shooter TELEGRAPHS first: scope glint + raised rifle, for an aim
+     beat scaled by his type (rifleman 1.6s ... enemy sniper 0.95s).
+   - The FIRST enemy shot of an engagement ALWAYS cracks wide (a warning).
+   - A ducked player CANNOT be hit. Ducking on the telegraph = zero hits.
+   - Accuracy grows only with EXPOSURE: the longer you stay up, the truer
+     their aim (pHit = base + exposure*0.10, capped 0.80).
+   - Wounds: 3 hits = medevac + chapter retry (never a dead end). Ducking
+     behind the bags while the guns are quiet patches ONE wound, once per
+     chapter — the breather. */
+var AIM_TIME={rifle:1.6, nco:1.4, officer:1.25, sniper:0.95};
+var ACC_BASE={rifle:0.30, nco:0.34, officer:0.30, sniper:0.50};
+var GEN_WINDOW_OPEN=3.5, GEN_WINDOW_CLOSED=4.0; /* the general's exposure window: 3.5s out, 4s behind the car — patience, never pixel luck */
+function shooterKindFor(tg){ if(tg.sniper) return 'sniper'; var r=tg.rank; if(r==='sergeant'||r==='corporal') return 'nco'; if(r==='lieutenant'||r==='captain'||r==='major'||r==='colonel'||r==='general') return 'officer'; return 'rifle'; }
+function mkShooter(tg){ return {kind:shooterKindFor(tg), state:'idle', t:1.2+Math.random()*2.2, aim:0, cool:0}; }
+function anyShooterAiming(){ for(var i=0;i<targets.length;i++){ var tg=targets[i]; if(tg.shoot&&tg.shoot.state==='aim') return true; } return false; }
+function playerWounded(){
+  wounds++; woundFlashT=1; shakenT=1.2; breath=Math.min(breath,15); exposureT=0;
+  aimX=Math.max(0.02,Math.min(0.98, aimX+(Math.random()<0.5?-1:1)*0.05)); aimY=Math.max(0.02,Math.min(0.98, aimY-0.03)); /* the hit knocks your aim off the mark */
+  Snd.playerHit();
+  if(wounds>=3){ if(storyActive){ storyFail('wounds'); } else { popup('🚑 Three hits — medevac! The round ends.', W/2, H*0.3, '#ff5d5d', 24); wounds=0; endRound(); } return; }
+  popup('💥 HIT! '+(3-wounds)+' hit'+(3-wounds===1?'':'s')+' left — DUCK between his shots!', W/2, H*0.3, '#ff5d5d', 23);
+  syncHud();
+}
+function enemyFireAt(tg){
+  Snd.enemyShot();
+  efTracers.push({x:tg.x, y:tg.y, life:0.12});
+  if(practiceActive){ /* the zeroing-range shooter fires BLANKS — he is the duck teacher */
+    popup(duckAmt>0.5 ? '✅ BANG (blank) — ducked in time. Nothing touches you behind the bags.' : '💨 BANG (blank)! That is your warning — DUCK when you see the glint.', W/2, H*0.26, '#ffd166', 19);
+    return;
+  }
+  if(duckAmt>0.5){ Snd.crackBy(); for(var i=0;i<8;i++) addParticle({x:W*0.3+Math.random()*W*0.4, y:H*0.94, vx:(Math.random()-0.5)*3, vy:-Math.random()*3-1, life:0.4, c:'#c9b489', r:2+Math.random()*2});
+    if(duckHoldT<0.35) popup('SNAP — that one cracked into the bags. Too close!', W/2, H*0.26, '#ffb347', 19);
+    return; }
+  if(!firstShotWide){ firstShotWide=true; Snd.crackBy(); popup('CRACK — wide! He is ranging you. DUCK between his shots!', W/2, H*0.26, '#ffd166', 20); return; }
+  var pHit=Math.min(0.8, (ACC_BASE[tg.shoot.kind]||0.3) + exposureT*0.10);
+  if(Math.random()<pHit) playerWounded();
+  else { Snd.crackBy(); breath=Math.min(breath,55); popup('CRACK — past your ear!', W/2, H*0.26, '#ffb347', 18); }
+}
+function updateEnemyFire(dt){
+  if(state!=='play'||paused) return;
+  if(!storyActive && !practiceActive && curMode()!=='warzone'){ exposureT=0; return; }
+  if(duckAmt<=0.5) exposureT+=dt; else exposureT=Math.max(0, exposureT-dt*2);
+  if(wounds>0 && !breatherUsed && duckAmt>0.5 && duckHoldT>2 && !anyShooterAiming()){ breatherUsed=true; wounds--; popup('🩹 Breather behind the bags — one wound patched ('+wounds+'/3)', W/2, H*0.28, '#7CFC98', 19); syncHud(); }
+  for(var i=0;i<targets.length;i++){ var tg=targets[i];
+    if(tg.general){ tg.winT-=dt; if(tg.winT<=0){ tg.exposed=!tg.exposed; tg.winT=tg.exposed?GEN_WINDOW_OPEN:GEN_WINDOW_CLOSED; if(tg.exposed && storyActive) popup('⭐ THE GENERAL STEPS OUT — take the shot!', W/2, H*0.24, '#ffd166', 21); } }
+    var sh=tg.shoot; if(!sh) continue;
+    if(tg.wounded) continue; /* a leg-shot man is out of the fight */
+    if(sh.state==='idle'){ sh.t-=dt; if(sh.t<=0){ sh.state='aim'; sh.aim=AIM_TIME[sh.kind]||1.5; if(storyActive && !save.teachMap.duck) teachPrompt('duck','⚠ GLINT — he is aiming at YOU! Hold DUCK!'); } }
+    else if(sh.state==='aim'){ sh.aim-=dt; if(sh.aim<=0){ sh.state='cool'; sh.cool=(sh.kind==='sniper'?2.0:2.4)+Math.random()*1.4; enemyFireAt(tg); } }
+    else if(sh.state==='cool'){ sh.cool-=dt; if(sh.cool<=0){ sh.state='idle'; sh.t=1.4+Math.random()*2.4; } }
+  }
+  efTracers.forEach(function(tr){ tr.life-=dt; }); efTracers=efTracers.filter(function(tr){ return tr.life>0; });
+}
 var storyPending=-1;
 function openBrief(i){
   storyPending=i; var ch=STORY_CHAPTERS[i];
   document.getElementById('storyBriefTitle').textContent=ch.title;
   document.getElementById('storyBriefText').textContent=ch.brief;
   document.getElementById('storyBriefIntel').innerHTML='<b>Intel:</b> '+ch.intel;
-  document.getElementById('storyBriefCond').textContent='Conditions: '+ch.cond+' · Reward: '+ch.marks+' Marks'+(ch.gold?' + '+ch.gold+' Gold (first clear)':'')+' · A civilian hit fails the chapter.';
+  document.getElementById('storyBriefCond').textContent='Conditions: '+ch.cond+' · Reward: '+ch.marks+' Marks + rank pay'+(ch.gold?' + '+ch.gold+' Gold (first clear)':'')+' · They shoot back — duck the glint. Hitting a medic, a surrendering man, or a civilian fails the chapter.';
   document.getElementById('storyModal').hidden=true;
   document.getElementById('storyEndModal').hidden=true;
   document.getElementById('storyBriefModal').hidden=false;
@@ -1721,7 +1910,7 @@ function updateStoryBar(){
   var left=targets.filter(function(t){return t.type==='bad';});
   var sb=document.getElementById('storyBar'); if(sb) sb.hidden=false;
   var obj=document.getElementById('storyObj');
-  if(obj) obj.textContent='📖 '+STORY_CHAPTERS[storyChapter].title+' — Target'+(left.length>1?'s':'')+': '+left.map(function(t){return t.desc+(t.wounded?' (on one knee — FINISH HIM)':'');}).join(' · ')+' — civilians are NO-SHOOT';
+  if(obj) obj.textContent='📖 '+STORY_CHAPTERS[storyChapter].title+' — Target'+(left.length>1?'s':'')+': '+left.map(function(t){return t.desc+(t.wounded?' (on one knee — FINISH HIM)':'');}).join(' · ')+' — medics, surrendering men and civilians are NO-SHOOT';
 }
 function startStoryChapter(i){
   if (!SG_FULL){ openStory(); return; }
@@ -1732,11 +1921,15 @@ function startStoryChapter(i){
   shooterShowT=performance.now()/1000; /* the shooter frame opens the chapter too */
   teach=false; teachActive=false;
   score=0; combo=0; shots=0; round=1;
-  timeLeft=ch.time; ammo=5; boltT=0; reloadT=0; breath=100; exhausted=false; holdingBreath=false;
+  timeLeft=ch.time; ammo=magOf(); boltT=0; reloadT=0; breath=100; exhausted=false; holdingBreath=false;
   targets=[]; impacts=[]; particles=[]; popups=[]; satPending=[];
   wind=ch.wind; windTimer=9999;
   var SKINS=['#d9a066','#c98d5f','#8a5a3b','#e0ac7e','#a06a3f'];
-  ch.persons.forEach(function(p,pi){ targets.push({type:p.kind, desc:p.desc, color:p.color, hat:p.hat||null, pants:'#2e2a26', skin:SKINS[pi%SKINS.length], dist:ch.dist, x:p.x, y:p.y, r:p.r, vx:p.vx||0, life:9999, maxLife:9999, cardT:0, value:0, wounded:false}); });
+  wounds=0; firstShotWide=false; breatherUsed=false; exposureT=0; ducked=false; duckAmt=0; efTracers=[];
+  ch.persons.forEach(function(p,pi){ var cu=p.rank?cuesFor(p.rank):{}; var tg={type:p.kind, desc:p.desc, rank:p.rank||null, sniper:!!p.sniper, general:!!p.general, color:p.color||'#4c5548', hat:p.hat||null, headgear:p.headgear||cu.headgear||null, board:p.board||cu.board||null, pips:(p.pips!=null?p.pips:(cu.pips||0)), collar:p.collar||cu.collar||null, chevron:p.chevron||cu.chevron||0, binocs:!!(p.binocs||cu.binocs), mapcase:!!(p.mapcase||cu.mapcase), pants:p.pants||'#3a4038', skin:SKINS[pi%SKINS.length], dist:ch.dist, x:p.x, y:p.y, r:p.r, vx:p.vx||0, life:9999, maxLife:9999, cardT:0, value:0, wounded:false};
+    if(p.shoot) tg.shoot=mkShooter(tg);
+    if(p.general){ tg.exposed=false; tg.winT=1.2; }
+    targets.push(tg); });
   document.getElementById('storyBriefModal').hidden=true;
   document.getElementById('storyModal').hidden=true;
   document.getElementById('storyEndModal').hidden=true;
@@ -1752,7 +1945,7 @@ function storyResolve(hit){
   var left=targets.filter(function(t){return t.type==='bad';});
   popup('TARGET DOWN ✓', W/2, H*0.34, '#7CFC98', 26);
   if(left.length<=0){ storyComplete(); return; }
-  popups.push({txt:'Ada: "Confirmed. Still up: '+left.map(function(t){return t.desc;}).join(' · ')+'."', x:W/2, y:H*0.2, c:'#aef', sz:18, life:2.6});
+  popups.push({txt: STORY_CHAPTERS[storyChapter].contact ? ('📻 Colette: "Confirmed. Still up: '+left.map(function(t){return t.desc;}).join(' · ')+'."') : ('Reed: "Down. Still up: '+left.map(function(t){return t.desc;}).join(' · ')+'. Keep moving."'), x:W/2, y:H*0.2, c:'#aef', sz:18, life:2.6});
   updateStoryBar();
 }
 function storyComplete(){
@@ -1767,7 +1960,7 @@ function storyComplete(){
   state='over'; storyActive=false; hideStoryUI();
   document.getElementById('storyEndTitle').textContent='✅ '+ch.title+' — Cleared';
   document.getElementById('storyEndText').textContent=ch.outro;
-  document.getElementById('storyEndReward').textContent='Reward banked: +'+marks+' Marks'+(storyBonusMarks?' (includes +'+storyBonusMarks+' in headshot bonuses)':'')+(gold?' + '+gold+' Gold finale bonus.':(ch.gold?' (Gold bonus pays on first clear only).':''));
+  document.getElementById('storyEndReward').textContent='Reward banked: +'+marks+' Marks'+(storyBonusMarks?' (includes +'+storyBonusMarks+' in rank + headshot bonuses)':'')+(gold?' + '+gold+' Gold finale bonus.':(ch.gold?' (Gold bonus pays on first clear only).':''));
   document.getElementById('btnStoryNext').hidden=!(storyChapter<STORY_CHAPTERS.length-1);
   document.getElementById('btnStoryRetry').textContent='↻ Replay Chapter';
   document.getElementById('storyEndModal').hidden=false;
@@ -1779,8 +1972,14 @@ function storyFail(reason){
   state='over'; storyActive=false; hideStoryUI();
   document.getElementById('storyEndTitle').textContent='✖ Chapter Failed';
   document.getElementById('storyEndText').textContent= reason==='civ'
-    ? 'That was a civilian. The radio goes very quiet. Ada: "Jack… we do this clean or we don\'t do it. Reset, and read the intel again — clothing, position, exactly who I named."'
-    : 'The light is gone and he has slipped away. Ada: "He\'ll resurface, Jack. We run it again — same intel, steadier hand."';
+    ? 'That was a French civilian — a farmer, a mother, someone trying to live in the middle of a war. Reed lowers the rifle and sits down in the mud for a long minute. We do this clean or we don\'t do it. Read the intel again — rank, insignia, exactly who was named.'
+    : reason==='medic'
+    ? 'That was a medic. Red cross on his arm, hands doing mercy work — medics are NEVER targets, not in this war, not in any war. Reed can\'t raise the rifle again today. Tomorrow, cleaner eyes.'
+    : reason==='surrender'
+    ? 'His hands were up. A surrendering man is out of the war — shooting him isn\'t soldiering. Reed lowers the rifle, sick at himself. The way home is still there. Run it again, and hold your fire.'
+    : reason==='wounds'
+    ? 'Three hits. The hedgerow tilts, the sky goes grey — and you wake under a blanket in a French farmhouse, a doctor shaking his head at you. Medevac isn\'t the end: the way home is still there. Patch up, and run it again — duck the glint this time.'
+    : 'The light is gone and he has slipped away into the bocage. He\'ll be there tomorrow — same ground, same patrol. Run it again: steadier, and duck when his scope glints.';
   document.getElementById('storyEndReward').textContent='No reward. The chapter is ready when you are.';
   document.getElementById('btnStoryNext').hidden=true;
   document.getElementById('btnStoryRetry').textContent='↻ Retry Chapter';
