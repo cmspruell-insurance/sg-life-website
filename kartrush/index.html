@@ -334,6 +334,7 @@ body.fb-inplay .controls{display:none!important}
     <button type="button" class="btn" id="pauseHelpBtn">? How to play</button>
     <button type="button" class="btn" id="pauseAutoAccelBtn">🚗 Auto-accelerate: ON</button>
     <button type="button" class="btn" id="pauseAssistBtn">🛡️ Smart Steering: ON</button>
+    <button type="button" class="btn" id="pauseInstrBtn">📖 Instructions: ON</button>
     <p style="text-align:left;font-size:13px">🔊 Sound: <label><input type="checkbox" id="pSndMute"> Mute</label> · Volume <input type="range" id="pSndVol" min="0" max="100" value="70" style="vertical-align:middle"></p>
     <button type="button" class="btn" id="quitBtn">Quit to menu</button>
     <p style="font-size:12.5px"><a href="https://www.sglifeinsurance.com/apps/" style="color:var(--accent);font-weight:700;text-decoration:none">More Life Apps</a> · <a href="https://www.sglifeinsurance.com/games/" style="color:var(--accent);font-weight:700;text-decoration:none">Play Games</a></p>
@@ -2718,6 +2719,7 @@ function render(){
    dismissal the flag persists in save.taught so it never repeats. */
 var teachActive=null, teachT=0;
 function teachShow(key,text){
+  if(!instrOn()) return; /* INSTRUCTIONS TOGGLE: OFF silences every teaching toast */
   if(!save.taught||save.taught[key]||teachActive) return;
   teachActive=key; teachT=0;
   var el=document.getElementById('teachToast'); if(el){ el.textContent=text; el.hidden=false; }
@@ -2731,6 +2733,7 @@ function teachDone(){
 }
 function teachTick(dt){
   var el=document.getElementById('teachToast'); if(!el) return;
+  if(!instrOn()){ el.hidden=true; teachActive=null; return; } /* INSTRUCTIONS TOGGLE: OFF also retires a toast already on screen */
   if(G.paused||G.state!=='race'){ el.hidden=true; return; } /* never during pause */
   if(teachActive){
     el.hidden=false;
@@ -2789,7 +2792,7 @@ requestAnimationFrame(frame);
    steering wheel, the pedals, the item control and the ⏸ pause button.
    Everything else — Garage, Bank & packs, standings, sound, help —
    lives in the pause menu (or on the start screen). */
-function togglePause(){ if(G.state!=='race'&&G.state!=='countdown') return; G.paused=!G.paused; document.getElementById('pauseOverlay').hidden=!G.paused; if(G.paused){ syncPauseSound(); syncAutoAccelBtn(); syncAssistBtn(); var tt=document.getElementById('teachToast'); if(tt) tt.hidden=true; Snd.pauseAll(); } else { Snd.resumeAll(); } }
+function togglePause(){ if(G.state!=='race'&&G.state!=='countdown') return; G.paused=!G.paused; document.getElementById('pauseOverlay').hidden=!G.paused; if(G.paused){ syncPauseSound(); syncAutoAccelBtn(); syncAssistBtn(); syncInstrBtn(); var tt=document.getElementById('teachToast'); if(tt) tt.hidden=true; Snd.pauseAll(); } else { Snd.resumeAll(); } }
 /* Page hidden mid-race (tab switch, phone lock): pause the race, which
    also silences every audio loop via the same path. */
 document.addEventListener('visibilitychange',function(){ if(document.hidden && (G.state==='race'||G.state==='countdown') && !G.paused) togglePause(); });
@@ -2829,6 +2832,22 @@ function syncAssistBtn(){
 (function(){ var b=document.getElementById('pauseAssistBtn'); if(!b) return;
   b.addEventListener('click',function(){ save.meta.settings.smartSteer=!smartSteerOn(); persist(); syncAssistBtn(); });
   syncAssistBtn();
+})();
+/* INSTRUCTIONS TOGGLE (Christopher, 2026-12-01): pause-menu switch for
+   ALL unsolicited in-game teaching — the contextual teach toasts and
+   hint overlays (steer/gas/assist/drift prompts, incl. the auto-drift
+   teaching). OFF suppresses them during play; How to Play stays
+   reachable from this same menu. Persisted in its own additive
+   localStorage key, default ON, completely separate from the save. */
+var INSTR_KEY='kartrush.instructions.v1';
+function instrOn(){ try{ return localStorage.getItem(INSTR_KEY)!=='off'; }catch(e){ return true; } }
+function syncInstrBtn(){
+  var b=document.getElementById('pauseInstrBtn'); if(!b) return;
+  b.textContent='📖 Instructions: '+(instrOn()?'ON':'OFF');
+}
+(function(){ var b=document.getElementById('pauseInstrBtn'); if(!b) return;
+  b.addEventListener('click',function(){ try{ localStorage.setItem(INSTR_KEY, instrOn()?'off':'on'); }catch(e){} syncInstrBtn(); if(!instrOn()){ teachActive=null; var tt=document.getElementById('teachToast'); if(tt) tt.hidden=true; } });
+  syncInstrBtn();
 })();
 function openHelp(){ if((G.state==='race'||G.state==='countdown') && !G.paused) togglePause(); document.getElementById('helpOverlay').hidden=false; }
 document.getElementById('helpBtn').addEventListener('click',openHelp);
