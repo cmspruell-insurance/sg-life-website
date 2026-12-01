@@ -1496,7 +1496,7 @@ function renderPreview(){
   if (!match || !pending.length || match.over) return;
   var ev = evaluatePlacement(match, 'you', pending, dictReady ? dict.set : null);
   if (ev.ok){
-    previewEl.textContent = '✓ ' + ev.words.map(function(w){ return w.word; }).join(' + ') + ' — ' + ev.score + ' points' + (ev.bingo ? ' (BINGO +50 included!)' : '');
+    previewEl.textContent = '✓ ' + ev.words.map(function(w){ return w.word + ' ' + w.score; }).join(' + ') + ' — ' + ev.score + ' points' + (ev.bingo ? ' (BINGO +50 included!)' : '');
   } else if (ev.reason === 'word' && dictReady){
     previewEl.textContent = '“' + ev.word + '” isn’t in the word list.';
   } else if (ev.reason === 'connect' || ev.reason === 'gap' || ev.reason === 'not-straight' || ev.reason === 'lonely'){
@@ -2046,5 +2046,184 @@ window.FBKit=(function(){
   }
 }catch(e){}})();
 </script>
+<style id="wd2-feel-style">
+/* ===== WD2 FEEL PACK 2026-12-01 — game-feel layer distilled from Wordle (instant
+   unambiguous feedback colour), Words With Friends 2 (live score on the play
+   button, per-word breakdown), Wordscapes (snap-in tiles, celebration bursts),
+   NYT Spelling Bee (praise tiers, pangram/BINGO moment). Presentation + DOM
+   observation only: no engine, save, price or link changes. ===== */
+/* rack tiles scale to the phone (WWF rack proportion) + smooth lift */
+.rtile{width:min(52px,12.4vw);height:min(56px,13.4vw);transition:transform .16s ease,box-shadow .16s ease;}
+.rtile .L{font-size:min(27px,6.6vw);}
+.rtile .V{font-size:min(13px,3.4vw);}
+/* premium labels: bigger, bolder, instantly readable */
+.cell .pl{font-size:3.1cqw;color:rgba(61,43,31,.78);}
+/* preview line speaks in feedback colours, not one neutral teal */
+#previewLine.wd-ok{color:#2e7d32;}
+#previewLine.wd-warn{color:#b3352b;}
+#previewLine.wd-help{color:#a86e0c;}
+/* pending tiles show their state live: green-gold = a real word, rose = not a word */
+.cell.pending.wd-ok .tileface{background-image:var(--paper-noise),radial-gradient(circle at 30% 18%,rgba(255,252,220,.4),rgba(255,252,220,0) 55%),linear-gradient(155deg,#8fce7f,#3f9e4d 58%,#2e7d32);
+  outline:2.5px solid #ffe98a;outline-offset:-2.5px;box-shadow:inset 0 2px 0 rgba(255,252,230,.6),inset 0 -3px 0 rgba(20,60,25,.5),0 3px 8px rgba(46,125,50,.45);}
+.cell.pending.wd-bad .tileface{background-image:var(--paper-noise),radial-gradient(circle at 30% 18%,rgba(255,240,235,.35),rgba(255,240,235,0) 55%),linear-gradient(155deg,#e2a295,#c05a49 58%,#a03a2c);
+  outline:2.5px dashed #ffd9d2;outline-offset:-2.5px;}
+/* the Play button arms itself when the word is real, and carries the live score */
+body.wd-armed #playBtn{background-image:var(--paper-noise),linear-gradient(165deg,#57b25e,#3f9e4d 55%,#2e7d32);color:#fff;border-color:rgba(20,60,25,.45);
+  animation:wdArmPulse 1.15s ease-in-out infinite;}
+@keyframes wdArmPulse{0%,100%{box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 0 0 0 rgba(63,158,77,.55),0 6px 14px rgba(46,125,50,.35);}50%{box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 0 0 7px rgba(63,158,77,0),0 6px 14px rgba(46,125,50,.35);}}
+/* tile snap-in + lock-in gold flash */
+@keyframes wdPop{0%{transform:scale(.35);}55%{transform:scale(1.16);}100%{transform:scale(1);}}
+@keyframes wdPopSm{0%{transform:scale(.55);}60%{transform:scale(1.1);}100%{transform:scale(1);}}
+@keyframes wdLock{0%{box-shadow:0 0 0 3px #ffd166,0 0 20px 8px rgba(255,209,102,.85);}100%{box-shadow:0 0 0 0 rgba(255,209,102,0);}}
+.cell.wd-pop .tileface{animation:wdPop .38s cubic-bezier(.2,.9,.3,1.3) both;}
+.cell.wd-pop-sm .tileface{animation:wdPopSm .22s ease-out both;}
+.cell.wd-lock .tileface{animation:wdLock 1.1s ease-out both;}
+/* floating score chip + praise */
+.wd-chip{position:fixed;z-index:9600;transform:translate(-50%,0);text-align:center;pointer-events:none;
+  font-weight:900;color:#2e7d32;text-shadow:0 1px 0 rgba(255,252,240,.9),0 2px 10px rgba(255,252,240,.7);
+  animation:wdChipRise 1.25s ease-out forwards;}
+.wd-chip .wd-praise{display:block;font-size:17px;letter-spacing:.01em;}
+.wd-chip .wd-pts{display:block;font-size:31px;line-height:1.05;}
+@keyframes wdChipRise{0%{opacity:0;transform:translate(-50%,8px) scale(.8);}14%{opacity:1;transform:translate(-50%,0) scale(1.06);}26%{transform:translate(-50%,-4px) scale(1);}100%{opacity:0;transform:translate(-50%,-64px) scale(1);}}
+/* celebration petals */
+.wd-petal{position:fixed;width:9px;height:9px;border-radius:62% 38% 62% 38%;z-index:9590;pointer-events:none;
+  animation:wdPetalFly .95s cubic-bezier(.17,.67,.35,1) forwards;}
+@keyframes wdPetalFly{to{transform:translate(var(--dx),var(--dy)) rotate(var(--rot)) scale(.65);opacity:0;}}
+/* the BINGO banner — the full-rack moment gets its own beat */
+.wd-bingo{position:fixed;left:50%;top:26%;transform:translate(-50%,-50%);z-index:9650;pointer-events:none;
+  font-size:30px;font-weight:900;letter-spacing:.02em;color:#5b3a05;padding:12px 26px;border-radius:999px;
+  background-image:linear-gradient(165deg,#ffe98a,#f4b942 60%,#eda92e);border:2px solid rgba(146,96,10,.55);
+  box-shadow:0 14px 34px rgba(146,96,10,.5),inset 0 2px 0 rgba(255,255,255,.8);
+  animation:wdBingoIn 2.3s ease-out forwards;}
+@keyframes wdBingoIn{0%{opacity:0;transform:translate(-50%,-50%) scale(.5);}12%{opacity:1;transform:translate(-50%,-50%) scale(1.12);}22%{transform:translate(-50%,-50%) scale(1);}78%{opacity:1;}100%{opacity:0;transform:translate(-50%,-58%) scale(1);}}
+@media (prefers-reduced-motion: reduce){
+  .cell.wd-pop .tileface,.cell.wd-pop-sm .tileface,.cell.wd-lock .tileface,body.wd-armed #playBtn{animation:none;}
+  .wd-chip,.wd-bingo{animation-duration:.01s;}
+  .wd-petal{display:none;}
+}
+</style>
+<script id="wd2-feel-script">
+/* WD2 feel pack — observes the game's own DOM (the engine is closured), never
+   writes game state, never touches saves, prices or links. */
+(function(){ try{
+  var board=document.getElementById('board'), previewEl=document.getElementById('previewLine'),
+      msgEl=document.getElementById('msg'), playBtn=document.getElementById('playBtn'),
+      boardWrap=document.getElementById('boardWrap');
+  if(!board||!previewEl||!msgEl||!playBtn||!boardWrap) return;
+  var reduced=false; try{ reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){}
+  function vibrate(p){ try{ if(navigator.vibrate) navigator.vibrate(p); }catch(e){} }
+
+  /* ---------- live validity state (Wordle lesson: feedback instant + unambiguous) ---------- */
+  var btnArmed=false, lastStateCells=[];
+  function clearCellStates(){ lastStateCells.forEach(function(el){ el.classList.remove('wd-ok'); el.classList.remove('wd-bad'); }); lastStateCells=[]; }
+  function disarm(){ document.body.classList.remove('wd-armed'); if(btnArmed){ playBtn.textContent='\u25B6 Play word'; btnArmed=false; } }
+  function paintPreview(){
+    var txt=previewEl.textContent||'';
+    clearCellStates();
+    previewEl.classList.remove('wd-ok'); previewEl.classList.remove('wd-warn'); previewEl.classList.remove('wd-help');
+    var pend=board.querySelectorAll('.cell.pending');
+    if(txt.charAt(0)==='\u2713'){
+      previewEl.classList.add('wd-ok');
+      pend.forEach(function(el){ el.classList.add('wd-ok'); lastStateCells.push(el); });
+      var m=/(\d+) points/.exec(txt);
+      document.body.classList.add('wd-armed');
+      playBtn.textContent='\u25B6 Play word \u00B7 '+(m?m[1]:'')+' pts'; btnArmed=true;
+    } else if(txt.indexOf('in the word list')>=0){
+      previewEl.classList.add('wd-warn');
+      pend.forEach(function(el){ el.classList.add('wd-bad'); lastStateCells.push(el); });
+      disarm();
+    } else if(txt){
+      previewEl.classList.add('wd-help'); disarm();
+    } else { disarm(); }
+  }
+  new MutationObserver(paintPreview).observe(previewEl,{childList:true,characterData:true,subtree:true});
+
+  /* ---------- board watcher: snap-in tiles, staggered Keeper reveal, lock-in flash ---------- */
+  function readBoard(){
+    var out=[], cells=board.children;
+    for(var i=0;i<cells.length;i++){
+      var f=cells[i].querySelector('.tileface .L');
+      out.push({ L:f?f.textContent:'', pending:cells[i].classList.contains('pending'), keeper:cells[i].classList.contains('keeper-new') });
+    }
+    return out;
+  }
+  var prev=readBoard(), settleQueued=false;
+  function settle(){
+    settleQueued=false;
+    var cur=readBoard(), cells=board.children, kStagger=0, yStagger=0;
+    for(var i=0;i<cur.length;i++){
+      var p=prev[i]||{L:'',pending:false}, el=cells[i]; if(!el) continue;
+      var face=el.querySelector('.tileface'); if(!face) continue;
+      if(cur[i].L && !p.L){
+        if(cur[i].pending){ el.classList.remove('wd-pop-sm'); void el.offsetWidth; el.classList.add('wd-pop-sm'); }
+        else if(!reduced){
+          face.style.animationDelay=((cur[i].keeper?(kStagger++):(yStagger++))*75)+'ms';
+          el.classList.remove('wd-pop'); void el.offsetWidth; el.classList.add('wd-pop');
+        }
+      } else if(cur[i].L && p.pending && !cur[i].pending && !reduced){
+        el.classList.remove('wd-lock'); void el.offsetWidth; el.classList.add('wd-lock');
+      }
+    }
+    prev=cur;
+    paintPreview();
+  }
+  new MutationObserver(function(){ if(!settleQueued){ settleQueued=true; requestAnimationFrame(settle); } })
+    .observe(board,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
+
+  /* ---------- score celebration (Spelling Bee praise tiers + Wordscapes burst) ---------- */
+  function praiseFor(pts,bingo){
+    if(bingo) return '\uD83C\uDF89 BINGO! Full rack!';
+    if(pts>=50) return '\uD83C\uDF1F Legendary!';
+    if(pts>=38) return '\u2728 Splendid!';
+    if(pts>=28) return '\uD83C\uDF38 Beautiful!';
+    if(pts>=20) return '\uD83C\uDF43 Lovely word!';
+    if(pts>=13) return 'Nice word!';
+    if(pts>=7) return 'Good word!';
+    return 'Played!';
+  }
+  var PETAL_COLORS=['#f7a8c4','#ffd166','#8fce7f','#eda92e','#fff3b0'];
+  function burst(x,y,n){
+    if(reduced) return;
+    for(var i=0;i<n;i++){
+      var s=document.createElement('span'); s.className='wd-petal';
+      var ang=Math.random()*Math.PI*2, dist=44+Math.random()*86;
+      s.style.left=x+'px'; s.style.top=y+'px';
+      s.style.background=PETAL_COLORS[i%PETAL_COLORS.length];
+      s.style.setProperty('--dx',Math.round(Math.cos(ang)*dist)+'px');
+      s.style.setProperty('--dy',Math.round(Math.sin(ang)*dist-26)+'px');
+      s.style.setProperty('--rot',Math.round(Math.random()*340-170)+'deg');
+      document.body.appendChild(s);
+      (function(el){ setTimeout(function(){ el.remove(); },1000); })(s);
+    }
+  }
+  function celebrate(pts,bingo){
+    var rect=boardWrap.getBoundingClientRect();
+    var x=rect.left+rect.width/2, y=rect.top+rect.height*0.32;
+    var chip=document.createElement('div'); chip.className='wd-chip';
+    chip.style.left=x+'px'; chip.style.top=y+'px';
+    chip.innerHTML='<span class="wd-praise"></span><span class="wd-pts"></span>';
+    chip.querySelector('.wd-praise').textContent=praiseFor(pts,bingo);
+    chip.querySelector('.wd-pts').textContent='+'+pts+' points';
+    document.body.appendChild(chip);
+    setTimeout(function(){ chip.remove(); },1300);
+    burst(x,y, bingo?26 : pts>=30?18 : pts>=15?12 : 8);
+    if(bingo){
+      var b=document.createElement('div'); b.className='wd-bingo'; b.textContent='\uD83C\uDF89 BINGO +50';
+      document.body.appendChild(b); setTimeout(function(){ b.remove(); },2350);
+      vibrate([25,40,25]);
+    } else vibrate(18);
+  }
+  var lastMsg='';
+  new MutationObserver(function(){
+    var txt=msgEl.textContent||''; if(txt===lastMsg) return; lastMsg=txt;
+    if(txt.charAt(0)!=='\u2713') return;
+    var m=/(\d+) points/.exec(txt); if(!m) return;
+    celebrate(parseInt(m[1],10), txt.indexOf('BINGO')>=0);
+  }).observe(msgEl,{childList:true,characterData:true,subtree:true});
+
+  paintPreview();
+}catch(e){} })();
+</script>
+
 </body>
 </html>
