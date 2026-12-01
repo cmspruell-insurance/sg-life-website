@@ -163,6 +163,14 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
 @keyframes fbTwinkle{from{opacity:.22}to{opacity:.55}}
 @media (prefers-reduced-motion:reduce){#overlay::before{animation:none;opacity:.3}}
 </style>
+<style id="wa-style">
+/* WAVE A — Duo checklist (A8) + combo pop */
+.sg-storebtn{display:none !important}
+body{min-height:100dvh}
+.wa-combo-pop{position:fixed;left:50%;top:26%;transform:translate(-50%,-50%) scale(.6);z-index:7000;pointer-events:none;font-weight:900;font-size:38px;color:#ffe66d;text-shadow:0 0 16px rgba(255,230,109,.95),0 0 34px rgba(120,200,255,.7),0 3px 8px rgba(0,0,0,.6);opacity:0;transition:transform .16s ease-out,opacity .16s ease-out;white-space:nowrap}
+.wa-combo-pop.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+@media (prefers-reduced-motion: reduce){.wa-combo-pop{transition:none}}
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -3064,6 +3072,56 @@ window.FBKit=(function(){
   var mo=new MutationObserver(function(){wire();});
   mo.observe(document.documentElement,{childList:true,subtree:true});
   setTimeout(function(){mo.disconnect();},20000);
+}catch(e){}})();
+</script>
+<script id="wa-script">
+/* WAVE A — pause-menu Store entry, results share card (F1), coin-chain combo display (display only; scoring untouched) */
+(function(){try{
+  function shareText(t){
+    if(window.FBKit && FBKit.shareText){ FBKit.shareText(t); return; }
+    var p={title:document.title,text:t,url:location.href};
+    if(navigator.share){ navigator.share(p).catch(function(){}); return; }
+    if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(t+' '+location.href).catch(function(){}); }
+  }
+  var card=document.getElementById('overlayCard');
+  function decorate(){
+    if(!card) return;
+    var txt=card.textContent||'';
+    if(/Game over|clear!/.test(txt) && !card.querySelector('.wa-share-btn')){
+      var b=document.createElement('button');
+      b.type='button'; b.className='btn primary wa-share-btn'; b.textContent='\uD83D\uDCE4 Share result';
+      b.style.cssText='min-height:48px;padding:10px 22px';
+      b.addEventListener('click',function(){
+        var h=card.querySelector('h2'); var ps=card.querySelectorAll('p'); var line='';
+        for(var i=0;i<ps.length;i++){ if(/Score/.test(ps[i].textContent)){ line=ps[i].textContent.trim().replace(/\s+/g,' '); break; } }
+        shareText((h?h.textContent.trim():'Nova Jump')+(line?' \u00B7 '+line:''));
+      });
+      var p=document.createElement('p'); p.appendChild(b); card.appendChild(p);
+    }
+    if(/Paused/.test(txt) && !card.querySelector('.wa-store-btn')){
+      var sb=document.createElement('button');
+      sb.type='button'; sb.className='btn wa-store-btn'; sb.textContent='\uD83D\uDED2 Store';
+      sb.style.cssText='min-height:48px;padding:10px 22px';
+      sb.addEventListener('click',function(){ var sbtn=document.querySelector('.sg-storebtn'); if(sbtn) sbtn.click(); });
+      var p2=document.createElement('p'); p2.appendChild(sb); card.appendChild(p2);
+    }
+  }
+  if(card){ new MutationObserver(decorate).observe(card,{childList:true,subtree:true}); decorate(); }
+  var pop=document.createElement('div'); pop.className='wa-combo-pop'; pop.setAttribute('aria-hidden','true'); document.body.appendChild(pop);
+  var coins=document.getElementById('hudCoins');
+  var lastVal=null, chain=0, lastT=0, hideTimer=null;
+  function coinTick(){
+    var v=parseInt(coins.textContent,10); if(isNaN(v)) return;
+    var now=Date.now();
+    if(lastVal!==null && v>lastVal){
+      chain=(now-lastT<=2500)?chain+(v-lastVal):(v-lastVal);
+      lastT=now;
+      if(chain>=2){ pop.textContent='\uD83E\uDE99 COIN CHAIN \u00D7'+chain; pop.classList.add('on');
+        clearTimeout(hideTimer); hideTimer=setTimeout(function(){ pop.classList.remove('on'); chain=0; },2600); }
+    }
+    lastVal=v;
+  }
+  if(coins){ new MutationObserver(coinTick).observe(coins,{childList:true,characterData:true,subtree:true}); }
 }catch(e){}})();
 </script>
 </body>
