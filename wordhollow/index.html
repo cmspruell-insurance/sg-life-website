@@ -254,6 +254,33 @@ body.mode-night #rack{background-image:var(--paper-noise), linear-gradient(165de
 @keyframes gfxGloss{0%,55%{left:-65%;}88%,100%{left:135%;}}
 @media (prefers-reduced-motion: reduce){ .start-card::after{animation:none;} }
 </style>
+<style id="fb-kit-style">
+/* ===== FB UI KIT v1 (playbook pilot) ===== */
+:root{--fb-accent:#eda92e;--fb-on-accent:#2a1c02;
+--fb-motion:180ms cubic-bezier(.2,.9,.25,1.2);--fb-motion-slow:280ms cubic-bezier(.2,.9,.25,1)}
+.fb-press{transition:transform var(--fb-motion),filter var(--fb-motion)}
+.fb-press.fb-down{transform:scale(.96);filter:brightness(1.07)}
+.fb-live{outline:3px solid var(--fb-accent)!important;outline-offset:2px;filter:brightness(1.14)}
+.fb-pbar{height:10px;border-radius:99px;background:rgba(127,127,127,.28);overflow:hidden}
+.fb-pbar>i{display:block;height:100%;width:0;border-radius:99px;background:var(--fb-accent);transition:width var(--fb-motion-slow)}
+.fb-ring{--fb-ring-pct:0;position:relative;width:56px;height:56px;border-radius:50%;flex:none;background:conic-gradient(var(--fb-accent) calc(var(--fb-ring-pct)*1%),rgba(127,127,127,.28) 0)}
+.fb-ring::after{content:attr(data-fb-ring-label);position:absolute;inset:5px;border-radius:50%;background:rgba(20,16,8,.88);color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;text-align:center;line-height:1.1}
+.fb-goalbox{margin:14px 0;text-align:left}
+.fb-goal-q{font-weight:800;margin:0 0 8px}
+.fb-goal-row{display:flex;gap:8px;flex-wrap:wrap}
+.fb-goal{flex:1 1 140px;padding:12px 14px;border-radius:16px;cursor:pointer;border:2px solid rgba(127,127,127,.4);background:transparent;color:inherit;font:inherit;font-weight:700;text-align:left;transition:transform var(--fb-motion),border-color var(--fb-motion)}
+.fb-goal[aria-pressed="true"]{border-color:var(--fb-accent)}
+.fb-goal small{display:block;font-weight:500;opacity:.75;margin-top:2px}
+@media (prefers-reduced-motion:reduce){.fb-press{transition:none}.fb-press.fb-down{transform:none}}
+
+/* Pattern 4/8 — goal box + today ring inside the start gate */
+#fbGoalBox{background:rgba(255,250,240,.65);border-radius:16px;padding:12px 14px}
+.fb-today{display:flex;gap:12px;align-items:center;margin-top:12px;text-align:left}
+.fb-today .fb-pbar{flex:1}
+#fbSessionWrap{max-width:640px;margin:10px auto 0;padding:0 12px}
+#fbSessionWrap .fb-sess-label{font-size:.85rem;font-weight:700;opacity:.85;display:flex;justify-content:space-between;margin-bottom:4px}
+#fbShareResult{margin-top:10px}
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -1929,6 +1956,95 @@ renderBlooms();
   window.__pcOpenMenu = openMenu; window.__pcCloseMenu = closeMenu;
 })();
 
+</script>
+<script id="fb-kit-script">
+/* ===== FB UI KIT v1 helpers (inlined from ui-kit/fb-ui-kit.js) ===== */
+window.FBKit=(function(){
+  function pressFeedback(sel){document.querySelectorAll(sel).forEach(function(el){
+    if(el.dataset.fbPress)return;el.dataset.fbPress='1';el.classList.add('fb-press');
+    el.addEventListener('pointerdown',function(){el.classList.add('fb-down')},{passive:true});
+    ['pointerup','pointerleave','pointercancel'].forEach(function(ev){el.addEventListener(ev,function(){el.classList.remove('fb-down')},{passive:true});});});}
+  function liveGlow(el){if(!el||el.dataset.fbGlow)return;el.dataset.fbGlow='1';
+    var on=function(){el.classList.add('fb-live')},off=function(){el.classList.remove('fb-live')};
+    el.addEventListener('pointerdown',on,{passive:true});el.addEventListener('touchstart',on,{passive:true});
+    ['pointerup','pointerleave','pointercancel','touchend','touchcancel'].forEach(function(ev){el.addEventListener(ev,off,{passive:true});});}
+  function store(key){var d={};try{d=JSON.parse(localStorage.getItem(key)||'{}')||{}}catch(e){}
+    return{get:function(){return d},set:function(p){for(var k in p)d[k]=p[k];try{localStorage.setItem(key,JSON.stringify(d))}catch(e){}}}};
+  function todayKey(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+  function shareText(text){var p={title:document.title,text:text,url:location.href};
+    if(navigator.share){navigator.share(p).catch(function(){});return'native';}
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text+' '+p.url).catch(function(){});return'copied';}
+    return'unavailable';}
+  return{pressFeedback:pressFeedback,liveGlow:liveGlow,store:store,todayKey:todayKey,shareText:shareText};
+})();
+
+/* Word Duel pilot — Patterns 4, 8, 15 (kit state in its own key only) */
+(function(){try{
+  FBKit.pressFeedback('.btn');
+  var S=FBKit.store('wordduel.fbkit.v1');
+  var d=S.get(); if(d.date!==FBKit.todayKey()){d={date:FBKit.todayKey(),words:0,goal:d.goal||'solo'};S.set(d);}
+  var GOAL_WORDS=5, sessionWords=0;
+  /* Pattern 4 — goal-first setup in the start gate; the answer changes the game */
+  var startBtn=document.getElementById('startBtn');
+  if(startBtn&&!document.getElementById('fbGoalBox')){
+    var box=document.createElement('div');box.className='fb-goalbox';box.id='fbGoalBox';
+    box.innerHTML='<p class="fb-goal-q">What\u2019s today\u2019s set?</p>'+
+      '<div class="fb-goal-row">'+
+      '<button type="button" class="fb-goal" id="fbGoalSolo" aria-pressed="'+(d.goal!=='duel')+'">\uD83C\uDFAF Solo Set<small>Outscore the Keeper, at your pace</small></button>'+
+      '<button type="button" class="fb-goal" id="fbGoalDuel" aria-pressed="'+(d.goal==='duel')+'">\u2694\uFE0F Duel a Friend<small>Finish the set, then send your card</small></button></div>'+
+      '<div class="fb-today"><div class="fb-ring" id="fbTodayRing" data-fb-ring-label="0/'+GOAL_WORDS+'"></div>'+
+      '<div style="flex:1"><b>Today\u2019s words</b><div class="fb-pbar" style="margin-top:6px"><i id="fbTodayBar"></i></div>'+
+      '<small id="fbTodayNote"></small></div></div>';
+    startBtn.parentNode.insertBefore(box,startBtn);
+    function paintGoal(){var g=S.get().goal||'solo';
+      document.getElementById('fbGoalSolo').setAttribute('aria-pressed',g!=='duel');
+      document.getElementById('fbGoalDuel').setAttribute('aria-pressed',g==='duel');}
+    function paintToday(){var t=S.get();var w=t.words||0;
+      var ring=document.getElementById('fbTodayRing'),bar=document.getElementById('fbTodayBar'),note=document.getElementById('fbTodayNote');
+      if(ring){ring.style.setProperty('--fb-ring-pct',Math.round(100*Math.min(1,w/GOAL_WORDS)));ring.setAttribute('data-fb-ring-label',w+'/'+GOAL_WORDS);}
+      if(bar)bar.style.width=(100*Math.min(1,w/GOAL_WORDS))+'%';
+      if(note)note.textContent=w>=GOAL_WORDS?'Ring full \u2014 today\u2019s set is in the Hollow. \uD83C\uDF38':(GOAL_WORDS-w)+' more word'+(GOAL_WORDS-w===1?'':'s')+' fills today\u2019s ring.';}
+    document.getElementById('fbGoalSolo').addEventListener('click',function(){S.set({goal:'solo'});paintGoal();});
+    document.getElementById('fbGoalDuel').addEventListener('click',function(){S.set({goal:'duel'});paintGoal();});
+    paintGoal();paintToday();
+    /* the chosen goal visibly rewrites the game's own goal line on start */
+    startBtn.addEventListener('click',function(){
+      var gl=document.getElementById('goalLine');if(!gl)return;
+      gl.textContent=(S.get().goal==='duel')
+        ?'Your goal today: Duel a Friend \u2014 finish the set, then send your result card from Share.'
+        :'Your goal today: Solo Set \u2014 outscore the Hollow Keeper, one word at a time.';});
+    window.__fbPaintToday=paintToday;
+  }
+  /* Pattern 8 — session progress: a slim bar above the board, filled per word played */
+  var boardWrap=document.getElementById('boardWrap'),scoreYou=document.getElementById('scoreYou');
+  if(boardWrap&&scoreYou&&!document.getElementById('fbSessionWrap')){
+    var wrap=document.createElement('div');wrap.id='fbSessionWrap';
+    wrap.innerHTML='<div class="fb-sess-label"><span>This match \u2014 words played</span><span id="fbSessCount">0</span></div><div class="fb-pbar"><i id="fbSessBar"></i></div>';
+    boardWrap.parentNode.insertBefore(wrap,boardWrap);
+    var lastScore=scoreYou.textContent;
+    new MutationObserver(function(){
+      var now=scoreYou.textContent;if(now===lastScore)return;lastScore=now;
+      sessionWords++;var t=S.get();S.set({words:(t.words||0)+1});
+      var c=document.getElementById('fbSessCount'),b=document.getElementById('fbSessBar');
+      if(c)c.textContent=sessionWords;if(b)b.style.width=Math.min(100,sessionWords*10)+'%';
+      if(window.__fbPaintToday)window.__fbPaintToday();
+    }).observe(scoreYou,{childList:true,characterData:true,subtree:true});
+  }
+  /* Pattern 15 — the Daily Set result card: spoiler-free, built to be sent */
+  var panel=document.getElementById('sharePanel');
+  if(panel&&!document.getElementById('fbShareResult')){
+    var btn=document.createElement('button');btn.type='button';btn.className='btn primary';btn.id='fbShareResult';
+    btn.textContent='\uD83C\uDFB4 Share today\u2019s result (spoiler-free)';
+    var note=document.createElement('p');note.id='fbShareResultNote';note.style.cssText='font-size:.85rem;opacity:.8;margin:6px 0 0';
+    panel.appendChild(btn);panel.appendChild(note);
+    btn.addEventListener('click',function(){
+      var t=S.get();var w=t.words||0;
+      var grid='';for(var i=0;i<Math.min(w,10);i++)grid+='\uD83D\uDFE9';for(var j=w;j<5&&j<10;j++)grid+='\u2B1C';
+      var txt='Word Duel \u2014 Daily Set \uD83C\uDF38\n'+grid+'\nWords today: '+w+' \u00B7 Goal: '+((t.goal==='duel')?'Duel a Friend':'Solo Set')+'\nThink you can outscore the Hollow Keeper?';
+      var r=FBKit.shareText(txt);
+      note.textContent=(r==='copied')?'Copied \u2014 paste it anywhere to send your card.':(r==='native')?'':'Sharing isn\u2019t available here \u2014 copy the game link above instead.';});
+  }
+}catch(e){}})();
 </script>
 </body>
 </html>

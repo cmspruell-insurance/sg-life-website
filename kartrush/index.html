@@ -139,6 +139,35 @@ select{background:linear-gradient(180deg,#131a3d,#0e1430);border-top:1px solid r
 #teachToast{box-shadow:0 8px 22px rgba(0,0,0,.5),0 0 14px rgba(255,209,102,.2)}
 #ttBig{border-top:1px solid rgba(255,255,255,.16);box-shadow:0 4px 12px rgba(0,0,0,.35)}
 </style>
+<style id="fb-kit-style">
+/* ===== FB UI KIT v1 (playbook pilot) ===== */
+:root{--fb-accent:#ffd166;--fb-on-accent:#23200a;
+--fb-motion:180ms cubic-bezier(.2,.9,.25,1.2);--fb-motion-slow:280ms cubic-bezier(.2,.9,.25,1)}
+.fb-press{transition:transform var(--fb-motion),filter var(--fb-motion)}
+.fb-press.fb-down{transform:scale(.96);filter:brightness(1.07)}
+.fb-live{outline:3px solid var(--fb-accent)!important;outline-offset:2px;filter:brightness(1.14)}
+.fb-pbar{height:10px;border-radius:99px;background:rgba(127,127,127,.28);overflow:hidden}
+.fb-pbar>i{display:block;height:100%;width:0;border-radius:99px;background:var(--fb-accent);transition:width var(--fb-motion-slow)}
+.fb-ring{--fb-ring-pct:0;position:relative;width:56px;height:56px;border-radius:50%;flex:none;background:conic-gradient(var(--fb-accent) calc(var(--fb-ring-pct)*1%),rgba(127,127,127,.28) 0)}
+.fb-ring::after{content:attr(data-fb-ring-label);position:absolute;inset:5px;border-radius:50%;background:rgba(20,16,8,.88);color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;text-align:center;line-height:1.1}
+.fb-goalbox{margin:14px 0;text-align:left}
+.fb-goal-q{font-weight:800;margin:0 0 8px}
+.fb-goal-row{display:flex;gap:8px;flex-wrap:wrap}
+.fb-goal{flex:1 1 140px;padding:12px 14px;border-radius:16px;cursor:pointer;border:2px solid rgba(127,127,127,.4);background:transparent;color:inherit;font:inherit;font-weight:700;text-align:left;transition:transform var(--fb-motion),border-color var(--fb-motion)}
+.fb-goal[aria-pressed="true"]{border-color:var(--fb-accent)}
+.fb-goal small{display:block;font-weight:500;opacity:.75;margin-top:2px}
+@media (prefers-reduced-motion:reduce){.fb-press{transition:none}.fb-press.fb-down{transform:none}}
+
+/* Pattern 2 — hero START: full-width, >=64px, bottom-anchored in its card */
+#bigStart{min-height:64px;width:100%;font-size:1.3rem;border-radius:999px;position:sticky;bottom:12px;z-index:60}
+#vehStartPopBtn{min-height:64px;width:100%;font-size:1.25rem;border-radius:999px}
+#startBtn{min-height:56px;border-radius:999px;padding-left:26px;padding-right:26px}
+/* Pattern 1 — chrome vanishes in play: menu row hides while racing */
+body.fb-inplay .controls{display:none!important}
+/* Pattern 17 — visible steer twins beside the wheel */
+.fb-steer-row{display:flex;gap:10px;justify-content:center;margin-top:8px}
+.fb-steer{width:64px;height:56px;border-radius:16px;border:3px solid rgba(255,255,255,.4);background:rgba(8,10,22,.55);color:#fff;font-size:24px;font-weight:900;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -2876,6 +2905,60 @@ renderCupSummary();
 })();
 
 fitCanvas();
+</script>
+<script id="fb-kit-script">
+/* ===== FB UI KIT v1 helpers (inlined from ui-kit/fb-ui-kit.js) ===== */
+window.FBKit=(function(){
+  function pressFeedback(sel){document.querySelectorAll(sel).forEach(function(el){
+    if(el.dataset.fbPress)return;el.dataset.fbPress='1';el.classList.add('fb-press');
+    el.addEventListener('pointerdown',function(){el.classList.add('fb-down')},{passive:true});
+    ['pointerup','pointerleave','pointercancel'].forEach(function(ev){el.addEventListener(ev,function(){el.classList.remove('fb-down')},{passive:true});});});}
+  function liveGlow(el){if(!el||el.dataset.fbGlow)return;el.dataset.fbGlow='1';
+    var on=function(){el.classList.add('fb-live')},off=function(){el.classList.remove('fb-live')};
+    el.addEventListener('pointerdown',on,{passive:true});el.addEventListener('touchstart',on,{passive:true});
+    ['pointerup','pointerleave','pointercancel','touchend','touchcancel'].forEach(function(ev){el.addEventListener(ev,off,{passive:true});});}
+  function store(key){var d={};try{d=JSON.parse(localStorage.getItem(key)||'{}')||{}}catch(e){}
+    return{get:function(){return d},set:function(p){for(var k in p)d[k]=p[k];try{localStorage.setItem(key,JSON.stringify(d))}catch(e){}}}};
+  function todayKey(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+  function shareText(text){var p={title:document.title,text:text,url:location.href};
+    if(navigator.share){navigator.share(p).catch(function(){});return'native';}
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text+' '+p.url).catch(function(){});return'copied';}
+    return'unavailable';}
+  return{pressFeedback:pressFeedback,liveGlow:liveGlow,store:store,todayKey:todayKey,shareText:shareText};
+})();
+
+/* Drift Rush pilot — Patterns 1, 2, 7, 17 (additive listeners only) */
+(function(){try{
+  FBKit.pressFeedback('.btn,.pbtn');
+  /* Pattern 7 — pedals + wheel glow the whole time they are held */
+  ['tGas','tBrake','tItem','wheel','boostBtn'].forEach(function(id){FBKit.liveGlow(document.getElementById(id));});
+  /* Pattern 17 — visible ◀ ▶ twins for steering: they drive the game's own
+     keyboard handler (ArrowLeft/ArrowRight), so the wheel is never the only road */
+  var zone=document.querySelector('#touchBar .wheelZone');
+  if(zone&&!document.getElementById('fbSteerRow')){
+    var row=document.createElement('div');row.className='fb-steer-row';row.id='fbSteerRow';
+    function keyBtn(label,key,name){
+      var b=document.createElement('button');b.type='button';b.className='fb-steer';b.textContent=label;b.setAttribute('aria-label',name);
+      function dn(e){e.preventDefault();b.classList.add('fb-live');
+        window.dispatchEvent(new KeyboardEvent('keydown',{key:key,bubbles:true}));
+        document.dispatchEvent(new KeyboardEvent('keydown',{key:key,bubbles:true}));}
+      function up(){b.classList.remove('fb-live');
+        window.dispatchEvent(new KeyboardEvent('keyup',{key:key,bubbles:true}));
+        document.dispatchEvent(new KeyboardEvent('keyup',{key:key,bubbles:true}));}
+      b.addEventListener('pointerdown',dn);['pointerup','pointerleave','pointercancel'].forEach(function(ev){b.addEventListener(ev,up);});
+      b.addEventListener('touchstart',dn,{passive:false});['touchend','touchcancel'].forEach(function(ev){b.addEventListener(ev,up);});
+      return b;}
+    row.appendChild(keyBtn('◀','ArrowLeft','Steer left'));
+    row.appendChild(keyBtn('▶','ArrowRight','Steer right'));
+    zone.appendChild(row);
+  }
+  /* Pattern 1 — while the start overlay is gone (race running), tag the body
+     so the menu chrome row hides and the race owns the screen */
+  var ov=document.getElementById('startOverlay');
+  function sync(){if(!ov)return;var hidden=ov.hidden||window.getComputedStyle(ov).display==='none';
+    document.body.classList.toggle('fb-inplay',!!hidden);}
+  if(ov){new MutationObserver(sync).observe(ov,{attributes:true,attributeFilter:['hidden','style','class']});sync();setInterval(sync,600);}
+}catch(e){}})();
 </script>
 </body>
 </html>
