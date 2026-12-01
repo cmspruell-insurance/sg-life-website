@@ -100,6 +100,7 @@
   #flashMsg{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font-size:2rem;font-weight:900;color:var(--accent);text-shadow:0 3px 14px rgba(0,0,0,.7);pointer-events:none;z-index:4;opacity:0;transition:opacity .18s;}
   #teachToast{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:6;pointer-events:none;background:rgba(5,6,18,.88);color:#fff;font-weight:800;font-size:15px;padding:8px 16px;border-radius:999px;border:2px solid var(--accent);box-shadow:0 6px 20px rgba(0,0,0,.45);white-space:nowrap;}
   #teachToast[hidden]{display:none;}
+  .week-banner{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:.92rem;}
   #fxHud{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:6;pointer-events:none;background:rgba(5,6,18,.85);color:#fff;font-weight:800;font-size:14px;padding:6px 14px;border-radius:999px;border:2px solid #7ee8fa;box-shadow:0 6px 20px rgba(0,0,0,.45);white-space:nowrap;}
 </style>
 /* PLAYCHROME */
@@ -228,6 +229,7 @@ canvas#game{box-shadow:0 0 0 2px var(--line), inset 0 0 0 1px rgba(255,255,255,.
     <button type="button" class="btn" id="shopBtn">⬆ Shop</button>
     <button type="button" class="btn" id="frenzyBtn">🔥 Frenzy ⭐</button>
     <button type="button" class="btn" id="achBtn">🏆 Awards</button>
+    <button type="button" class="btn" id="weekBtn">🌀 Weeks</button>
     <button type="button" class="btn" id="muteBtn">🔊 Sound</button>
   </div>
 
@@ -240,6 +242,7 @@ canvas#game{box-shadow:0 0 0 2px var(--line), inset 0 0 0 1px rgba(255,255,255,.
     <p>😱 <b>Daring bonus:</b> slip past a hunting Gloomie within about a tile — without touching it — for +25. Each Gloomie only pays out once every few seconds, so keep moving!</p>
     <p>🔥 <b>Frenzy mode</b> (⭐ part of the Full Game unlock — everything else in Maze Muncher is free): one endless maze that swaps every 90 seconds while the speed keeps rising — chase your own Frenzy best. Watch <b>Ditto</b>: he flips between chasing you and chasing your mirror image, and pulses just before he switches.</p>
     <p>🍓 A <b>prize</b> pops up mid-maze after 70, 120 and 170 munches — grab it fast for bonus points. It grows with your level: Star Berries early on, then a 💎 Gem, 👑 Crown, 🏆 Trophy and 🌟 Star Crown worth up to 5,000. Every point you score is also <b>Munch</b> in your bank, and your bank <b>never resets</b>.</p>
+    <p>🌀 <b>Maze Weeks:</b> one rotating rule every week, the same for everyone — 🍓 <b>Fruit Week</b> doubles prize values, ⚡ <b>Speed Week</b> makes the Gloomies 10% faster but pays +25% on every point, and 🌟 <b>Glow Week</b> lights the maze neon and stretches every power-up by 2 seconds. Clear any level while a flag is live to earn its badge forever — see the 🌀 Weeks panel.</p>
     <p>🎁 <b>Power-ups</b> appear on the same tile every so often — grab one before it fades: ❄ <b>Freeze</b> holds every Gloomy perfectly still for 3.5 seconds (your fright time waits, too — frozen seconds never eat it), ⚡ <b>Speed</b> makes you 30% faster for 6 seconds, 🛡 <b>Shield</b> sends the next Gloomy that touches you home as eyes instead of costing a life, 💣 <b>Bomb</b> sends every Gloomy within 4 tiles home for +200 each, and ✖2 <b>Double</b> doubles every point you score for 10 seconds. Power-ups are free in-game events — never bought, never sold.</p>
     <button type="button" class="btn" id="howClose">Close</button>
   </div>
@@ -269,6 +272,13 @@ canvas#game{box-shadow:0 0 0 2px var(--line), inset 0 0 0 1px rgba(255,255,255,.
     <div id="shopPacks"></div>
     <p class="save-note" id="packNote"></p>
     <button type="button" class="btn" id="shopClose" style="margin-top:12px;">Close shop</button>
+  </div>
+
+  <div class="panel" id="weekPanel" hidden>
+    <h3>🌀 Maze Weeks</h3>
+    <p>Every week brings <b>one rotating rule</b> — the same week for everyone. <b>Clear any level</b> while a flag is live to earn its badge, forever.</p>
+    <div id="weekList"></div>
+    <button type="button" class="btn" id="weekClose" style="margin-top:12px;">Close</button>
   </div>
 
   <div class="panel" id="achPanel" hidden>
@@ -831,6 +841,47 @@ function elroyStage(dotsLeftNow, dotsTotalNow){
   return 0;
 }
 function elroySpeedMult(stage){ return ELROY_MULTS[stage] || 1; }
+/* ---------- Maze Weeks: one rotating weekly rule, seeded by ISO week so
+   everyone plays the same week. week % 3 picks the flag:
+     0 = Fruit Week, 1 = Speed Week, 2 = Glow Week.
+   Modifiers NEVER pay less than the base game: Fruit and Glow are pure
+   bonus; Speed is the stated trade (Gloomies 10% faster, ALL score +25%). */
+var WEEK_FLAGS = [
+  { id: 'fruit', icon: '\uD83C\uDF53', name: 'Fruit Week', rule: 'Prize values are doubled this week \u2014 grab every prize that pops up!' },
+  { id: 'speed', icon: '\u26A1', name: 'Speed Week', rule: 'The Gloomies move 10% faster this week \u2014 but every point you score pays +25%. Harder, and richer.' },
+  { id: 'glow',  icon: '\uD83C\uDF1F', name: 'Glow Week',  rule: 'The maze glows neon this week \u2014 and every power-up lasts 2 seconds longer.' }
+];
+function weekFlagById(id){ for (var i = 0; i < WEEK_FLAGS.length; i++) if (WEEK_FLAGS[i].id === id) return WEEK_FLAGS[i]; return WEEK_FLAGS[0]; }
+function isoWeekInfo(d){
+  var date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  var dayNum = (date.getUTCDay() + 6) % 7;               /* Mon = 0 .. Sun = 6 */
+  date.setUTCDate(date.getUTCDate() - dayNum + 3);       /* this week's Thursday */
+  var firstThu = new Date(Date.UTC(date.getUTCFullYear(), 0, 4));
+  var fDay = (firstThu.getUTCDay() + 6) % 7;
+  firstThu.setUTCDate(firstThu.getUTCDate() - fDay + 3); /* first Thursday of the ISO year */
+  var week = 1 + Math.round((date - firstThu) / (7 * 864e5));
+  return { year: date.getUTCFullYear(), week: week };
+}
+function weekFlagForWeek(week){ return WEEK_FLAGS[((week % 3) + 3) % 3]; }
+function weekFlagForDate(d){ return weekFlagForWeek(isoWeekInfo(d).week); }
+function weekScoreMult(flagId){ return flagId === 'speed' ? 1.25 : 1; }
+function weekPrizeMult(flagId){ return flagId === 'fruit' ? 2 : 1; }
+function weekGhostMult(flagId){ return flagId === 'speed' ? 1.10 : 1; }
+function weekPowerBonus(flagId){ return flagId === 'glow' ? 2 : 0; }
+function weekPrizePoints(basePoints, flagId){ return Math.round(basePoints * weekPrizeMult(flagId)); }
+/* Glow Week maze skin: a neon palette in the THEMES shape, swapped in by
+   draw() only while the Glow flag is live (goldenMaze still wins). */
+var GLOW_THEME = { name: 'Glow Week', bg: '#0a0618', wall: '#2b1052', stroke: '#00ffe7', dot: '#d8fff8' };
+/* Maze Weeks badge store (plain object, persisted by the caller under
+   mazemuncher.weeks.v1): clearing any level while a flag is live earns
+   that flag's badge, once, forever. Returns true only when newly earned. */
+function weekBadgeAward(store, flagId, dateStr, weekKey){
+  if (!store || typeof store !== 'object' || !flagId) return false;
+  if (!store.badges || typeof store.badges !== 'object') store.badges = {};
+  if (store.badges[flagId]) return false;
+  store.badges[flagId] = { date: dateStr, week: weekKey };
+  return true;
+}
 /* PURE-LOGIC-END */
 
 var SAVE_KEY = 'mazemuncher-save-v1';
@@ -869,6 +920,21 @@ var save = loadSave();
 var meta = save.meta;
 function persist(){ try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
 function owned(id){ return !!meta.owned[id]; }
+/* ---------- Maze Weeks runtime: badge store mazemuncher.weeks.v1 ---------- */
+var WEEKS_KEY = 'mazemuncher.weeks.v1';
+function loadWeeks(){
+  var w = null;
+  try { w = JSON.parse(localStorage.getItem(WEEKS_KEY) || 'null'); } catch (e) {}
+  if (!w || typeof w !== 'object') w = { badges: {} };
+  if (!w.badges || typeof w.badges !== 'object') w.badges = {};
+  return w;
+}
+var weeksStore = loadWeeks();
+function saveWeeks(){ try { localStorage.setItem(WEEKS_KEY, JSON.stringify(weeksStore)); } catch (e) {} }
+function currentWeekInfo(){ return isoWeekInfo(new Date()); }
+function currentWeekFlag(){ return weekFlagForDate(new Date()); }
+function weekFlagId(){ return currentWeekFlag().id; }
+function todayStr(){ var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function levelInfo(lifetime){
   var lvl = 1, acc = 0, need = 1000;
   while (lifetime >= acc + need){ acc += need; lvl++; need = 1000 + (lvl - 1) * 750; }
@@ -974,7 +1040,7 @@ function prizeForLevel(lv){
   var top = PRIZES[PRIZES.length - 1];
   return { name: top.name, icon: top.icon, color: top.color, points: top.points + (lv - PRIZES.length) * 500, grand: true };
 }
-function berryPoints(){ return prizeForLevel(level).points; }
+function berryPoints(){ return weekPrizePoints(prizeForLevel(level).points, weekFlagId()); }
 
 /* ---------- fx: particles + popups (pooled, capped) ---------- */
 var particles = [], popups = [];
@@ -991,6 +1057,7 @@ function popup(x, y, text, color){ popups.push({ x: x, y: y, text: text, color: 
 var flashEl = null;
 function flashMsg(t){ if (!flashEl) return; flashEl.textContent = t; flashEl.style.opacity = '1'; setTimeout(function(){ flashEl.style.opacity = '0'; }, 650); }
 function addScore(n, x, y){
+  if (weekFlagId() === 'speed') n = Math.round(n * weekScoreMult('speed')); /* ⚡ SPEED WEEK: every score +25% (the stated trade for faster Gloomies) */
   if (fx.double > 0) n *= 2; /* ✖2 DOUBLE power-up: every scored point doubles (dots, prizes, ghosts, daring) */
   score += n;
   meta.bank += n; meta.lifetime += n;
@@ -1010,6 +1077,21 @@ function unlockAch(id){
   var paid = tryUnlockAch(meta, id);
   if (paid){ persist(); refreshHud(); var a = achById(id); flashMsg('🏆 ' + (a ? a.name : 'Achievement') + ' +' + paid + ' Munch!'); say('🏆 Achievement: ' + (a ? a.name : id) + ' — +' + paid + ' Munch banked!'); if (window.SFX) SFX.jingle(); }
   return paid;
+}
+
+/* Maze Weeks: award the live flag's badge on a level clear — once per
+   flag, permanent in mazemuncher.weeks.v1, with a first-clear toast. */
+function awardWeekBadge(){
+  var f = currentWeekFlag(), wi = currentWeekInfo();
+  var wk = wi.year + '-W' + (wi.week < 10 ? '0' : '') + wi.week;
+  var isNew = weekBadgeAward(weeksStore, f.id, todayStr(), wk);
+  if (!isNew) return false;
+  saveWeeks();
+  popup(player.x, player.y - 1, '\uD83C\uDFC5 ' + f.name + ' BADGE!', '#ffd166');
+  flashMsg('\uD83C\uDFC5 Maze Week badge: ' + f.name + '!');
+  say('\uD83C\uDFC5 Maze Weeks badge earned: ' + f.name + ' (' + todayStr() + ') \u2014 saved in your Maze Weeks panel forever.');
+  if (window.SFX && SFX.jingle) SFX.jingle();
+  return true;
 }
 
 /* ---------- flow ---------- */
@@ -1281,7 +1363,7 @@ function elroyStageNow(g){
   if (curMode() !== 'chase') return 0;
   return elroyStage(dotsLeft, dotsTotal);
 }
-function ghostSpeed(g){
+function ghostSpeedBase(g){
   var t = tileOf(g);
   var inTunnel = t.ty === 9 && (t.tx < 5 || t.tx > 13);
   var base = 6.9 + (level - 1) * 0.3 + (gameMode === 'frenzy' ? frenzyRamp : 0);
@@ -1299,6 +1381,10 @@ function ghostSpeed(g){
   }
   return Math.min(base, playerSpeed() * 0.97);
 }
+/* ⚡ SPEED WEEK hook: every Gloomy speed (chase, fright, eyes, tunnel,
+   Elroy — the whole result of the base calculation) scales x1.10, and
+   only while the Speed flag is live. No AI, timing or cap rule changes. */
+function ghostSpeed(g){ return ghostSpeedBase(g) * weekGhostMult(weekFlagId()); }
 function playerSpeed(){
   var s = 7.4 + (level - 1) * 0.3 + (gameMode === 'frenzy' ? frenzyRamp * 0.9 : 0);
   if (frightTimer > 0) s *= 1.04;
@@ -1351,15 +1437,19 @@ function eatAt(tx, ty){
     if (!berry && !power){ berrySpawned[bi] = true; spawnBerry(); }
   }
   if (dotsLeft <= 0){
-    if (gameMode === 'frenzy'){ applyLayoutForLevel(); buildMaze(); berrySpawned = [false, false, false]; flashMsg('MAZE REFILLED!'); return; }
+    if (gameMode === 'frenzy'){ applyLayoutForLevel(); buildMaze(); berrySpawned = [false, false, false]; flashMsg('MAZE REFILLED!'); awardWeekBadge(); return; }
     var pb = perfectBonusFor(levelDeaths);
     if (pb){ bonusMunch(pb); unlockAch('firstPerfect'); flashMsg('⭐ PERFECT! +' + pb + ' Munch'); popup(player.x, player.y - 1, 'PERFECT!', '#37d67a'); }
-    state = 'levelclear'; clearTimer = 1.2; if (window.SFX){ if (SFX.ambientOff) SFX.ambientOff(); if (SFX.levelClear) SFX.levelClear(); else SFX.jingle(); } flashMsg(pb ? '⭐ PERFECT LEVEL!' : 'LEVEL CLEAR!');
+    state = 'levelclear'; clearTimer = 1.2; awardWeekBadge(); if (window.SFX){ if (SFX.ambientOff) SFX.ambientOff(); if (SFX.levelClear) SFX.levelClear(); else SFX.jingle(); } flashMsg(pb ? '⭐ PERFECT LEVEL!' : 'LEVEL CLEAR!');
   }
 }
 function spawnBerry(){
   var lv = gameMode === 'frenzy' ? frenzySwap + 1 : level;
-  var prize = prizeForLevel(lv);
+  var basePrize = prizeForLevel(lv);
+  /* 🍓 FRUIT WEEK hook: the prize's value doubles at spawn (prizes
+     only — dots and every other score stay base), so the popup, the
+     collected points and the score funnel all see the one doubled value. */
+  var prize = { name: basePrize.name, icon: basePrize.icon, color: basePrize.color, points: weekPrizePoints(basePrize.points, weekFlagId()), grand: basePrize.grand };
   berry = { x: BERRY_TILE.x + 0.5, y: BERRY_TILE.y + 0.5, t: 9.5, prize: prize };
   if (window.SFX && SFX.spawn) SFX.spawn();
   if (prize.grand) popup(berry.x, berry.y - 0.6, prize.icon + ' ' + prize.name.toUpperCase() + '! +' + prize.points, prize.color);
@@ -1385,9 +1475,9 @@ function collectPower(){
   if (teachActive === 'pu_' + type) teachDone();
   if (window.SFX && SFX.powerup) SFX.powerup(type);
   spawnParticles(player.x, player.y, def.color, 16, 3.4);
-  if (type === 'freeze'){ fx.freeze = 3.5; popup(player.x, player.y - 0.8, '❄ FROZEN!', def.color); }
-  else if (type === 'speed'){ fx.speed = 6; popup(player.x, player.y - 0.8, '⚡ SPEED!', def.color); }
-  else if (type === 'double'){ fx.double = 10; popup(player.x, player.y - 0.8, '✖2 DOUBLE!', def.color); }
+  if (type === 'freeze'){ fx.freeze = 3.5 + weekPowerBonus(weekFlagId()); /* 🌟 GLOW WEEK: +2s */ popup(player.x, player.y - 0.8, '❄ FROZEN!', def.color); }
+  else if (type === 'speed'){ fx.speed = 6 + weekPowerBonus(weekFlagId()); /* 🌟 GLOW WEEK: +2s */ popup(player.x, player.y - 0.8, '⚡ SPEED!', def.color); }
+  else if (type === 'double'){ fx.double = 10 + weekPowerBonus(weekFlagId()); /* 🌟 GLOW WEEK: +2s */ popup(player.x, player.y - 0.8, '✖2 DOUBLE!', def.color); }
   else if (type === 'shield'){ fx.shield = true; popup(player.x, player.y - 0.8, '🛡 SHIELD UP!', def.color); }
   else if (type === 'bomb'){
     var hit = 0;
@@ -1801,7 +1891,7 @@ function buildMazeCache(theme){
 }
 function draw(){
   if (!ctx) return;
-  var theme = owned('goldenMaze') ? THEMES[2] : themeForLevel(gameMode === 'frenzy' ? frenzySwap + 1 : level);
+  var theme = owned('goldenMaze') ? THEMES[2] : (weekFlagId() === 'glow' ? GLOW_THEME : themeForLevel(gameMode === 'frenzy' ? frenzySwap + 1 : level)); /* 🌟 GLOW WEEK skin */
   var cache = buildMazeCache(theme);
   ctx.clearRect(0, 0, cv.width, cv.height);
   ctx.save();
@@ -1817,7 +1907,7 @@ function draw(){
   ctx.fillStyle = shimmer; ctx.fillRect(0, 0, cv.width, cv.height);
   /* dots: warm glow dots with a pinpoint highlight; power pellets pulse
      with a radial core and a breathing halo ring */
-  var dotCol = owned('goldenMaze') ? '#fff3b0' : themeForLevel(gameMode === 'frenzy' ? frenzySwap + 1 : level).dot;
+  var dotCol = owned('goldenMaze') ? '#fff3b0' : theme.dot;
   for (var y2 = 0; y2 < MH; y2++) for (var x2 = 0; x2 < MW; x2++){
     var v = dots[y2] ? dots[y2][x2] : 0;
     if (!v) continue;
@@ -2366,16 +2456,34 @@ function refreshHud(){
   if ($('levelFill')) $('levelFill').style.width = Math.min(100, Math.round(li.into / li.need * 100)) + '%';
 }
 function hidePanels(except){
-  ['howPanel', 'shopPanel', 'achPanel'].forEach(function(id){ var el = $(id); if (el && id !== except) el.hidden = true; });
+  ['howPanel', 'shopPanel', 'achPanel', 'weekPanel'].forEach(function(id){ var el = $(id); if (el && id !== except) el.hidden = true; });
 }
 
 /* ---------- overlays ---------- */
 function showOverlay(html){ var o = $('bigOverlay'); $('ovCard').innerHTML = html; o.hidden = false; wireOverlay(); }
 function hideOverlay(){ $('bigOverlay').hidden = true; }
+function weekBannerHtml(){
+  var f = currentWeekFlag();
+  return '<p class="week-banner">🌀 Maze Week: <b>' + f.name + '</b> — ' + f.rule + '</p>';
+}
+function weekPanelHtml(){
+  var live = weekFlagId(), html = '';
+  WEEK_FLAGS.forEach(function(f){
+    var b = weeksStore.badges[f.id];
+    html += '<div class="shop-item"><div class="info"><div class="nm">' + f.icon + ' ' + f.name +
+      (f.id === live ? ' <span style="color:var(--ok)">· LIVE THIS WEEK</span>' : '') +
+      '</div><div class="ds">' + f.rule + '</div></div><div class="buy">' +
+      (b ? '<b>🏅 Earned<br>' + b.date + '</b>' : '<b>Not earned yet</b>') + '</div></div>';
+  });
+  return html;
+}
+function renderWeeks(){ var w = $('weekList'); if (w) w.innerHTML = weekPanelHtml(); }
 function startHtml(){
   return '<div style="font-size:2.6rem">🟡👻</div>' +
     '<h2>Maze Muncher</h2>' +
     '<p>Munch every dot to clear the maze — free to play.</p>' +
+    weekBannerHtml() +
+    '<details class="more-fold"><summary>🌀 Maze Weeks — all flags &amp; your badges</summary><div style="text-align:left;margin-top:8px;">' + weekPanelHtml() + '</div></details>' +
     '<button type="button" class="big-start" id="ovStart">▶ START</button>' +
     '<details class="more-fold"><summary>More — Frenzy mode</summary>' +
     '<button type="button" class="big-start" id="ovFrenzy" style="background:#ef476f;color:#fff;box-shadow:0 10px 26px rgba(239,71,111,.35);">🔥 FRENZY ⭐ Full Game</button></details>';
@@ -2568,6 +2676,8 @@ document.addEventListener('DOMContentLoaded', function(){
   $('shopClose').addEventListener('click', function(){ $('shopPanel').hidden = true; });
   if ($('frenzyBtn')) $('frenzyBtn').addEventListener('click', function(){ startFrenzy(); });
   if ($('achBtn')) $('achBtn').addEventListener('click', function(){ hidePanels('achPanel'); $('achPanel').hidden = false; renderAch(); $('achPanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
+  if ($('weekBtn')) $('weekBtn').addEventListener('click', function(){ hidePanels('weekPanel'); $('weekPanel').hidden = false; renderWeeks(); $('weekPanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
+  if ($('weekClose')) $('weekClose').addEventListener('click', function(){ $('weekPanel').hidden = true; });
   if ($('achClose')) $('achClose').addEventListener('click', function(){ $('achPanel').hidden = true; });
   if ($('muteBtn')) $('muteBtn').addEventListener('click', toggleMute);
   if ($('muteBtn2')) $('muteBtn2').addEventListener('click', toggleMute);
@@ -2633,6 +2743,16 @@ document.addEventListener('DOMContentLoaded', function(){
     refreshHold();
   });
   card.appendChild(storeB);
+  var weekB = document.createElement('button');
+  weekB.type = 'button'; weekB.className = 'pc-menu-btn'; weekB.id = 'pcWeekProxy';
+  weekB.textContent = '\uD83C\uDF00 Maze Weeks';
+  weekB.addEventListener('click', function(){
+    closeMenu();
+    var o = document.getElementById('weekBtn');
+    if (o) o.click();
+    refreshHold();
+  });
+  card.appendChild(weekB);
   menu.appendChild(card);
   document.body.appendChild(menu);
   
