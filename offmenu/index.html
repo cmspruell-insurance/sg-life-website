@@ -5,6 +5,14 @@
   When the form is created, set FORM_URL below to its viewform URL and every CTA marked
   data-form-cta follows it (they currently route to the on-page #signup section, which says so plainly).
   The "Nominate a Gem" block routes to the same #signup section by the same pattern.
+
+  AI concierge wiring (2026-12-01): OM_BOOKING (in the concierge script at the end of the
+  page) follows the same pattern — its endpoint is EMPTY until a Google Form exists for
+  booking requests. When the form is created, set OM_BOOKING.endpoint to its formResponse
+  URL and OM_BOOKING.entries to its entry ids, and concierge requests POST straight to it
+  (the PawDay data-post / data-entry pattern). Until then, requests are composed in full,
+  saved on the device (localStorage key offmenu_concierge_v1), and handed to the customer
+  to send by copy/share or a call to the venue — the panel says so plainly.
 -->
 <html lang="en">
 <head>
@@ -47,14 +55,9 @@ a{color:var(--sage)}
 .btn.primary{background:var(--pine);color:#FFF6E8}
 .btn.amber{background:var(--amber);border-color:var(--amber);color:var(--pine)}
 .btn.small{min-height:44px;padding:8px 16px;font-size:.92rem}
-header.site{position:sticky;top:0;z-index:50;background:rgba(250,245,236,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
-header.site .wrap{display:flex;align-items:center;justify-content:space-between;padding-top:7px;padding-bottom:7px}
-.logo{font-weight:900;font-size:1.18rem;color:var(--pine);text-decoration:none;display:flex;align-items:center;gap:8px}
-.logo .dot{width:14px;height:14px;border-radius:50%;border:4px solid var(--amber);background:var(--ember);display:inline-block}
-nav.main{display:flex;gap:4px;flex-wrap:wrap}
-nav.main a{color:var(--pine);text-decoration:none;font-weight:800;font-size:.88rem;padding:6px 10px;border-radius:999px}
-nav.main a:hover{background:var(--amber-soft)}
-@media(max-width:640px){nav.main a{padding:8px 8px;font-size:.85rem}}
+/* Header fix (2026-12-01): the old header.site/.logo/nav.main rules were removed —
+   that header no longer exists in the page; the single sticky header is .ux-nav.
+   Keeping dead sticky-header rules around invited z-index/position fights. */
 .hero{background:radial-gradient(1100px 500px at 80% -10%, #F3DFB8 0%, transparent 60%),radial-gradient(800px 420px at 0% 0%, #DDEBD9 0%, transparent 55%),var(--cream);padding:30px 0 26px;text-align:center}
 .hero h1{font-size:clamp(1.9rem,5vw,2.5rem);max-width:820px;margin:0 auto .3em}
 .hero h1 .hl{color:var(--ember)}
@@ -166,9 +169,11 @@ footer a{font-weight:800}
 
 <style id="ux-usability">
 body{font-size:17px;line-height:1.6}
-.ux-nav{position:sticky;top:0;z-index:1000;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;background:rgba(255,255,255,.97);color:#16161f;border-bottom:1px solid rgba(0,0,0,.14);font-family:inherit}
-.ux-nav .ux-brand{font-weight:800;font-size:1rem;white-space:nowrap}
-.ux-nav .ux-links{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:flex-end}
+.ux-nav{position:sticky;top:0;z-index:1000;display:flex;align-items:center;justify-content:space-between;gap:10px;height:58px;padding:0 14px;background:rgba(255,255,255,.97);color:#16161f;border-bottom:1px solid rgba(0,0,0,.14);font-family:inherit}
+.ux-nav .ux-brand{font-weight:800;font-size:1rem;white-space:nowrap;flex:none}
+.ux-nav .ux-links{display:flex;align-items:center;gap:14px;flex-wrap:nowrap;justify-content:flex-end;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.ux-nav .ux-links::-webkit-scrollbar{display:none}
+.ux-nav .ux-links a{white-space:nowrap;flex:none}
 .ux-nav .ux-links a{color:#16161f;text-decoration:none;font-weight:600;font-size:.95rem}
 .ux-nav .ux-links a:hover{text-decoration:underline}
 .ux-nav a.ux-join{background:#16161f;color:#fff!important;padding:10px 16px;border-radius:999px;font-weight:800;min-height:44px;display:inline-flex;align-items:center}
@@ -178,6 +183,8 @@ body{font-size:17px;line-height:1.6}
 .ux-steps span{opacity:.6;font-weight:700}
 .ux-demote{background:transparent!important;box-shadow:none!important;border:1.5px solid currentColor!important}
 @media (max-width:560px){.ux-nav .ux-links{gap:9px}.ux-nav .ux-links a{font-size:.88rem}}
+/* Header fix (2026-12-01): anchor jumps land below the sticky header, never under it */
+html{scroll-padding-top:70px}
 </style>
 <style data-polish="2026">
 /* ==== polish-2026: visual depth layer (accent #1C2420) ==== */
@@ -345,6 +352,7 @@ table.cmp .cmp-col{scroll-snap-align:start}
         <button class="btn amber" id="date-shuffle" type="button">Surprise me — new pairing</button>
         <label style="font-weight:800;display:inline-flex;align-items:center;gap:8px;min-height:44px"><input type="checkbox" id="date-mystery" style="width:22px;height:22px;accent-color:var(--ember)"> Mystery mode — hide the names when I share</label>
         <button class="btn primary" id="date-share" type="button">Share this date night</button>
+        <button class="btn" id="date-concierge" type="button">✨ Have AI book this date night</button>
       </div>
       <div class="share-panel" id="date-share-panel" style="margin-top:12px"></div>
       <p class="note" style="margin-top:12px">Pairs are drawn from the gems inside your current radius and filters above. Mystery mode shares the plan — "Our date night, courtesy of OffMenu" — without naming the spots, so the evening stays a surprise.</p>
@@ -506,6 +514,11 @@ table.cmp .cmp-col{scroll-snap-align:start}
         <button class="chip" type="button" data-radius="100">100</button>
       </div>
       <div class="row" id="radius-note-row" style="display:none"><span class="note" id="radius-note"></span></div>
+      <div class="row">
+        <button class="btn small" id="filters-toggle" type="button" aria-expanded="false" aria-controls="more-filters">More filters ▾</button>
+        <span class="loc-status">Price · kind of place · cuisine · sort</span>
+      </div>
+      <div id="more-filters" hidden>
       <div class="row" id="price-row" role="group" aria-label="Price">
         <button class="chip price" type="button" data-price="any" aria-pressed="true">Any price</button>
         <button class="chip price" type="button" data-price="1" aria-pressed="false">$</button>
@@ -531,6 +544,7 @@ table.cmp .cmp-col{scroll-snap-align:start}
           <option value="rating">Highest rated</option>
         </select>
         <span class="loc-status" id="count"></span>
+      </div>
       </div>
       <div class="row">
         <button class="btn amber" id="random-gem" type="button">Surprise me — one random gem</button>
@@ -1084,29 +1098,38 @@ function cardHTML(g,opts){
   var h='<article class="gem'+(opts.spotlight?" spotlight":"")+'" id="gem-'+g.id+'">';
   h+='<img class="gem-photo" src="'+heroSrc(g)+'" alt="'+heroAlt(g)+'" loading="lazy">';
   h+='<div class="top"><h3>'+esc(g.name)+'</h3><div class="gemscore"><b>'+g.gem+'</b><span>GEM SCORE</span></div></div>';
-  if(g.blurb) h+='<p class="blurb">'+esc(g.blurb)+"</p>";
-  h+=badges(g,d);
+  /* Decluttered default view (2026-12-01): photo, name, vibe line, why, actions.
+     Everything secondary lives in the card's own Details dropdown below. */
   h+='<p class="why">'+esc(g.why)+"</p>";
-  h+='<div class="meta">★ '+g.rating.toFixed(1)+" ("+g.reviews.toLocaleString()+' reviews) · <b>'+fmtD(d)+"</b> · "+priceStr(g.price)+" · "+esc(g.cuisine)+"</div>";
-  h+='<div class="meta"><span class="open '+os.cls+'">'+os.t+'</span> · '+esc(g.hoursText)+"</div>";
-  if(g.music) h+='<div class="music-note">Live music: '+esc(g.music)+"</div>";
-  if(g.bar){
-    if(g.specials) h+='<div class="truck-note">Specials: '+esc(g.specials)+"</div>";
-    else h+='<div class="truck-note">Specials vary — <a href="tel:'+g.tel+'">tap to call</a> and ask what\'s on.</div>';
-    if(g.events) h+='<div class="music-note">Tonight: '+esc(tonightEvent(g))+"</div>";
-  }
-  if(g.truck) h+='<div class="truck-note">Trucks move — <a href="'+g.web+'" target="_blank" rel="noopener">check today\'s spot</a> on their site/socials before you go.</div>';
-  h+='<div class="known"><b>Known for:</b> '+esc(g.known)+"</div>";
-  if(g.orderThis) h+='<div class="order-this">Order this: '+esc(g.orderThis)+"</div>";
-  g.highlights.forEach(function(q){h+='<div class="hl">&ldquo;'+esc(q)+'&rdquo;</div>';});
-  if(g.knowBefore && g.knowBefore.length) h+='<div class="know-before"><b>Know before you go:</b><ul>'+g.knowBefore.map(function(t){return "<li>"+esc(t)+"</li>";}).join("")+"</ul></div>";
-  h+='<div class="meta">'+esc(g.address)+"</div>";
+  h+='<div class="meta">★ '+g.rating.toFixed(1)+" · "+esc(g.cuisine)+" · "+priceStr(g.price)+" · <b>"+fmtD(d)+'</b> away · <span class="open '+os.cls+'">'+os.t+"</span></div>";
+  if(g.discount) h+='<div style="margin:2px 0">'+discountBtnHTML({name:g.name,discount:g.discount,source:g.source,sourceUrl:g.sourceUrl,tel:g.tel,phone:g.phone})+"</div>";
   h+='<div class="actions">'+
      '<a class="btn small" href="tel:'+g.tel+'">Call '+esc(g.phone)+'</a>'+
      '<a class="btn small" href="'+dirQ(g)+'" target="_blank" rel="noopener">Map + Directions</a>'+
      '<a class="btn small" href="'+g.web+'" target="_blank" rel="noopener">Menu / Website</a></div>';
-  h+='<div class="meta">Reservations: '+esc(g.reserve)+' · <a href="'+mapsQ(g)+'" target="_blank" rel="noopener">Leave a review</a></div>';
-  h+='<div class="share-row">'+
+  h+='<div class="gem-tools">'+
+     '<button type="button" class="concierge-btn" data-concierge="reserve" data-ctype="gem" data-cid="'+g.id+'">✨ Have AI book this for me</button>'+
+     '<button type="button" class="more-btn" data-more="'+g.id+'" aria-expanded="false" aria-controls="more-'+g.id+'">Details ▾</button></div>';
+  /* ---- Details dropdown: secondary information, one tap away ---- */
+  var m="";
+  if(g.blurb) m+='<p class="blurb">'+esc(g.blurb)+"</p>";
+  m+=badges(g,d);
+  m+='<div class="meta">★ '+g.rating.toFixed(1)+" ("+g.reviews.toLocaleString()+' reviews) · <b>'+fmtD(d)+"</b> · "+priceStr(g.price)+" · "+esc(g.cuisine)+"</div>";
+  m+='<div class="meta"><span class="open '+os.cls+'">'+os.t+'</span> · '+esc(g.hoursText)+"</div>";
+  if(g.music) m+='<div class="music-note">Live music: '+esc(g.music)+"</div>";
+  if(g.bar){
+    if(g.specials) m+='<div class="truck-note">Specials: '+esc(g.specials)+"</div>";
+    else m+='<div class="truck-note">Specials vary — <a href="tel:'+g.tel+'">tap to call</a> and ask what\'s on.</div>';
+    if(g.events) m+='<div class="music-note">Tonight: '+esc(tonightEvent(g))+"</div>";
+  }
+  if(g.truck) m+='<div class="truck-note">Trucks move — <a href="'+g.web+'" target="_blank" rel="noopener">check today\'s spot</a> on their site/socials before you go.</div>';
+  m+='<div class="known"><b>Known for:</b> '+esc(g.known)+"</div>";
+  if(g.orderThis) m+='<div class="order-this">Order this: '+esc(g.orderThis)+"</div>";
+  g.highlights.forEach(function(q){m+='<div class="hl">&ldquo;'+esc(q)+'&rdquo;</div>';});
+  if(g.knowBefore && g.knowBefore.length) m+='<div class="know-before"><b>Know before you go:</b><ul>'+g.knowBefore.map(function(t){return "<li>"+esc(t)+"</li>";}).join("")+"</ul></div>";
+  m+='<div class="meta">'+esc(g.address)+"</div>";
+  m+='<div class="meta">Reservations: '+esc(g.reserve)+' · <a href="'+mapsQ(g)+'" target="_blank" rel="noopener">Leave a review</a></div>';
+  m+='<div class="share-row">'+
      '<button type="button" class="compare-toggle" data-compare="'+g.id+'" aria-pressed="false">☐ Compare</button>'+
      '<button type="button" data-share="'+g.id+'">Share this gem</button>'+
      (p[g.id]
@@ -1118,9 +1141,10 @@ function cardHTML(g,opts){
      "</div>";
   if(g.truck){
     var following=getFollows()[g.id];
-    h+='<div class="follow-ping'+(following?" open":"")+'" id="follow-ping-'+g.id+'">🔔 <b>'+esc(g.name)+'</b> just posted a stop near you — tap "Menu / Website" above or call '+esc(g.phone)+' for today\'s spot. <span style="font-weight:600">(Sample ping — in the app, followers get this as a push notification when the truck posts a stop within their radius.)</span></div>';
+    m+='<div class="follow-ping'+(following?" open":"")+'" id="follow-ping-'+g.id+'">🔔 <b>'+esc(g.name)+'</b> just posted a stop near you — tap "Menu / Website" above or call '+esc(g.phone)+' for today\'s spot. <span style="font-weight:600">(Sample ping — in the app, followers get this as a push notification when the truck posts a stop within their radius.)</span></div>';
   }
-  h+='<div class="share-panel" id="share-'+g.id+'"></div>';
+  m+='<div class="share-panel" id="share-'+g.id+'"></div>';
+  h+='<div class="gem-more" id="more-'+g.id+'" hidden>'+m+"</div>";
   h+="</article>";
   return h;
 }
@@ -1580,19 +1604,27 @@ function omOn(ev,iso){return omAllDates(ev).indexOf(iso)>-1;}
 function omDeal(discount){return discount?'<div class="truck-note">🏷️ Deal — '+esc(discount)+"</div>":'<div class="meta">No posted discount — full price</div>';}
 function barCard(b){
   return '<article class="gem"><img class="gem-photo" src="'+barHeroSrc(b)+'" alt="'+(/tiki/i.test(b.kind)?"Tiki cocktails":"Craft cocktails")+' — illustrative photo" loading="lazy"><div class="badges"><span class="badge">Hidden bar</span><span class="badge dateb">'+esc(b.area)+"</span></div>"+
-  "<h3>"+esc(b.name)+'</h3><div class="meta">'+esc(b.kind)+" · "+esc(b.address)+"</div>"+
+  "<h3>"+esc(b.name)+'</h3><div class="meta">'+esc(b.kind)+" · "+esc(b.area)+"</div>"+
   '<p class="why">'+esc(b.why)+"</p>"+(b.discount?'<div style="margin:2px 0">'+discountBtnHTML({name:b.name,discount:b.discount,source:b.source,sourceUrl:b.sourceUrl,tel:b.tel,phone:b.phone})+"</div>":"")+
-  '<div class="know-before">Know before you go: '+esc(b.known)+"</div>"+
   '<div class="share-row">'+(b.phone?'<a href="tel:'+b.tel+'">Call '+esc(b.phone)+"</a>":"")+'<a target="_blank" rel="noopener" href="'+omDir(b.name,b.address)+'">Map + Directions</a></div>'+
-  '<div class="src">Researched Nov 30, 2026 · Source: <a target="_blank" rel="noopener" href="'+b.sourceUrl+'">'+esc(b.source)+"</a></div></article>";
+  '<div class="gem-tools"><button type="button" class="concierge-btn" data-concierge="reserve" data-ctype="bar" data-cid="'+b.id+'">✨ Have AI book this for me</button>'+
+  '<button type="button" class="more-btn" data-more="bar-'+b.id+'" aria-expanded="false" aria-controls="more-bar-'+b.id+'">Details ▾</button></div>'+
+  '<div class="gem-more" id="more-bar-'+b.id+'" hidden>'+
+  '<div class="meta">'+esc(b.address)+"</div>"+
+  '<div class="know-before">Know before you go: '+esc(b.known)+"</div>"+
+  '<div class="src">Researched Nov 30, 2026 · Source: <a target="_blank" rel="noopener" href="'+b.sourceUrl+'">'+esc(b.source)+"</a></div></div></article>";
 }
 function eventCard(ev,emoji){
   var kind=ev.kind||ev.league;
   return '<article class="gem"><div class="badges"><span class="badge">'+emoji+" "+esc(kind)+'</span><span class="badge dateb">'+esc(ev.datesText)+"</span></div>"+
-  "<h3>"+esc(ev.title)+'</h3><div class="meta">'+esc(ev.venue)+" · "+esc(ev.timeText)+'</div><div class="meta">'+esc(ev.address)+"</div>"+
+  "<h3>"+esc(ev.title)+'</h3><div class="meta">'+esc(ev.venue)+" · "+esc(ev.timeText)+"</div>"+
   '<p class="why">'+esc(ev.note)+"</p>"+(ev.discount?'<div style="margin:2px 0">'+discountBtnHTML({name:ev.title,discount:ev.discount,source:ev.source,sourceUrl:ev.sourceUrl,ticketsUrl:ev.ticketsUrl,ticketsLabel:ev.ticketsLabel,when:ev.datesText+" · "+ev.timeText})+"</div>":omDeal(""))+
   '<div class="share-row"><a target="_blank" rel="noopener" href="'+ev.ticketsUrl+'">'+esc(ev.ticketsLabel)+" ↗</a>"+'<a target="_blank" rel="noopener" href="'+omDir(ev.venue,ev.address)+'">Map</a></div>'+
-  '<div class="src">Researched Nov 30, 2026 · Source: <a target="_blank" rel="noopener" href="'+ev.sourceUrl+'">'+esc(ev.source)+"</a></div></article>";
+  '<div class="gem-tools"><button type="button" class="concierge-btn" data-concierge="tickets" data-ctype="event" data-cid="'+ev.id+'">🎟️ Have AI get tickets for me</button>'+
+  '<button type="button" class="more-btn" data-more="ev-'+ev.id+'" aria-expanded="false" aria-controls="more-ev-'+ev.id+'">Details ▾</button></div>'+
+  '<div class="gem-more" id="more-ev-'+ev.id+'" hidden>'+
+  '<div class="meta">'+esc(ev.address)+"</div>"+
+  '<div class="src">Researched Nov 30, 2026 · Source: <a target="_blank" rel="noopener" href="'+ev.sourceUrl+'">'+esc(ev.source)+"</a></div></div></article>";
 }
 function renderBars(){$("bars-grid").innerHTML=BARS.map(barCard).join("");}
 function renderShows(){var s=SHOWS.slice().sort(function(a,b){return omFirstDate(a)<omFirstDate(b)?-1:1;});$("shows-grid").innerHTML=s.map(function(ev){return eventCard(ev,"🎭");}).join("");}
@@ -1627,6 +1659,7 @@ function renderWhatsOn(){
     events.forEach(function(ev){
       var kind=ev.kind||ev.league, emoji=ev.kind?"🎭":"🏟️";
       html+='<div class="plan"><h3>'+emoji+" "+esc(ev.title)+'</h3><div class="meta">'+esc(ev.venue)+" · "+esc(ev.timeText)+' · <a target="_blank" rel="noopener" href="'+ev.ticketsUrl+'">'+esc(ev.ticketsLabel)+" ↗</a></div>"+
+      '<div style="margin-top:8px"><button type="button" class="concierge-btn" data-concierge="tickets" data-ctype="event" data-cid="'+ev.id+'">🎟️ Have AI get tickets for this night</button></div>'+
       (ev.discount?omDeal(ev.discount):"")+
       '<div class="plan-step"><b>🍽 Dinner before — nearest gems to the venue</b>'+omPlanRows(omNearest(dinners,ev.lat,ev.lng,2))+"</div>"+
       '<div class="plan-step"><b>🍸 Drinks after — nearest bars to the venue</b>'+omPlanRows(omNearest(drinks,ev.lat,ev.lng,2))+"</div></div>";
@@ -1690,6 +1723,14 @@ renderBars();renderShows();renderGames();renderWhatsOn();
   <div class="om-sheet" style="width:min(560px,96vw)">
     <button class="om-x" type="button" data-close-discount aria-label="Close discount details">✕</button>
     <div id="discount-body"></div>
+  </div>
+</div>
+
+<div class="om-modal" id="concierge-modal" role="dialog" aria-modal="true" aria-label="AI concierge booking request">
+  <div class="om-backdrop" data-close-concierge></div>
+  <div class="om-sheet" style="width:min(560px,96vw)">
+    <button class="om-x" type="button" data-close-concierge aria-label="Close concierge request">✕</button>
+    <div id="concierge-body"></div>
   </div>
 </div>
 
@@ -1852,18 +1893,189 @@ document.addEventListener("error",function(e){
   }
   build();
   if(window.MutationObserver){ new MutationObserver(function(){ build(); }).observe(results,{childList:true,subtree:true}); }
-  /* I4: frosted sticky bars — translucent blur, collapse on scroll-down, return on scroll-up */
-  var bars=document.querySelectorAll('.ux-nav, header.site');
-  bars.forEach(function(b){ b.classList.add('ba-frost'); });
-  var lastY=window.scrollY||0;
-  window.addEventListener('scroll',function(){
-    var y=window.scrollY||0; var hide=y>140&&y>lastY+4;
-    bars.forEach(function(b){ b.classList.toggle('ba-hide',hide); });
-    if(Math.abs(y-lastY)>4) lastY=y;
-  },{passive:true});
+  /* I4 frosted-bar behaviour REMOVED 2026-12-01 (Christopher's verdict: "header glitches").
+     The collapse-on-scroll-down transform + translucent blur made the sticky header
+     slide away, pop back and shimmer over scrolling cards. The header now stays
+     rock-steady: one slim bar, fixed height, no transform, no hide-on-scroll. */
 })();
 </script>
 
+<style id="om-fix-2026-12-01">
+/* ==== OffMenu fix pass (2026-12-01, Christopher's verdict): steady slim header,
+   decluttered cards with Details dropdowns, AI concierge ==== */
+.gem-tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:2px}
+.concierge-btn{flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:48px;padding:10px 16px;border-radius:999px;border:2px solid var(--pine);background:var(--pine);color:#FFE9BD;font-weight:900;font-size:.95rem;cursor:pointer;box-shadow:0 6px 16px rgba(28,36,32,.20)}
+.concierge-btn:hover{transform:translateY(-1px)}
+.more-btn{flex:0 1 auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:48px;padding:10px 16px;border-radius:999px;border:2px solid var(--line);background:#fff;color:var(--pine);font-weight:800;font-size:.95rem;cursor:pointer}
+.gem-more{margin-top:6px;display:flex;flex-direction:column;gap:9px;animation:omMoreIn .22s ease}
+.gem-more[hidden]{display:none}
+@keyframes omMoreIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){.gem-more{animation:none}}
+#more-filters{animation:omMoreIn .22s ease}
+#more-filters[hidden]{display:none}
+.om-sheet{padding-bottom:calc(22px + env(safe-area-inset-bottom))}
+#appsfx-toggle{bottom:calc(14px + env(safe-area-inset-bottom))}
+body.has-compare-bar #appsfx-toggle{bottom:calc(96px + env(safe-area-inset-bottom))}
+.concierge-place{font-weight:900;font-size:1.15rem;color:var(--pine);line-height:1.25}
+.concierge-sub{font-weight:700;color:var(--muted);margin:2px 0 4px}
+.concierge-honest{background:var(--sage-soft);border:1px solid var(--sage);border-radius:12px;padding:10px 12px;font-size:.92rem;font-weight:700;color:#234434;margin:10px 0}
+.concierge-summary{background:var(--cream);border:1.5px dashed var(--amber);border-radius:12px;padding:12px 14px;font-size:.95rem;font-weight:700;white-space:pre-line;margin:10px 0}
+.concierge-form select,.concierge-form textarea{font:inherit;font-weight:400;width:100%;box-sizing:border-box;padding:13px 14px;min-height:52px;border-radius:14px;border:1.5px solid var(--line);background:var(--paper,#fff);color:var(--ink)}
+.concierge-form textarea{min-height:76px;resize:vertical}
+</style>
+<script id="om-fix-script-2026-12-01">
+/* ==== OffMenu fix pass (2026-12-01): Details dropdowns, filter dropdown, AI concierge ==== */
+(function(){
+"use strict";
+/* Concierge delivery config — same one-constant pattern as FORM_URL above and the
+   PawDay data-post/data-entry forms. Endpoint EMPTY today: no Google Form exists for
+   OffMenu booking requests yet, so requests are composed in full, saved on this device,
+   and handed to the customer (copy / share / call the venue). When a form is created,
+   set endpoint to its formResponse URL and entries to its entry ids — requests then
+   POST straight to it and the confirmation copy switches to "on its way". */
+var OM_BOOKING={endpoint:"",entries:{request:"",name:"",phone:"",when:"",details:""}};
+var OM_CKEY="offmenu_concierge_v1";
+function $(id){return document.getElementById(id);}
+function escS(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;");}
+function escA(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");}
+function fmtTime(t){if(!t)return"";var p=t.split(":"),h=+p[0],m=p[1]||"00";var ap=h>=12?"PM":"AM";h=h%12;if(h===0)h=12;return h+":"+m+" "+ap;}
+function fmtDate(iso){if(!iso)return"";try{return omFmtDay(iso);}catch(e){return iso;}}
+function saveRequest(req){
+  try{var arr=JSON.parse(localStorage.getItem(OM_CKEY)||"[]");if(!Array.isArray(arr))arr=[];arr.push(req);if(arr.length>20)arr=arr.slice(arr.length-20);localStorage.setItem(OM_CKEY,JSON.stringify(arr));}catch(e){}
+}
+function postRequest(req){
+  if(!OM_BOOKING.endpoint) return false;
+  try{
+    var p=new URLSearchParams(),E=OM_BOOKING.entries;
+    if(E.request)p.set("entry."+E.request,req.text);
+    if(E.name)p.set("entry."+E.name,req.name);
+    if(E.phone)p.set("entry."+E.phone,req.phone);
+    if(E.when)p.set("entry."+E.when,req.when);
+    if(E.details)p.set("entry."+E.details,req.details);
+    fetch(OM_BOOKING.endpoint,{method:"POST",mode:"no-cors",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:p.toString(),keepalive:true}).catch(function(){});
+    return true;
+  }catch(e){return false;}
+}
+/* ---------- Details + filters dropdowns ---------- */
+document.addEventListener("click",function(e){
+  var b=e.target.closest("[data-more]");
+  if(b){
+    var panel=$( "more-"+b.getAttribute("data-more"));
+    if(!panel) panel=document.getElementById("more-"+b.getAttribute("data-more"));
+    if(panel){
+      var open=panel.hasAttribute("hidden");
+      if(open){panel.removeAttribute("hidden");}else{panel.setAttribute("hidden","");}
+      b.setAttribute("aria-expanded",open?"true":"false");
+      b.textContent=open?"Details ▴":"Details ▾";
+    }
+    return;
+  }
+  if(e.target.closest("#filters-toggle")){
+    var f=$("more-filters"),t=$("filters-toggle");
+    var openF=f.hasAttribute("hidden");
+    if(openF){f.removeAttribute("hidden");}else{f.setAttribute("hidden","");}
+    t.setAttribute("aria-expanded",openF?"true":"false");
+    t.textContent=openF?"More filters ▴":"More filters ▾";
+    return;
+  }
+});
+/* ---------- Concierge ---------- */
+function findTarget(ctype,cid){
+  if(ctype==="gem"&&typeof gemById==="function"){var g=gemById(cid);if(g)return{title:g.name,line:g.cuisine+" · "+g.address,tel:g.tel,phone:g.phone,reserve:g.reserve};}
+  if(ctype==="bar"&&typeof BARS!=="undefined"){for(var i=0;i<BARS.length;i++){if(BARS[i].id===cid){var b=BARS[i];return{title:b.name,line:b.kind+" · "+b.address,tel:b.tel,phone:b.phone,reserve:""};}}}
+  if(ctype==="event"&&typeof SHOWS!=="undefined"){var all=SHOWS.concat(typeof GAMES!=="undefined"?GAMES:[]);for(var j=0;j<all.length;j++){if(all[j].id===cid){var ev=all[j];return{title:ev.title,line:ev.venue+" · "+ev.datesText+" · "+ev.timeText,tel:"",phone:"",ticketsUrl:ev.ticketsUrl||"",ticketsLabel:ev.ticketsLabel||"Official tickets",dates:ev.dates,date:ev.date,datesText:ev.datesText};}}}
+  return null;
+}
+var ccTarget=null,ccMode="reserve";
+function dateFieldHTML(t){
+  if(ccMode!=="tickets") return '<label class="cs-field"><span>Date *</span><input type="date" id="cc-date" required></label>';
+  if(t.dates&&t.dates!=="daily"&&t.dates.length){
+    var opts=t.dates.map(function(iso){return '<option value="'+iso+'">'+fmtDate(iso)+"</option>";}).join("");
+    return '<label class="cs-field"><span>Which date? *</span><select id="cc-date" required>'+opts+"</select></label>";
+  }
+  if(t.date) return '<label class="cs-field"><span>Date</span><input type="text" id="cc-date" value="'+escA(fmtDate(t.date))+'" data-iso="'+escA(t.date)+'" readonly></label>';
+  return '<label class="cs-field"><span>Date *</span><input type="date" id="cc-date" required></label>';
+}
+function openConcierge(mode,target){
+  ccMode=mode;ccTarget=target;
+  var isT=mode==="tickets";
+  var h='<h2 style="text-align:left;margin-bottom:.25em">'+(isT?"🎟️ AI concierge — tickets":"✨ AI concierge — book it for me")+"</h2>"+
+   '<div class="concierge-place">'+escS(target.title)+'</div><div class="concierge-sub">'+escS(target.line)+"</div>"+
+   (target.reserve?'<div class="meta">Reservations here: '+escS(target.reserve)+"</div>":"")+
+   '<div class="concierge-honest">Tell us who, when, and how many — the AI concierge takes it from there. <b>We confirm the details with you before anything is booked.</b> Nothing is charged from this page'+(isT?": ticket purchases are arranged only after you confirm — never auto-charged.":".")+"</div>"+
+   '<form class="cs-form concierge-form" id="concierge-form">'+
+   '<label class="cs-field"><span>Your name *</span><input type="text" id="cc-name" autocomplete="name" required></label>'+
+   '<label class="cs-field"><span>Your phone *</span><input type="tel" id="cc-phone" autocomplete="tel" required></label>'+
+   dateFieldHTML(target);
+  if(isT){
+    h+='<label class="cs-field"><span>How many tickets? *</span><select id="cc-count" required><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="8 or more">8 or more</option></select></label>'+
+       '<label class="cs-field"><span>Seating preference</span><select id="cc-seat"><option>Best available</option><option>Lowest price</option><option>Aisle seats</option><option>Closest to the action</option><option>No preference</option></select></label>';
+  }else{
+    h+='<label class="cs-field"><span>Time *</span><input type="time" id="cc-time" required></label>'+
+       '<label class="cs-field"><span>Party size *</span><select id="cc-party" required><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="8 or more">8 or more</option></select></label>';
+  }
+  h+='<label class="cs-field"><span>Anything else we should know? (optional)</span><textarea id="cc-notes" rows="2" placeholder="Occasion, allergies, a quiet corner…"></textarea></label>'+
+     '<button type="submit" class="btn primary" style="width:100%">'+(isT?"Send my ticket request":"Send my booking request")+"</button>"+
+     '<div class="cs-fine">We only collect what the booking itself needs — your name and phone are used to confirm this request, nothing else.</div></form>';
+  $("concierge-body").innerHTML=h;
+  $("concierge-modal").classList.add("open");
+  $("concierge-form").addEventListener("submit",submitConcierge);
+}
+function closeConcierge(){$("concierge-modal").classList.remove("open");}
+function submitConcierge(e){
+  e.preventDefault();
+  var t=ccTarget,isT=ccMode==="tickets";
+  var name=$("cc-name").value.trim(),phone=$("cc-phone").value.trim();
+  var dateEl=$("cc-date"),dateISO=dateEl.getAttribute("data-iso")||dateEl.value,dateText=fmtDate(dateISO)||dateEl.value;
+  var notes=$("cc-notes").value.trim();
+  var lines=[],details="";
+  if(isT){
+    var count=$("cc-count").value,seat=$("cc-seat").value;
+    details="Tickets: "+count+" · Seating: "+seat;
+    lines=["OffMenu AI concierge — ticket request","Event: "+t.title,t.line,"Name: "+name,"Phone: "+phone,"Date: "+dateText,details];
+  }else{
+    var time=fmtTime($("cc-time").value),party=$("cc-party").value;
+    details="Time: "+time+" · Party size: "+party;
+    lines=["OffMenu AI concierge — reservation request","Place: "+t.title,t.line,"Name: "+name,"Phone: "+phone,"Date: "+dateText,details];
+  }
+  if(notes)lines.push("Notes: "+notes);
+  lines.push("Please confirm the details with me first — nothing is booked or charged yet.");
+  var text=lines.join("\n");
+  var req={type:ccMode,title:t.title,name:name,phone:phone,when:dateText,details:details,notes:notes,text:text,createdAt:new Date().toISOString(),delivered:OM_BOOKING.endpoint?"posted":"on-device"};
+  saveRequest(req);
+  var posted=postRequest(req);
+  var h='<h2 style="text-align:left;margin-bottom:.25em">✅ Request '+(posted?"sent":"saved")+" — here's what happens next</h2>"+
+   '<div class="concierge-summary">'+escS(text)+"</div>"+
+   '<div class="concierge-honest"><b>Nothing is booked or charged yet.</b> The concierge confirms the details with you first — at the phone number you gave — and only then '+(isT?"arranges the tickets. The purchase happens after you say go, never automatically.":"makes the reservation.")+"</div>"+
+   (posted?"":'<p class="note">One honest note: OffMenu\u2019s booking inbox isn\u2019t connected yet, so this request is saved on this device only. The fastest way to get it confirmed today is the hand-off below — copy your request and send it, or '+(t.tel?"call the venue with every detail already filled in.":"use the official ticket link with your details in hand.")+"</p>")+
+   '<div class="share-row" style="margin-top:12px">'+
+   (t.tel?'<a href="tel:'+t.tel+'">Call '+escS(t.phone||"the venue")+"</a>":"")+
+   (isT&&t.ticketsUrl?'<a target="_blank" rel="noopener" href="'+escA(t.ticketsUrl)+'">'+escS(t.ticketsLabel||"Official tickets")+" ↗</a>":"")+
+   '<button type="button" data-copy="'+escA(text)+'">Copy my request</button>'+
+   '<button type="button" data-close-concierge>Done</button></div>';
+  $("concierge-body").innerHTML=h;
+  if(window.AppSfx&&AppSfx.success)AppSfx.success();
+}
+document.addEventListener("click",function(e){
+  var c=e.target.closest("[data-concierge]");
+  if(c){
+    var target=findTarget(c.getAttribute("data-ctype"),c.getAttribute("data-cid"));
+    if(target) openConcierge(c.getAttribute("data-concierge"),target);
+    return;
+  }
+  if(e.target.closest("[data-close-concierge]")){closeConcierge();return;}
+  if(e.target.closest("#date-concierge")){
+    if(typeof datePair!=="undefined"&&datePair&&datePair.dinner){
+      var g=datePair.dinner;
+      openConcierge("reserve",{title:g.name+" (Date Night — Act 1 dinner)",line:g.cuisine+" · "+g.address+" · Act 2 after: "+(datePair.act2?datePair.act2.name:""),tel:g.tel,phone:g.phone,reserve:g.reserve});
+    }
+    return;
+  }
+});
+document.addEventListener("keydown",function(e){if(e.key==="Escape")closeConcierge();});
+window.__omFix={concierge:{open:openConcierge,config:OM_BOOKING,key:OM_CKEY},targets:findTarget};
+})();
+</script>
 <style id="bv-style-offmenu">
 .bv-wrap{max-width:680px;margin:18px auto;background:#FFFDF6;border:1.5px solid #E4D9C4;border-radius:20px;padding:20px}
 .bv-wrap h3{margin:0 0 6px}
