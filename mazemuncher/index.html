@@ -151,6 +151,41 @@ canvas#game{box-shadow:0 0 0 2px var(--line),0 0 26px rgba(61,90,241,.35),0 12px
 #dpad button{transition:background .1s,color .1s;}
 .shop-item .buy.primary{box-shadow:0 4px 12px rgba(255,209,102,.25);}
 </style>
+<style>
+/* GRAPHICS STANDARD 2026-11-30 — modern app-store chrome: layered atmosphere
+   behind the maze, gradient surfaces with a 1px top border-light and soft
+   shadows on every panel/card/button, gentle glow on interactive elements.
+   Presentation only. */
+body{background:
+  radial-gradient(900px 480px at 18% -6%, rgba(74,93,240,.20), rgba(0,0,0,0) 60%),
+  radial-gradient(1000px 620px at 84% 4%, rgba(255,209,102,.10), rgba(0,0,0,0) 55%),
+  radial-gradient(1200px 700px at 50% -10%, var(--panel) 0%, var(--bg) 55%) fixed, var(--bg);}
+#stage::before{content:"";position:absolute;inset:-22px -14px;border-radius:26px;z-index:-1;
+  background:radial-gradient(60% 55% at 50% 42%, rgba(61,90,241,.28), rgba(0,0,0,0) 72%);filter:blur(6px);}
+canvas#game{box-shadow:0 0 0 2px var(--line), inset 0 0 0 1px rgba(255,255,255,.05), 0 0 34px rgba(61,90,241,.42), 0 18px 44px rgba(0,0,0,.62);}
+.panel,.hud .stat,.pc-menu-card,.ov-card p.example,#teachToast,#fxHud,.shop-item .buy{
+  background:linear-gradient(180deg, rgba(255,255,255,.055), rgba(255,255,255,0) 42%), linear-gradient(180deg, var(--panel2), var(--panel));
+  border:1px solid var(--line); border-top-color:rgba(255,255,255,.14);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.09), 0 14px 34px rgba(0,0,0,.42);}
+.panel{border-radius:18px;}
+.btn,.pc-menu-btn,#dpad button,.big-start{
+  background:linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,0) 45%), linear-gradient(180deg, var(--panel2), var(--panel));
+  border:1px solid var(--line); border-top-color:rgba(255,255,255,.15);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.10), 0 8px 20px rgba(0,0,0,.38);
+  transition:transform .08s, box-shadow .16s, filter .16s;}
+.btn:hover,.pc-menu-btn:hover,#dpad button:hover{box-shadow:inset 0 1px 0 rgba(255,255,255,.12), 0 10px 24px rgba(0,0,0,.45), 0 0 14px rgba(97,140,255,.28);filter:brightness(1.07);}
+.btn:focus-visible,.pc-menu-btn:focus-visible,#dpad button:focus-visible,.big-start:focus-visible{outline:2px solid var(--accent);outline-offset:2px;box-shadow:0 0 0 4px rgba(255,209,102,.22), 0 10px 24px rgba(0,0,0,.45);}
+.btn.primary,.pc-menu-btn.pc-resume,.big-start{
+  background:linear-gradient(180deg, var(--munch-pale), var(--munch-hi) 38%, var(--accent) 78%, var(--munch-lo));
+  border-top-color:rgba(255,255,255,.55); color:var(--on-accent);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.55), inset 0 -2px 0 rgba(120,72,0,.28), 0 10px 26px rgba(255,209,102,.34), 0 0 18px rgba(255,209,102,.22);}
+.level-bar{background:linear-gradient(180deg, rgba(0,0,0,.5), rgba(0,0,0,.28));box-shadow:inset 0 1px 3px rgba(0,0,0,.65), inset 0 -1px 0 rgba(255,255,255,.05);}
+.level-fill{box-shadow:0 0 10px rgba(255,209,102,.65), inset 0 1px 0 rgba(255,255,255,.5);}
+.logo{text-shadow:0 0 22px rgba(255,209,102,.40), 0 2px 0 rgba(0,0,0,.4);}
+#pcStick{box-shadow:inset 0 1px 0 rgba(255,255,255,.14), 0 10px 26px rgba(0,0,0,.5);}
+#pcStickKnob{background:radial-gradient(circle at 34% 30%, var(--munch-pale), var(--accent) 58%, var(--munch-lo));box-shadow:inset 0 1px 0 rgba(255,255,255,.6), 0 6px 16px rgba(0,0,0,.5), 0 0 14px rgba(255,209,102,.35);}
+#pcPauseBtn{background:linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,0)), rgba(20,24,48,.86);box-shadow:inset 0 1px 0 rgba(255,255,255,.14), 0 8px 20px rgba(0,0,0,.5);}
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -1629,6 +1664,47 @@ function rrPath(c, x, y, w, h, r){
   c.lineTo(x, y + r); c.arcTo(x, y, x + r, y, r);
   c.closePath();
 }
+/* GFX STANDARD 2026-11-30: cached glow/dot sprites — created once, drawn
+   with drawImage, so the hot path uses NO shadowBlur and creates NO
+   per-frame gradients for repeated elements. */
+var haloCache = {}, dotSpriteCache = {}, pelletSprite = null, playerGrad = null;
+function rgbaOf(hex, a){
+  if (hex && hex.charAt(0) === '#' && (hex.length === 7 || hex.length === 4)){
+    if (hex.length === 4) hex = '#' + hex[1] + hex[1] + hex[2] + hex[2] + hex[3] + hex[3];
+    var n = parseInt(hex.slice(1), 16);
+    return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+  }
+  return hex;
+}
+function haloSprite(color){
+  if (haloCache[color]) return haloCache[color];
+  var sp = document.createElement('canvas'); sp.width = sp.height = 64;
+  var c = sp.getContext('2d');
+  var g = c.createRadialGradient(32, 32, 2, 32, 32, 32);
+  g.addColorStop(0, rgbaOf(color, 0.50)); g.addColorStop(0.45, rgbaOf(color, 0.20)); g.addColorStop(1, rgbaOf(color, 0));
+  c.fillStyle = g; c.fillRect(0, 0, 64, 64);
+  haloCache[color] = sp; return sp;
+}
+function dotSprite(color){
+  if (dotSpriteCache[color]) return dotSpriteCache[color];
+  var sp = document.createElement('canvas'); sp.width = sp.height = 16;
+  var c = sp.getContext('2d');
+  var g = c.createRadialGradient(8, 8, 0.5, 8, 8, 8);
+  g.addColorStop(0, rgbaOf(color, 0.34)); g.addColorStop(1, rgbaOf(color, 0));
+  c.fillStyle = g; c.fillRect(0, 0, 16, 16);
+  c.fillStyle = color; c.beginPath(); c.arc(8, 8, 2.7, 0, 6.283); c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.75)'; c.beginPath(); c.arc(7.2, 7.2, 0.9, 0, 6.283); c.fill();
+  dotSpriteCache[color] = sp; return sp;
+}
+function getPelletSprite(){
+  if (pelletSprite) return pelletSprite;
+  var sp = document.createElement('canvas'); sp.width = sp.height = 32;
+  var c = sp.getContext('2d');
+  var g = c.createRadialGradient(14, 14, 1, 16, 16, 15);
+  g.addColorStop(0, '#ffffff'); g.addColorStop(0.45, '#aef3ff'); g.addColorStop(1, '#54c8e8');
+  c.fillStyle = g; c.beginPath(); c.arc(16, 16, 15, 0, 6.283); c.fill();
+  pelletSprite = sp; return sp;
+}
 function buildMazeCache(theme){
   var key = curLayoutIdx + '|' + theme.bg + '|' + theme.wall + '|' + theme.stroke;
   if (mazeCache && mazeCacheKey === key) return mazeCache;
@@ -1655,6 +1731,32 @@ function buildMazeCache(theme){
   var vig = c.createRadialGradient(cv.width / 2, cv.height / 2, cv.width * 0.40, cv.width / 2, cv.height / 2, cv.width * 0.86);
   vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(0,0,0,0.42)');
   c.fillStyle = vig; c.fillRect(0, 0, cv.width, cv.height);
+  /* GFX STANDARD: baked floor texture — very low-contrast checker + deterministic
+     speckle on floor tiles only, plus ambient occlusion where floor meets walls.
+     All static, zero per-frame cost. */
+  for (var fy = 0; fy < MH; fy++) for (var fx2 = 0; fx2 < MW; fx2++){
+    if (isWallTile(fx2, fy)) continue;
+    var fpx = fx2 * T, fpy = fy * T;
+    if ((fx2 + fy) % 2 === 0){ c.fillStyle = 'rgba(255,255,255,0.016)'; c.fillRect(fpx, fpy, T, T); }
+    else { c.fillStyle = 'rgba(0,0,0,0.020)'; c.fillRect(fpx, fpy, T, T); }
+    for (var nz = 0; nz < 3; nz++){
+      var nh = Math.abs(Math.sin((fx2 * 31 + fy * 57 + nz * 101) * 12.9898) * 43758.5453);
+      var nx = fpx + (nh - Math.floor(nh)) * (T - 3), ny2 = fpy + ((nh * 7) - Math.floor(nh * 7)) * (T - 3);
+      c.fillStyle = (nz % 2) ? 'rgba(210,225,255,0.035)' : 'rgba(0,0,0,0.05)';
+      c.fillRect(nx, ny2, 1.4, 1.4);
+    }
+    c.fillStyle = 'rgba(0,0,0,0.20)';
+    if (isWallTile(fx2, fy - 1)) c.fillRect(fpx, fpy, T, 3);
+    if (isWallTile(fx2 - 1, fy)) c.fillRect(fpx, fpy, 3, T);
+    if (isWallTile(fx2 + 1, fy)) c.fillRect(fpx + T - 3, fpy, 3, T);
+    if (isWallTile(fx2, fy + 1)) c.fillRect(fpx, fpy + T - 3, T, 3);
+  }
+  /* GFX STANDARD: baked contact shadow under every wall block (offset down-right) */
+  c.fillStyle = 'rgba(0,0,0,0.30)';
+  for (var wy = 0; wy < MH; wy++) for (var wx = 0; wx < MW; wx++){
+    if (!isWallTile(wx, wy)) continue;
+    rrPath(c, wx * T + 3.5, wy * T + 5, T - 3, T - 3, 5); c.fill();
+  }
   /* walls: neon-brick depth — outer glow, vertical gradient body, brick
      seams, neon inner frame, top bevel highlight, bottom shade line */
   for (var y = 0; y < MH; y++) for (var x = 0; x < MW; x++){
@@ -1665,7 +1767,7 @@ function buildMazeCache(theme){
     c.fillStyle = theme.wall;
     rrPath(c, px + 1.5, py + 1.5, T - 3, T - 3, 5); c.fill();
     c.restore();
-    var wg = c.createLinearGradient(px, py, px, py + T);
+    var wg = c.createLinearGradient(px, py, px + T, py + T); /* diagonal: light from top-left */
     wg.addColorStop(0, 'rgba(255,255,255,0.20)');
     wg.addColorStop(0.45, 'rgba(255,255,255,0.03)');
     wg.addColorStop(1, 'rgba(0,0,0,0.34)');
@@ -1681,6 +1783,9 @@ function buildMazeCache(theme){
     c.stroke();
     c.strokeStyle = theme.stroke; c.globalAlpha = 0.9; c.lineWidth = 1.6;
     rrPath(c, px + 3.5, py + 3.5, T - 7, T - 7, 3); c.stroke();
+    /* GFX STANDARD: subtle inner glow edge — a wider, faint pass under the crisp frame */
+    c.globalAlpha = 0.22; c.lineWidth = 3.4;
+    rrPath(c, px + 4.5, py + 4.5, T - 9, T - 9, 3); c.stroke();
     c.globalAlpha = 1;
     c.strokeStyle = 'rgba(255,255,255,0.30)'; c.lineWidth = 1;
     c.beginPath(); c.moveTo(px + 3, py + 2.2); c.lineTo(px + T - 3, py + 2.2); c.stroke();
@@ -1718,19 +1823,13 @@ function draw(){
     if (!v) continue;
     var cx = x2 * T + T / 2, cy = y2 * T + T / 2;
     if (v === 1){
-      ctx.fillStyle = dotCol;
-      ctx.beginPath(); ctx.arc(cx, cy, 2.7, 0, 6.283); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.75)';
-      ctx.beginPath(); ctx.arc(cx - 0.8, cy - 0.8, 0.9, 0, 6.283); ctx.fill();
+      ctx.drawImage(dotSprite(dotCol), cx - 8, cy - 8);
     } else {
       var pulse = 0.5 + 0.5 * Math.sin(now * 5 + x2 * 0.7 + y2 * 0.3);
       var r = 6.2 + pulse * 2.0;
       ctx.fillStyle = 'rgba(174,243,255,' + (0.13 + pulse * 0.12) + ')';
       ctx.beginPath(); ctx.arc(cx, cy, r + 4.5, 0, 6.283); ctx.fill();
-      var pg = ctx.createRadialGradient(cx - 2, cy - 2, 0.5, cx, cy, r);
-      pg.addColorStop(0, '#ffffff'); pg.addColorStop(0.45, '#aef3ff'); pg.addColorStop(1, '#54c8e8');
-      ctx.fillStyle = pg;
-      ctx.beginPath(); ctx.arc(cx, cy, r, 0, 6.283); ctx.fill();
+      ctx.drawImage(getPelletSprite(), cx - r, cy - r, r * 2, r * 2);
       ctx.strokeStyle = 'rgba(255,255,255,' + (0.32 + pulse * 0.4) + ')'; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.arc(cx, cy, r + 2.2, 0, 6.283); ctx.stroke();
     }
@@ -1764,17 +1863,13 @@ function draw(){
     ctx.globalAlpha = 1;
     if (berry.prize && berry.prize.grand){
       /* grand prizes (levels 6+) draw as their trophy icon, big and glowing */
-      ctx.save();
-      ctx.shadowColor = berry.prize.color; ctx.shadowBlur = 16 + Math.sin(now * 6) * 5;
+      ctx.drawImage(haloSprite(berry.prize.color), bx - 24, by - 24, 48, 48);
       ctx.font = '19px serif'; ctx.textAlign = 'center';
       ctx.fillText(berry.prize.icon, bx, by + 7);
-      ctx.restore();
     } else {
-    ctx.save();
-    ctx.shadowColor = fruitCol; ctx.shadowBlur = 12;
+    ctx.drawImage(haloSprite(fruitCol), bx - 20, by - 20, 40, 40);
     ctx.fillStyle = fruitCol;
     ctx.beginPath(); ctx.arc(bx, by, 7, 0, 6.283); ctx.fill();
-    ctx.restore();
     ctx.fillStyle = 'rgba(255,255,255,0.45)';
     ctx.beginPath(); ctx.arc(bx - 2.4, by - 2.6, 2, 0, 6.283); ctx.fill();
     ctx.fillStyle = '#ffd166';
@@ -1800,11 +1895,9 @@ function draw(){
     ctx.strokeStyle = pdef.color; ctx.globalAlpha = 0.6 * (1 - ppulse); ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(pux, puy, 9 + ppulse * 9, 0, 6.283); ctx.stroke();
     ctx.globalAlpha = 1;
-    ctx.save();
-    ctx.shadowColor = pdef.color; ctx.shadowBlur = 14;
+    ctx.drawImage(haloSprite(pdef.color), pux - 22, puy - 22, 44, 44);
     ctx.fillStyle = 'rgba(10,12,30,0.88)';
     ctx.beginPath(); ctx.arc(pux, puy, 10.5, 0, 6.283); ctx.fill();
-    ctx.restore();
     ctx.font = power.type === 'double' ? '900 11px ' + UI_FONT : '13px serif';
     ctx.textAlign = 'center'; ctx.fillStyle = pdef.color;
     ctx.fillText(pdef.icon, pux, puy + 4.5);
@@ -1891,19 +1984,20 @@ function drawPlayer(now){
   if (player.dir.x === 0 && player.dir.y === 0) bite = 0.15;
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.beginPath(); ctx.ellipse(px, py + r * 0.94, r * 0.78, r * 0.24, 0, 0, 6.283); ctx.fill();
+  ctx.drawImage(haloSprite('#ffd60a'), px - r * 1.55, py - r * 1.55, r * 3.1, r * 3.1);
   ctx.save();
   ctx.translate(px, py); ctx.rotate(ang);
   var sq = 1 + 0.045 * Math.sin(player.mouth * 2); /* gentle squash & stretch */
   ctx.scale(sq, 1 / sq);
-  ctx.shadowColor = 'rgba(255,214,10,0.55)'; ctx.shadowBlur = 10;
-  var pg2 = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.15, 0, 0, r * 1.05);
-  pg2.addColorStop(0, '#fff3a0'); pg2.addColorStop(0.45, '#ffd60a'); pg2.addColorStop(1, '#f59e0b');
-  ctx.fillStyle = pg2;
+  if (!playerGrad){
+    playerGrad = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.15, 0, 0, r * 1.05);
+    playerGrad.addColorStop(0, '#fff3a0'); playerGrad.addColorStop(0.45, '#ffd60a'); playerGrad.addColorStop(1, '#f59e0b');
+  }
+  ctx.fillStyle = playerGrad;
   ctx.beginPath();
   ctx.moveTo(0, 0);
   ctx.arc(0, 0, r, bite, 6.283 - bite);
   ctx.closePath(); ctx.fill();
-  ctx.shadowBlur = 0;
   ctx.fillStyle = 'rgba(255,255,255,0.50)';
   ctx.beginPath(); ctx.ellipse(-r * 0.34, -r * 0.48, r * 0.20, r * 0.11, -0.6, 0, 6.283); ctx.fill();
   /* eye: white, pupil, sparkle */
@@ -1975,7 +2069,7 @@ function drawGhost(g, now){
   if (hasBody){
     ctx.fillStyle = 'rgba(0,0,0,0.32)';
     ctx.beginPath(); ctx.ellipse(px, py + r * 1.04, rx * 0.8, r * 0.22, 0, 0, 6.283); ctx.fill();
-    if (elroyDraw > 0 && !frightened){ ctx.shadowColor = g.def.color; ctx.shadowBlur = elroyDraw === 2 ? 18 : 11; }
+    if (elroyDraw > 0 && !frightened){ ctx.globalAlpha = elroyDraw === 2 ? 0.95 : 0.7; ctx.drawImage(haloSprite(g.def.color), px - rx * 1.7, py - ry * 1.7, rx * 3.4, ry * 3.4); ctx.globalAlpha = 1; }
     var bg2 = ctx.createLinearGradient(px, py - ry, px, baseY);
     if (frightened){
       bg2.addColorStop(0, flashing ? '#ffffff' : '#4a5df0');
@@ -2014,7 +2108,6 @@ function drawGhost(g, now){
       }
     }
     ctx.closePath(); ctx.fill();
-    ctx.shadowBlur = 0;
     /* glossy dome highlight */
     ctx.fillStyle = 'rgba(255,255,255,0.26)';
     ctx.beginPath(); ctx.ellipse(px - rx * 0.36, py - ry * 0.44, rx * 0.30, ry * 0.16, -0.5, 0, 6.283); ctx.fill();
