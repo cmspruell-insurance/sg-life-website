@@ -98,6 +98,11 @@
   .shop-item .info .nm{font-weight:800;font-size:16px;}
   .shop-item .info .ds{font-size:13px;color:var(--muted);}
   .shop-item .buy{white-space:nowrap;}
+  .sl-strip{display:flex;gap:4px;flex-wrap:wrap;margin:10px 0 6px;}
+  .sl-chip{flex:1;min-width:26px;text-align:center;padding:5px 0;border-radius:8px;font-weight:800;font-size:13px;background:var(--cell);color:var(--muted);border:1px solid rgba(255,255,255,0.08);}
+  .sl-chip.sl-done{background:#2a9d8f;color:#06231f;}
+  .sl-chip.sl-cur{background:var(--accent);color:#231a04;box-shadow:0 0 10px rgba(255,183,3,0.55);}
+  .sl-chip.sl-lock{opacity:0.55;}
   #overlay,#pauseOverlay,#helpOverlay{
     position:fixed;inset:0;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;
     z-index:50;padding:calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));
@@ -229,6 +234,7 @@ body.pc-playing:not(.pc-paused) #pcBomb{display:block}
     <p><b>Getting hit</b> costs 1 hull and drops your guns a level. Hull gone = run over — but your <b>Stars bank never resets</b>, and neither does your best score.</p>
     <p><b>Bombs</b> 💣 clear every enemy bullet and hammer everything on screen. Earn them from drops, or fit a Bomb Bay in the Hangar and start loaded.</p>
     <p><b>The Hangar</b> sells permanent upgrades with Stars: Wing Cannons, Rapid Fire, Armor Plating, a Star Magnet, the Bomb Bay, and the three absurd weapon arrays that unlock gun levels 6–10. They last forever.</p>
+    <p><b>🚀 Ship Levels:</b> the Hangar's top card is the ladder itself — buy Ship Levels with Stars and every run <b>launches</b> at that gun level, hits can never shed you below it, and your hull wears the level's colours from the first second. Level 10 means you launch as the OMEGA SKYHAMMER.</p>
     <p><b>It never really ends:</b> Photon Lances, Aegis Shield Weave and Omega Overclock rank up forever, four Wingman buddies can join your formation — and with Dock & Merge they fuse into one flagship. The <b>Omni Array</b> adds side cannons, a rear gun and spiral shots, so top ships fire in every direction. Your hull visibly evolves as you climb: new colors, new silhouette, more barrels. And the sky keeps score — waves, bosses and enemy hulls scale up right alongside your power.</p>
     <p><b>Pause & resume:</b> tap ⏸ any time (top bar), or just switch apps — the game auto-pauses and saves your run on this device, and offers <b>Resume</b> when you come back. Daily runs are the one exception: they always start fresh.</p>
     <p><b>Know your enemy:</b> open the 👾 <b>Field Guide</b> from the menu — every enemy's trick, and the tell that gives it away.</p>
@@ -257,6 +263,7 @@ body.pc-playing:not(.pc-paused) #pcBomb{display:block}
     <h3>🛠️ The Hangar — spend your Stars</h3>
     <p>Permanent upgrades last forever. Your bank: <b><span id="shopBank">0</span> Stars</b></p>
     <p>Your items and progress save automatically.</p>
+    <div id="shipLevelCard"></div>
     <div id="shopStarsPrompt" hidden style="margin:10px 0;padding:12px;border:1px solid var(--accent);border-radius:12px;">
       <p id="shopStarsPromptText" style="margin:0 0 8px;"><b>Short on Stars?</b> You can always keep earning them by playing — or get them right away. Buying is only a shortcut, never a requirement.</p>
       <button type="button" class="btn primary" id="shopGetStarsBtn">Get Stars now</button>
@@ -705,7 +712,7 @@ function dateKeyLocal(d){
 }
 
 /* ================= Meta & the Hangar ================= */
-function newMeta(){ return { bank:0, lifetime:0, owned:{} }; }
+function newMeta(){ return { bank:0, lifetime:0, owned:{}, shipLevel:1 }; }
 var SHOP = [
   { id:'wing',    name:'Wing Cannons',  price:800, perm:true,
     desc:'Two extra cannons on your wings — more fire at every gun level.' },
@@ -857,6 +864,41 @@ function maxGunLevel(meta){
   if (meta.owned.hexa) return 7;
   return 5;
 }
+/* ================= SHIP LEVELS — the Stars ladder =================
+   Ship Level is bought with banked Stars in the Hangar and is PERMANENT:
+   every run LAUNCHES at gun tier = Ship Level, and getting hit sheds gun
+   levels only down to that floor — purchased power is never lost. Levels
+   6–10 sit behind the same Full Game gate as the weapon arrays. Costs are
+   indexed by the level being bought (index 0/1 unused). */
+var SHIP_LEVEL_COSTS = [0, 0, 150, 300, 500, 800, 1200, 1800, 2600, 3600, 5000];
+function shipLevelCost(level){ return (level >= 2 && level <= 10) ? SHIP_LEVEL_COSTS[level] : 0; }
+/* Pilots who earned the big arrays the old way keep their ground: the
+   migration maps array unlocks onto the ladder — Hexa (tiers 6–7) → 7,
+   Tempest (8–9) → 9, OMEGA (10) → 10. Applied as a floor inside
+   shipLevelOf, so it holds on first load and forever after. */
+function migratedShipLevel(meta){
+  if (!meta || !meta.owned) return 1;
+  if (meta.owned.omega) return 10;
+  if (meta.owned.tempest) return 9;
+  if (meta.owned.hexa) return 7;
+  return 1;
+}
+function shipLevelOf(meta){
+  var stored = (meta && meta.shipLevel) ? meta.shipLevel|0 : 1;
+  var lvl = Math.max(stored, migratedShipLevel(meta));
+  return Math.max(1, Math.min(10, lvl));
+}
+function buyShipLevel(meta){
+  var cur = shipLevelOf(meta);
+  if (cur >= 10) return { ok:false, reason:'max' };
+  var next = cur + 1;
+  if (next >= 6 && !fullContentFor(meta)) return { ok:false, reason:'fullgame' };
+  var price = shipLevelCost(next);
+  if (meta.bank < price) return { ok:false, reason:'funds', need: price - meta.bank };
+  meta.bank -= price;
+  meta.shipLevel = next;
+  return { ok:true, price:price, level:next };
+}
 function powerRating(meta, currentGun){
   if (!meta) return 0;
   var p = Math.max(0, maxGunLevel(meta) - 5)
@@ -897,6 +939,8 @@ function loadSave(){
     if (data.meta){
       meta.bank = data.meta.bank|0; meta.lifetime = data.meta.lifetime|0;
       meta.owned = data.meta.owned || {};
+      meta.shipLevel = data.meta.shipLevel|0;
+      meta.shipLevel = shipLevelOf(meta); /* stored value, floored by the array migration */
     }
     var daily = { lastKey:null, streak:0, results:{} };
     if (data.daily){
@@ -1003,6 +1047,10 @@ function hullStageFor(gun, merged){
   if (merged) return 4;
   return Math.min(4, Math.floor(Math.max(0, (gun || 1) - 1) / 2));
 }
+/* SHIP LEVEL trim colours (index = level − 1): the purchased Ship Level is
+   painted onto the hull — wing-edge stripes + a nose gem — from the first
+   second of every run, layered over the gun-tier evolution look. */
+var SHIP_LEVEL_TRIMS = ['#8fa8c8', '#4cc9f0', '#63e6be', '#ffd43b', '#ffa94d', '#ff8fa3', '#b197fc', '#7bf1ff', '#ffe66d', '#ffd700'];
 function buildWave(wave, rng){
   var q = [];
   if (wave % 10 === 0){
@@ -1090,6 +1138,11 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       return teachShow('bomb', 'Big one! Tap BOMB 💣', bombs);
     if (!save.taught.grab && pickups.length > 0)
       return teachShow('grab', 'Grab the falling Stars ⭐', runStars);
+    if (!save.taught.shipLevel){
+      var slNext = shipLevelOf(meta) + 1;
+      if (slNext <= 10 && (slNext < 6 || fullContentFor(meta)) && meta.bank >= shipLevelCost(slNext))
+        return teachShow('shipLevel', '⭐ You\'ve banked enough Stars for Ship Level ' + slNext + ' — open the Hangar to upgrade your ship.', meta.bank);
+    }
   }
   var overlayCard = document.getElementById('overlayCard');
   var score = 0, wave = 0;
@@ -1668,7 +1721,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   var rngRun = Math.random;
   var player = null, bullets = [], ebullets = [], enemies = [], pickups = [], particles = [], missiles = [], arcs = [];
   var bombs = 0, runStars = 0, kills = 0, nextEnemyId = 1;
-  var missileT = 0, lightningT = 0, muzzleT = 0, photonT = 0.6, runPower = 0;
+  var missileT = 0, lightningT = 0, muzzleT = 0, recoilT = 0, photonT = 0.6, runPower = 0;
   var pendingSpawns = [], shockwaves = [], blastQueue = [];
   /* ARSENAL state: lobbed bomblets, death-pulse rings, fire-cone flashes,
      the live laser beams (rebuilt every frame for drawing), the heavy bomb
@@ -1781,7 +1834,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     bullets = []; ebullets = []; pickups = []; particles = []; missiles = []; arcs = []; shockwaves = []; blastQueue = []; casings = []; bursts = []; hitStopT = 0; slowMoT = 0; timeScale = 1; vignetteT = 0; shakeAmp = 4;
     bomblets = []; pulses = []; fireFx = []; activeBeams = []; heavyBomb = null;
     infernos = []; dmgTicks = []; infernoSpawnCd = 0; infernoCrackleT = 0; bombCooldown = 0; pulseCharging = false;
-    player = { x:d.player.x, y:d.player.y, tx:d.player.tx, ty:d.player.ty, hull:d.player.hull, gun:d.player.gun, shield:!!d.player.shield, fireT:d.player.fireT || 0, invuln:2 }; runTime = 99; grazeCount = 0; firstPowerDropped = true; recoveryT = 0;
+    player = { x:d.player.x, y:d.player.y, tx:d.player.tx, ty:d.player.ty, hull:d.player.hull, gun:Math.max(d.player.gun|0, shipLevelOf(meta)), shield:!!d.player.shield, fireT:d.player.fireT || 0, invuln:2 }; runTime = 99; grazeCount = 0; firstPowerDropped = true; recoveryT = 0;
     bossRef = null;
     for (var i = 0; i < enemies.length; i++) if (enemies[i].type === 'boss') bossRef = enemies[i];
     dying = 0; paused = false; pointerSeen = true;
@@ -1803,10 +1856,10 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     infernos = []; dmgTicks = []; infernoSpawnCd = 0; infernoCrackleT = 0;
     bombletT = 0.8; fireBlastT = 0.5; pulseT = 3; pulseCharging = false; laserHumT = 0; bombCooldown = 0;
     spiralT = 0.4; burstT = 1.2; spiralAng = 0;
-    runPower = powerRating(meta, 1);
+    runPower = powerRating(meta, shipLevelOf(meta));
     bombs = meta.owned.bombBay ? 2 : 0;
     runTime = 0; grazeCount = 0; firstPowerDropped = false; recoveryT = 0; steerPid = null; hotStreak = 0; hotStreakT = 0;
-    player = { x: GW / 2, y: GH - 110, tx: GW / 2, ty: GH - 110, hull: maxHull(meta), gun: 1, shield: upgradeCount(meta, 'aegis') >= 3 || !!meta.owned.merge, fireT: 0, invuln: 2 };
+    player = { x: GW / 2, y: GH - 110, tx: GW / 2, ty: GH - 110, hull: maxHull(meta), gun: shipLevelOf(meta), shield: upgradeCount(meta, 'aegis') >= 3 || !!meta.owned.merge, fireT: 0, invuln: 2 };
     bossRef = null; spawnQueue = []; waveState = 'intro'; waveT = 1.4; dying = 0; paused = false;
     bestAtStart = save.best; isNewBest = false;
     clearRunSave();
@@ -1817,6 +1870,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (mode === 'challenge') say('Challenge sky dealt — the exact waves your friend flew. Good luck!');
     else if (mode === 'daily') say('Daily sky dealt — everyone flies these same waves today.');
     else if (mode === 'rush') say('👑 BOSS RUSH! Three bosses, back to back — good luck, pilot!');
+    else if (shipLevelOf(meta) > 1) say('🚀 Ship Level ' + shipLevelOf(meta) + ' — launching at ' + gunTier(shipLevelOf(meta)).name + '! Drag to fly.');
     else say('Drag to fly — your guns fire on their own!');
     startLoop();
   }
@@ -1886,14 +1940,23 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     rafId = requestAnimationFrame(loop);
   }
 
-  function makeBullet(x, y, vx, tier, vy){
-    return { x:x, y:y, vx:vx, vy:typeof vy === 'number' ? vy : -575, r:tier.radius, pierce:tier.pierce, dmg:tier.damage || 1, hit:{} };
+  /* DETAILED FIREPOWER: every weapon family fires its OWN readable
+     projectile — a family colour + velocity-aligned streak, so a full
+     broadside reads as distinct systems layered up, not one yellow blur.
+     Heavy main-cannon shells (r>=6) keep their cyan identity. */
+  var FAM_COLORS = { cannon:'#ffe66d', angle:'#ffa94d', side:'#63e6be', omni:'#e599f7', buddy:'#ffd43b' };
+  function bulletColor(b){
+    if (b.fam && b.fam !== 'cannon' && FAM_COLORS[b.fam]) return FAM_COLORS[b.fam];
+    return b.r >= 6 ? '#7bf1ff' : '#ffe66d';
+  }
+  function makeBullet(x, y, vx, tier, vy, fam){
+    return { x:x, y:y, vx:vx, vy:typeof vy === 'number' ? vy : -575, r:tier.radius, pierce:tier.pierce, dmg:tier.damage || 1, hit:{}, fam: fam || 'cannon' };
   }
   function radialBurst(n, speed, tier, ang0){
     var p = player;
     for (var i = 0; i < n; i++){
       var a = ang0 + (i / n) * Math.PI * 2;
-      var b = makeBullet(p.x, p.y, Math.cos(a) * speed, tier, Math.sin(a) * speed);
+      var b = makeBullet(p.x, p.y, Math.cos(a) * speed, tier, Math.sin(a) * speed, 'omni');
       bullets.push(b);
     }
   }
@@ -1908,25 +1971,26 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       bullets.push(makeBullet(p.x + off, p.y - 22, off * (p.gun >= 6 ? 0.85 : 1.4), tier));
     }
     if (meta.owned.wing){
-      bullets.push(makeBullet(p.x - 24, p.y - 8, 0, tier));
-      bullets.push(makeBullet(p.x + 24, p.y - 8, 0, tier));
+      bullets.push(makeBullet(p.x - 25, p.y - 2, 0, tier));
+      bullets.push(makeBullet(p.x + 25, p.y - 2, 0, tier));
     }
     /* ARSENAL: angled streams — diagonal pairs fanning off the wingtips */
     if (tier.angle){
-      bullets.push(makeBullet(p.x - 26, p.y - 14, -238, tier, -522));
-      bullets.push(makeBullet(p.x + 26, p.y - 14, 238, tier, -522));
+      bullets.push(makeBullet(p.x - 26, p.y - 14, -238, tier, -522, 'angle'));
+      bullets.push(makeBullet(p.x + 26, p.y - 14, 238, tier, -522, 'angle'));
       if (tier.angle >= 2){
-        bullets.push(makeBullet(p.x - 13, p.y - 20, -130, tier, -559));
-        bullets.push(makeBullet(p.x + 13, p.y - 20, 130, tier, -559));
+        bullets.push(makeBullet(p.x - 13, p.y - 20, -130, tier, -559, 'angle'));
+        bullets.push(makeBullet(p.x + 13, p.y - 20, 130, tier, -559, 'angle'));
       }
     }
-    /* ARSENAL: side cannons — true 90° flank streams (second pair fans) */
+    /* ARSENAL: side cannons — true 90° flank streams (second pair fans);
+       spawn points sit on the drawn side-cannon tips at (±38) */
     if (tier.side){
-      bullets.push(makeBullet(p.x - 31, p.y + 2, -362, tier, -25));
-      bullets.push(makeBullet(p.x + 31, p.y + 2, 362, tier, -25));
+      bullets.push(makeBullet(p.x - 38, p.y + 5, -362, tier, -25, 'side'));
+      bullets.push(makeBullet(p.x + 38, p.y + 5, 362, tier, -25, 'side'));
       if (tier.side >= 2){
-        bullets.push(makeBullet(p.x - 31, p.y + 10, -362, tier, 48));
-        bullets.push(makeBullet(p.x + 31, p.y + 10, 362, tier, 48));
+        bullets.push(makeBullet(p.x - 38, p.y + 13, -362, tier, 48, 'side'));
+        bullets.push(makeBullet(p.x + 38, p.y + 13, 362, tier, 48, 'side'));
       }
     }
     var buddies = meta.owned.merge ? 0 : wingmanCount(meta);
@@ -1935,8 +1999,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       var buddyTier = { radius:4, pierce:p.gun >= 7 ? 1 : 0, damage:tier.damage || 1 };
       for (var bi2 = 0; bi2 < buddies; bi2++){
         var bx = p.x + offs[bi2].x, by = p.y + offs[bi2].y;
-        bullets.push(makeBullet(bx - 4, by - 14, 0, buddyTier));
-        bullets.push(makeBullet(bx + 4, by - 14, 0, buddyTier));
+        bullets.push(makeBullet(bx - 4, by - 14, 0, buddyTier, undefined, 'buddy'));
+        bullets.push(makeBullet(bx + 4, by - 14, 0, buddyTier, undefined, 'buddy'));
       }
     }
     if (meta.owned.merge){
@@ -1945,18 +2009,20 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       });
     }
     if (meta.owned.omni){
-      bullets.push(makeBullet(p.x - 27, p.y + 2, -345, tier, -30));
-      bullets.push(makeBullet(p.x + 27, p.y + 2, 345, tier, -30));
-      bullets.push(makeBullet(p.x, p.y + 24, 0, tier, 520));
+      bullets.push(makeBullet(p.x - 27, p.y + 2, -345, tier, -30, 'omni'));
+      bullets.push(makeBullet(p.x + 27, p.y + 2, 345, tier, -30, 'omni'));
+      bullets.push(makeBullet(p.x, p.y + 24, 0, tier, 520, 'omni'));
       if (p.gun >= 9){
-        bullets.push(makeBullet(p.x - 14, p.y + 20, -185, tier, 465));
-        bullets.push(makeBullet(p.x + 14, p.y + 20, 185, tier, 465));
+        bullets.push(makeBullet(p.x - 14, p.y + 20, -185, tier, 465, 'omni'));
+        bullets.push(makeBullet(p.x + 14, p.y + 20, 185, tier, 465, 'omni'));
       }
     }
     muzzleT = p.gun >= 10 ? 0.09 : p.gun >= 6 ? 0.07 : 0.05;
+    recoilT = p.gun >= 8 ? 0.07 : 0.05; /* the hull kicks a hair with every volley */
     sfx('fire');
-    /* spark ejecta spits from the barrels while firing (tier 4+) */
-    if (p.gun >= 4){ var spN = p.gun >= 8 ? 3 : 2; for (var se = 0; se < spN; se++) spawnVFX({ x:p.x + (Math.random()*30-15), y:p.y - 26, vx:(Math.random()*160-80), vy:-40 - Math.random()*60, life:0.14 + Math.random()*0.08, color:'#ffe66d', r:1.5, vfx:'streak' }); }
+    /* spark ejecta spits from the ACTUAL barrel tips while firing (tier 4+):
+       offsets come from the tier's real barrel list, capped 3 per volley */
+    if (p.gun >= 4){ var spN = p.gun >= 8 ? 3 : 2; for (var se = 0; se < spN; se++){ var so = tier.offsets[Math.floor(Math.random() * tier.offsets.length)] || 0; spawnVFX({ x:p.x + so + (Math.random()*6-3), y:p.y - 30, vx:(Math.random()*160-80), vy:-40 - Math.random()*60, life:0.14 + Math.random()*0.08, color:'#ffe66d', r:1.5, vfx:'streak' }); } }
     /* spent casings eject sideways (capped 40, pooled) */
     if (casings.length < 40){
       var cn = p.gun >= 7 ? 2 : 1;
@@ -2057,6 +2123,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       var bl = bomblets[i];
       bl.vy += 620 * dt; bl.x += bl.vx * dt; bl.y += bl.vy * dt; bl.t -= dt;
       if (Math.random() < dt * 12) spawnVFX({ x:bl.x, y:bl.y + 5, vx:0, vy:26, life:0.38, color:'#8d99ae', r:2.1, smoke:true, vfx:'smoke' });
+      if (Math.random() < dt * 20) spawnVFX({ x:bl.x, y:bl.y + 4, vx:0, vy:20, life:0.18, color:'#fb8500', r:1.6, vfx:'trail' }); /* hot blink-trail under the arc */
       var hit = bl.t <= 0 || bl.y < -24;
       if (!hit) for (var j = 0; j < enemies.length; j++){
         var e = enemies[j], dx = e.x - bl.x, dy = e.y - bl.y;
@@ -2269,6 +2336,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       if (pulseT <= 0){
         pulseT = tier.pulseDelay; pulseCharging = false;
         pulses.push({ x:p.x, y:p.y, r:12, maxR:tier.pulseRadius, life:0.55, maxLife:0.55, dmg:tier.pulseDamage, hit:{} });
+        /* the Death Pulse sheds a ring of violet sparks as it leaves the hull */
+        for (var ps = 0; ps < 10; ps++){ var pa = (ps / 10) * 6.283; spawnVFX({ x:p.x + Math.cos(pa) * 14, y:p.y + Math.sin(pa) * 14, vx:Math.cos(pa) * 130, vy:Math.sin(pa) * 130, life:0.3, color:'#e599f7', r:2, vfx:'trail' }); }
         sfx('pulse'); addShake(3.5, 0.22);
       }
     }
@@ -2498,7 +2567,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       return;
     }
     p.hull--; hotStreak = 0; hotStreakT = 0; /* HOT STREAK ends on a hull hit */
-    p.gun = Math.max(1, p.gun - 1); p.invuln = 2; addShake(7, 0.35); vignetteT = 0.45;
+    p.gun = Math.max(shipLevelOf(meta), p.gun - 1); p.invuln = 2; addShake(7, 0.35); vignetteT = 0.45; /* SHIP LEVEL floor: hits never shed below your purchased level */
     if (p.gun >= 1) recoveryT = 5; /* FUN PASS 9.4: lost gun tier recoverable well within ~15s */
     sfx('hit'); explode(p.x, p.y, 12, 'hit');
     if (p.hull <= 0){
@@ -2592,6 +2661,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     p.y = Math.max(60, Math.min(GH - 16, p.y));
     if (p.invuln > 0) p.invuln -= dt;
     if (muzzleT > 0) muzzleT = Math.max(0, muzzleT - dt);
+    if (recoilT > 0) recoilT = Math.max(0, recoilT - dt);
     p.fireT -= dt;
     if (p.fireT <= 0){ p.fireT = gunFireInterval(meta, p.gun); fireGuns(); }
     var tierNow = gunTier(p.gun);
@@ -2857,7 +2927,11 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       m.trailT -= dt;
       if (m.trailT <= 0 && particles.length < MAX_PARTICLES - 2){
         m.trailT = 0.055;
-        particles.push({ x:m.x, y:m.y + 6, vx:(Math.random() * 24 - 12), vy:55, life:0.22, color:'#fb8500', r:1.8 });
+        /* seeker trail alternates: a curling SMOKE puff, then a hot glow dot —
+           the missile's path stays readable against the sky */
+        m.smokeFlip = !m.smokeFlip;
+        if (m.smokeFlip) spawnVFX({ x:m.x, y:m.y + 7, vx:(Math.random() * 16 - 8), vy:44, life:0.5, color:'#a7b6cc', r:2.6, smoke:true, vfx:'smoke' });
+        else particles.push({ x:m.x, y:m.y + 6, vx:(Math.random() * 24 - 12), vy:55, life:0.22, color:'#fb8500', r:1.8 });
       }
       if (m.life <= 0 || m.y < -30 || m.y > GH + 30 || m.x < -30 || m.x > GW + 30) missiles.splice(i, 1);
     }
@@ -3062,26 +3136,24 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     ctx.fillStyle = '#7bf1ff';
     for (i = 0; i < bullets.length; i++){
       var b = bullets[i];
-      /* additive tracer trail */
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.5; ctx.strokeStyle = b.r >= 6 ? '#7bf1ff' : '#ffe66d'; ctx.lineWidth = Math.max(2, b.r * 0.7); ctx.beginPath(); ctx.moveTo(b.x - b.vx * 0.022, b.y - b.vy * 0.022); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.restore();
+      var bc = bulletColor(b);
+      /* additive tracer trail in the family colour */
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.5; ctx.strokeStyle = bc; ctx.lineWidth = Math.max(2, b.r * 0.7); ctx.beginPath(); ctx.moveTo(b.x - b.vx * 0.022, b.y - b.vy * 0.022); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.restore();
       /* PASS3: tracer ribbon — additive glow streak linking dense bullet streams (tier 7+) */
-      if (player && player.gun >= 7 && i > 0){ var pb = bullets[i-1]; var pdx = b.x - pb.x, pdy = b.y - pb.y; if (pdx*pdx + pdy*pdy < 4900){ ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.13; ctx.strokeStyle = '#7bf1ff'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(pb.x, pb.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.restore(); } }
-      if (b.vy > -100 || Math.abs(b.vx) > 220){
-        ctx.save();
-        ctx.fillStyle = '#ffd166';
-        ctx.beginPath(); ctx.arc(b.x, b.y, Math.max(3, b.r * 0.8), 0, 6.283); ctx.fill();
-        ctx.restore();
-        continue;
-      }
-      if (b.r >= 6){
-        /* ESCALATION #2: shell length grows with its radius — top-tier
-           rounds are visibly huge slugs, not pellets */
-        ctx.save();
-        ctx.shadowColor = '#7bf1ff'; ctx.shadowBlur = 9;
-        var shLen = 9 + b.r * 1.15;
-        ctx.fillRect(b.x - b.r + 1, b.y - shLen + 4, (b.r - 1) * 2, shLen);
-        ctx.restore();
-      } else ctx.fillRect(b.x - 2, b.y - 8, 4, 11);
+      if (player && player.gun >= 7 && i > 0){ var pb = bullets[i-1]; var pdx = b.x - pb.x, pdy = b.y - pb.y; if (pdx*pdx + pdy*pdy < 4900){ ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.13; ctx.strokeStyle = bc; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(pb.x, pb.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.restore(); } }
+      /* the shell itself, drawn ALONG its velocity: angled and side streams
+         read as coloured streaks with a white-hot core, never as round dots.
+         Shell length still grows with radius at the top tiers. */
+      var spd = Math.sqrt(b.vx * b.vx + b.vy * b.vy) || 1;
+      var ux = b.vx / spd, uy = b.vy / spd;
+      var sLen = (9 + b.r * 1.15) * (b.fam === 'cannon' ? 1 : 0.82);
+      ctx.save();
+      if (b.r >= 6){ ctx.shadowColor = bc; ctx.shadowBlur = 9; }
+      ctx.strokeStyle = bc; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(2.4, (b.r - 1) * 1.6);
+      ctx.beginPath(); ctx.moveTo(b.x - ux * sLen, b.y - uy * sLen); ctx.lineTo(b.x, b.y); ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(b.x, b.y, Math.max(1.4, b.r * 0.32), 0, 6.283); ctx.fill();
+      ctx.restore();
     }
     for (i = 0; i < ebullets.length; i++){
       var eb = ebullets[i];
@@ -3219,6 +3291,11 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       ctx.beginPath(); ctx.moveTo(bm.x1, bm.y1); ctx.lineTo(bm.x2, bm.y2); ctx.stroke();
       ctx.fillStyle = '#ffffff';
       ctx.beginPath(); ctx.arc(bm.x1, bm.y1, bm.w * 0.55 * flick, 0, 6.283); ctx.fill();
+      /* energy shimmer: a bright pulse runs up the beam, so the Lance feels
+         alive and flowing rather than a static line */
+      var shim = (performance.now() * 0.004 + i * 0.37) % 1;
+      ctx.globalAlpha = 0.75;
+      ctx.beginPath(); ctx.arc(bm.x1 + (bm.x2 - bm.x1) * shim, bm.y1 + (bm.y2 - bm.y1) * shim, bm.w * 0.38, 0, 6.283); ctx.fill();
       ctx.restore();
     }
   }
@@ -3283,6 +3360,14 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       ctx.lineTo(nx + px / pl * jitter, ny + py / pl * jitter);
     }
     ctx.lineTo(a.x2, a.y2); ctx.stroke();
+    /* impact flash: a white-hot dot where the arc lands, so every bolt and
+       photon lance visibly CONNECTS with its target */
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = '#ffffff'; ctx.shadowColor = a.kind === 'photon' ? '#7bf1ff' : '#ffe66d'; ctx.shadowBlur = 10;
+    ctx.globalAlpha = Math.max(0, Math.min(1, a.life / 0.13));
+    ctx.beginPath(); ctx.arc(a.x2, a.y2, 3.2, 0, 6.283); ctx.fill();
+    ctx.restore();
     ctx.restore();
   }
   function drawMiniShip(x, y, pal, scale, gun){
@@ -3315,6 +3400,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     }
     ctx.save();
     ctx.translate(p.x, p.y);
+    if (recoilT > 0) ctx.translate(0, recoilT * 34); /* volley recoil — a subtle hull kick while the guns cycle */
     if (p.invuln > 0 && Math.floor(p.invuln * 10) % 2 === 0) ctx.globalAlpha = 0.35;
     var growth = shipGrowth(p.gun, merged);
     var sc = growth.scale + stage * 0.03;
@@ -3355,6 +3441,12 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     ctx.fillStyle = pal.wing;
     ctx.beginPath(); ctx.moveTo(-6, -2); ctx.lineTo(-wsp, 12); ctx.lineTo(-wsp, 16); ctx.lineTo(-6, 12); ctx.closePath(); ctx.fill();
     ctx.beginPath(); ctx.moveTo(6, -2); ctx.lineTo(wsp, 12); ctx.lineTo(wsp, 16); ctx.lineTo(6, 12); ctx.closePath(); ctx.fill();
+    /* SHIP LEVEL trim: wing-edge stripes in the purchased level's colour —
+       the ship wears its Ship Level whatever tier the run is at right now */
+    var slLvl = shipLevelOf(meta), slTrim = SHIP_LEVEL_TRIMS[slLvl - 1];
+    ctx.strokeStyle = slTrim; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(-6, -1); ctx.lineTo(-wsp + 1, 11.4); ctx.moveTo(6, -1); ctx.lineTo(wsp - 1, 11.4); ctx.stroke();
+    if (slLvl >= 6){ ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(-6, 2.6); ctx.lineTo(-wsp + 2, 13.8); ctx.moveTo(6, 2.6); ctx.lineTo(wsp - 2, 13.8); ctx.stroke(); }
     if (growth.t >= 5){
       /* EVOLUTION (tier 6+): a second, swept rear wing + glowing wing trim —
          the planform itself changes, readable in a screenshot */
@@ -3430,6 +3522,14 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     ctx.beginPath(); ctx.moveTo(0, -growth.hullLen); ctx.lineTo(growth.hullW, 4); ctx.lineTo(growth.hullW - 1, growth.hullTail); ctx.lineTo(-(growth.hullW - 1), growth.hullTail); ctx.lineTo(-growth.hullW, 4); ctx.closePath(); ctx.fill();
     ctx.fillStyle = pal.cockpit;
     ctx.beginPath(); ctx.arc(0, -8, 4.4 + growth.t * 0.18, 0, 6.283); ctx.fill();
+    /* SHIP LEVEL nose gem: a diamond in the level colour set into the nose —
+       it grows (and glows at 8+) as the ladder climbs */
+    ctx.save();
+    if (slLvl >= 8){ ctx.shadowColor = slTrim; ctx.shadowBlur = 8; }
+    ctx.fillStyle = slTrim;
+    var gemR = 1.7 + slLvl * 0.16;
+    ctx.beginPath(); ctx.moveTo(0, -growth.hullLen + 2.5); ctx.lineTo(gemR, -growth.hullLen + 2.5 + gemR); ctx.lineTo(0, -growth.hullLen + 2.5 + gemR * 2); ctx.lineTo(-gemR, -growth.hullLen + 2.5 + gemR); ctx.closePath(); ctx.fill();
+    ctx.restore();
     if (growth.t >= 5){
       /* EVOLUTION (tier 6+): the canopy gains a glowing armored ring */
       ctx.strokeStyle = pal.cockpit; ctx.lineWidth = 1.5;
@@ -3498,6 +3598,15 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
         for (var mp = 0; mp < 8; mp++){ var mrr = mp % 2 === 0 ? mr : mr * 0.38, maa = mp / 8 * 6.283 - 1.57; if (mp === 0) ctx.moveTo(mx + Math.cos(maa)*mrr, my + Math.sin(maa)*mrr); else ctx.lineTo(mx + Math.cos(maa)*mrr, my + Math.sin(maa)*mrr); }
         ctx.closePath(); ctx.fill();
       }
+      /* DETAILED FIREPOWER: the angled stubs and side cannons flash at their
+         OWN muzzles too — every barrel that fires, flashes */
+      function muzzleStar(fx, fy, fr){
+        ctx.beginPath();
+        for (var fp = 0; fp < 8; fp++){ var frr = fp % 2 === 0 ? fr : fr * 0.38, faa = fp / 8 * 6.283 - 1.57; if (fp === 0) ctx.moveTo(fx + Math.cos(faa)*frr, fy + Math.sin(faa)*frr); else ctx.lineTo(fx + Math.cos(faa)*frr, fy + Math.sin(faa)*frr); }
+        ctx.closePath(); ctx.fill();
+      }
+      if (kit.angleStubs){ muzzleStar(-33, -15, 4.4 * mScale); muzzleStar(33, -15, 4.4 * mScale); }
+      if (kit.sideCannons){ muzzleStar(-42, 5, 4 * mScale); muzzleStar(42, 5, 4 * mScale); }
       ctx.restore();
     }
     ctx.restore();
@@ -3911,7 +4020,49 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   window.addEventListener('pagehide', function(){ if (running && !paused) saveRun(); });
 
   /* ---- hangar & help ---- */
+  /* SHIP LEVEL card — the top of the Hangar: the one clear Stars ladder.
+     Every run launches at gun tier = Ship Level, and hits never shed below
+     it. Levels 6–10 carry the same Full Game gate as the weapon arrays. */
+  function renderShipLevel(){
+    var card = document.getElementById('shipLevelCard');
+    if (!card) return;
+    var lvl = shipLevelOf(meta), next = lvl + 1, gated = !fullContentFor(meta);
+    var html = '<div class="shop-item"><div class="info">' +
+      '<div class="nm">🚀 Ship Level ' + lvl + ' — ' + gunTier(lvl).name + '</div>' +
+      '<div class="ds">Your ship <b>launches at this gun level every run</b>, and getting hit can never shed you below it. Each level is a new shooting style, worn on the hull from the first second. Bought with Stars, kept forever.</div>' +
+      '<div class="sl-strip">';
+    for (var i = 1; i <= 10; i++){
+      var cls = i < lvl ? 'sl-done' : i === lvl ? 'sl-cur' : (i >= 6 && gated) ? 'sl-lock' : '';
+      html += '<span class="sl-chip ' + cls + '" title="Level ' + i + ' — ' + gunTier(i).name + '">' + i + (i >= 6 && gated ? '🔒' : '') + '</span>';
+    }
+    html += '</div>' +
+      '<div class="ds">' + (lvl >= 10
+        ? 'Top of the ladder — OMEGA SKYHAMMER is your floor now.'
+        : 'Next: <b>Level ' + next + ' — ' + gunTier(next).name + '</b> · ' + shipLevelCost(next) + ' Stars' + (next >= 6 && gated ? ' · <b>Levels 6–10 open with the ⭐ Full Game unlock.</b>' : '')) + '</div>' +
+      '</div></div>';
+    card.innerHTML = html;
+    var row = card.firstChild;
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn buy';
+    if (lvl >= 10){ btn.textContent = 'MAX ✓'; btn.disabled = true; }
+    else if (next >= 6 && gated){ btn.textContent = '⭐ Full Game'; btn.className = 'btn buy primary'; }
+    else if (meta.bank < shipLevelCost(next)){ btn.textContent = 'Need ' + (shipLevelCost(next) - meta.bank) + ' more'; btn.className = 'btn buy primary'; }
+    else { btn.textContent = 'Upgrade — ' + shipLevelCost(next) + ' ' + THEME.currency; btn.className = 'btn buy primary'; }
+    btn.addEventListener('click', function(){
+      var res = buyShipLevel(meta);
+      if (res.ok){ persist(); updateHud(); renderShop(); say('🚀 Ship Level ' + res.level + ' — ' + gunTier(res.level).name + '! Every run now launches at this level, and hits can\'t shed you below it.'); }
+      else if (res.reason === 'fullgame'){
+        say('⭐ Ship Levels 6–10 are part of the Full Game unlock — they open gun levels 6–10. Tap 🛒 Store to unlock; levels 1–5 are earnable free.');
+        var sb3 = document.querySelector('.sg-storebtn'); if (sb3) sb3.click();
+      }
+      else if (res.reason === 'funds'){ showShopStarsPrompt(res.need); renderShipLevel(); }
+      else renderShipLevel();
+    });
+    row.appendChild(btn);
+  }
   function renderShop(){
+    renderShipLevel();
     var wrap = document.getElementById('shopItems');
     if (!wrap) return;
     wrap.innerHTML = '';
@@ -4072,6 +4223,7 @@ if (typeof module !== 'undefined' && module.exports){
     buildWave: buildWave, enemyHp: enemyHp,
     newMeta: newMeta, buyUpgrade: buyUpgrade, maxHull: maxHull, fireInterval: fireInterval, magnetRadius: magnetRadius,
     gunTier: gunTier, maxGunLevel: maxGunLevel, gunFireInterval: gunFireInterval,
+    shipLevelOf: shipLevelOf, buyShipLevel: buyShipLevel, shipLevelCost: shipLevelCost, migratedShipLevel: migratedShipLevel, SHIP_LEVEL_COSTS: SHIP_LEVEL_COSTS,
     upgradeCount: upgradeCount, shopPrice: shopPrice, wingmanCount: wingmanCount, powerRating: powerRating,
     formationOffsets: formationOffsets, effectivePhotonRank: effectivePhotonRank,
     BOSS_VARIANTS: BOSS_VARIANTS, bossVariantForWave: bossVariantForWave, cloakAlpha: cloakAlpha,
