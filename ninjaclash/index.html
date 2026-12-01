@@ -2387,6 +2387,7 @@ function applyHit(att, def, moveKey){
       SFX.clang(); sparks(hx, hy, "#ffd98a", 12, 200);
       banner = { text:"ARMORED!", sub: def.def.name + " powers through", t:0, ttl:700, color:"#ffd98a" };
     } else {
+      if(window.__baNinjaCounterHit) window.__baNinjaCounterHit(att, def, moveKey); /* BA #27: counter-hit hit-stop hook (effect only; damage already computed/applied above, frame data untouched) */
       if(moveKey==="sword"||moveKey==="comboB"||moveKey==="signature"||moveKey==="break") SFX.clang(); else if(moveKey==="kick"||moveKey==="comboA") SFX.kick(); else SFX.punch();
       spawnHitSparks(hx, hy, att.def.color, dmg);
       { const heavyHit = dmg >= 10 || moveKey==="break" || moveKey==="signature" || moveKey==="comboB";
@@ -2564,7 +2565,7 @@ function buildFighters(){
   in1.left = in1.right = in1.jump = in1.block = in1.ward = false;
   in2.left = in2.right = in2.jump = in2.block = in2.ward = false;
   const scale = ladderScale(level);
-  const cpuChar = mode==="cpu" ? (picks[0] + 1 + Math.floor(Math.random() * (ROSTER.length - 1))) % ROSTER.length : picks[1];
+  const cpuChar = mode==="cpu" ? ((typeof window!=="undefined" && window.__baDailyOpponent!=null && window.__baDailyOpponent!==picks[0]) ? window.__baDailyOpponent : (picks[0] + 1 + Math.floor(Math.random() * (ROSTER.length - 1))) % ROSTER.length) : picks[1]; /* BA #26: Daily Trial opponent hook (selection only) */
   const p1Mods = powerModsFor(save, "equipped");
   let p2Mods = powerModsFromIds([]);
   if(mode==="2p") p2Mods = powerModsFor(save, "equipped2");
@@ -4539,5 +4540,132 @@ window.FBKit=(function(){
   }
 }catch(e){}})();
 </script>
+<style id="ba-style">
+#baIntroCard{position:fixed;inset:0;z-index:12000;display:flex;align-items:center;justify-content:center;background:rgba(4,4,14,.88);padding:18px}
+#baIntroCard[hidden]{display:none}
+.ba-intro-sheet{max-width:400px;width:100%;text-align:center;border-radius:20px;padding:24px 20px;background:linear-gradient(180deg,rgba(38,30,84,.97),rgba(16,12,40,.97));border:1px solid rgba(255,217,138,.5);color:#f2ead8;box-shadow:0 24px 60px rgba(0,0,0,.6)}
+.ba-intro-kicker{font-size:12px;letter-spacing:2px;text-transform:uppercase;opacity:.8}
+.ba-intro-name{font-size:34px;font-weight:900;margin:6px 0 2px}
+.ba-intro-title{font-size:15px;opacity:.9;margin-bottom:10px}
+.ba-intro-swatch{width:54px;height:54px;border-radius:50%;margin:8px auto;border:3px solid rgba(255,255,255,.65)}
+.ba-intro-taunt{font-size:17px;font-style:italic;margin:10px 0}
+.ba-intro-watch{font-size:14.5px;margin:8px 0;padding:9px 10px;border-radius:12px;background:rgba(255,217,138,.12)}
+.ba-intro-btn{display:block;width:100%;min-height:48px;margin-top:10px}
+#baRingFlash{position:fixed;inset:0;z-index:11000;pointer-events:none;opacity:0;border:6px solid rgba(255,240,180,.95);border-radius:18px;box-sizing:border-box}
+#baRingFlash.on{animation:baRing .28s ease-out}
+@keyframes baRing{0%{opacity:.95;transform:scale(.985)}100%{opacity:0;transform:scale(1.01)}}
+@media (prefers-reduced-motion:reduce){#baRingFlash.on{animation-duration:.12s}}
+.ba-daily-btn{border-color:rgba(255,217,138,.7)!important}
+</style>
+<script id="ba-script">
+/* BA #26/#27 — Daily Trial intro card + counter-hit hit-stop.
+   #26: the day's opponent is seeded by local date (stable all day). The intro
+   card shows stance, a one-line taunt and the signature move to watch for,
+   holds ~3 seconds, then the bout starts against that opponent (the
+   buildFighters hook reads window.__baDailyOpponent — display/selection only,
+   no stats, damage or economy change).
+   #27: window.__baNinjaCounterHit is called from applyHit on landed, unblocked
+   hits. A clean counter = the defender was mid-attack (or the move is the
+   Reversal Palm). Effect only: ~80ms hit-stop via the game's own
+   triggerHitStop + a ring flash. Damage, frame data and balance untouched. */
+(function(){try{
+  var KEY='ninjaclash.ba.v1';
+  function hashStr(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+  function dateKey(d){d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+  function store(){try{return JSON.parse(localStorage.getItem(KEY)||'{}')||{};}catch(e){return{};}}
+  function saveStore(p){try{var d=store();for(var k in p)d[k]=p[k];localStorage.setItem(KEY,JSON.stringify(d));}catch(e){}}
+  var TAUNTS={
+    kaze:'\u201CThe wind does not wait. Neither do I.\u201D', akari:'\u201CBlink, and the bout is already over.\u201D',
+    gorou:'\u201CMountains do not dodge. Come and move me.\u201D', yuna:'\u201CEven petals can cut, darling.\u201D',
+    onimaru:'\u201CSmall meal. Still \u2014 a meal.\u201D', shimo:'\u201CCold hands. Colder verdict.\u201D',
+    homura:'\u201CLet\u2019s see what burns first \u2014 you, or my patience.\u201D', gensai:'\u201CI have already read how this ends.\u201D',
+    ikazuchi:'\u201CYou will hear me after I have hit you.\u201D', doku:'\u201CA quiet garden. A quicker end.\u201D',
+    toraji:'\u201CThe jungle sends its regards.\u201D', miwa:'\u201CStay close. I insist.\u201D',
+    kon:'\u201CWhich of me will you fight first?\u201D'
+  };
+  function opponentFor(key){
+    key=key||dateKey();
+    if(typeof ROSTER==='undefined'||!ROSTER.length) return null;
+    return ROSTER[hashStr('ninjaclash-ba-daily:'+key)%ROSTER.length];
+  }
+  function signatureOf(def){
+    if(!def) return '';
+    var sig=null; (def.combos||[]).forEach(function(c){ if(c.sig) sig=c; });
+    return (sig?sig.name+' \u2014 ':'')+(def.specialName||'their special');
+  }
+  var flash=document.createElement('div'); flash.id='baRingFlash'; document.body.appendChild(flash);
+  function ringFlash(){ flash.classList.remove('on'); void flash.offsetWidth; flash.classList.add('on'); }
+  function hitStopEffect(){
+    try{ if(typeof triggerHitStop==='function') triggerHitStop(80,5); }catch(e){}
+    ringFlash();
+    var d=store(); saveStore({counters:(d.counters||0)+1,lastCounterAt:Date.now(),lastCounterDay:dateKey()});
+    return 80;
+  }
+  window.__baNinjaHitStop=hitStopEffect;
+  window.__baNinjaCounterHit=function(att,def,moveKey){
+    if(!att||!def) return false;
+    var clean=(moveKey==='reversal')||(def.state==='attack');
+    if(!clean) return false;
+    hitStopEffect();
+    return true;
+  };
+  /* ---- Daily Trial intro card ---- */
+  var card=document.createElement('div'); card.id='baIntroCard'; card.hidden=true;
+  card.setAttribute('role','dialog'); card.setAttribute('aria-label','Daily Trial opponent intro');
+  document.body.appendChild(card);
+  var timer=null;
+  function startBout(){
+    card.hidden=true; clearTimeout(timer);
+    try{ if(typeof openOv==='function') openOv(null); }catch(e){}
+    document.querySelectorAll('.overlay').forEach(function(o){o.classList.remove('open');});
+    try{ if(typeof startMatch==='function') startMatch(); }catch(e){}
+  }
+  function showIntro(){
+    var def=opponentFor(); if(!def) return null;
+    var idx=ROSTER.indexOf(def);
+    window.__baDailyOpponent=idx;
+    saveStore({lastTrialDay:dateKey(),opponentId:def.id});
+    card.innerHTML='<div class="ba-intro-sheet">'
+      +'<div class="ba-intro-kicker">\uD83C\uDF05 Daily Trial \u2014 today\u2019s opponent</div>'
+      +'<div class="ba-intro-swatch" style="background:linear-gradient(135deg,'+def.color+','+def.color2+')"></div>'
+      +'<div class="ba-intro-name" style="color:'+def.color+'">'+def.name+'</div>'
+      +'<div class="ba-intro-title">'+def.title+'</div>'
+      +'<div>\uD83E\uDD4B Stance: '+def.outfit+' \u00B7 '+(def.weaponName||def.weapon)+'</div>'
+      +'<div class="ba-intro-taunt">'+(TAUNTS[def.id]||'\u201CNo words. Just the bout.\u201D')+'</div>'
+      +'<div class="ba-intro-watch">\u26A0\uFE0F Watch for: <b>'+signatureOf(def)+'</b></div>'
+      +'<button type="button" class="bigbtn ba-intro-btn" id="baIntroFight">\u2694\uFE0F Fight now</button>'
+      +'<button type="button" class="bigbtn ghost ba-intro-btn" id="baIntroPick">Choose your ninja first</button>'
+      +'</div>';
+    card.hidden=false;
+    document.getElementById('baIntroFight').addEventListener('click',startBout);
+    document.getElementById('baIntroPick').addEventListener('click',function(){
+      card.hidden=true; clearTimeout(timer);
+      try{ if(typeof openSelect==='function') openSelect('cpu'); }catch(e){}
+    });
+    clearTimeout(timer); timer=setTimeout(startBout,3000);
+    return def;
+  }
+  function wireMenu(){
+    var menu=document.querySelector('#menuOv .sheet'); if(!menu) return;
+    if(document.getElementById('baDailyTrialBtn')) return;
+    var def=opponentFor(); if(!def) return;
+    var b=document.createElement('button'); b.type='button'; b.className='bigbtn ghost ba-daily-btn'; b.id='baDailyTrialBtn';
+    b.innerHTML='\uD83C\uDF05 DAILY TRIAL \u2014 face '+def.name+'<span>Today\u2019s named opponent: '+def.title+'. One bout, introduced properly.</span>';
+    b.addEventListener('click',function(){ showIntro(); });
+    var train=document.getElementById('trainBtn');
+    if(train && train.parentNode) train.parentNode.insertBefore(b,train); else menu.appendChild(b);
+    ['vsCpuBtn','vsFriendBtn','trainBtn'].forEach(function(id){
+      var el=document.getElementById(id);
+      if(el && !el.dataset.baClear){ el.dataset.baClear='1'; el.addEventListener('click',function(){ window.__baDailyOpponent=null; }); }
+    });
+  }
+  wireMenu();
+  var mo=new MutationObserver(wireMenu);
+  mo.observe(document.documentElement,{childList:true,subtree:true});
+  setTimeout(function(){mo.disconnect();},15000);
+  window.__baNinja={opponentFor:opponentFor,showIntro:showIntro,signatureOf:signatureOf,hitStop:hitStopEffect};
+}catch(e){}})();
+</script>
+
 </body>
 </html>

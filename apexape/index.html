@@ -3095,5 +3095,80 @@ window.FBKit=(function(){
   }
 }catch(e){}})();
 </script>
+<!-- BA #32 Median-pace rival silhouette — honest guide pace (additive, ba- prefixed) -->
+<style id="ba-style">
+#ba-apex-canvas{position:absolute;pointer-events:none;z-index:6}
+#ba-apex-label{position:absolute;left:50%;transform:translateX(-50%);top:8px;z-index:7;pointer-events:none;background:rgba(10,10,24,.72);color:#ffe9a8;font:700 13px system-ui,sans-serif;padding:8px 12px;border-radius:999px;white-space:nowrap;max-width:94%}
+</style>
+<script id="ba-script">
+(function(){
+"use strict";
+var KEY='apexape.ba.v1';
+try{ if(!localStorage.getItem(KEY)) localStorage.setItem(KEY, JSON.stringify({guideRuns:0})); }catch(e){}
+var cv=document.getElementById('game'), stage=document.getElementById('stage');
+if(!cv||!stage) return;
+var ov=document.createElement('canvas'); ov.id='ba-apex-canvas'; ov.setAttribute('aria-hidden','true'); stage.appendChild(ov);
+var label=document.createElement('div'); label.id='ba-apex-label'; label.hidden=true;
+label.textContent='🦍 Median-pace rival — a steady guide to chase (guide pace, not a real player)';
+stage.appendChild(label);
+var ox=ov.getContext('2d');
+var route=null, routeStage=null, routeLen=0, guideSec=80, counted=false;
+function yAtG(g,x){ try{ return window.yAt(g,x); }catch(e){ return g.y1; } }
+function buildRoute(){
+  route=null; routeLen=0;
+  try{ var st=window.stage; if(!st) return;
+    var pts=[]; var sg=st.girders[st.start.girder];
+    pts.push({x:st.start.x, y:yAtG(sg,st.start.x)});
+    var ladders=(st.ladders||[]).slice().sort(function(a,b){ return a.lo-b.lo; });
+    var used={};
+    ladders.forEach(function(L){ var k=L.lo+'-'+L.hi+'-'+L.x; if(used[k]) return; used[k]=1;
+      var lo=st.girders[L.lo], hi=st.girders[L.hi]; if(!lo||!hi) return;
+      pts.push({x:L.x, y:yAtG(lo,L.x)}); pts.push({x:L.x, y:yAtG(hi,L.x)}); });
+    var rg=st.girders[st.rosie.girder]; pts.push({x:st.rosie.x, y:yAtG(rg,st.rosie.x)});
+    route=pts; routeStage=st;
+    for(var i=1;i<pts.length;i++) routeLen+=Math.hypot(pts[i].x-pts[i-1].x, pts[i].y-pts[i-1].y);
+    var seed=0; try{ seed=window.dailySeed?window.dailySeed():0; }catch(e){}
+    guideSec=68+(Math.abs(seed)%21); /* deterministic 68–88s guide for today's course */
+  }catch(e){}
+}
+function posAt(dist){
+  if(!route||!route.length) return null;
+  var d=Math.max(0,Math.min(routeLen,dist));
+  for(var i=1;i<route.length;i++){ var seg=Math.hypot(route[i].x-route[i-1].x, route[i].y-route[i-1].y);
+    if(d<=seg){ var t=seg?d/seg:0; return {x:route[i-1].x+(route[i].x-route[i-1].x)*t, y:route[i-1].y+(route[i].y-route[i-1].y)*t}; } d-=seg; }
+  return route[route.length-1];
+}
+function frame(){
+  requestAnimationFrame(frame);
+  var daily=false, st='', stageTime=0;
+  try{ daily=!!window.dailyMode; st=window.state||''; stageTime=window.stageTime||0; }catch(e){}
+  var on=daily && (st==='playing'||st==='ready') && !!window.stage;
+  if(on && window.stage!==routeStage) buildRoute();
+  if(on && !counted){ counted=true; try{ var s=JSON.parse(localStorage.getItem(KEY)||'{}'); s.guideRuns=(s.guideRuns||0)+1; localStorage.setItem(KEY,JSON.stringify(s)); }catch(e){} }
+  if(!on) counted=false;
+  label.hidden=!on;
+  var r=cv.getBoundingClientRect(), sr=stage.getBoundingClientRect();
+  var w=Math.max(1,Math.round(r.width)), h=Math.max(1,Math.round(r.height));
+  if(ov.width!==w||ov.height!==h){ ov.width=w; ov.height=h; }
+  ov.style.left=(r.left-sr.left+stage.scrollLeft)+'px'; ov.style.top=(r.top-sr.top+stage.scrollTop)+'px';
+  ov.style.width=w+'px'; ov.style.height=h+'px';
+  ox.clearRect(0,0,w,h);
+  var pos=null, prog=0;
+  if(on && route && routeLen){
+    prog=Math.max(0,Math.min(1, stageTime/guideSec));
+    pos=posAt(prog*routeLen);
+    if(pos){ var px=pos.x/960*w, py=(pos.y+120)/760*h;
+      ox.save(); ox.globalAlpha=0.48; ox.font=Math.round(46*w/960)+'px serif'; ox.textAlign='center';
+      ox.fillText('🦍', px, py); ox.restore();
+      ox.save(); ox.globalAlpha=0.75; ox.fillStyle='#ffe9a8'; ox.font='700 11px system-ui'; ox.textAlign='center';
+      ox.fillText('guide pace', px, py-Math.round(50*w/960)); ox.restore();
+    }
+  }
+  window.__baApex={active:on, progress:prog, guideSeconds:guideSec, routeLen:routeLen, rival:pos, labelVisible:!label.hidden, labelText:label.textContent};
+}
+requestAnimationFrame(frame);
+})();
+</script>
+
 </body>
 </html>

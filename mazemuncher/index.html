@@ -3060,5 +3060,81 @@ window.FBKit=(function(){
   if(scoreEl){ new MutationObserver(tick).observe(scoreEl,{childList:true,characterData:true,subtree:true}); }
 }catch(e){}})();
 </script>
+<!-- BA #28 Breadcrumb trail (additive, ba- prefixed) -->
+<style id="ba-style">
+#ba-maze-canvas{position:absolute;pointer-events:none;z-index:6}
+</style>
+<script id="ba-script">
+(function(){
+"use strict";
+var KEY='mazemuncher.ba.v1';
+try{ if(!localStorage.getItem(KEY)) localStorage.setItem(KEY, JSON.stringify({trailsSeen:0})); }catch(e){}
+var cv=document.getElementById('game'), stage=document.getElementById('stage');
+if(!cv||!stage) return;
+var ov=document.createElement('canvas'); ov.id='ba-maze-canvas'; ov.setAttribute('aria-hidden','true'); stage.appendChild(ov);
+var ox=ov.getContext('2d');
+var T=24, IW=456, IH=504;
+var spawnAt=0, lastBerry=null, lastT=-1, dots=[], pathTiles=0;
+function walkable(x,y){
+  try{
+    if(y<0||y>=21) return false;
+    if(x<0||x>=19) return y===9;
+    var c=(typeof mazeChar==='function')?mazeChar(x,y):'#';
+    return c!=='#'&&c!=='-'&&c!=='G';
+  }catch(e){ return false; }
+}
+function bfs(sx,sy,tx,ty){
+  var key=function(x,y){return x+','+y;}, q=[[sx,sy]], prev={}, seen={};
+  seen[key(sx,sy)]=1;
+  while(q.length){
+    var cur=q.shift(), x=cur[0], y=cur[1];
+    if(x===tx&&y===ty){ var path=[[x,y]]; var k=key(x,y);
+      while(prev[k]){ var p=prev[k]; path.unshift(p); k=key(p[0],p[1]); } return path; }
+    var dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+    for(var i=0;i<4;i++){ var nx=x+dirs[i][0], ny=y+dirs[i][1];
+      if(nx<-1||nx>19) continue;
+      var wx=nx; if(nx===-1) wx=18; if(nx===19) wx=0;
+      if(!walkable(wx,ny)||seen[key(wx,ny)]) continue;
+      seen[key(wx,ny)]=1; prev[key(wx,ny)]=[x,y]; q.push([wx,ny]); }
+  }
+  return null;
+}
+function computeDots(){
+  dots=[]; pathTiles=0;
+  try{
+    var b=window.berry, p=window.player; if(!b||!p) return;
+    var sx=Math.floor(p.x), sy=Math.floor(p.y), tx=Math.floor(b.x), ty=Math.floor(b.y);
+    var path=bfs(sx,sy,tx,ty); if(!path) return;
+    pathTiles=path.length;
+    for(var i=1;i<path.length;i+=1){ dots.push({x:path[i][0]+0.5,y:path[i][1]+0.5}); }
+  }catch(e){}
+}
+function frame(){
+  requestAnimationFrame(frame);
+  var b=null; try{ b=window.berry; }catch(e){}
+  if(b && (!lastBerry || b.t>lastT+0.01)){ spawnAt=performance.now(); computeDots();
+    try{ var s=JSON.parse(localStorage.getItem(KEY)||'{}'); s.trailsSeen=(s.trailsSeen||0)+1; localStorage.setItem(KEY,JSON.stringify(s)); }catch(e){} }
+  if(!b) spawnAt=0;
+  lastBerry=b; lastT=b?b.t:-1;
+  var r=cv.getBoundingClientRect(), sr=stage.getBoundingClientRect();
+  var w=Math.max(1,Math.round(r.width)), h=Math.max(1,Math.round(r.height));
+  if(ov.width!==w||ov.height!==h){ ov.width=w; ov.height=h; }
+  ov.style.left=(r.left-sr.left+stage.scrollLeft)+'px'; ov.style.top=(r.top-sr.top+stage.scrollTop)+'px';
+  ov.style.width=w+'px'; ov.style.height=h+'px';
+  ox.clearRect(0,0,w,h);
+  var age=spawnAt?(performance.now()-spawnAt)/1000:99;
+  var drawn=0;
+  if(b && spawnAt && age<5 && dots.length){
+    var alpha=0.6*(1-age/5), sx=w/IW, sy=h/IH;
+    ox.fillStyle='rgba(255,230,150,'+alpha.toFixed(3)+')';
+    for(var i=0;i<dots.length;i++){ if(i%1) continue;
+      ox.beginPath(); ox.arc(dots[i].x*T*sx, dots[i].y*T*sy, 3.2*sx, 0, 6.283); ox.fill(); drawn++; }
+  }
+  window.__baMaze={age:spawnAt?age:-1, dotsDrawn:drawn, dotsTotal:dots.length, pathTiles:pathTiles, berryActive:!!b, faded:!!(b&&spawnAt&&age>=5)};
+}
+requestAnimationFrame(frame);
+})();
+</script>
+
 </body>
 </html>

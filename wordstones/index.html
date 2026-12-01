@@ -2217,5 +2217,77 @@ window.FBKit=(function(){
   if(ovEl){ new MutationObserver(addShare).observe(ovEl,{attributes:true,attributeFilter:['hidden']}); }
 }catch(e){}})();
 </script>
+<style id="ba-style">
+.ba-share-grid-btn{display:block;width:100%;margin-top:10px;min-height:48px}
+.ba-share-note{font-size:13px;opacity:.85;margin-top:6px}
+</style>
+<script id="ba-script">
+/* BA #22 — Spoiler-free share grid (Word board): after the Daily Board, one tap
+   copies a coloured-square grid built ONLY from board occupancy (starter cells,
+   played cells, empty cells). No letters, no words, no score-spoiling text ever
+   enter the copied string — it is emoji squares and line breaks only. */
+(function(){try{
+  var KEY='wordstones.ba.v1';
+  function store(){try{return JSON.parse(localStorage.getItem(KEY)||'{}')||{};}catch(e){return{};}}
+  function saveStore(p){try{var d=store();for(var k in p)d[k]=p[k];localStorage.setItem(KEY,JSON.stringify(d));}catch(e){}}
+  function todayKey(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+  /* Squares only: blue = starter (house) cells, green = tiles you played,
+     yellow = a played tile still pending, black = untouched board. */
+  function buildShareGrid(st){
+    if(!st && window.__ws && __ws.current) st=__ws.current();
+    if(!st || !Array.isArray(st.grid) || !st.grid.length) return '';
+    var size=Math.round(Math.sqrt(st.grid.length)); if(size*size!==st.grid.length) size=11;
+    var pend={}; (st.pending||[]).forEach(function(pp){ pend[pp.r*size+pp.c]=1; });
+    var rows=[];
+    for(var r=0;r<size;r++){ var row='';
+      for(var c=0;c<size;c++){ var i=r*size+c;
+        if(pend[i]) row+='\uD83D\uDFE8';
+        else if(st.house && st.house[i]) row+='\uD83D\uDFE6';
+        else if(st.grid[i]) row+='\uD83D\uDFE9';
+        else row+='\u2B1B';
+      } rows.push(row); }
+    return rows.join('\n');
+  }
+  function copyShareGrid(){
+    var st=(window.__ws && __ws.current)?__ws.current():null;
+    var grid=buildShareGrid(st);
+    if(!grid) return Promise.resolve('');
+    saveStore({lastGrid:grid,day:todayKey(),mode:st?st.mode:''});
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      return navigator.clipboard.writeText(grid).then(function(){return grid;}).catch(function(){return fallbackCopy(grid);});
+    }
+    return Promise.resolve(fallbackCopy(grid));
+  }
+  function fallbackCopy(text){
+    try{var ta=document.createElement('textarea');ta.value=text;ta.style.cssText='position:fixed;opacity:0';document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();}catch(e){}
+    if(navigator.share){ try{navigator.share({text:text}).catch(function(){});}catch(e){} }
+    return text;
+  }
+  function addBtn(){
+    var ov=document.getElementById('overlay'); var card=document.getElementById('overlayCard');
+    if(!ov||!card||ov.hidden||!card.children.length) return;
+    if(card.querySelector('.ba-share-grid-btn')) return;
+    var st=(window.__ws && __ws.current)?__ws.current():null;
+    if(!st || st.mode!=='daily') return;
+    if(!/Daily Board/i.test(card.textContent||'')) return;
+    var b=document.createElement('button');
+    b.type='button'; b.className='mbtn ba-share-grid-btn'; b.textContent='\uD83D\uDFE9 Share grid (no spoilers)';
+    b.addEventListener('click',function(){
+      copyShareGrid().then(function(g){
+        var n=document.createElement('p'); n.className='ba-share-note';
+        n.textContent=g?'Grid copied \u2014 squares only, no letters, no spoilers.':'Nothing to copy yet.';
+        b.parentNode.appendChild(n); setTimeout(function(){n.remove();},2600);
+      });
+    });
+    card.appendChild(b);
+  }
+  var oc=document.getElementById('overlayCard');
+  if(oc) new MutationObserver(addBtn).observe(oc,{childList:true,subtree:true});
+  var ovEl=document.getElementById('overlay');
+  if(ovEl) new MutationObserver(addBtn).observe(ovEl,{attributes:true,attributeFilter:['hidden']});
+  window.__baWordstones={buildShareGrid:buildShareGrid,copyShareGrid:copyShareGrid};
+}catch(e){}})();
+</script>
+
 </body>
 </html>

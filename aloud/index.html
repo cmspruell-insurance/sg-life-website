@@ -2092,5 +2092,148 @@ document.querySelectorAll('.cs-mic').forEach(function(b){if(!SR){b.style.display
 b.addEventListener('click',function(){var t=document.getElementById(b.getAttribute('data-target'));if(!t)return;var r=new SR();r.lang='en-US';r.onresult=function(e){t.value=(t.value?t.value+' ':'')+e.results[0][0].transcript;};r.start();});});
 })();
 </script>
+<!-- ba-build-2026-12-01: #18 page-turn wind + character wave, #19 sleepy-fade bedtime mode (additive, ba- namespaced; observes the reader, never modifies it) -->
+<style id="ba-aloud-style">
+#bookframe.ba-turning{animation:ba-pagewind .6s ease}
+@keyframes ba-pagewind{0%{transform:perspective(900px) rotateY(0deg) translateX(0)}35%{transform:perspective(900px) rotateY(-2.6deg) translateX(-7px)}70%{transform:perspective(900px) rotateY(1.2deg) translateX(3px)}100%{transform:perspective(900px) rotateY(0deg) translateX(0)}}
+.ba-wind{position:absolute;top:12%;right:6%;font-size:1.5rem;opacity:0;pointer-events:none}
+#bookframe{position:relative}
+#bookframe.ba-turning .ba-wind{animation:ba-windfly .6s ease}
+@keyframes ba-windfly{0%{opacity:0;transform:translateX(26px)}30%{opacity:.9}100%{opacity:0;transform:translateX(-34px)}}
+.ba-wave{display:none;text-align:center;padding:16px 10px 4px;font-size:1.05rem;font-weight:700}
+.ba-wave.ba-show{display:block}
+.ba-wave .ba-wave-hand{display:inline-block;font-size:2.2rem;animation:ba-waveanim 1.1s ease-in-out 3;transform-origin:70% 80%}
+@keyframes ba-waveanim{0%,100%{transform:rotate(0deg)}25%{transform:rotate(18deg)}55%{transform:rotate(-10deg)}80%{transform:rotate(14deg)}}
+.ba-bedbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:12px}
+#ba-bedtime-btn{min-height:44px;padding:10px 20px;border-radius:999px;border:1.5px solid rgba(127,127,127,.45);background:transparent;color:inherit;font:inherit;font-weight:800;cursor:pointer}
+#ba-bedtime-btn.ba-on{background:#2b3a67;color:#fff;border-color:#2b3a67}
+#ba-bedtime-status{font-size:.9rem;font-weight:700;opacity:.85}
+#ba-warm{position:fixed;inset:0;pointer-events:none;z-index:9990;opacity:0;transition:opacity 1.4s ease,background 1.4s ease}
+</style>
+<script id="ba-aloud-script">
+(function(){
+  "use strict";
+  var KEY="aloud.ba.v1";
+  var state={bedtime:false};
+  try{ var raw=localStorage.getItem(KEY); if(raw){ var p=JSON.parse(raw); if(p&&typeof p.bedtime==="boolean") state=p; } }catch(e){}
+  function save(){ try{ localStorage.setItem(KEY,JSON.stringify(state)); }catch(e){} }
+  var frame=document.getElementById("bookframe");
+  var pages=document.getElementById("pages");
+  var prog=document.getElementById("progress");
+  var reader=document.getElementById("reader");
+  if(!frame||!prog||!reader) return;
+  /* ---------- #18: page-turn wind ---------- */
+  var wind=document.createElement("span");
+  wind.className="ba-wind"; wind.setAttribute("aria-hidden","true"); wind.textContent="🍃";
+  frame.appendChild(wind);
+  var turnTimer=null;
+  function doTurn(){
+    frame.classList.remove("ba-turning");
+    void frame.offsetWidth;
+    frame.classList.add("ba-turning");
+    if(turnTimer) clearTimeout(turnTimer);
+    turnTimer=setTimeout(function(){ frame.classList.remove("ba-turning"); },650);
+  }
+  window.__baAloudTurn=doTurn;
+  ["nextSec","prevSec","viewSpread","viewSingle"].forEach(function(id){
+    var b=document.getElementById(id); if(b) b.addEventListener("click",doTurn);
+  });
+  var secSel=document.getElementById("secSelect");
+  if(secSel) secSel.addEventListener("change",doTurn);
+  /* ---------- #18: character wave on the last page ---------- */
+  var wave=document.createElement("div");
+  wave.className="ba-wave"; wave.id="ba-wave";
+  wave.innerHTML='<span class="ba-wave-hand" aria-hidden="true">👋</span><div>The End — thanks for listening! 📖</div>';
+  frame.parentNode.insertBefore(wave,frame.nextSibling);
+  /* ---------- #19: sleepy-fade bedtime mode ---------- */
+  var warm=document.createElement("div");
+  warm.id="ba-warm"; warm.setAttribute("aria-hidden","true");
+  document.body.appendChild(warm);
+  var bar=document.createElement("div");
+  bar.className="ba-bedbar";
+  bar.innerHTML='<button type="button" id="ba-bedtime-btn" aria-pressed="false">🌙 Bedtime mode: Off</button><span id="ba-bedtime-status"></span>';
+  var controls=reader.querySelector(".controls");
+  if(controls&&controls.parentNode) controls.parentNode.insertBefore(bar,controls.nextSibling);
+  else reader.appendChild(bar);
+  var btn=bar.querySelector("#ba-bedtime-btn");
+  var bstatus=bar.querySelector("#ba-bedtime-status");
+  var rateEl=document.getElementById("rateRange");
+  var userRate=null, appliedFactor=1, lastSec=null, finished=false;
+  function setWarm(w){
+    warm.style.opacity=w>0?"1":"0";
+    warm.style.background="rgba(255,138,42,"+(0.30*w).toFixed(3)+")";
+    warm.style.backdropFilter="brightness("+(1-0.13*w).toFixed(3)+") sepia("+(0.35*w).toFixed(3)+")";
+    warm.style.webkitBackdropFilter=warm.style.backdropFilter;
+    if(state.bedtime){
+      bstatus.textContent=w>0?("Winding down — screen warming, story slowing ("+Math.round(w*100)+"% there)"):"Bedtime mode is on — the last part of the story will gently wind down.";
+      var factor=1-0.3*w;
+      if(userRate!==null&&rateEl&&Math.abs(factor-appliedFactor)>0.02){
+        appliedFactor=factor;
+        rateEl.value=(userRate*factor).toFixed(2);
+        rateEl.dispatchEvent(new Event("input",{bubbles:true}));
+      }
+    } else bstatus.textContent="";
+    window.__baAloudWarm=w;
+  }
+  function refreshBtn(){
+    btn.textContent=state.bedtime?"🌙 Bedtime mode: On":"🌙 Bedtime mode: Off";
+    btn.classList.toggle("ba-on",state.bedtime);
+    btn.setAttribute("aria-pressed",state.bedtime?"true":"false");
+  }
+  btn.addEventListener("click",function(){
+    state.bedtime=!state.bedtime; save(); refreshBtn();
+    if(state.bedtime){
+      userRate=(window.S&&typeof window.S.rate==="number")?window.S.rate:(rateEl?parseFloat(rateEl.value)||1:1);
+      appliedFactor=1;
+    }else{
+      if(userRate!==null&&rateEl){ rateEl.value=userRate; rateEl.dispatchEvent(new Event("input",{bubbles:true})); }
+      userRate=null; appliedFactor=1; setWarm(0);
+    }
+    check();
+  });
+  function check(){
+    var t=prog.textContent||"";
+    if(t.indexOf("Finished —")===0){
+      if(!finished){ finished=true; wave.classList.add("ba-show"); }
+      if(state.bedtime) setWarm(1);
+      return;
+    }
+    if(finished){ finished=false; wave.classList.remove("ba-show"); }
+    var S=window.S;
+    if(S&&S.sents&&S.sents.length&&S.sents[S.idx]){
+      var sec=S.sents[S.idx].sec;
+      if(lastSec!==null&&sec!==lastSec) doTurn();
+      lastSec=sec;
+      if(state.bedtime){
+        if(userRate===null) userRate=(typeof S.rate==="number")?S.rate:1;
+        var f=S.sents.length>1?(S.idx/(S.sents.length-1)):0;
+        var w=Math.max(0,Math.min(1,(f-0.45)/0.55));
+        setWarm(w);
+      }
+    }
+  }
+  if(window.MutationObserver) new MutationObserver(check).observe(prog,{childList:true,characterData:true,subtree:true});
+  if(pages&&window.MutationObserver) new MutationObserver(function(){ lastSec=null; finished=false; wave.classList.remove("ba-show"); }).observe(pages,{childList:true});
+  window.__baAloud={ getState:function(){return state;}, key:KEY, check:check };
+  refreshBtn();
+  check();
+})();
+</script>
+
+<!-- ba: coordinator completion (I4 frosted nav) -->
+<style id="ba-style-aloud-i4">
+.ux-nav{background:rgba(255,255,255,.72)!important;-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);transition:transform .28s ease,opacity .28s ease}
+.ux-nav.ba-nav-hidden{transform:translateY(-110%);opacity:0;pointer-events:none}
+</style>
+<script id="ba-script-aloud-i4">
+(function(){
+"use strict";
+var nav=document.querySelector('.ux-nav');
+if(nav){var lastY=window.scrollY||0,ticking=false;
+function onScroll(){var y=window.scrollY||0;if(y>140&&y>lastY+4){nav.classList.add('ba-nav-hidden');}else if(y<lastY-4||y<=140){nav.classList.remove('ba-nav-hidden');}lastY=y;ticking=false;}
+window.addEventListener('scroll',function(){if(!ticking){ticking=true;requestAnimationFrame(onScroll);}},{passive:true});}
+})();
+</script>
+
 </body>
 </html>

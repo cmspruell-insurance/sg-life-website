@@ -915,5 +915,161 @@ if(s){s.style.display='block';s.scrollIntoView({block:'center',behavior:'smooth'
 fetch(f.getAttribute('data-post'),{method:'POST',mode:'no-cors',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:p.toString()}).then(done).catch(done);});
 })();
 </script>
+<!-- BA 2026-12-01 apps-a: PawDay #1 Pet Year story recap, #6 seasonal frame, #7 treat-pack reveal -->
+<style>
+.ba-wrap{max-width:640px;margin:28px auto;padding:0 18px}
+.ba-card{background:linear-gradient(160deg,#FFF6E8,#FFE3C2);border:1.5px solid #E8622C;border-radius:18px;padding:22px;box-shadow:0 10px 26px rgba(232,98,44,.16)}
+.ba-btn{border:1.5px solid #E8622C;background:#E8622C;color:#fff;border-radius:999px;padding:11px 20px;font:inherit;font-weight:800;cursor:pointer;min-height:48px}
+.ba-btn.alt{background:transparent;color:inherit}
+.ba-btn:disabled{opacity:.45;cursor:default}
+.ba-story-slide{display:none;text-align:center}
+.ba-story-slide.ba-on{display:block}
+.ba-story-slide img{width:100%;max-height:300px;object-fit:cover;border-radius:14px;display:block}
+.ba-dots{display:flex;gap:8px;justify-content:center;margin:14px 0}
+.ba-dots span{width:10px;height:10px;border-radius:50%;background:rgba(59,42,32,.25)}
+.ba-dots span.ba-on{background:#E8622C}
+.ba-navrow{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}
+.ba-sharecard{background:#E8622C;color:#fff;border-radius:14px;padding:20px}
+.ba-season-badge{display:inline-block;font-weight:800;font-size:.85rem;border-radius:999px;padding:6px 12px;margin:0 0 10px;background:rgba(255,255,255,.75);color:#7a3b12}
+.ba-season-winter{box-shadow:0 0 0 4px #BFE3FF,0 14px 30px rgba(70,130,180,.25)!important}
+.ba-season-holiday{box-shadow:0 0 0 4px #C0392B,0 0 0 8px #2E7D32,0 14px 30px rgba(120,40,20,.25)!important}
+.ba-season-spring{box-shadow:0 0 0 4px #F6B8D0,0 14px 30px rgba(190,90,130,.22)!important}
+.ba-season-summer{box-shadow:0 0 0 4px #FFD54A,0 14px 30px rgba(220,150,20,.25)!important}
+.ba-season-autumn{box-shadow:0 0 0 4px #D97B29,0 14px 30px rgba(160,80,20,.25)!important}
+.ba-pack{width:100%;text-align:center;border:2px dashed #C94F21;background:linear-gradient(160deg,#FFE9C9,#FFD9A8);color:#5b3418;border-radius:16px;padding:20px;font:inherit;cursor:pointer;min-height:56px;margin:0 0 16px}
+.ba-pack .ba-seal{font-size:1.15rem;font-weight:900;display:block}
+.ba-pack.ba-open{border-style:solid;background:#FFFDF7;cursor:default;text-align:left}
+.ba-pack-fact{font-size:1.02rem;line-height:1.55;margin:8px 0 0}
+@media (prefers-reduced-motion:reduce){.ba-story-slide{transition:none!important}}
+</style>
+<script id="ba-pawday">
+(function(){
+"use strict";
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function readJSON(k){try{var v=localStorage.getItem(k);return v?JSON.parse(v):null;}catch(e){return null;}}
+function todayKey(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+var BAKEY="pawday.ba.v1";
+function baLoad(){var d=readJSON(BAKEY);return (d&&typeof d==="object")?d:{};}
+function baSave(d){try{localStorage.setItem(BAKEY,JSON.stringify(d));}catch(e){}}
+/* ---- existing data, READ-ONLY ---- */
+var demo=readJSON("pawday.demo.v1")||{};
+var photos=readJSON("pawday.photos.v1"); if(!Array.isArray(photos)) photos=[];
+var formName=($("csF2")&&$("csF2").value.trim())||"";
+var formBday=($("csF4")&&$("csF4").value)||"";
+var petName=formName||demo.petName||"Biscuit";
+var homeSince=demo.homeSince||null;
+var photoSrc=(photos.length&&photos[0]&&photos[0].dataUrl)||"images/hero-1.jpg";
+var photoSrc2=(photos.length>1&&photos[1]&&photos[1].dataUrl)||"images/hero-3.jpg";
+function countdownText(){
+  var b=formBday||"";
+  var m,day;
+  if(b){var p=b.split("-"); m=+p[1]-1; day=+p[2];}
+  else {var sm=$("pdMonth"),sd=$("pdDay"); if(!sm||!sd) return "Join PawDay once and the birthday morning takes care of itself."; m=+sm.value; day=+sd.value;}
+  var now=new Date(); now.setHours(0,0,0,0);
+  var next=new Date(now.getFullYear(),m,day); if(next<now) next=new Date(now.getFullYear()+1,m,day);
+  var days=Math.round((next-now)/86400000);
+  return days===0?("It's TODAY — happy birthday, "+petName+"! 🎉"):(days+" sleeps until "+petName+"'s big day 🎂");
+}
+/* ---- #6 Seasonal frame on the "your pet today" cards ---- */
+var now=new Date(), month=now.getMonth();
+var season,seasonLabel,seasonEmoji;
+if(month===11){season="holiday";seasonLabel="Holiday season";seasonEmoji="🎄❄️";}
+else if(month<=1){season="winter";seasonLabel="Winter";seasonEmoji="❄️🧣";}
+else if(month<=4){season="spring";seasonLabel="Spring";seasonEmoji="🌸🐣";}
+else if(month<=7){season="summer";seasonLabel="Summer";seasonEmoji="☀️🌻";}
+else if(month<=9){season="autumn";seasonLabel="Autumn";seasonEmoji="🍂🎃";}
+else {season="autumn";seasonLabel="Late autumn";seasonEmoji="🍂🦃";}
+["pdMonthCard","yearCard"].forEach(function(id){var el=$(id); if(el){el.classList.add("ba-season-"+season); el.setAttribute("data-ba-season",season);}});
+var monthCard=$("pdMonthCard");
+if(monthCard&&monthCard.parentNode&&!$("baSeasonBadge")){
+  var badge=document.createElement("div"); badge.id="baSeasonBadge"; badge.className="ba-season-badge";
+  badge.textContent=seasonEmoji+" "+seasonLabel+" frame — "+petName+" today";
+  monthCard.parentNode.insertBefore(badge,monthCard);
+}
+/* ---- #7 Treat-pack morning reveal + #1 story recap ---- */
+var habit=$("pdHabit");
+var host=document.createElement("section"); host.className="ba-wrap"; host.id="baPawday";
+host.innerHTML='<div class="ba-card">'
+ +'<div id="baPackHost"></div>'
+ +'<h3 style="margin:0 0 6px;font-size:1.25rem;">🎬 '+esc(petName)+'&rsquo;s Pet Year — a little story</h3>'
+ +'<p style="margin:0 0 14px;opacity:.8;line-height:1.5;">Tap through '+esc(petName)+'&rsquo;s year — their photo, the birthday countdown, and the year so far — ending on a share card. Free, and sharing only happens when you tap share.</p>'
+ +'<div id="baStory"></div>'
+ +'<div class="ba-dots" id="baDots" aria-hidden="true"></div>'
+ +'<div class="ba-navrow"><button type="button" class="ba-btn alt" id="baPrev">Back</button><button type="button" class="ba-btn" id="baNext">Start the story</button></div>'
+ +'</div>';
+if(habit&&habit.parentNode){habit.parentNode.insertBefore(host,habit.nextSibling);}else{document.body.appendChild(host);}
+/* treat pack */
+var FACTS=[
+ ["🦴 Pet fact: a dog's nose print is one of a kind — like a fingerprint.","Photo prompt: catch today's nose-boop, close up."],
+ ["🐱 Pet fact: cats sleep for roughly 70% of their lives — professional nappers.","Photo prompt: snap today's best nap spot."],
+ ["🐾 Pet fact: dogs can learn over 100 words and gestures.","Photo prompt: photograph the look they give at their favourite word."],
+ ["💓 Pet fact: petting a dog or cat can lower your blood pressure.","Photo prompt: today's cuddle, mid-squish."],
+ ["👃 Pet fact: a dog's sense of smell is tens of thousands of times keener than ours.","Photo prompt: follow the nose — what did they sniff today?"],
+ ["🎾 Pet fact: play is how pets learn what is safe and fun in their world.","Photo prompt: today's favourite toy, in action."],
+ ["🌟 Pet fact: pets dream, just like us — watch for twitchy paws.","Photo prompt: today's dreamiest sleepy face."]];
+var dayNum=Math.floor(Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())/86400000);
+var todays=FACTS[dayNum%FACTS.length];
+var ba=baLoad(); var packOpen=!!(ba.packDate===todayKey()&&ba.packOpened);
+var packHost=$("baPackHost");
+function renderPack(){
+  packHost.innerHTML="";
+  var b=document.createElement("button"); b.type="button"; b.id="baPack"; b.className="ba-pack"+(packOpen?" ba-open":"");
+  if(!packOpen){ b.innerHTML='<span class="ba-seal">🎁 Today&rsquo;s treat pack — sealed</span><span>Tap to tear it open</span>'; b.setAttribute("aria-label","Tear open today's treat pack");
+    b.addEventListener("click",function(){ packOpen=true; var d=baLoad(); d.packDate=todayKey(); d.packOpened=true; baSave(d); renderPack(); var nb=$("baPack"); if(nb) nb.focus(); });
+  } else { b.disabled=true; b.innerHTML='<span class="ba-seal">🎁 Treat pack — opened</span><p class="ba-pack-fact">'+esc(todays[0])+'</p><p class="ba-pack-fact"><b>'+esc(todays[1])+'</b></p>'; }
+  packHost.appendChild(b);
+}
+renderPack();
+/* story slides */
+var monthLine=""; var mc=$("pdMonthCard"); if(mc) monthLine=mc.textContent.trim();
+var slides=[
+ {t:petName+"'s year, in pictures",b:"Every PawDay year starts with one very good pet.",img:photoSrc,alt:petName+" — first photo in the story"},
+ {t:"The countdown is on",b:countdownText(),img:photoSrc2,alt:petName+" — counting down"},
+ {t:"The year so far",b:monthLine||(petName+" is collecting another year of naps, walks and treats."),img:null,alt:""},
+ {t:"Share "+petName+"'s year",b:"One card, ready when you are. Sharing only happens on your tap.",img:null,alt:"",share:true}
+];
+var idx=0, storyEl=$("baStory"), dotsEl=$("baDots"), prev=$("baPrev"), next=$("baNext");
+function renderStory(){
+  storyEl.innerHTML="";
+  slides.forEach(function(s,i){
+    var d=document.createElement("div"); d.className="ba-story-slide"+(i===idx?" ba-on":""); d.setAttribute("data-ba-slide",String(i));
+    var h="";
+    if(s.share){ h='<div class="ba-sharecard"><div style="font-size:1.4rem;font-weight:900;">🐾 '+esc(petName)+'&rsquo;s Pet Year</div><p style="margin:8px 0;">'+esc(countdownText())+'</p><p style="margin:0;opacity:.9;">Made with PawDay</p></div><button type="button" class="ba-btn" id="baShare" style="margin-top:14px;min-width:200px;">Share '+esc(petName)+'&rsquo;s Year</button><p id="baShareNote" role="status" style="margin:8px 0 0;font-weight:700;"></p>'; }
+    else { h=(s.img?'<img src="'+esc(s.img)+'" alt="'+esc(s.alt)+'">':"")+'<h4 style="margin:12px 0 6px;font-size:1.15rem;">'+esc(s.t)+'</h4><p style="margin:0;line-height:1.55;">'+esc(s.b)+'</p>'; }
+    d.innerHTML=h; storyEl.appendChild(d);
+    if(s.share){ var sb=d.querySelector("#baShare"); if(sb) sb.addEventListener("click",function(){
+      var text="🐾 "+petName+"'s Pet Year — "+countdownText()+" Made with PawDay: "+location.href;
+      var note=d.querySelector("#baShareNote");
+      if(window.FBKit&&FBKit.shareText){ FBKit.shareText(text); if(note) note.textContent="Share opened — or the link was copied for you."; }
+      else if(navigator.share){ navigator.share({title:"PawDay",text:text,url:location.href}).catch(function(){}); }
+      else if(navigator.clipboard){ navigator.clipboard.writeText(text); if(note) note.textContent="Copied — paste it anywhere to share."; }
+    }); }
+  });
+  dotsEl.innerHTML=slides.map(function(_,i){return '<span class="'+(i===idx?"ba-on":"")+'"></span>';}).join("");
+  prev.disabled=(idx===0); next.textContent=(idx===0?"Start the story":(idx===slides.length-1?"Start again":"Next"));
+}
+prev.addEventListener("click",function(){ if(idx>0){idx--; renderStory();} });
+next.addEventListener("click",function(){ idx=(idx>=slides.length-1)?0:idx+1; renderStory(); var cur=storyEl.querySelector(".ba-story-slide.ba-on"); if(cur) cur.scrollIntoView({block:"nearest",behavior:"smooth"}); });
+renderStory();
+window.__baPawday={season:season,petName:petName,slides:slides.length,packOpen:function(){return packOpen;},go:function(i){idx=Math.max(0,Math.min(slides.length-1,i));renderStory();}};
+})();
+</script>
+
+<!-- ba: coordinator completion (I4 frosted nav) -->
+<style id="ba-style-pawday">
+.ux-nav{background:rgba(255,255,255,.72)!important;-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);transition:transform .28s ease,opacity .28s ease}
+.ux-nav.ba-nav-hidden{transform:translateY(-110%);opacity:0;pointer-events:none}
+</style>
+<script id="ba-script-pawday">
+(function(){
+"use strict";
+var nav=document.querySelector('.ux-nav');
+if(nav){var lastY=window.scrollY||0,ticking=false;
+function onScroll(){var y=window.scrollY||0;if(y>140&&y>lastY+4){nav.classList.add('ba-nav-hidden');}else if(y<lastY-4||y<=140){nav.classList.remove('ba-nav-hidden');}lastY=y;ticking=false;}
+window.addEventListener('scroll',function(){if(!ticking){ticking=true;requestAnimationFrame(onScroll);}},{passive:true});}
+})();
+</script>
+
 </body>
 </html>

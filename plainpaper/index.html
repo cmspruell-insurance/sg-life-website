@@ -661,5 +661,65 @@ document.querySelectorAll('.cs-mic').forEach(function(b){if(!SR){b.style.display
 b.addEventListener('click',function(){var t=document.getElementById(b.getAttribute('data-target'));if(!t)return;var r=new SR();r.lang='en-US';r.onresult=function(e){t.value=(t.value?t.value+' ':'')+e.results[0][0].transcript;};r.start();});});
 })();
 </script>
+<!-- ba: apps-b build (PlainPaper story-so-far thread view + I4 frosted nav) -->
+<style id="ba-style-plainpaper">
+.ux-nav{background:rgba(255,255,255,.72)!important;-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);transition:transform .28s ease,opacity .28s ease}
+.ux-nav.ba-nav-hidden{transform:translateY(-110%);opacity:0;pointer-events:none}
+.ba-sender-tap{cursor:pointer;min-height:44px;display:inline-flex;align-items:center;gap:8px}
+.ba-sender-tap:after{content:"▸ story so far";font-size:.8rem;font-weight:700;color:#B07E1E}
+.ba-story{max-width:680px;margin:18px auto 0;text-align:left;background:#fff;border:1.5px solid #E4E9F2;border-radius:16px;padding:16px 18px}
+.ba-story h3{margin:0 0 4px;font-size:1.05rem}
+.ba-story .ba-sub{color:#8A94A9;font-size:.9rem;margin:0 0 10px}
+.ba-story-btn{min-height:48px;padding:12px 20px;border-radius:999px;border:none;background:#1E2A44;color:#fff;font:inherit;font-weight:800;cursor:pointer}
+.ba-strip{display:none;margin-top:14px;border-left:3px solid #E4E9F2;padding-left:0}
+.ba-strip.ba-open{display:block}
+.ba-item{position:relative;padding:12px 12px 12px 20px;border-bottom:1px solid #EEF1F6}
+.ba-item:last-child{border-bottom:none}
+.ba-item .ba-when{font-size:.78rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#8A94A9}
+.ba-item .ba-what{font-weight:700;margin:2px 0}
+.ba-item .ba-detail{font-size:.92rem;color:#44506A;line-height:1.45}
+.ba-item.ba-new{background:#FFF6E3;border:1.5px solid #F2D492;border-radius:12px}
+.ba-new-badge{display:inline-block;background:#B07E1E;color:#fff;font-size:.72rem;font-weight:800;border-radius:999px;padding:3px 9px;margin-left:8px;vertical-align:2px}
+</style>
+<script id="ba-script-plainpaper">
+(function(){
+"use strict";
+/* I4: frosted sticky nav that collapses on scroll-down, returns on scroll-up */
+var nav=document.querySelector('.ux-nav');
+if(nav){var lastY=window.scrollY||0,ticking=false;
+function onScroll(){var y=window.scrollY||0;if(y>140&&y>lastY+4){nav.classList.add('ba-nav-hidden');}else if(y<lastY-4||y<=140){nav.classList.remove('ba-nav-hidden');}lastY=y;ticking=false;}
+window.addEventListener('scroll',function(){if(!ticking){ticking=true;requestAnimationFrame(onScroll);}},{passive:true});}
+/* Story-so-far thread view for the watched sender */
+var KEY='plainpaper.ba.v1';
+function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o)return o;}}catch(e){}return{open:false,watched:false};}
+function save(o){try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
+var demo=document.querySelector('.watch-demo');if(!demo)return;
+var ITEMS=[
+ ["Nov 12","ER facility bill — $412.60","The first breakdown: what the ER visit itself cost, with the note that the doctor's bill would come separately. Pay or set up a plan by December 19."],
+ ["Nov 20","Insurance explanation (EOB) — no amount due","Your insurer's half of the story. It matched the ER visit line by line, so nothing here needs paying."],
+ ["Nov 26","Doctor's bill — $186.00","The separate doctor's bill the first breakdown warned about. Same visit, same December 19 deadline."],
+ ["Today","Follow-up statement — $598.60 total","The newest letter pulls both bills together: $412.60 + $186.00 = $598.60, one deadline — December 19. Nothing new hiding between letters."]
+];
+var box=document.createElement('div');box.className='ba-story';box.id='baStory';
+var itemsHtml=ITEMS.map(function(it,i){var newest=(i===ITEMS.length-1);
+ return '<div class="ba-item'+(newest?' ba-new':'')+'"><div class="ba-when">'+it[0]+(newest?'<span class="ba-new-badge">Newest</span>':'')+'</div><div class="ba-what">'+it[1]+'</div><div class="ba-detail">'+it[2]+'</div></div>';}).join('');
+box.innerHTML='<h3>The story so far — Desert Valley Medical</h3>'+
+ '<p class="ba-sub">Every letter from this sender, in order, in one strip — so “what changed?” takes one scroll to answer.</p>'+
+ '<button type="button" class="ba-story-btn" id="baStoryBtn" aria-expanded="false">📖 See the story so far</button>'+
+ '<div class="ba-strip" id="baStrip">'+itemsHtml+'</div>';
+demo.parentNode.insertBefore(box,demo.nextSibling);
+var strip=document.getElementById('baStrip'),btn=document.getElementById('baStoryBtn');
+function setOpen(open){var st=load();st.open=open;save(st);strip.classList.toggle('ba-open',open);btn.setAttribute('aria-expanded',open?'true':'false');btn.textContent=open?'📖 Hide the story':'📖 See the story so far';}
+btn.addEventListener('click',function(){setOpen(!strip.classList.contains('ba-open'));});
+var h3=demo.querySelector('h3');
+if(h3){h3.classList.add('ba-sender-tap');h3.setAttribute('role','button');h3.setAttribute('tabindex','0');h3.setAttribute('aria-label','Desert Valley Medical — tap to see the story so far');
+ h3.addEventListener('click',function(){setOpen(!strip.classList.contains('ba-open'));});
+ h3.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();setOpen(!strip.classList.contains('ba-open'));}});}
+var watchBtn=document.getElementById('ppWatchBtn');
+if(watchBtn){watchBtn.addEventListener('click',function(){var st=load();st.watched=true;save(st);setOpen(true);});}
+if(load().open){setOpen(true);}
+})();
+</script>
+
 </body>
 </html>

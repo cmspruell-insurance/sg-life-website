@@ -1137,5 +1137,81 @@ document.querySelectorAll('.cs-mic').forEach(function(b){if(!SR){b.style.display
 b.addEventListener('click',function(){var t=document.getElementById(b.getAttribute('data-target'));if(!t)return;var r=new SR();r.lang='en-US';r.onresult=function(e){t.value=(t.value?t.value+' ':'')+e.results[0][0].transcript;};r.start();});});
 })();
 </script>
+<!-- ba: apps-b build (DueDate visual next-step timeline + I4 frosted nav) -->
+<style id="ba-style-duedate">
+.ux-nav{background:rgba(255,255,255,.72)!important;-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);transition:transform .28s ease,opacity .28s ease}
+.ux-nav.ba-nav-hidden{transform:translateY(-110%);opacity:0;pointer-events:none}
+.ba-steps-wrap{margin:20px auto 0;max-width:520px;text-align:left;background:#fff;border:1.5px solid #EFE3D2;border-radius:18px;padding:16px 18px;box-shadow:0 8px 24px rgba(11,79,74,.08)}
+.ba-steps-wrap h4{margin:0 0 4px;font-size:1.02rem}
+.ba-brief{background:#FFF6E3;border:1px solid #F2D492;border-radius:12px;padding:10px 12px;font-size:.95rem;margin:10px 0 12px;line-height:1.45}
+.ba-cards{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 10px;-webkit-overflow-scrolling:touch}
+.ba-card{flex:0 0 138px;background:#FDFBF6;border:1.5px solid #EFE3D2;border-radius:14px;padding:12px;text-align:center}
+.ba-card .ba-step-n{font-size:.72rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#0B4F4A}
+.ba-card .ba-ico{font-size:2rem;line-height:1.2;display:block;margin:4px 0}
+.ba-card .ba-t{font-weight:700;font-size:.9rem;line-height:1.3;display:block}
+.ba-card .ba-d{font-size:.8rem;color:#7A6A55;display:block;margin-top:4px}
+.ba-note{font-size:.8rem;color:#8A7B68;margin:6px 0 0}
+</style>
+<script id="ba-script-duedate">
+(function(){
+"use strict";
+/* I4: frosted sticky nav that collapses on scroll-down, returns on scroll-up */
+var nav=document.querySelector('.ux-nav');
+if(nav){var lastY=window.scrollY||0,ticking=false;
+function onScroll(){var y=window.scrollY||0;if(y>140&&y>lastY+4){nav.classList.add('ba-nav-hidden');}else if(y<lastY-4||y<=140){nav.classList.remove('ba-nav-hidden');}lastY=y;ticking=false;}
+window.addEventListener('scroll',function(){if(!ticking){ticking=true;requestAnimationFrame(onScroll);}},{passive:true});}
+/* Visual next-step timeline */
+var KEY='duedate.ba.v1';
+function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&o.timelines)return o;}}catch(e){}return{timelines:{},last:null};}
+function save(o){try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
+var TEMPLATES=[
+ {re:/passport/,steps:[["🛂","Check your passport and its expiry date","~10 min"],["📸","Get a fresh passport photo taken","~20 min"],["📝","Fill in the renewal form","~30 min"],["✉️","Mail it in or book the appointment","~15 min"],["📅","Note the processing wait on your calendar","~5 min"]]},
+ {re:/licen[cs]e/,steps:[["🔍","Find your current licence and the renewal notice","~10 min"],["📄","Gather the ID documents it asks for","~15 min"],["🖥️","Renew online or book a visit","~20 min"],["✅","Check the new card arrives","~5 min"]]},
+ {re:/birthday/,steps:[["🎁","Pick a gift or a card","~20 min"],["✍️","Write the card","~10 min"],["📬","Send it a few days early","~10 min"],["📞","Plan the birthday call","~5 min"]]},
+ {re:/registration|car |vehicle|dmv/,steps:[["🔍","Find the registration and renewal notice","~10 min"],["🧾","Check whether an inspection is due first","~15 min"],["🖥️","Renew online or in person","~20 min"],["🚗","Put the new sticker or papers in the car","~5 min"]]},
+ {re:/insurance|policy/,steps:[["📄","Find your current policy details","~10 min"],["📞","Call to renew or compare prices","~20 min"],["✅","Confirm the new start date","~5 min"]]},
+ {re:/subscription|membership/,steps:[["🔍","Find the renewal date and price","~5 min"],["🤔","Decide: keep it or cancel it","~10 min"],["🖥️","Renew or cancel in the settings","~10 min"]]},
+ {re:/tax/,steps:[["🗂️","Gather your tax documents","~30 min"],["🧮","Fill in the forms, or book help","~1 hour"],["✉️","File it and keep the confirmation","~15 min"]]},
+ {re:/rent|mortgage|bill|pay/,steps:[["🧾","Find the amount and the due date","~5 min"],["🏦","Check the money is set aside","~5 min"],["💳","Make the payment","~10 min"],["✅","Save the confirmation","~5 min"]]}
+];
+var GENERIC=[["🔍","Gather what you need","~15 min"],["📝","Do the main paperwork","~30 min"],["✉️","Send or submit it","~15 min"],["✅","Confirm it landed","~5 min"]];
+function stepsFor(text){var t=(text||'').toLowerCase();for(var i=0;i<TEMPLATES.length;i++){if(TEMPLATES[i].re.test(t))return TEMPLATES[i].steps;}return GENERIC;}
+var wrap=null;
+function ensureWrap(){if(wrap&&document.body.contains(wrap))return wrap;
+ var anchor=document.querySelector('#demo .watchlist')||document.getElementById('coverageBox')||document.getElementById('demo');
+ if(!anchor)return null;
+ wrap=document.createElement('div');wrap.className='ba-steps-wrap';wrap.id='baSteps';wrap.style.display='none';
+ anchor.parentNode.insertBefore(wrap,anchor.nextSibling);return wrap;}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function render(title,steps){
+ var w=ensureWrap();if(!w)return;w.style.display='block';
+ var cards=steps.map(function(s,i){return '<div class="ba-card"><span class="ba-step-n">Step '+(i+1)+'</span><span class="ba-ico" aria-hidden="true">'+s[0]+'</span><span class="ba-t">'+esc(s[1])+'</span><span class="ba-d">'+esc(s[2])+'</span></div>';}).join('');
+ w.innerHTML='<h4>Suggested steps for '+esc(title)+'</h4>'+
+ '<div class="ba-brief">☀️ <b>Your morning brief — first step:</b> '+esc(steps[0][1])+' ('+esc(steps[0][2])+'). One step today beats the whole list hanging over you.</div>'+
+ '<div class="ba-cards">'+cards+'</div>'+
+ '<p class="ba-note">Suggested steps, worked out from the words in your deadline — a starting plan, not a promise. Times are rough on purpose.</p>';
+}
+function showFor(title,rawText){
+ var store=load();var steps=stepsFor(rawText||title);
+ store.timelines[title]={steps:steps};store.last=title;save(store);
+ render(title,steps);
+}
+function scanWatchlist(){
+ var ul=document.getElementById('watchUl');if(!ul)return;
+ var items=ul.querySelectorAll('li:not(.empty) b');
+ if(!items.length){var store=load();if(store.last&&store.timelines[store.last]){render(store.last,store.timelines[store.last].steps);}return;}
+ var last=items[items.length-1].textContent.trim();if(!last)return;
+ var store2=load();
+ if(store2.timelines[last]){store2.last=last;save(store2);render(last,store2.timelines[last].steps);}
+ else{showFor(last,last);}
+}
+var ul=document.getElementById('watchUl');
+if(ul){var mo=new MutationObserver(function(){setTimeout(scanWatchlist,60);});mo.observe(ul,{childList:true,subtree:true});}
+setTimeout(scanWatchlist,900);setTimeout(scanWatchlist,2200);
+var clearBtn=document.getElementById('watchClear');
+if(clearBtn){clearBtn.addEventListener('click',function(){setTimeout(function(){try{localStorage.removeItem(KEY);}catch(e){}if(wrap)wrap.style.display='none';},120);});}
+})();
+</script>
+
 </body>
 </html>

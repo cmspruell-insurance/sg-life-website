@@ -1253,5 +1253,101 @@ document.querySelectorAll('.cs-mic').forEach(function(b){if(!SR){b.style.display
 b.addEventListener('click',function(){var t=document.getElementById(b.getAttribute('data-target'));if(!t)return;var r=new SR();r.lang='en-US';r.onresult=function(e){t.value=(t.value?t.value+' ':'')+e.results[0][0].transcript;};r.start();});});
 })();
 </script>
+<!-- ba: apps-b build (Homework Helper study buddy + I4 frosted nav) -->
+<style id="ba-style-homeworkhelper">
+.ux-nav{background:rgba(255,255,255,.72)!important;-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);transition:transform .28s ease,opacity .28s ease}
+.ux-nav.ba-nav-hidden{transform:translateY(-110%);opacity:0;pointer-events:none}
+.ba-buddy-sec{padding:10px 16px}
+.ba-buddy{max-width:680px;margin:0 auto;background:#fff;border:1.5px solid rgba(0,0,0,.12);border-radius:20px;padding:20px 22px;box-shadow:0 10px 30px rgba(0,0,0,.07);text-align:left}
+.ba-buddy h2{margin:0 0 6px}
+.ba-buddy .ba-sub{opacity:.78;margin:0 0 14px;line-height:1.5}
+.ba-scene{position:relative;background:linear-gradient(180deg,#EAF3FF 0%,#FFF6E3 78%);border-radius:16px;padding:18px 14px 14px;min-height:120px;overflow:hidden}
+.ba-buddy-char{font-size:3rem;display:inline-block}
+.ba-buddy-char.ba-working{animation:ba-bob 1.1s ease-in-out infinite}
+@keyframes ba-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+.ba-desk{font-size:1.7rem;letter-spacing:2px;margin-top:4px;min-height:2.2rem}
+.ba-decor{margin-top:8px;font-size:1.55rem;letter-spacing:4px;min-height:2rem}
+.ba-decor-label{font-size:.82rem;font-weight:700;opacity:.65;margin-top:2px}
+.ba-progress{height:12px;background:rgba(0,0,0,.09);border-radius:999px;margin:14px 0 6px;overflow:hidden}
+.ba-progress>i{display:block;height:100%;width:0;background:#3E3A8C;border-radius:999px;transition:width .5s linear}
+.ba-clock{font-weight:800;font-size:1.05rem}
+.ba-durs{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.ba-dur{min-height:48px;padding:10px 16px;border-radius:999px;border:1.5px solid rgba(0,0,0,.25);background:#fff;font:inherit;font-weight:700;cursor:pointer}
+.ba-dur[aria-pressed="true"]{background:#3E3A8C;color:#fff;border-color:#3E3A8C}
+.ba-go{min-height:52px;padding:13px 26px;border-radius:999px;border:none;background:#3E3A8C;color:#fff;font:inherit;font-weight:800;font-size:1.02rem;cursor:pointer}
+.ba-stop{min-height:48px;padding:11px 20px;border-radius:999px;border:1.5px solid rgba(0,0,0,.25);background:#fff;font:inherit;font-weight:700;cursor:pointer;margin-left:8px}
+.ba-status{margin:12px 0 0;line-height:1.5;min-height:1.5em}
+</style>
+<script id="ba-script-homeworkhelper">
+(function(){
+"use strict";
+/* I4: frosted sticky nav that collapses on scroll-down, returns on scroll-up */
+var nav=document.querySelector('.ux-nav');
+if(nav){var lastY=window.scrollY||0,ticking=false;
+function onScroll(){var y=window.scrollY||0;if(y>140&&y>lastY+4){nav.classList.add('ba-nav-hidden');}else if(y<lastY-4||y<=140){nav.classList.remove('ba-nav-hidden');}lastY=y;ticking=false;}
+window.addEventListener('scroll',function(){if(!ticking){ticking=true;requestAnimationFrame(onScroll);}},{passive:true});}
+/* Study buddy: builds a desk scene while you study; finished sessions earn permanent decor */
+var KEY='homeworkhelper.ba.v1';
+var PIECES=[["🪴","a little plant"],["💡","a desk lamp"],["📚","a stack of books"],["☕","a cosy mug"],["🕰️","a wall clock"],["🖼️","a picture for the wall"],["🧶","a soft rug"],["🐱","a sleepy cat"],["🌟","a star light"],["🎧","headphones for the desk"]];
+function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&Array.isArray(o.pieces))return o;}}catch(e){}return{pieces:[],sessions:0};}
+function save(o){try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
+var anchor=document.getElementById('start');if(!anchor)return;
+var sec=document.createElement('section');sec.className='ba-buddy-sec';sec.id='baBuddySec';
+sec.innerHTML='<div class="ba-buddy"><h2>Study buddy — someone builds while you work 🧸</h2>'+
+'<p class="ba-sub">Start a study session and your buddy quietly puts together a little desk scene while you work. Finish the session and the scene gains a new piece — yours to keep, for good. There is no streak to protect and nothing to lose: the scene only ever grows.</p>'+
+'<div class="ba-scene" aria-label="Your buddy\'s desk scene"><span class="ba-buddy-char" id="baBuddyChar">🧸</span>'+
+'<div class="ba-desk" id="baDesk">🪑 📝 ✏️</div>'+
+'<div class="ba-decor" id="baDecor"></div><div class="ba-decor-label" id="baDecorLabel"></div></div>'+
+'<div class="ba-progress" aria-hidden="true"><i id="baProg"></i></div>'+
+'<div class="ba-clock" id="baClock">Pick a session length to begin.</div>'+
+'<div class="ba-durs" role="group" aria-label="Session length">'+
+'<button type="button" class="ba-dur" data-min="1" aria-pressed="false">1 minute — a quick sit-down</button>'+
+'<button type="button" class="ba-dur" data-min="10" aria-pressed="true">10 minutes</button>'+
+'<button type="button" class="ba-dur" data-min="20" aria-pressed="false">20 minutes</button></div>'+
+'<button type="button" class="ba-go" id="baStart">Start studying</button>'+
+'<button type="button" class="ba-stop" id="baStop" style="display:none">Finish up early</button>'+
+'<p class="ba-status" id="baStatus" role="status"></p></div>';
+anchor.parentNode.insertBefore(sec,anchor);
+var decorEl=document.getElementById('baDecor'),decorLabel=document.getElementById('baDecorLabel'),
+ progEl=document.getElementById('baProg'),clockEl=document.getElementById('baClock'),
+ statusEl=document.getElementById('baStatus'),charEl=document.getElementById('baBuddyChar'),
+ deskEl=document.getElementById('baDesk'),startBtn=document.getElementById('baStart'),stopBtn=document.getElementById('baStop');
+function renderDecor(){var st=load();
+ decorEl.textContent=st.pieces.map(function(i){return PIECES[i][0];}).join(' ');
+ decorLabel.textContent=st.pieces.length?('Your scene so far — '+st.pieces.length+' piece'+(st.pieces.length===1?'':'s')+', kept for good. '+st.sessions+' finished session'+(st.sessions===1?'':'s')+'.'):'Nothing on the scene yet — your first finished session adds the first piece.';
+}
+renderDecor();
+var minutes=10,timer=null,totalSec=0,leftSec=0,running=false;
+sec.querySelectorAll('.ba-dur').forEach(function(b){b.addEventListener('click',function(){
+ sec.querySelectorAll('.ba-dur').forEach(function(x){x.setAttribute('aria-pressed','false');});
+ b.setAttribute('aria-pressed','true');minutes=parseInt(b.getAttribute('data-min'),10)||10;
+ if(!running)clockEl.textContent='Ready when you are — '+minutes+' minute'+(minutes===1?'':'s')+'.';});});
+function fmt(s){var m=Math.floor(s/60),r=s%60;return m+':'+(r<10?'0':'')+r;}
+function finish(early){
+ if(timer){clearInterval(timer);timer=null;}running=false;
+ charEl.classList.remove('ba-working');startBtn.style.display='';stopBtn.style.display='none';
+ if(early){progEl.style.width='0';clockEl.textContent='Session paused away.';
+  statusEl.textContent='All done for now — everything already in your scene stays right where it is. Come back whenever; your buddy will be here.';return;}
+ var st=load();st.sessions+=1;
+ var next=-1;for(var i=0;i<PIECES.length;i++){if(st.pieces.indexOf(i)===-1){next=i;break;}}
+ progEl.style.width='100%';clockEl.textContent='Session finished. 🎉';
+ if(next>-1){st.pieces.push(next);save(st);renderDecor();
+  statusEl.textContent='Session finished! Your buddy added '+PIECES[next][1]+' '+PIECES[next][0]+' to the scene — it stays there for good.';}
+ else{save(st);renderDecor();statusEl.textContent='Session finished! The scene is fully built — every piece you earned is still here.';}
+}
+startBtn.addEventListener('click',function(){if(running)return;running=true;
+ totalSec=minutes*60;leftSec=totalSec;progEl.style.width='0';
+ charEl.classList.add('ba-working');startBtn.style.display='none';stopBtn.style.display='';
+ clockEl.textContent=fmt(leftSec)+' left — your buddy is building…';
+ statusEl.textContent='Studying… your buddy is quietly assembling the desk scene.';
+ timer=setInterval(function(){leftSec-=1;if(leftSec<=0){finish(false);return;}
+  progEl.style.width=Math.round((1-leftSec/totalSec)*100)+'%';
+  clockEl.textContent=fmt(leftSec)+' left — your buddy is building…';
+  if(leftSec===Math.floor(totalSec/2))deskEl.textContent='🪑 📚 🔨 ✏️';
+ },1000);});
+stopBtn.addEventListener('click',function(){finish(true);});
+})();
+</script>
+
 </body>
 </html>

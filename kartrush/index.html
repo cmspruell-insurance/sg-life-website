@@ -3257,5 +3257,60 @@ window.FBKit=(function(){
   if(rc){ new MutationObserver(addShare).observe(rc,{childList:true}); addShare(); }
 }catch(e){}})();
 </script>
+
+<!-- BA BUILD-ALL games-a: Daily Spotlight ghost wiring + golden hour (additive, ba- namespaced) -->
+<style id="ba-kart-style">
+#ba-golden{position:absolute;inset:0;pointer-events:none;z-index:4;opacity:0;transition:opacity .8s ease;background:linear-gradient(180deg,rgba(255,166,66,.34) 0%,rgba(255,120,60,.16) 42%,rgba(120,40,90,.20) 100%);mix-blend-mode:soft-light}
+body.ba-golden-on #ba-golden{opacity:1}
+body.ba-golden-on #gameCanvas{filter:sepia(.38) saturate(1.35) hue-rotate(-14deg) brightness(1.07) contrast(1.03)}
+#ba-ghostBadge{position:absolute;top:148px;left:50%;transform:translateX(-50%);z-index:6;pointer-events:none;background:rgba(46,26,4,.78);color:#ffe1a8;border:1px solid rgba(255,200,110,.65);border-radius:999px;padding:4px 14px;font-size:14px;font-weight:800;white-space:nowrap;text-shadow:0 1px 0 rgba(0,0,0,.4)}
+#ba-ghostBadge[hidden]{display:none}
+</style>
+<script id="ba-kart-script">
+(function(){
+'use strict';
+window.__baKart={golden:false,ghostActive:false,ghostForced:false,spotlight:false};
+function ready(){
+  var stage=document.getElementById('stage'); if(!stage) return false;
+  if(!document.getElementById('ba-golden')){ var d=document.createElement('div'); d.id='ba-golden'; stage.appendChild(d); }
+  if(!document.getElementById('ba-ghostBadge')){ var b=document.createElement('div'); b.id='ba-ghostBadge'; b.hidden=true; stage.appendChild(b); }
+  return true;
+}
+function tick(){
+  try{
+    if(!ready()) return;
+    var G=window.G, Ghost=window.Ghost;
+    var inSpot=!!(G&&G.dailyRun&&G.mode==='trial'&&(G.state==='race'||G.state==='countdown'));
+    window.__baKart.spotlight=inSpot;
+    /* #29 Golden hour: Daily Spotlight renders in golden-hour light, free play untouched. */
+    document.body.classList.toggle('ba-golden-on', inSpot);
+    window.__baKart.golden=inSpot;
+    /* #4 EXTENDS the shipped Race-Your-Ghost system: ghostBeginRace() already loads the
+       personal-best ghost for trial mode (Daily Spotlight is a trial), but only when the
+       player's ghost toggle is ON. For the Spotlight we wire the stored best-lap ghost in
+       regardless of that toggle, reusing ghostForTrack/ghostGateTimes + Ghost.play. */
+    if(inSpot&&Ghost&&!Ghost.play&&typeof window.ghostForTrack==='function'){
+      var g=window.ghostForTrack(G.trackIdx);
+      if(g){
+        Ghost.play=g; Ghost.startTime=g.time;
+        Ghost.playVeh=(window.VEH_BY_ID&&window.VEH_BY_ID[g.veh])||null;
+        try{ Ghost.gateTimes=window.ghostGateTimes(g.samples,G.track); }catch(e){ Ghost.gateTimes=null; }
+        window.__baKart.ghostForced=true;
+      }
+    }
+    window.__baKart.ghostActive=!!(Ghost&&Ghost.play);
+    var badge=document.getElementById('ba-ghostBadge');
+    if(badge){
+      if(inSpot){
+        badge.hidden=false;
+        badge.textContent=window.__baKart.ghostActive?'👻 Daily Spotlight — racing your best-lap ghost!':'👻 Daily Spotlight — finish a lap to set your ghost for this track';
+      } else badge.hidden=true;
+    }
+  }catch(e){}
+}
+setInterval(tick,250);
+})();
+</script>
+
 </body>
 </html>

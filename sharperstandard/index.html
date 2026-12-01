@@ -676,5 +676,115 @@ document.querySelectorAll('.cs-mic').forEach(function(b){if(!SR){b.style.display
 b.addEventListener('click',function(){var t=document.getElementById(b.getAttribute('data-target'));if(!t)return;var r=new SR();r.lang='en-US';r.onresult=function(e){t.value=(t.value?t.value+' ':'')+e.results[0][0].transcript;};r.start();});});
 })();
 </script>
+<!-- ba-build-2026-12-01: #17 Room progress photo strip + I4 frosted collapsing sticky bars (additive, ba- namespaced) -->
+<style id="ba-sharper-style">
+.ba-frost{background:rgba(252,248,240,.72)!important;backdrop-filter:blur(14px) saturate(1.35);-webkit-backdrop-filter:blur(14px) saturate(1.35);transition:transform .32s ease,background .3s ease}
+.ba-hide{transform:translateY(-110%)}
+.ba-strip{max-width:1060px;margin:0 auto;padding:10px 18px 6px}
+.ba-strip h2{font-size:1.45rem;margin:0 0 6px}
+.ba-strip p{margin:0 0 14px;line-height:1.55}
+.ba-slots{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:640px){.ba-slots{grid-template-columns:1fr}}
+.ba-slot{border:1.5px dashed rgba(90,70,40,.45);border-radius:16px;padding:12px;text-align:center;background:rgba(255,255,255,.55)}
+.ba-slot.ba-filled{border-style:solid}
+.ba-slot-lab{font-weight:800;letter-spacing:.04em;text-transform:uppercase;font-size:.8rem;margin-bottom:8px}
+.ba-slot img{width:100%;height:170px;object-fit:cover;border-radius:10px;display:block}
+.ba-slot-empty{height:170px;display:flex;align-items:center;justify-content:center;font-size:2rem;opacity:.55;background:rgba(0,0,0,.04);border-radius:10px}
+.ba-slot-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 18px;margin-top:10px;border-radius:999px;background:#16161f;color:#fff;font-weight:700;cursor:pointer;font-size:.95rem}
+.ba-slot-rm{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 14px;margin-top:10px;margin-left:8px;border-radius:999px;background:transparent;border:1.5px solid rgba(0,0,0,.35);color:inherit;font-weight:700;cursor:pointer;font-family:inherit;font-size:.9rem}
+.ba-strip-note{font-size:.88rem;opacity:.75;margin-top:12px}
+#ba-strip-status{font-size:.9rem;font-weight:700;min-height:1.2em;margin-top:6px}
+</style>
+<script id="ba-sharper-script">
+(function(){
+  "use strict";
+  var KEY="sharperstandard.ba.v1";
+  /* ---------- I4: frosted sticky bars that collapse on scroll-down ---------- */
+  var bars=[];
+  ["header",".ux-nav"].forEach(function(sel){ var el=document.querySelector(sel); if(el&&bars.indexOf(el)<0){ el.classList.add("ba-frost"); bars.push(el);} });
+  var lastY=window.scrollY||0;
+  function onScroll(){
+    var y=window.scrollY||0;
+    var hide = y>140 && y>lastY+4;
+    var show = y<140 || y<lastY-4;
+    bars.forEach(function(el){
+      if(hide) el.classList.add("ba-hide");
+      else if(show) el.classList.remove("ba-hide");
+    });
+    lastY=y;
+  }
+  window.addEventListener("scroll",onScroll,{passive:true});
+  window.__baSharperBars=bars;
+  /* ---------- #17: Room progress photo strip (customer's own photos) ---------- */
+  if(document.getElementById("ba-strip")) return;
+  var state={slots:[null,null,null]};
+  try{ var raw=localStorage.getItem(KEY); if(raw){ var p=JSON.parse(raw); if(p&&p.slots&&p.slots.length===3) state=p; } }catch(e){}
+  function save(){
+    try{ localStorage.setItem(KEY,JSON.stringify(state)); return true; }
+    catch(e){ return false; }
+  }
+  var labels=["Before","During","After"];
+  var sec=document.createElement("section");
+  sec.className="ba-strip"; sec.id="ba-strip";
+  sec.innerHTML='<h2>Your room, your progress</h2><p>Add your own photos as the room comes together — before, during and after. They stay on this device, in this browser, and the strip is here when you come back.</p><div class="ba-slots"></div><p class="ba-strip-note">Photos are shrunk on your device before they are saved, so they load fast and take up little room. Nothing is uploaded anywhere.</p><div id="ba-strip-status" role="status"></div>';
+  var anchor=document.querySelector("#reveal-slider");
+  var hostSec=anchor?anchor.closest("section"):null;
+  if(hostSec&&hostSec.parentNode) hostSec.parentNode.insertBefore(sec,hostSec.nextSibling);
+  else { var start=document.getElementById("start"); if(start&&start.parentNode) start.parentNode.insertBefore(sec,start); else document.body.appendChild(sec); }
+  var slotsEl=sec.querySelector(".ba-slots");
+  var status=sec.querySelector("#ba-strip-status");
+  function render(){
+    slotsEl.innerHTML="";
+    labels.forEach(function(lab,i){
+      var d=document.createElement("div");
+      d.className="ba-slot"+(state.slots[i]?" ba-filled":"");
+      var inner='<div class="ba-slot-lab">'+lab+'</div>';
+      if(state.slots[i]) inner+='<img alt="Your '+lab.toLowerCase()+' photo" src="'+state.slots[i]+'">';
+      else inner+='<div class="ba-slot-empty" aria-hidden="true">🖼️</div>';
+      inner+='<label class="ba-slot-btn">'+(state.slots[i]?"Replace photo":"Add photo")+'<input type="file" accept="image/*" class="ba-file" data-ba-slot="'+i+'" hidden></label>';
+      if(state.slots[i]) inner+='<button type="button" class="ba-slot-rm" data-ba-rm="'+i+'">Remove</button>';
+      d.innerHTML=inner;
+      slotsEl.appendChild(d);
+    });
+    slotsEl.querySelectorAll(".ba-file").forEach(function(inp){
+      inp.addEventListener("change",function(){ var f=inp.files&&inp.files[0]; if(f) handleFile(parseInt(inp.getAttribute("data-ba-slot"),10),f); });
+    });
+    slotsEl.querySelectorAll("[data-ba-rm]").forEach(function(b){
+      b.addEventListener("click",function(){ state.slots[parseInt(b.getAttribute("data-ba-rm"),10)]=null; save(); render(); status.textContent="Photo removed."; });
+    });
+  }
+  function downscale(img,maxDim,q,cb){
+    var w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
+    var s=Math.min(1,maxDim/Math.max(w,h));
+    var c=document.createElement("canvas");
+    c.width=Math.max(1,Math.round(w*s)); c.height=Math.max(1,Math.round(h*s));
+    c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+    cb(c.toDataURL("image/jpeg",q));
+  }
+  function handleFile(i,file){
+    var url=URL.createObjectURL(file);
+    var img=new Image();
+    img.onload=function(){
+      URL.revokeObjectURL(url);
+      downscale(img,480,0.72,function(d1){
+        state.slots[i]=d1;
+        if(save()){ status.textContent=labels[i]+" photo saved — it will be here when you come back."; }
+        else{
+          downscale(img,240,0.6,function(d2){
+            state.slots[i]=d2;
+            status.textContent=save()?(labels[i]+" photo saved (extra small — storage was nearly full)."):"That photo could not be saved — this browser's storage is full.";
+          });
+        }
+        render();
+      });
+    };
+    img.onerror=function(){ URL.revokeObjectURL(url); status.textContent="That file could not be read as a photo."; };
+    img.src=url;
+  }
+  window.__baSharperStrip={ getState:function(){return state;}, key:KEY };
+  render();
+})();
+</script>
+
 </body>
 </html>

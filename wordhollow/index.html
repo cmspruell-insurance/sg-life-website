@@ -2358,5 +2358,56 @@ body.mode-night #dailyBtn{color:#ffd98a;}
 }catch(e){}})();
 </script>
 
+
+<!-- BA BUILD-ALL games-a: tiles settle with weight (additive, ba- namespaced) -->
+<style id="ba-word-style">
+@keyframes ba-settle-kf{0%{transform:translateY(-7px) scale(1.04)}55%{transform:translateY(1px) scale(.99)}78%{transform:translateY(-1px)}100%{transform:translateY(0) scale(1)}}
+.ba-settle .tileface{animation:ba-settle-kf .38s cubic-bezier(.34,1.4,.44,1)}
+</style>
+<script id="ba-word-script">
+(function(){
+'use strict';
+window.__baWord={settles:0,ticks:0,lastCount:0};
+var AC=null;
+function sfxOn(){ try{ var raw=localStorage.getItem('wordhollow-sound-v1'); if(!raw) return true; var d=JSON.parse(raw); return !(d&&d.sfx===false); }catch(e){ return true; } }
+function tickSound(){
+  if(!sfxOn()) return;
+  try{
+    if(!AC) AC=new (window.AudioContext||window.webkitAudioContext)();
+    if(AC.state==='suspended') AC.resume();
+    var t=AC.currentTime, o=AC.createOscillator(), g=AC.createGain();
+    o.type='triangle'; o.frequency.value=1250;
+    g.gain.setValueAtTime(0.045,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.045);
+    o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t+0.05);
+    window.__baWord.ticks++;
+  }catch(e){}
+}
+function hook(){
+  var btn=document.getElementById('playBtn'); if(!btn||btn.dataset.baHooked) return;
+  btn.dataset.baHooked='1';
+  btn.addEventListener('click', function(){
+    /* Capture phase of the same click: record which cells are pending (yours, uncommitted). */
+    var pend=[];
+    document.querySelectorAll('#board .cell.pending').forEach(function(el){ pend.push(el); });
+    if(!pend.length) return;
+    var tries=0;
+    var iv=setInterval(function(){
+      tries++;
+      /* Committed = still showing a tile, no longer pending, and not the Keeper's new tiles. */
+      var done=pend.filter(function(el){ return el.querySelector('.tileface')&&!el.classList.contains('pending')&&!el.classList.contains('keeper-new'); });
+      var stillPending=pend.some(function(el){ return el.classList.contains('pending'); });
+      if(done.length&&!stillPending){
+        clearInterval(iv);
+        done.forEach(function(el){ el.classList.remove('ba-settle'); void el.offsetWidth; el.classList.add('ba-settle'); setTimeout(function(){ el.classList.remove('ba-settle'); },480); });
+        window.__baWord.settles+=done.length; window.__baWord.lastCount=done.length;
+        tickSound();
+      } else if(tries>16){ clearInterval(iv); }
+    },90);
+  }, true);
+}
+setInterval(hook,400); hook();
+})();
+</script>
+
 </body>
 </html>

@@ -2264,5 +2264,84 @@ window.FBKit=(function(){
   }
 }catch(e){}})();
 </script>
+<!-- BA #31 Perfect-shot postcard album (additive, ba- prefixed) -->
+<style id="ba-style">
+#ba-long-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0;padding:10px 12px;background:rgba(20,24,18,.85);border:1px solid rgba(255,209,102,.35);border-radius:12px;color:#f2ead8}
+#ba-long-bar button,#ba-long-album button{min-height:44px;padding:10px 16px;border-radius:10px;cursor:pointer}
+#ba-long-album{position:fixed;inset:0;z-index:200;background:rgba(5,8,5,.88);overflow:auto;padding:18px 14px 40px}
+#ba-long-album .ba-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;max-width:900px;margin:12px auto}
+#ba-long-album figure{margin:0;background:#1c2118;border:1px solid rgba(255,209,102,.3);border-radius:12px;padding:10px;color:#f2ead8}
+#ba-long-album img{width:100%;border-radius:8px;display:block}
+#ba-long-album figcaption{font-size:.9rem;margin-top:8px;line-height:1.45}
+</style>
+<script id="ba-script">
+(function(){
+"use strict";
+var KEY='longshotridge.ba.v1';
+function load(){ try{ var v=JSON.parse(localStorage.getItem(KEY)||'null'); if(v&&Array.isArray(v.postcards)) return v; }catch(e){} return {postcards:[]}; }
+function save(v){ try{ localStorage.setItem(KEY, JSON.stringify(v)); return true; }catch(e){ return false; } }
+function dayStr(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function hash(s){ var h=0; for(var i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))|0; return Math.abs(h); }
+var today=dayStr(), hh=hash(today);
+var daily={ date:today, dist:160+(hh%161), wind:(hh%11)-5 };
+if(daily.wind===0) daily.wind=3;
+var cv=document.getElementById('cv'); if(!cv) return;
+var bar=document.createElement('div'); bar.id='ba-long-bar';
+bar.innerHTML='<span>🎯 <b>Daily Target:</b> '+daily.dist+' m · wind '+daily.wind+' — clear a full match today to save its postcard.</span>';
+var btn=document.createElement('button'); btn.type='button'; btn.id='ba-long-album-btn'; btn.textContent='📬 Postcard album';
+bar.appendChild(btn);
+cv.parentNode.insertBefore(bar, cv);
+var album=document.createElement('div'); album.id='ba-long-album'; album.hidden=true;
+album.innerHTML='<div style="max-width:900px;margin:0 auto"><h2 style="color:#ffd166;margin:6px 0">📬 Perfect-shot postcards</h2><div class="ba-grid" id="ba-long-grid"></div><button type="button" id="ba-long-close">Close album</button></div>';
+document.body.appendChild(album);
+function render(){
+  var v=load(), g=album.querySelector('#ba-long-grid');
+  g.innerHTML=v.postcards.length?'':'<p style="color:#f2ead8">No postcards yet — clear the Daily Target match and the first one lands here.</p>';
+  v.postcards.slice().reverse().forEach(function(p){
+    var f=document.createElement('figure');
+    var img=document.createElement('img'); img.src=p.img; img.alt='Postcard — ridge view, '+p.date; f.appendChild(img);
+    var cap=document.createElement('figcaption'); cap.textContent=p.date+' · '+p.dist+' m · wind '+p.wind+' · score '+p.score; f.appendChild(cap);
+    g.appendChild(f);
+  });
+  window.__baLongshotCount=v.postcards.length;
+}
+btn.addEventListener('click', function(){ render(); album.hidden=false; });
+album.querySelector('#ba-long-close').addEventListener('click', function(){ album.hidden=true; });
+function snapshot(){
+  try{
+    var w=320, h=Math.max(1,Math.round(w*cv.height/Math.max(1,cv.width)));
+    var c=document.createElement('canvas'); c.width=w; c.height=h; var g=c.getContext('2d');
+    g.drawImage(cv,0,0,w,h);
+    var ax=0.5, ay=0.5; try{ if(typeof window.aimX==='number') ax=window.aimX; if(typeof window.aimY==='number') ay=window.aimY; }catch(e){}
+    g.strokeStyle='#ffd166'; g.lineWidth=3; g.beginPath(); g.moveTo(w/2,h); g.lineTo(ax*w, ay*h); g.stroke();
+    g.strokeStyle='#ff5d5d'; g.beginPath(); g.arc(ax*w, ay*h, 9, 0, 6.283); g.stroke();
+    g.fillStyle='rgba(0,0,0,.55)'; g.fillRect(0,h-24,w,24); g.fillStyle='#ffe9a8'; g.font='700 13px system-ui';
+    g.fillText('Daily Target · '+daily.dist+' m · wind '+daily.wind, 8, h-8);
+    return c.toDataURL('image/jpeg',0.55);
+  }catch(e){ return ''; }
+}
+function savePostcard(){
+  var v=load();
+  if(v.postcards.some(function(p){ return p.date===today; })) { window.__baLongshotSaved='already-today'; return false; }
+  var img=snapshot(); if(!img){ window.__baLongshotSaved='snapshot-failed'; return false; }
+  var scoreNow=0; try{ scoreNow=window.score|0; }catch(e){}
+  v.postcards.push({date:today, dist:daily.dist, wind:daily.wind, score:scoreNow, img:img});
+  while(v.postcards.length>12) v.postcards.shift();
+  if(!save(v)){ window.__baLongshotSaved='storage-failed'; return false; }
+  window.__baLongshotSaved='saved'; render(); return true;
+}
+var prevState='', armed=false;
+document.getElementById('btnStart') && document.getElementById('btnStart').addEventListener('click', function(){ armed=true; });
+setInterval(function(){
+  var st=''; try{ st=window.state||''; }catch(e){}
+  if(st==='play') armed=true;
+  if(prevState==='play' && st==='over' && armed){ armed=false; savePostcard(); }
+  prevState=st;
+},250);
+window.__baLongshot={daily:daily, savePostcard:savePostcard, album:load, count:function(){ return load().postcards.length; }};
+render();
+})();
+</script>
+
 </body>
 </html>

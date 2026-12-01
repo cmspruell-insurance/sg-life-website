@@ -5196,5 +5196,68 @@ window.FBKit=(function(){
   if(oc){ new MutationObserver(addShare).observe(oc,{childList:true,subtree:true}); }
 }catch(e){}})();
 </script>
+<style id="ba-style">
+.ba-weather-line{margin:8px 0;padding:10px 12px;border:1px solid rgba(255,209,102,.55);border-radius:12px;background:rgba(255,209,102,.10);font-size:15px}
+.ba-weather-chip{position:absolute;top:calc(50% - var(--canvas-h,640px)/2 + 40px);left:50%;transform:translateX(-50%);z-index:6;width:max-content;max-width:calc(100% - 18px);text-align:center;background:rgba(18,35,61,.92);border:1px solid rgba(255,209,102,.6);border-radius:999px;padding:5px 12px;font-size:12px;font-weight:700;pointer-events:none}
+.ba-weather-chip[hidden]{display:none}
+body.ba-dusk #gameCanvas{filter:sepia(.38) hue-rotate(-18deg) saturate(1.25) brightness(.92)}
+.ba-wind-arrows{letter-spacing:3px;font-weight:800}
+@media (prefers-reduced-motion:reduce){body.ba-dusk #gameCanvas{filter:sepia(.38) hue-rotate(-18deg) saturate(1.25) brightness(.92)}}
+</style>
+<script id="ba-script">
+/* BA #24 — Daily Sortie weather twist: one weather condition per day, seeded by
+   the local date (stable all day, same for everyone). Shown on the briefing
+   (start-gate) card and as a chip over the Daily sky. Visual only — crosswind
+   arrows / dusk light palette. No economy, wave, seed or scoring change: the
+   Daily seed itself is untouched. */
+(function(){try{
+  var KEY='skypatrol.ba.v1';
+  function hashStr(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+  function dateKey(d){d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+  var WEATHERS=[
+    {id:'crosswind-east',icon:'\uD83C\uDF2C\uFE0F',name:'Crosswind from the west',arrows:'\u2192 \u2192 \u2192',note:'Arrows show the drift over today\u2019s sky.'},
+    {id:'crosswind-west',icon:'\uD83C\uDF2C\uFE0F',name:'Crosswind from the east',arrows:'\u2190 \u2190 \u2190',note:'Arrows show the drift over today\u2019s sky.'},
+    {id:'dusk',icon:'\uD83C\uDF07',name:'Dusk light',arrows:'',note:'Today\u2019s sortie flies in golden dusk light.'},
+    {id:'clear',icon:'\u2600\uFE0F',name:'Clear sky',arrows:'',note:'Clean air over today\u2019s sky \u2014 enjoy the view.'}
+  ];
+  function weatherFor(key){ key=key||dateKey(); return WEATHERS[hashStr('skypatrol-ba-weather:'+key)%WEATHERS.length]; }
+  function todayWeather(){ return weatherFor(dateKey()); }
+  function lineHTML(w){
+    return w.icon+' <b>Today\u2019s weather: '+w.name+'</b>'+(w.arrows?' &nbsp;<span class="ba-wind-arrows">'+w.arrows+'</span>':'')+'<br><span style="font-size:13px;opacity:.85">'+w.note+'</span>';
+  }
+  function applyBody(w){ document.body.classList.toggle('ba-dusk', w.id==='dusk'); }
+  function renderBriefing(){
+    var card=document.getElementById('overlayCard'); if(!card) return;
+    var ov=document.getElementById('overlay'); if(ov && ov.hidden) return;
+    if(card.querySelector('.ba-weather-line')) return;
+    if(!card.querySelector('#startGateBtn,#resumeRunBtn,#newRunBtn')) return;
+    var w=todayWeather(); applyBody(w);
+    var div=document.createElement('p'); div.className='ba-weather-line'; div.id='baWeatherLine'; div.innerHTML=lineHTML(w);
+    var btn=card.querySelector('#startGateBtn,#resumeRunBtn');
+    if(btn) card.insertBefore(div,btn); else card.appendChild(div);
+    try{var d={};d=JSON.parse(localStorage.getItem(KEY)||'{}')||{};d.day=dateKey();d.weather=w.id;localStorage.setItem(KEY,JSON.stringify(d));}catch(e){}
+  }
+  function ensureChip(){
+    var wrap=document.getElementById('skyWrap'); if(!wrap) return null;
+    var chip=document.getElementById('baWeatherChip');
+    if(!chip){ chip=document.createElement('div'); chip.id='baWeatherChip'; chip.className='ba-weather-chip'; chip.hidden=true; wrap.appendChild(chip); }
+    return chip;
+  }
+  function syncChip(){
+    var chip=ensureChip(); if(!chip) return;
+    var b=document.getElementById('runBanner');
+    var daily=b && !b.hidden && /Daily/i.test(b.textContent||'');
+    var w=todayWeather(); applyBody(w);
+    if(daily){ chip.hidden=false; chip.innerHTML=w.icon+' '+w.name+(w.arrows?' &nbsp;<span class="ba-wind-arrows">'+w.arrows+'</span>':''); }
+    else chip.hidden=true;
+  }
+  renderBriefing(); ensureChip();
+  var oc=document.getElementById('overlayCard');
+  if(oc) new MutationObserver(renderBriefing).observe(oc,{childList:true,subtree:true});
+  setInterval(syncChip,600);
+  window.__baSky={weatherFor:weatherFor,todayWeather:todayWeather,dateKey:dateKey};
+}catch(e){}})();
+</script>
+
 </body>
 </html>

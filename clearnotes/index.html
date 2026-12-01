@@ -939,5 +939,102 @@ document.querySelectorAll('.cs-mic').forEach(function(b){if(!SR){b.style.display
 b.addEventListener('click',function(){var t=document.getElementById(b.getAttribute('data-target'));if(!t)return;var r=new SR();r.lang='en-US';r.onresult=function(e){t.value=(t.value?t.value+' ':'')+e.results[0][0].transcript;};r.start();});});
 })();
 </script>
+<!-- BUILD-ALL 2026-12-01 apps-c: ClearNotes #13 swipe-to-nudge + I4 frosted sticky bar. Additive only, ba- namespaced. -->
+<style>
+.ux-nav.ba-frost{background:rgba(255,255,255,.68)!important;-webkit-backdrop-filter:blur(14px) saturate(1.5);backdrop-filter:blur(14px) saturate(1.5);transition:transform .32s ease}
+.ux-nav.ba-hide{transform:translateY(-110%)}
+.ba-hint{margin:10px 0 4px;font-size:.92rem;color:#43506b;background:rgba(233,161,59,.14);border:1px dashed rgba(30,42,68,.35);border-radius:12px;padding:10px 12px}
+ul.commit li.ba-swipable{touch-action:pan-y;transition:transform .18s ease;border-radius:10px}
+ul.commit li.ba-swiping{transition:none}
+.ba-nudge-btn{display:inline-flex;align-items:center;min-height:44px;margin-top:8px;padding:8px 16px;border-radius:999px;border:1.5px solid #1E2A44;background:#1E2A44;color:#fff;font:inherit;font-weight:700;font-size:.92rem;cursor:pointer}
+.ba-draft{margin-top:10px;background:#fffdf6;border:1.5px solid rgba(30,42,68,.35);border-radius:14px;padding:12px}
+.ba-draft .ba-draft-label{font-weight:800;font-size:.9rem;margin-bottom:6px}
+.ba-draft textarea{width:100%;box-sizing:border-box;font:inherit;font-size:.95rem;border:1px solid rgba(0,0,0,.25);border-radius:10px;padding:10px;min-height:84px;background:#fff;color:#16161f}
+.ba-draft .ba-draft-note{font-size:.85rem;color:#5a6478;margin:8px 0}
+.ba-draft .ba-draft-row{display:flex;gap:8px;flex-wrap:wrap}
+.ba-draft button{min-height:44px;padding:8px 16px;border-radius:999px;font:inherit;font-weight:700;cursor:pointer;border:1.5px solid #1E2A44;background:#fff;color:#1E2A44}
+.ba-draft button.ba-copy{background:#1E2A44;color:#fff}
+.ba-draft .ba-copied{font-size:.88rem;color:#2e7d32;font-weight:700;align-self:center}
+</style>
+<script>
+/* ClearNotes #13: swipe a commitment right (or tap the button) to draft a follow-up in place.
+   Drafts are shown for approval and NEVER sent by ClearNotes. Draft state: clearnotes.ba.v1 */
+(function(){
+  var KEY='clearnotes.ba.v1';
+  function load(){ try{ var v=JSON.parse(localStorage.getItem(KEY)||'null'); if(v&&typeof v==='object'&&v.drafts) return v; }catch(e){} return {drafts:{}}; }
+  function store(s){ try{ localStorage.setItem(KEY, JSON.stringify(s)); }catch(e){} }
+  var list=document.querySelector('ul.commit');
+  if(!list) return;
+  var hint=document.createElement('p');
+  hint.className='ba-hint';
+  hint.textContent='New: swipe a commitment to the right — or tap \u201CDraft follow-up\u201D — and ClearNotes drafts the nudge right here. Drafts are never sent for you; you review, edit, and send them yourself.';
+  list.parentNode.insertBefore(hint, list);
+  function taskOf(li){ var b=li.querySelector('.ctask b')||li.querySelector('b'); return b?b.textContent.trim():li.textContent.trim().slice(0,80); }
+  function draftText(li){
+    var task=taskOf(li);
+    var due=li.querySelector('.due'); due=due?(' ('+due.textContent.trim()+')'):'';
+    var src=li.querySelector('.csrc'); src=src?src.textContent.replace(/^From:\s*/,'').trim():'';
+    return 'Hi — following up on my commitment from the '+src+': '+task+due+'. It is still on my list and I will update you as soon as it is done. Thanks for your patience!';
+  }
+  function openDraft(li){
+    if(li.querySelector('.ba-draft')) { var t=li.querySelector('.ba-draft textarea'); if(t) t.focus(); return; }
+    var st=load(); var task=taskOf(li);
+    var box=document.createElement('div'); box.className='ba-draft';
+    box.innerHTML='<div class="ba-draft-label">Your follow-up draft — ready for your approval</div>';
+    var ta=document.createElement('textarea'); var has=Object.prototype.hasOwnProperty.call(st.drafts,task); ta.value=has?st.drafts[task]:draftText(li); if(!has){ st.drafts[task]=ta.value; store(st); } ta.setAttribute('aria-label','Follow-up draft for '+task);
+    ta.addEventListener('input',function(){ var s=load(); s.drafts[task]=ta.value; store(s); });
+    var note=document.createElement('p'); note.className='ba-draft-note';
+    note.textContent='Draft only — nothing has been sent. Edit it, copy it, and send it wherever you normally would.';
+    var row=document.createElement('div'); row.className='ba-draft-row';
+    var copy=document.createElement('button'); copy.type='button'; copy.className='ba-copy'; copy.textContent='Copy draft';
+    var done=document.createElement('span'); done.className='ba-copied'; done.setAttribute('role','status');
+    copy.addEventListener('click',function(){
+      function ok(){ done.textContent='Copied — paste it wherever you send follow-ups.'; }
+      if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(ta.value).then(ok,function(){ ta.select(); done.textContent='Select the text above to copy it.'; }); }
+      else { ta.select(); done.textContent='Select the text above to copy it.'; }
+    });
+    var dismiss=document.createElement('button'); dismiss.type='button'; dismiss.textContent='Dismiss draft';
+    dismiss.addEventListener('click',function(){ var s=load(); delete s.drafts[task]; store(s); box.remove(); });
+    row.appendChild(copy); row.appendChild(dismiss); row.appendChild(done);
+    box.appendChild(ta); box.appendChild(note); box.appendChild(row);
+    li.appendChild(box);
+  }
+  list.querySelectorAll('li').forEach(function(li){
+    if(li.classList.contains('done')) return;
+    li.classList.add('ba-swipable');
+    var btn=document.createElement('button'); btn.type='button'; btn.className='ba-nudge-btn'; btn.textContent='Draft follow-up \u2192';
+    btn.addEventListener('click',function(){ openDraft(li); });
+    li.appendChild(btn);
+    var st=load(); if(st.drafts[taskOf(li)]) openDraft(li);
+    var sx=null, dx=0;
+    li.addEventListener('pointerdown',function(e){
+      if(e.target.closest('button,textarea,.ba-draft')) return;
+      sx=e.clientX; dx=0; li.classList.add('ba-swiping');
+    });
+    li.addEventListener('pointermove',function(e){
+      if(sx===null) return; dx=e.clientX-sx;
+      if(dx>0) li.style.transform='translateX('+Math.min(dx,120)+'px)';
+    });
+    function end(){
+      if(sx===null) return;
+      li.classList.remove('ba-swiping'); li.style.transform='';
+      if(dx>=64) openDraft(li);
+      sx=null; dx=0;
+    }
+    li.addEventListener('pointerup',end);
+    li.addEventListener('pointercancel',end);
+  });
+  /* I4: frosted sticky bar — translucent blur, collapses on scroll-down, returns on scroll-up */
+  var bars=document.querySelectorAll('.ux-nav');
+  bars.forEach(function(b){ b.classList.add('ba-frost'); });
+  var lastY=window.scrollY||0;
+  window.addEventListener('scroll',function(){
+    var y=window.scrollY||0; var hide=y>140&&y>lastY+4;
+    bars.forEach(function(b){ b.classList.toggle('ba-hide',hide); });
+    if(Math.abs(y-lastY)>4) lastY=y;
+  },{passive:true});
+})();
+</script>
+
 </body>
 </html>

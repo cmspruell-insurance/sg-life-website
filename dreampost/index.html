@@ -811,5 +811,106 @@ document.querySelectorAll('.cs-mic').forEach(function(b){if(!SR){b.style.display
 b.addEventListener('click',function(){var t=document.getElementById(b.getAttribute('data-target'));if(!t)return;var r=new SR();r.lang='en-US';r.onresult=function(e){t.value=(t.value?t.value+' ':'')+e.results[0][0].transcript;};r.start();});});
 })();
 </script>
+<!-- BA 2026-12-01 apps-a: DreamPost #3 decode reveal, #9 dream palette, I4 frosted header -->
+<style>
+.ux-nav.ba-frost{background:rgba(255,255,255,.68)!important;backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);transition:transform .28s ease;will-change:transform}
+.ux-nav.ba-frost.ba-hidden{transform:translateY(-110%)}
+.ba-reveal-wrap{position:relative}
+.ba-reveal-wrap canvas.ba-chart{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#dpOut.ba-blooming{animation:baBloom 2s ease-out both}
+@keyframes baBloom{0%{opacity:.05;filter:blur(10px);clip-path:circle(4% at 20% 40%)}55%{opacity:.75;filter:blur(3px);clip-path:circle(55% at 55% 50%)}100%{opacity:1;filter:blur(0);clip-path:circle(120% at 60% 50%)}}
+.ba-wrap{max-width:720px;margin:28px auto;padding:0 18px}
+.ba-pal-card{border:1.5px solid rgba(127,127,127,.3);border-radius:18px;padding:22px}
+.ba-swatches{display:flex;gap:8px;margin:10px 0}
+.ba-swatches span{width:44px;height:44px;border-radius:12px;border:1px solid rgba(0,0,0,.15);display:inline-block}
+.ba-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:12px}
+.ba-tile{border-radius:14px;padding:14px;min-height:96px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.35)}
+.ba-tile b{display:block;margin-bottom:4px}
+.ba-tile small{opacity:.92;line-height:1.4;display:block}
+@media (prefers-reduced-motion:reduce){#dpOut.ba-blooming{animation:none!important}.ux-nav.ba-frost{transition:none!important}}
+</style>
+<script id="ba-dreampost">
+(function(){
+"use strict";
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+var BAKEY="dreampost.ba.v1", EKEY="dreampost.entries.v1";
+function readJSON(k){try{var v=localStorage.getItem(k);return v?JSON.parse(v):null;}catch(e){return null;}}
+function baLoad(){var d=readJSON(BAKEY);return (d&&typeof d==="object")?d:{palettes:{}};}
+function baSave(d){try{localStorage.setItem(BAKEY,JSON.stringify(d));}catch(e){}}
+var reduced=false; try{reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;}catch(e){}
+/* ---- I4 frosted sticky header: collapse on scroll-down, return on scroll-up ---- */
+var nav=document.querySelector(".ux-nav");
+if(nav){ nav.classList.add("ba-frost"); var lastY=window.scrollY||0;
+  window.addEventListener("scroll",function(){ var y=window.scrollY||0;
+    if(y>140&&y>lastY+4){ nav.classList.add("ba-hidden"); } else if(y<lastY-4||y<=140){ nav.classList.remove("ba-hidden"); }
+    lastY=y; },{passive:true});
+}
+/* ---- #9 Dream palette ---- */
+var MOODPAL={
+ "Peaceful":["#7FB6A4","#BFE3D0","#3E6B5E"],
+ "Curious":["#B79CFF","#F2C14E","#5B4B9E"],
+ "Anxious":["#E07856","#8A4B6B","#33272F"],
+ "Strange":["#6C5CE7","#00B8A9","#F2C14E"],
+ "Can't remember":["#9AA5B1","#C9D2DC","#5A6672"]
+};
+var SYMPAL=[["#3A7CA5","#9FD8E8","#173F5F"],["#7FB069","#DDE8A0","#31572C"],["#B56576","#E5989B","#4A2436"],["#5B4B9E","#B79CFF","#241F55"]];
+function paletteFor(entry){
+  if(entry&&entry.mood&&MOODPAL[entry.mood]) return MOODPAL[entry.mood].slice();
+  var txt=((entry&&((entry.line||"")+" "+(entry.text||"")))||"").toLowerCase(); var h=0; for(var i=0;i<txt.length;i++) h=(h*31+txt.charCodeAt(i))>>>0;
+  return SYMPAL[h%SYMPAL.length].slice();
+}
+function entries(){var a=readJSON(EKEY); return Array.isArray(a)?a:[];}
+var host=document.createElement("section"); host.className="ba-wrap"; host.id="baPalette";
+host.innerHTML='<div class="ba-pal-card" id="baPalCard"><h2 style="margin:0 0 6px;font-size:1.3rem;">🎨 Your dream palette</h2>'
+ +'<p style="margin:0;opacity:.8;line-height:1.5;">Each saved dream earns a 3-colour palette from its mood. The palette tints the entry below and its gallery tile, so a month of dreams reads as a colour diary.</p>'
+ +'<div id="baPalBody"></div><div class="ba-tiles" id="baTiles"></div></div>';
+var entrySec=$("dpEntry"); var anchor=entrySec?entrySec.closest("section"):null;
+if(anchor&&anchor.parentNode){anchor.parentNode.insertBefore(host,anchor.nextSibling);}else{document.body.appendChild(host);}
+function renderPalette(){
+  var all=entries(); var ba=baLoad(); if(!ba.palettes) ba.palettes={}; var changed=false;
+  all.forEach(function(e,i){ var k=e.date||("idx"+i); if(!ba.palettes[k]){ ba.palettes[k]=paletteFor(e); changed=true; } });
+  if(changed) baSave(ba);
+  var body=$("baPalBody"), tiles=$("baTiles"); if(!body||!tiles) return;
+  if(!all.length){ body.innerHTML='<p style="margin:10px 0 0;opacity:.75;">No saved dreams yet — save this morning&rsquo;s dream above and its palette appears here.</p>'; tiles.innerHTML=""; return; }
+  var latest=all[all.length-1]; var pal=ba.palettes[latest.date||("idx"+(all.length-1))];
+  body.innerHTML='<p style="margin:10px 0 0;"><b>Latest dream'+(latest.mood?(" — "+esc(latest.mood)):"")+'</b>: &ldquo;'+esc(latest.line||latest.text||"Untitled dream")+'&rdquo;</p><div class="ba-swatches">'+pal.map(function(c){return '<span style="background:'+esc(c)+'" title="'+esc(c)+'"></span>';}).join("")+'</div><p style="margin:0;font-size:.9rem;opacity:.75;">'+pal.map(esc).join(" · ")+'</p>';
+  var card=$("baPalCard"); if(card){ card.style.background="linear-gradient(140deg,"+pal[1]+"33,"+pal[0]+"22)"; card.style.borderColor=pal[0]; }
+  var de=$("dpEntry"); if(de){ de.style.borderColor=pal[0]; de.style.boxShadow="inset 0 0 0 2px "+pal[0]+"55, 0 10px 26px "+pal[2]+"33"; de.setAttribute("data-ba-palette",pal.join(",")); }
+  tiles.innerHTML=all.slice().reverse().map(function(e,i){ var k=e.date||("idx"+(all.length-1-i)); var p=ba.palettes[k]||paletteFor(e);
+    return '<div class="ba-tile" data-ba-tile="'+esc(k)+'" style="background:linear-gradient(150deg,'+esc(p[0])+','+esc(p[2])+')"><b>'+esc(e.mood||"Dream")+'</b><small>'+esc((e.line||e.text||"Untitled dream").slice(0,70))+'</small><small>'+p.map(esc).join(" · ")+'</small></div>'; }).join("");
+}
+renderPalette();
+var saveBtn=$("dpSave"); if(saveBtn) saveBtn.addEventListener("click",function(){ setTimeout(renderPalette,60); });
+/* ---- #3 Decode reveal animation on the quick-look decode (#dpOut) ---- */
+var out=$("dpOut");
+if(out){
+  var wrap=document.createElement("div"); wrap.className="ba-reveal-wrap"; out.parentNode.insertBefore(wrap,out); wrap.appendChild(out);
+  var cv=document.createElement("canvas"); cv.className="ba-chart"; cv.setAttribute("aria-hidden","true"); wrap.appendChild(cv);
+  var lastText=out.textContent;
+  function drawChart(){
+    if(reduced) return;
+    var r=wrap.getBoundingClientRect(); if(!r.width) return;
+    cv.width=Math.round(r.width); cv.height=Math.round(r.height);
+    var x=cv.getContext("2d"); if(!x) return;
+    var stars=[]; for(var i=0;i<14;i++) stars.push([Math.random()*cv.width,Math.random()*cv.height,1+Math.random()*1.8]);
+    var t0=performance.now(), DUR=2000;
+    out.classList.remove("ba-blooming"); void out.offsetWidth; out.classList.add("ba-blooming"); out.setAttribute("data-ba-reveal","running");
+    function frame(t){ var p=Math.min(1,(t-t0)/DUR); x.clearRect(0,0,cv.width,cv.height);
+      x.strokeStyle="rgba(183,156,255,.85)"; x.fillStyle="rgba(242,193,78,.95)"; x.lineWidth=1.2;
+      var n=Math.floor(stars.length*p);
+      x.beginPath(); stars.slice(0,Math.max(2,n)).forEach(function(s,i){ if(i===0)x.moveTo(s[0],s[1]); else x.lineTo(s[0],s[1]); }); x.stroke();
+      stars.slice(0,n).forEach(function(s){ x.beginPath(); x.arc(s[0],s[1],s[2],0,7); x.fill(); });
+      if(p<1){ requestAnimationFrame(frame); } else { out.setAttribute("data-ba-reveal","done"); setTimeout(function(){ x.clearRect(0,0,cv.width,cv.height); },350); }
+    }
+    requestAnimationFrame(frame);
+  }
+  new MutationObserver(function(){ var t=out.textContent; if(t!==lastText){ lastText=t; if(t&&t.length>20) drawChart(); } }).observe(out,{childList:true,characterData:true,subtree:true});
+  window.__baDreamReveal=drawChart;
+}
+window.__baDreampost={renderPalette:renderPalette,paletteFor:paletteFor,reduced:reduced};
+})();
+</script>
+
 </body>
 </html>

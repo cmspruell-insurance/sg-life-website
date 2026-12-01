@@ -723,5 +723,54 @@ document.querySelectorAll('.cs-mic').forEach(function(b){if(!SR){b.style.display
 b.addEventListener('click',function(){var t=document.getElementById(b.getAttribute('data-target'));if(!t)return;var r=new SR();r.lang='en-US';r.onresult=function(e){t.value=(t.value?t.value+' ':'')+e.results[0][0].transcript;};r.start();});});
 })();
 </script>
+<!-- ba: apps-b build (Say It Right tone traffic-light + I4 frosted nav) -->
+<style id="ba-style-sayitright">
+.ux-nav{background:rgba(255,255,255,.72)!important;-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);transition:transform .28s ease,opacity .28s ease}
+.ux-nav.ba-nav-hidden{transform:translateY(-110%);opacity:0;pointer-events:none}
+.ba-tone{display:flex;align-items:center;gap:12px;max-width:680px;margin:12px auto 0;background:#fff;border:1.5px solid rgba(127,127,127,.35);border-radius:14px;padding:12px 16px;text-align:left;min-height:52px}
+.ba-dot{flex:0 0 22px;width:22px;height:22px;border-radius:50%;background:#B9B0B5;box-shadow:0 0 0 4px rgba(0,0,0,.06)}
+.ba-dot.ba-green{background:#2E9E5B}.ba-dot.ba-amber{background:#E8A020}.ba-dot.ba-red{background:#D64541}
+.ba-reason{font-size:.98rem;line-height:1.4}
+</style>
+<script id="ba-script-sayitright">
+(function(){
+"use strict";
+/* I4: frosted sticky nav that collapses on scroll-down, returns on scroll-up */
+var nav=document.querySelector('.ux-nav');
+if(nav){var lastY=window.scrollY||0,ticking=false;
+function onScroll(){var y=window.scrollY||0;if(y>140&&y>lastY+4){nav.classList.add('ba-nav-hidden');}else if(y<lastY-4||y<=140){nav.classList.remove('ba-nav-hidden');}lastY=y;ticking=false;}
+window.addEventListener('scroll',function(){if(!ticking){ticking=true;requestAnimationFrame(onScroll);}},{passive:true});}
+/* Tone traffic-light: one dot + one plain reason, updated live from simple draft checks */
+var KEY='sayitright.ba.v1';
+var ta=document.getElementById('sirVoiceDraft');if(!ta)return;
+var panel=document.createElement('div');panel.className='ba-tone';panel.id='baTone';
+panel.innerHTML='<span class="ba-dot" id="baDot" aria-hidden="true"></span><span class="ba-reason" id="baReason" role="status">Start typing — the light checks your tone as you write.</span>';
+ta.parentNode.insertBefore(panel,ta.nextSibling);
+var dot=document.getElementById('baDot'),reason=document.getElementById('baReason');
+function assess(text){
+ var t=(text||'').trim();
+ if(t.length<8)return['none','Keep typing — the light needs a sentence or two to judge the tone.'];
+ var low=' '+t.toLowerCase()+' ';
+ var caps=(t.match(/\b[A-Z]{4,}\b/g)||[]).length;
+ var excl=(t.match(/!/g)||[]).length;
+ if(/\b(lawyer|attorney|sue|suing|court|legal action|or else|you'll regret|you will regret|final warning|shut up|stupid|idiot)\b/.test(low)||caps>=3||excl>=3)
+  return['red','This reads as a threat or a shout — it could blow up the relationship. Soften it before sending.'];
+ var demanding=/\b(immediately|asap|demand|must|unacceptable|ridiculous|outrageous|incompetent)\b/.test(low);
+ var softener=/\b(please|thank|thanks|appreciate|grateful|hope you)\b/.test(low);
+ if(demanding&&!softener)return['amber','Firm words with nothing soft around them — the reader may hear anger, not a clear ask.'];
+ if(excl>=1&&demanding)return['amber','The exclamation plus the demand makes this land hotter than you may mean it.'];
+ if(t.length>60&&!softener&&!/\?/.test(t))return['amber','No greeting, thanks, or question in here yet — one soft line would help it land.'];
+ if(/\b(always|never)\b/.test(low)&&demanding)return['amber','“Always / never” wording tends to start an argument — stick to this one time.'];
+ return['green','Calm, clear, and polite — this reads the way you would want to receive it.'];
+}
+var saveTimer=null;
+function update(){var v=assess(ta.value);dot.className='ba-dot'+(v[0]==='none'?'':' ba-'+v[0]);reason.textContent=v[1];
+ clearTimeout(saveTimer);saveTimer=setTimeout(function(){try{localStorage.setItem(KEY,JSON.stringify({draft:ta.value,verdict:v[0]}));}catch(e){}},250);}
+ta.addEventListener('input',update);
+try{var saved=JSON.parse(localStorage.getItem(KEY)||'null');if(saved&&saved.draft&&!ta.value){ta.value=saved.draft;}}catch(e){}
+if(ta.value)update();
+})();
+</script>
+
 </body>
 </html>

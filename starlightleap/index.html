@@ -3124,5 +3124,72 @@ window.FBKit=(function(){
   if(coins){ new MutationObserver(coinTick).observe(coins,{childList:true,characterData:true,subtree:true}); }
 }catch(e){}})();
 </script>
+<!-- BA #30 Shard-of-the-day comet (additive, ba- prefixed) -->
+<style id="ba-style">
+#ba-star-canvas{position:absolute;pointer-events:none;z-index:6}
+</style>
+<script id="ba-script">
+(function(){
+"use strict";
+var KEY='starlightleap.ba.v1';
+try{ if(!localStorage.getItem(KEY)) localStorage.setItem(KEY, JSON.stringify({cometsSeen:0})); }catch(e){}
+var cv=document.getElementById('game'), stage=document.getElementById('stage');
+if(!cv||!stage) return;
+var ov=document.createElement('canvas'); ov.id='ba-star-canvas'; ov.setAttribute('aria-hidden','true'); stage.appendChild(ov);
+var ox=ov.getContext('2d');
+function dayHash(){ var d=new Date(), s=d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate(), h=0; for(var i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))|0; return Math.abs(h); }
+var startShardIdx=dayHash()%3;
+var cometStart=0, lastWorld=null, lastState='', trail=[];
+function pickShard(){
+  try{ var w=window.world; if(!w||!w.shards||!w.shards.length) return null;
+    for(var k=0;k<w.shards.length;k++){ var sh=w.shards[(startShardIdx+k)%w.shards.length]; if(sh&&!sh.taken) return sh; }
+    return w.shards[startShardIdx%w.shards.length];
+  }catch(e){ return null; }
+}
+function shardScreen(w,h){
+  var sh=pickShard(); if(!sh) return null;
+  try{ var vw=window.VIEW_W||960, camx=window.cam?window.cam.x:0, camy=window.cam?window.cam.y:0;
+    var rx=(sh.x-camx)/vw*w, ry=(sh.y-camy)/(window.VIEW_H||480)*h;
+    /* shard may sit beyond the starting view: the comet then settles on the screen edge nearest the shard, marking its direction in-world */
+    return { x:Math.max(24,Math.min(w-24,rx)), y:Math.max(24,Math.min(h-24,ry)), rawX:rx, rawY:ry, wx:sh.x, wy:sh.y, idx:sh.idx };
+  }catch(e){ return null; }
+}
+function frame(){
+  requestAnimationFrame(frame);
+  var st='', w=null; try{ st=window.state||''; w=window.world; }catch(e){}
+  if(st==='play' && w && (w!==lastWorld || lastState!=='play')){
+    cometStart=performance.now(); trail=[];
+    try{ var s=JSON.parse(localStorage.getItem(KEY)||'{}'); s.cometsSeen=(s.cometsSeen||0)+1; s.lastShardDay=new Date().toDateString(); localStorage.setItem(KEY,JSON.stringify(s)); }catch(e){}
+  }
+  lastWorld=w; lastState=st;
+  var r=cv.getBoundingClientRect(), sr=stage.getBoundingClientRect();
+  var cw=Math.max(1,Math.round(r.width)), ch=Math.max(1,Math.round(r.height));
+  if(ov.width!==cw||ov.height!==ch){ ov.width=cw; ov.height=ch; }
+  ov.style.left=(r.left-sr.left+stage.scrollLeft)+'px'; ov.style.top=(r.top-sr.top+stage.scrollTop)+'px';
+  ov.style.width=cw+'px'; ov.style.height=ch+'px';
+  ox.clearRect(0,0,cw,ch);
+  var age=cometStart?(performance.now()-cometStart)/1000:99, drawn=0, active=false, tgt=null;
+  if(cometStart && age<3.2 && st==='play'){
+    tgt=shardScreen(cw,ch);
+    if(tgt){
+      active=true;
+      var dur=1.6, t=Math.min(1,age/dur), ease=1-Math.pow(1-t,2);
+      var sx=-20, sy=ch*0.08, cx=sx+(tgt.x-sx)*ease, cy=sy+(tgt.y-sy)*ease - Math.sin(ease*Math.PI)*ch*0.18;
+      if(age<dur){ trail.push({x:cx,y:cy,at:performance.now()}); if(trail.length>40) trail.shift(); }
+      for(var i=0;i<trail.length;i++){ var a=(performance.now()-trail[i].at)/1600; if(a>=1) continue;
+        ox.fillStyle='rgba(255,240,170,'+(0.55*(1-a)).toFixed(3)+')';
+        ox.beginPath(); ox.arc(trail[i].x,trail[i].y,3.5*(1-a)+1,0,6.283); ox.fill(); drawn++; }
+      if(age<dur){ ox.fillStyle='#fff7dd'; ox.beginPath(); ox.arc(cx,cy,6,0,6.283); ox.fill();
+        ox.fillStyle='rgba(255,209,102,.55)'; ox.beginPath(); ox.arc(cx,cy,11,0,6.283); ox.fill(); drawn++; }
+      else { ox.strokeStyle='rgba(255,230,150,'+(0.7*(1-(age-dur)/1.6)).toFixed(3)+')'; ox.lineWidth=2;
+        ox.beginPath(); ox.arc(tgt.x,tgt.y,14+((age-dur)*10),0,6.283); ox.stroke(); drawn++; }
+    }
+  }
+  window.__baStar={age:cometStart?age:-1, active:active, trailDots:drawn, shardIdx:tgt?tgt.idx:startShardIdx, target:tgt};
+}
+requestAnimationFrame(frame);
+})();
+</script>
+
 </body>
 </html>
