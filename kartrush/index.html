@@ -277,7 +277,7 @@ body.fb-inplay .controls{display:none!important}
   <div class="card">
     <h2>How to play</h2>
     <p><b>Drive (bird's-eye view):</b> by default your kart <b>accelerates on its own</b> — your jobs are steering, drifting and items. Prefer to drive it yourself? Open the ⏸ pause menu and turn <b>Auto-accelerate OFF</b> — then the kart only moves while you hold <b>GAS</b> (or ↑/W) and coasts when you let go; your choice is remembered. On touch screens, turn the <b>steering wheel</b> (bottom left) and use the <b>BRAKE</b> pedal (bottom right) when you need to slow down, reverse or drift; holding <b>GAS</b> at the lights times the rocket start. On a keyboard: ↓/S brake &amp; reverse · ←→/AD steer. The wheel and pedals own their corners of the screen; everything else is in the ⏸ pause menu.</p>
-    <p><b>Drift:</b> hold <b>BRAKE</b> while steering hard at speed (or hold <b>Shift/Space</b> on a keyboard). Blue sparks = mini-turbo, orange sparks = super-turbo — straighten up to release the boost. The game also calls out <b>READY</b> in words (and buzzes on phones) the moment each tier arms, and gold <b>boost pads</b> on the track give a free burst — colour is never the only signal. Chain drifts together to grow the mini-turbo Bolts bonus (watch for the ×2, ×3… chain callouts). Follow the gold dots through each sector — a lap only counts when you drive the whole circuit.</p>
+    <p><b>Drift:</b> hold <b>BRAKE</b> while steering hard at speed (or hold <b>Shift/Space</b> on a keyboard). Blue sparks = mini-turbo, orange sparks = super-turbo — straighten up to release the boost. With <b>Smart Steering</b> on (the default), just holding a hard steer at speed starts the drift by itself — no brake needed — and easing off the steer releases it. The game also calls out <b>READY</b> in words (and buzzes on phones) the moment each tier arms, and gold <b>boost pads</b> on the track give a free burst — colour is never the only signal. Chain drifts together to grow the mini-turbo Bolts bonus (watch for the ×2, ×3… chain callouts). Follow the gold dots through each sector — a lap only counts when you drive the whole circuit.</p>
     <p><b>Items:</b> drive through a 🎁 prize box, then press <b>E or Enter</b> (or tap ITEM): Turbo Berry (boost), Peel Trap (drop behind you — rivals slip), Bubble Shield (blocks one hit), Comet Coat (invincible + fast), Seeker Acorn (homes in on the kart ahead), Star Surge (6 seconds faster and invincible — rivals you touch spin out).</p>
     <p><b>Smart Steering:</b> your kart reads the corners ahead and helps you turn into them, eases off the speed when a corner is too tight, and nudges you off the walls. It is ON by default — the ⏸ pause menu can switch it off if you ever want full manual control.</p>
     <p><b>Example:</b> Hold <b>DRIFT</b> through the long bend until the sparks turn orange, then let go for a super boost.</p>
@@ -1432,8 +1432,24 @@ function wheelSteerFromAng(){ return Math.max(-1,Math.min(1, wheel.ang/WHEEL_LOC
 function autoAccelOn(){ return !save.meta.settings || save.meta.settings.autoAccel!==false; }
 function input(dt){
   var target=(key('arrowright')||key('d')?1:0)-(key('arrowleft')||key('a')?1:0);
-  var rate=11*(dt||0.016); /* FUN PASS: full keyboard lock in ~91ms (<100ms, research §6.2) */
-  if(kbSteer<target) kbSteer=Math.min(target,kbSteer+rate); else if(kbSteer>target) kbSteer=Math.max(target,kbSteer-rate);
+  /* CORNERING REBUILD (2026-12-01, Christopher: "still too difficult to
+     use the steering controls around corners"): the buttons and keys are
+     BINARY, so the steer VALUE must supply the analogue feel. Modelled on
+     the modern controller-steering filters (BeamNG Advanced Steering /
+     Forza-style): independent attack, return and countersteer speeds
+     via an exponential approach. Attack tau 0.17s — a ~60ms tap gives
+     ~0.30 lock (a nudge), a 300ms hold ~0.83, full lock by ~0.5s, so a
+     tap corrects and a hold commits. Return tau 0.07s — the wheel
+     recentres fast. Countersteer tau 0.055s while the value is still
+     crossing zero against the held direction — corrections never feel
+     like wading. The old linear ramp hit full lock in ~91ms, so every
+     tap was a full-lock yank at 1.9 rad/s: the corner sawtooth. */
+  var dtt=(dt||0.016), tau;
+  if(target===0) tau=0.07;
+  else if(kbSteer*target<0) tau=0.055;
+  else tau=0.17;
+  kbSteer+=(target-kbSteer)*(1-Math.exp(-dtt/tau));
+  if(Math.abs(kbSteer)<0.002) kbSteer=0;
   var steer;
   if(wheel.held || Math.abs(wheel.steer)>STEER_DZ){
     var shaped=shapeSteer(wheel.steer);
@@ -1540,7 +1556,7 @@ function smartSteerOn(){ return !save.meta.settings || save.meta.settings.smartS
 function assistCompute(k){
   var tr=G.track, n=tr.n, wps=tr.wps;
   var spd=Math.abs(k.vf);
-  var lookDist=Math.max(130, Math.min(480, spd*0.62));
+  var lookDist=Math.max(130, Math.min(520, spd*0.72)); /* CORNERING REBUILD: a touch more look-ahead (409 -> 475 at top speed) so the assist commits to a corner earlier */
   var steps=Math.max(2, Math.round(lookDist/(tr.length/n)));
   var tw=wps[(k.wp+steps)%n], tw2=wps[(k.wp+steps*2)%n];
   var tx=tw.x*0.65+tw2.x*0.35, ty=tw.y*0.65+tw2.y*0.35;
@@ -1548,9 +1564,9 @@ function assistCompute(k){
   var diff=angDiff(Math.atan2(ty-k.y, tx-k.x), k.heading);
   var aSteer=Math.max(-1, Math.min(1, diff*2.3));
   var curve=curvatureAhead(k, lookDist);
-  var safe=Infinity;
-  if(curve>0.05){ var R=lookDist/Math.max(0.05,curve); safe=1.45*R; }
-  return { steer:aSteer, safe:safe, diff:diff };
+  var safe=Infinity, safeDrift=Infinity;
+  if(curve>0.05){ var R=lookDist/Math.max(0.05,curve); safe=1.75*R; safeDrift=3.3*R; } /* CORNERING REBUILD: budget 1.45 -> 1.75 rad/s — the lock boost + auto-drift raised what the kart can actually hold, so the cap bleeds far less speed. safeDrift is the same corner priced at the drift turn rate (~3.3 rad/s at full lock): the speed an AUTO-drift can actually hold around it */
+  return { steer:aSteer, safe:safe, safeDrift:safeDrift, diff:diff };
 }
 function aiInput(k,dt){
   var tr=G.track, n=tr.n;
@@ -1609,8 +1625,19 @@ function updateKart(k,dt,inp){
       var as=assistCompute(k);
       var wgt=k.drift? 0.30 : 0.85;
       if(Math.abs(k.lat)>def.halfW-60) wgt=Math.max(wgt, 0.92);
-      steer=Math.max(-1, Math.min(1, steer + as.steer*wgt*(1-Math.abs(steer)*0.5)));
+      /* CORNERING REBUILD: when the player already steers WITH the
+         corner, the assist adds at full weight instead of shrinking to
+         half — it only fades when the player steers against it, which
+         stays an outright override. */
+      var agree=(steer===0 || as.steer===0 || (steer>0)===(as.steer>0));
+      var fade=agree? 1 : (1-Math.abs(steer)*0.6);
+      steer=Math.max(-1, Math.min(1, steer + as.steer*wgt*fade));
       if(!k.drift && k.boostT<=0 && k.comet<=0 && k.star<=0 && as.safe!==Infinity) k.assistCap=Math.max(150, as.safe);
+      /* CORNERING REBUILD: an AUTO-drift keeps a safety net priced at
+         drift physics (safeDrift) — without it the casual path carried
+         full speed into hairpins the drift turn rate cannot hold.
+         Manual drifts are the player's own call and stay uncapped. */
+      else if(k.drift && k._autoD && k.boostT<=0 && k.comet<=0 && k.star<=0 && as.safeDrift!==Infinity) k.assistCap=Math.max(150, as.safeDrift);
       k.assistDbg=as;
     }
   }
@@ -1641,16 +1668,27 @@ function updateKart(k,dt,inp){
     else k.slipT=Math.max(0,(k.slipT||0)-dt*2);
   }
   /* drift: brake (or drift key) + hard steer at speed */
-  var wantDrift=(inp.drift||brake) && Math.abs(steer)>0.38 && k.vf>topW*0.45 && k.spin<=0;
+  /* CORNERING REBUILD — AUTO-DRIFT (Mario Kart Tour model: "after
+     steering for a while, the kart starts auto-drifting"): holding a
+     hard steer at speed for 0.22s starts the drift on its own, so a
+     one-thumb player on the buttons or wheel gets the drift turn rate
+     and the mini-turbo without a second finger on BRAKE. Only while
+     Smart Steering is ON — its pause toggle stays the master assist
+     switch. Easing the steer under 0.5 releases the drift (and fires
+     any charged turbo) exactly like letting go of the brake did.
+     Manual drift is untouched. */
+  if(k.isPlayer && smartSteerOn() && !brake && !inp.drift && Math.abs(steer)>0.72 && k.vf>topW*0.5 && k.spin<=0) k.autoHold=(k.autoHold||0)+dt; else k.autoHold=0;
+  var autoDrift=(k.autoHold>=0.22) || (k.drift && k._autoD && Math.abs(steer)>0.5 && k.vf>topW*0.4 && k.spin<=0);
+  var wantDrift=((inp.drift||brake) && Math.abs(steer)>0.38 && k.vf>topW*0.45 && k.spin<=0) || autoDrift;
   if(wantDrift){
-    if(!k.drift){ k.drift=true; k.driftCharge=0; k.driftDir=steer>0?1:-1; k._armBuzz=false; k._armBuzz2=false; }
+    if(!k.drift){ k.drift=true; k.driftCharge=0; k.driftDir=steer>0?1:-1; k._armBuzz=false; k._armBuzz2=false; k._autoD=autoDrift; }
     k.driftCharge+=dt;
     if(k.isPlayer && !k._armBuzz && k.driftCharge>=0.8){ k._armBuzz=true; buzz(18); popup('MINI-TURBO READY','#4dc9ff'); } /* FEEL PASS: a short pulse the moment the mini-turbo arms · FEEL PASS 3 (U11): the tier is ALSO announced in words, so spark colour is never the only carrier */
     if(k.isPlayer && !k._armBuzz2 && k.driftCharge>=1.5){ k._armBuzz2=true; buzz([20,40,20]); popup('SUPER TURBO READY 🔥','#ff8c42'); } /* FEEL PASS 3: tier-2 gets its own word + double-pulse signal */
     if(Math.random()<0.75){ var tier=k.driftCharge>=1.5?2:(k.driftCharge>=0.8?1:0); var col=tier===2?'#ff8c42':(tier===1?'#4dc9ff':'#cfd8ff'); spawn(k.x-Math.cos(k.heading)*20+(Math.random()*24-12), k.y-Math.sin(k.heading)*20+(Math.random()*24-12), 0, 0, .35, col, tier===2?11:(tier===1?8:6)); } /* FUN PASS: sparks turn blue exactly when the mini-turbo is armed (0.8s, research §6.3) · FEEL PASS 3: spark SIZE also grows with tier (6/8/11) — a second non-colour carrier */
     if(Math.random()<0.45) spawn(k.x-Math.cos(k.heading)*24+(Math.random()*20-10), k.y-Math.sin(k.heading)*24+(Math.random()*20-10), -k.vx*0.06, -k.vy*0.06, .55, 'rgba(215,221,232,.55)', 11); /* drift smoke puff */
   } else if(k.drift){
-    k.drift=false;
+    k.drift=false; k._autoD=false;
     if(k.driftCharge>=0.8){ /* FUN PASS: mini-turbo arms at 0.8s hold (research §6.3) */
       var tier2=k.driftCharge>=1.5?2:1; k.boostT=Math.max(k.boostT,(tier2===2?1.15:0.6)*(veh.boost||1));
       if(k.isPlayer){ k.chain++; earn(Math.round((tier2===2?10:5)*(1+Math.min(4,k.chain-1)*0.25)), tier2===2?'SUPER BOOST!':'Mini-turbo!'); popup((tier2===2?'SUPER TURBO! 🔥':'MINI-TURBO!')+(k.chain>=2?' ×'+k.chain+' CHAIN!':''),'#ff8c42'); /* FEEL PASS 3: the chain count is SHOWN from ×2 up — the Bolts bonus already scaled with chain (×1.25/step, cap ×2 at chain 5); now the player can see the rhythm they are building */ Snd.whoosh(tier2); buzz([30,45,30]); } /* FEEL PASS: double-pulse as the boost fires */
@@ -1681,6 +1719,18 @@ function updateKart(k,dt,inp){
        AI karts keep the classic model — pack behaviour unchanged. */
     spdF=Math.max(-1,Math.min(1,k.vf/170));
     maxTurn=2.75*(0.7+0.4*Math.min(1.15,gripF))/1.592;
+  }
+  if(k.isPlayer){
+    /* CORNERING REBUILD: LOCK BOOST — steering authority quickens at
+       deep lock (the arcade answer to speed-sensitive steering: gentle
+       inputs keep the normalised ~1.90 rad/s precision of the
+       CONSISTENCY FIX, full lock reaches ~2.47 rad/s, a 267-unit turn
+       radius at top speed — inside the standard track's corners on a
+       racing line; drifting reaches ~3.46 rad/s, ~191 units). The boost
+       is a function of steer only, never of speed, so a given input
+       still yields the same turn rate at any racing speed. */
+    var lk=Math.max(0,(Math.abs(steer)-0.62)/0.38);
+    maxTurn*=1+0.30*lk*lk;
   }
   if(k.drift) maxTurn*=1.4;
   if(k.spin<=0 && k.stall<=0) k.heading+=steer*maxTurn*spdF*dt*(k.vf<0?-1:1);
@@ -2465,7 +2515,13 @@ function render(){
   var p=G.player;
   var spd=Math.abs(p.vf||0), spdF=Math.min(1, spd/660);
   var la=110 + spd*0.75;
-  var tx=p.x+Math.cos(p.heading)*la, ty=p.y+Math.sin(p.heading)*la;
+  /* CORNERING REBUILD: lead the camera INTO the corner — blend the
+     heading look-ahead 35% toward the track's own direction at the
+     look-ahead point, so the view swings toward the turn before the
+     kart commits (the chase-cam look-ahead the top mobile racers use). */
+  var twp=G.track.wps[(p.wp+Math.max(3,Math.round(la/Math.max(1,G.track.length/G.track.n))))%G.track.n];
+  var cAng=p.heading+angDiff(twp.a,p.heading)*0.35;
+  var tx=p.x+Math.cos(cAng)*la, ty=p.y+Math.sin(cAng)*la;
   var k2=1-Math.exp(-5*G.lastDt);
   G.cam.x+=(tx-G.cam.x)*k2; G.cam.y+=(ty-G.cam.y)*k2;
   var viewH=950 + spdF*550;
