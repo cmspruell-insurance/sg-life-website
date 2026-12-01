@@ -288,6 +288,7 @@ body{min-height:100dvh}
     <p>😱 <b>Daring bonus:</b> slip past a hunting Gloomie within about a tile — without touching it — for +25. Each Gloomie only pays out once every few seconds, so keep moving!</p>
     <p>🔥 <b>Frenzy mode</b> (⭐ part of the Full Game unlock — everything else in Maze Muncher is free): one endless maze that swaps every 90 seconds while the speed keeps rising — chase your own Frenzy best. Watch <b>Ditto</b>: he flips between chasing you and chasing your mirror image, and pulses just before he switches.</p>
     <p>🍓 A <b>prize</b> pops up mid-maze after 70, 120 and 170 munches — grab it fast for bonus points. It grows with your level: Star Berries early on, then a 💎 Gem, 👑 Crown, 🏆 Trophy and 🌟 Star Crown worth up to 5,000. Every point you score is also <b>Munch</b> in your bank, and your bank <b>never resets</b>.</p>
+    <p>☀️ <b>Daily Maze:</b> one seeded maze per day — the same maze and bonus fruit target for everyone. Grab the day's bonus fruit (or clear the maze) to finish it and grow your streak; one missed day is always forgiven, and the streak never takes anything away.</p>
     <p>🌀 <b>Maze Weeks:</b> one rotating rule every week, the same for everyone — 🍓 <b>Fruit Week</b> doubles prize values, ⚡ <b>Speed Week</b> makes the Gloomies 10% faster but pays +25% on every point, and 🌟 <b>Glow Week</b> lights the maze neon and stretches every power-up by 2 seconds. Clear any level while a flag is live to earn its badge forever — see the 🌀 Weeks panel.</p>
     <p>🎁 <b>Power-ups</b> appear on the same tile every so often — grab one before it fades: ❄ <b>Freeze</b> holds every Gloomy perfectly still for 3.5 seconds (your fright time waits, too — frozen seconds never eat it), ⚡ <b>Speed</b> makes you 30% faster for 6 seconds, 🛡 <b>Shield</b> sends the next Gloomy that touches you home as eyes instead of costing a life, 💣 <b>Bomb</b> sends every Gloomy within 4 tiles home for +200 each, and ✖2 <b>Double</b> doubles every point you score for 10 seconds. Power-ups are free in-game events — never bought, never sold.</p>
     <button type="button" class="btn" id="howClose">Close</button>
@@ -928,6 +929,30 @@ function weekBadgeAward(store, flagId, dateStr, weekKey){
   store.badges[flagId] = { date: dateStr, week: weekKey };
   return true;
 }
+/* ---------- Daily Maze (Daily Habit Standard 2026-11-30) ----------
+   One seeded maze per day — same layout + same bonus-fruit target for
+   everyone that day — plus a streak WITH GRACE: a gap of 2 days (one
+   missed day) is always forgiven and extends the streak; a longer gap
+   restarts at 1. Never loss-framed, nothing expires, no Munch/Gold is
+   created by the streak itself (the daily prize pays its normal points). */
+function dailySeedFromString(s){
+  var h = 2166136261;
+  for (var i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+function dailyMazeSpec(dateStr){
+  var seed = dailySeedFromString('mazemuncher:daily:' + dateStr);
+  var layoutIdx = seed % 3;
+  var bonusAt = 40 + (Math.floor(seed / 3) % 5) * 10; /* 40..80 munches */
+  return { key: dateStr, seed: seed, layoutIdx: layoutIdx, bonusAt: bonusAt, fruit: FRUITS[layoutIdx] };
+}
+function dailyStreakNext(lastKey, streak, todayKey){
+  if (lastKey === todayKey) return streak | 0;
+  if (!lastKey) return 1;
+  var gap = Math.round((Date.parse(todayKey) - Date.parse(lastKey)) / 86400000);
+  if (gap === 1 || gap === 2) return (streak | 0) + 1;
+  return 1;
+}
 /* PURE-LOGIC-END */
 
 var SAVE_KEY = 'mazemuncher-save-v1';
@@ -977,6 +1002,38 @@ function loadWeeks(){
 }
 var weeksStore = loadWeeks();
 function saveWeeks(){ try { localStorage.setItem(WEEKS_KEY, JSON.stringify(weeksStore)); } catch (e) {} }
+/* Daily Maze store — additive key, the main save shape is untouched */
+var DAILY_KEY = 'mazemuncher.daily.v1';
+function loadDaily(){
+  var d = null;
+  try { d = JSON.parse(localStorage.getItem(DAILY_KEY) || 'null'); } catch (e) {}
+  if (!d || typeof d !== 'object') d = { lastKey: '', streak: 0, results: {} };
+  if (!d.results || typeof d.results !== 'object') d.results = {};
+  return d;
+}
+var dailyStore = loadDaily();
+function saveDaily(){ try { localStorage.setItem(DAILY_KEY, JSON.stringify(dailyStore)); } catch (e) {} }
+var dailyBerrySpawned = false, dailyDoneThisRun = false;
+/* Record today's Daily Maze as finished (bonus prize eaten OR maze
+   cleared — either counts). Idempotent per day; extends the streak
+   with grace exactly once, on the first finish of the day. */
+function recordDaily(kind){
+  var key = todayStr();
+  var first = !dailyStore.results[key];
+  if (first){
+    dailyStore.streak = dailyStreakNext(dailyStore.lastKey, dailyStore.streak, key);
+    dailyStore.lastKey = key;
+  }
+  dailyStore.results[key] = dailyStore.results[key] || {};
+  dailyStore.results[key][kind] = true;
+  saveDaily();
+  if (first && !dailyDoneThisRun){
+    dailyDoneThisRun = true;
+    flashMsg('☀️ Daily Maze done — streak ' + dailyStore.streak + (dailyStore.streak === 1 ? ' day' : ' days') + '!');
+    say('☀️ Daily Maze complete! Streak: ' + dailyStore.streak + '.');
+  }
+  return first;
+}
 function currentWeekInfo(){ return isoWeekInfo(new Date()); }
 function currentWeekFlag(){ return weekFlagForDate(new Date()); }
 function weekFlagId(){ return currentWeekFlag().id; }
@@ -1150,6 +1207,7 @@ function resetPositions(){
   if (typeof updateFxHud === 'function') updateFxHud();
 }
 function applyLayoutForLevel(){
+  if (gameMode === 'daily'){ curLayoutIdx = dailyMazeSpec(todayStr()).layoutIdx; setLayout(curLayoutIdx); return; }
   curLayoutIdx = gameMode === 'frenzy' ? frenzySwap % 3 : layoutIndexForLevel(level);
   setLayout(curLayoutIdx);
 }
@@ -1164,7 +1222,8 @@ function startGame(mode){
     return;
   }
   save = loadSave(); meta = save.meta;
-  gameMode = mode === 'frenzy' ? 'frenzy' : 'normal';
+  gameMode = mode === 'frenzy' ? 'frenzy' : (mode === 'daily' ? 'daily' : 'normal');
+  dailyBerrySpawned = false; dailyDoneThisRun = false;
   if (window.SFX) SFX.init();
   if (window.SFX && SFX.start) SFX.start();
   score = 0; level = 1; extraLifeGiven = false;
@@ -1177,7 +1236,7 @@ function startGame(mode){
   berrySpawned = [false, false, false];
   state = 'playing'; readyTimer = 2;
   hideOverlay(); refreshHud();
-  say(gameMode === 'frenzy' ? '🔥 FRENZY! Endless maze, rising speed — beat your best of ' + save.frenzyBest + '!' : 'Go! Munch every dot — watch out for the Gloomies!');
+  say(gameMode === 'frenzy' ? '🔥 FRENZY! Endless maze, rising speed — beat your best of ' + save.frenzyBest + '!' : gameMode === 'daily' ? '☀️ Daily Maze! Grab today\'s bonus ' + dailyMazeSpec(todayStr()).fruit.name + ' or clear the maze to keep your streak.' : 'Go! Munch every dot — watch out for the Gloomies!');
 }
 function startFrenzy(){ startGame('frenzy'); }
 function nextLevel(){
@@ -1476,6 +1535,20 @@ function eatAt(tx, ty){
      with enough dots for it to matter (all three current mazes qualify).
      A spawn waits while a power-up holds the prize tile, and vice versa,
      so the two never stack on the same tile. */
+  /* Daily Maze bonus target: today's seeded prize appears earlier than
+     the normal ladder (at the day's seeded munch count) and is named for
+     the day. It pays the normal level prize points — no extra economy. */
+  if (gameMode === 'daily' && !dailyBerrySpawned && dotsEaten >= dailyMazeSpec(todayStr()).bonusAt && !berry && !power){
+    dailyBerrySpawned = true;
+    spawnBerry();
+    if (berry){
+      var dspec = dailyMazeSpec(todayStr());
+      berry.daily = true;
+      berry.prize = { name: 'Daily ' + dspec.fruit.name, icon: '☀️', color: dspec.fruit.color, points: berry.prize ? berry.prize.points : 100, grand: false };
+      popup(berry.x, berry.y - 0.6, '☀️ DAILY ' + dspec.fruit.name.toUpperCase() + '!', dspec.fruit.color);
+      flashMsg('☀️ Today\'s bonus ' + dspec.fruit.name + ' is on the maze — grab it!');
+    }
+  }
   var BERRY_AT = [70, 120, 170];
   for (var bi = 0; bi < BERRY_AT.length; bi++){
     if (berrySpawned[bi] || dotsEaten < BERRY_AT[bi]) continue;
@@ -1486,6 +1559,7 @@ function eatAt(tx, ty){
     if (gameMode === 'frenzy'){ applyLayoutForLevel(); buildMaze(); berrySpawned = [false, false, false]; flashMsg('MAZE REFILLED!'); awardWeekBadge(); return; }
     var pb = perfectBonusFor(levelDeaths);
     if (pb){ bonusMunch(pb); unlockAch('firstPerfect'); flashMsg('⭐ PERFECT! +' + pb + ' Munch'); popup(player.x, player.y - 1, 'PERFECT!', '#37d67a'); }
+    if (gameMode === 'daily') recordDaily('clear');
     state = 'levelclear'; clearTimer = 1.2; awardWeekBadge(); if (window.SFX){ if (SFX.ambientOff) SFX.ambientOff(); if (SFX.levelClear) SFX.levelClear(); else SFX.jingle(); } flashMsg(pb ? '⭐ PERFECT LEVEL!' : 'LEVEL CLEAR!');
   }
 }
@@ -1681,6 +1755,7 @@ function update(dt){
         addScore(bp, berry.x, berry.y);
         popup(berry.x, berry.y - 0.5, '+' + bp, bc);
         spawnParticles(berry.x, berry.y, bc, 14, 3);
+        if (berry.daily) recordDaily('prize');
         berry = null;
       }
     }
@@ -2524,10 +2599,17 @@ function weekPanelHtml(){
   return html;
 }
 function renderWeeks(){ var w = $('weekList'); if (w) w.innerHTML = weekPanelHtml(); }
+function dailyLineHtml(){
+  var spec = dailyMazeSpec(todayStr());
+  var done = !!dailyStore.results[spec.key];
+  return '<p class="week-banner">☀️ ' + (done ? 'Today\'s Daily Maze is done — nice! Streak: ' + dailyStore.streak + (dailyStore.streak === 1 ? ' day' : ' days') + '.' : 'Today\'s Daily Maze is ready — the ' + spec.fruit.name + ' maze, with a bonus ' + spec.fruit.name + ' target at ' + spec.bonusAt + ' munches.') + '</p>';
+}
 function startHtml(){
   return '<div style="font-size:2.6rem">🟡👻</div>' +
     '<h2>Maze Muncher</h2>' +
     '<p>Munch every dot to clear the maze — free to play.</p>' +
+    dailyLineHtml() +
+    '<button type="button" class="big-start" id="ovDaily" style="background:#ffb300;color:#231a00;box-shadow:0 10px 26px rgba(255,179,0,.35);">☀️ DAILY MAZE' + (dailyStore.streak > 0 ? ' · 🔥 ' + dailyStore.streak : '') + '</button>' +
     weekBannerHtml() +
     '<details class="more-fold"><summary>🌀 Maze Weeks — all flags &amp; your badges</summary><div style="text-align:left;margin-top:8px;">' + weekPanelHtml() + '</div></details>' +
     '<button type="button" class="big-start" id="ovStart">▶ START</button>' +
@@ -2539,12 +2621,15 @@ function gameOverHtml(){
     '<h2>Game Over!</h2>' +
     '<p>The Gloomies got you. Final score: <b>' + score + '</b><br>Best: <b>' + save.best + '</b> · Level reached: <b>' + level + '</b></p>' +
     '<p>Your Munch bank keeps every point: <b>' + meta.bank + ' Munch</b>. It never resets.</p>' +
+    (gameMode === 'daily' && dailyStore.results[todayStr()] ? '<p>☀️ Daily Maze complete today — streak <b>' + dailyStore.streak + '</b>. One missed day is always forgiven.</p>' : '') +
     (gameMode === 'frenzy' ? '<p>🔥 Frenzy best: <b>' + save.frenzyBest + '</b></p>' : '') +
     '<button type="button" class="big-start" id="ovStart">▶ PLAY AGAIN</button>';
 }
 function wireOverlay(){
   var b = $('ovStart');
-  if (b) b.addEventListener('click', function(){ startGame(); });
+  if (b) b.addEventListener('click', function(){ startGame(gameMode === 'daily' ? 'daily' : undefined); });
+  var d = $('ovDaily');
+  if (d) d.addEventListener('click', function(){ startGame('daily'); });
   var f = $('ovFrenzy');
   if (f) f.addEventListener('click', function(){ startFrenzy(); });
 }
