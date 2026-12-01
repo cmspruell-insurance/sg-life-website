@@ -85,7 +85,7 @@ body.pc-playing .hud .stat small{display:none;}
 body.pc-playing .level-row{display:none !important;}
 body.pc-playing #msg{display:none !important;}
 body.pc-playing #stage{position:fixed;inset:0;width:100%;height:100%;margin:0;z-index:5000;}
-body.pc-playing canvas#game{width:100%;height:100%;object-fit:contain;border-radius:0;box-shadow:none;background:#120b26;}
+body.pc-playing canvas#game{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);width:min(100vw,calc((100vh - 150px) * 1.2632));height:auto;border-radius:0;box-shadow:none;background:#120b26;}
 body.pc-playing{touch-action:none;overscroll-behavior:none;}
 #pcStick{position:fixed;z-index:5900;width:124px;height:124px;border-radius:50%;background:rgba(20,24,48,.5);border:2px solid rgba(242,234,216,.35);display:none;touch-action:none;pointer-events:none;}
 body.pc-playing.pc-state-playing #pcStick.on{display:block;}
@@ -118,7 +118,7 @@ body.pc-playing.pc-state-playing #btnJump,body.pc-playing.pc-state-playing #btnA
   <div class="level-row" id="levelRow"><b>Stage 1 — The Girders</b> · Loop 1</div>
 
   <div id="stage">
-    <canvas id="game" width="960" height="640"></canvas>
+    <canvas id="game" width="960" height="760"></canvas>
     <div id="flashMsg"></div>
 
     <div class="overlay" id="bigOverlay">
@@ -142,7 +142,7 @@ body.pc-playing.pc-state-playing #btnJump,body.pc-playing.pc-state-playing #btnA
       <div class="ov-card">
         <h2>How to Play</h2>
         <p class="example">🏃 <b>Run</b> with the stick (left thumb) or arrow keys. Push <b>up / down</b> on a ladder to climb — you can jump off a ladder any time.<br><br>
-        🛢️ <b>Jump a barrel</b> for +100. Graze one mid-jump for a CLOSE! bonus. Barrels sometimes drop down ladders — watch the rungs.<br><br>
+        🛢️ <b>Jump a barrel</b> for +100. Graze one mid-jump for a CLOSE! bonus. Barrels sometimes drop down ladders — watch the rungs.<br><br>🔥 From <b>Loop 2</b>, Bruno throws <b>ember barrels</b> — faster, trailing flame, worth more. Smash or jump them the same way.<br><br>
         🔨 A <b>hammer</b> smashes barrels and fire foes for a few seconds (chain smashes for combos) — but you can't climb while holding it.<br><br>
         🪖 A <b>hard-hat shield</b> eats one hit. Lunchboxes and parasols on risky ledges are pure bonus. Reach <b>Rosie</b> at the top before the bonus timer runs dry.</p>
         <button type="button" class="big-start" id="helpStartBtn">▶ START</button>
@@ -644,14 +644,65 @@ function noiseBurst(dur, vol){
   src.connect(f); f.connect(g); g.connect(c.destination);
   src.start();
 }
+var _nb = null;
+function noiseBuf(c){
+  if (_nb && _nb.sampleRate === c.sampleRate) return _nb;
+  var len = Math.floor(c.sampleRate * 1.5);
+  _nb = c.createBuffer(1, len, c.sampleRate);
+  var d = _nb.getChannelData(0);
+  for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  return _nb;
+}
+function noiseHit(freq, dur, vol, type){
+  var c = audio(); if (!c) return;
+  var t = c.currentTime;
+  var s = c.createBufferSource(); s.buffer = noiseBuf(c);
+  var f = c.createBiquadFilter(); f.type = type || 'bandpass'; f.frequency.value = freq; f.Q.value = 0.9;
+  var g = c.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  s.connect(f); f.connect(g); g.connect(c.destination);
+  s.start(t); s.stop(t + dur + 0.05);
+}
+function growlSnd(dur, vol, f0){
+  var c = audio(); if (!c) return;
+  var t = c.currentTime;
+  var g = c.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.09);
+  g.gain.setValueAtTime(vol, t + dur * 0.55);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  [0, 7].forEach(function(det){
+    var o = c.createOscillator(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(f0 + det, t);
+    o.frequency.linearRampToValueAtTime(f0 * 0.72 + det, t + dur);
+    var og = c.createGain(); og.gain.value = 0.5;
+    var f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420;
+    o.connect(og); og.connect(f); f.connect(g);
+    o.start(t); o.stop(t + dur + 0.05);
+  });
+  g.connect(c.destination);
+  var s = c.createBufferSource(); s.buffer = noiseBuf(c); s.loop = true;
+  var nf = c.createBiquadFilter(); nf.type = 'lowpass'; nf.frequency.value = 260;
+  var ng = c.createGain(); ng.gain.value = 0.35;
+  s.connect(nf); nf.connect(ng); ng.connect(g);
+  s.start(t); s.stop(t + dur + 0.05);
+}
 var SFX = {
-  jump:   function(){ tone(280, 640, 0.16, 'square', 0.12); },
+  jump:   function(){ tone(280, 640, 0.16, 'square', 0.12); tone(420, 940, 0.14, 'sine', 0.07, 0.02); },
+  land:   function(){ noiseHit(300, 0.09, 0.16, 'lowpass'); tone(120, 60, 0.08, 'triangle', 0.12); },
+  clang:  function(){ tone(2093, 1900, 0.1, 'square', 0.06); tone(1568, 1400, 0.13, 'square', 0.05, 0.012); noiseHit(3400, 0.06, 0.1); },
+  breakB: function(){ noiseHit(500, 0.16, 0.2, 'lowpass'); noiseHit(1200, 0.1, 0.12); },
+  roar:   function(){ growlSnd(0.85, 0.3, 82); },
+  grunt:  function(){ growlSnd(0.22, 0.13, 120); },
+  whoosh: function(){ noiseHit(900, 0.14, 0.13); },
+  help:   function(){ tone(1175, 1568, 0.09, 'sine', 0.05); tone(1568, 1568, 0.07, 'sine', 0.04, 0.09); },
   climb:  function(){ tone(500, 500, 0.04, 'square', 0.05); },
   smash:  function(combo){ noiseBurst(0.13, 0.3); tone(170 + combo * 25, 55, 0.16, 'triangle', 0.3); },
   pickup: function(){ tone(880, 880, 0.07, 'sine', 0.18); tone(1318, 1318, 0.1, 'sine', 0.18, 0.07); },
   rivet:  function(){ tone(1560, 1560, 0.05, 'square', 0.07); tone(2090, 2090, 0.06, 'square', 0.06, 0.04); },
-  graze:  function(){ tone(1250, 900, 0.07, 'square', 0.12); },
-  hurt:   function(){ tone(320, 70, 0.34, 'sawtooth', 0.22); },
+  graze:  function(){ tone(1250, 900, 0.07, 'square', 0.12); noiseHit(900, 0.14, 0.13); },
+  hurt:   function(){ tone(760, 240, 0.13, 'square', 0.16); tone(320, 70, 0.34, 'sawtooth', 0.22, 0.03); },
   shield: function(){ tone(700, 240, 0.2, 'square', 0.2); noiseBurst(0.1, 0.15); },
   taunt:  function(){ tone(130, 95, 0.13, 'square', 0.2); tone(115, 85, 0.15, 'square', 0.2, 0.17); },
   throwB: function(){ tone(220, 160, 0.08, 'square', 0.07); },
@@ -659,6 +710,39 @@ var SFX = {
   over:   function(){ var n = [392, 330, 262, 196]; for (var i = 0; i < n.length; i++) tone(n[i], n[i], 0.2, 'triangle', 0.18, i * 0.15); },
   oneUp:  function(){ tone(784, 784, 0.09, 'sine', 0.16); tone(1175, 1175, 0.14, 'sine', 0.16, 0.09); }
 };
+/* Barrel rumble: a low filtered-noise loop that lives only while at least
+   one barrel is rolling; started/stopped by rumbleTick() from update(). */
+var rumbleNodes = null;
+function rumble(on){
+  if (on){
+    var c = audio(); if (!c || rumbleNodes) return;
+    try {
+      var s = c.createBufferSource(); s.buffer = noiseBuf(c); s.loop = true;
+      var f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 150;
+      var g = c.createGain();
+      g.gain.setValueAtTime(0.0001, c.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.13, c.currentTime + 0.18);
+      s.connect(f); f.connect(g); g.connect(c.destination);
+      s.start();
+      rumbleNodes = { src: s, g: g };
+    } catch(e){ rumbleNodes = null; }
+  } else if (rumbleNodes){
+    var n = rumbleNodes; rumbleNodes = null;
+    try {
+      if (AC) n.g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + 0.1);
+      setTimeout(function(){ try { n.src.stop(); } catch(e){} }, 200);
+    } catch(e){}
+  }
+}
+function rumbleTick(){
+  var on = false;
+  if (!paused && !S.settings.mute && (state === 'playing' || state === 'ready' || state === 'title')){
+    for (var i = 0; i < barrels.length; i++){
+      if (barrels[i].mode === 'roll' || barrels[i].mode === 'ladder'){ on = true; break; }
+    }
+  }
+  rumble(on);
+}
 
 /* ---------- DOM ---------- */
 function $(id){ return document.getElementById(id); }
@@ -871,6 +955,16 @@ var spawnT = 1.2, spawnAlt = false, foeT = 5, fallT = 2, tauntT = 9, brunoThrow 
 var barrelSeq = 0;   /* GOLDEN BARREL (substance): every 6th barrel Bruno throws is golden — worth triple */
 var clearT = 0, deathT = 0, readyT = 0;
 var ambientT = 0;
+/* ---------- framing rebalance (2026-11-30): the follow camera is GONE —
+   the whole stage is always on screen (fit view), and the sprites are
+   drawn larger around their unchanged hitboxes (feet-anchored). The
+   canvas also carries HEAD_PAD px of extra sky above the world so the
+   enlarged Bruno fits over his platform. World units, physics and stage
+   layouts are untouched; this is presentation only. ---------- */
+var HEAD_PAD = 120;
+var SAL_S = 1.48, BRUNO_W_S = 1.5, BRUNO_H_S = 1.9, BARREL_S = 1.35, FOE_S = 1.4, ROSIE_S = 1.45;
+var AA_SAL_H = 86, AA_BRUNO_H = 215;      /* drawn heights, world units */
+var brunoBeatUntil = -9, brunoRoarUntil = -9, brunoRoared = false, rosieT = 5;
 
 var player = null;
 function newPlayer(g){
@@ -938,6 +1032,10 @@ function buildStage(idx){
   spawnT = 1.4; foeT = 6; fallT = 2.2; tauntT = 8 + rng() * 6;
   brunoThrow = 0; brunoTaunt = 0;
   combo = 0; comboT = 0;
+  st.topClimbGirder = 0;
+  for (var ti = 0; ti < st.girders.length; ti++){
+    if (ti !== st.bruno.girder && ti !== st.rosie.girder) st.topClimbGirder = ti;
+  }
   return st;
 }
 function newFoe(gi, x){
@@ -984,6 +1082,7 @@ function loadStage(idx){
   player.x = stage.start.x;
   player.y = yAt(stage.girders[stage.start.girder], player.x);
   player.shield = perk('hardhat');
+  brunoBeatUntil = ambientT + 1.5; brunoRoared = false; rosieT = 4.5;
   /* Second Wind: +1 life every 3 stages cleared this run */
   if (perk('secondwind') && runClears > 0 && runClears % 3 === 0 && lastWindAt !== runClears){
     lastWindAt = runClears; lives++;
@@ -1015,14 +1114,22 @@ function spawnBarrel(){
   spawnAlt = !spawnAlt;
   var g = stage.girders[gi];
   barrelSeq++;
+  var isGolden = (barrelSeq % 6 === 0);
+  var isEmber = !isGolden && cycle >= 2 && (barrelSeq % 5 === 2);   /* EMBER BARRELS: later loops only */
   barrels.push({ mode:'roll', girder: gi, x: x, y: yAt(g, x) - 13, vx: 0, vy: 0,
-                 dir: downhill(g), speed: D.barrelSpeed * (0.92 + rng() * 0.16),
-                 rot: 0, jumped: false, grazed: false, id: Math.random(),
-                 golden: (barrelSeq % 6 === 0) });
+                 dir: downhill(g), speed: D.barrelSpeed * (0.92 + rng() * 0.16) * (isEmber ? 1.18 : 1),
+                 rot: 0, jumped: false, grazed: false, id: Math.random(), age: 0,
+                 golden: isGolden, ember: isEmber });
   brunoThrow = 0.38;
-  SFX.throwB();
+  SFX.throwB(); SFX.grunt();
 }
 function updateBarrel(b, dt){
+  b.age += dt;
+  if (b.ember && b.mode !== 'fall' && Math.random() < 0.55){
+    parts.push({ x: b.x - b.dir * 10 + (Math.random() * 8 - 4), y: b.y - 4 + (Math.random() * 8 - 4),
+                 vx: -b.dir * 30, vy: -55 - Math.random() * 40, t: 0, life: 0.3 + Math.random() * 0.22,
+                 color: Math.random() < 0.5 ? '#ff8c42' : '#ffd166', size: 2.5 + Math.random() * 3.5, grav: -160 });
+  }
   if (b.mode === 'roll'){
     var g = stage.girders[b.girder];
     b.x += b.dir * b.speed * dt;
@@ -1206,7 +1313,9 @@ function updatePlayer(dt){
     if (p.vy >= 0){
       var land = supportBelow(p.x, prevY, p.y - prevY + 2);
       if (land && prevY <= land.y + 1.5){
+        var impactV = p.vy;
         p.y = land.y; p.vy = 0; p.mode = 'ground'; p.girder = land.g;
+        if (impactV > 240){ SFX.land(); if (impactV > 520) burst(p.x, p.y - 2, 5, ['#b8a888', '#8a93a6'], 70); }
         if (gameClock - jumpPressedAt < 0.1){ tryJump(); return; }  /* buffered jump fires on landing */
       }
     }
@@ -1244,23 +1353,24 @@ function swingActive(){
   var ph = (player.swingT % 0.36) / 0.36;
   return ph > 0.25 && ph < 0.8;
 }
-function smashHazard(kind, hx, hy, golden){
+function smashHazard(kind, hx, hy, golden, ember){
   combo++; comboT = 2;
   var mult = Math.min(combo, 5);
-  var pts = 100 * mult + (golden ? 200 : 0);   /* golden barrel smash bonus */
+  var pts = 100 * mult + (golden ? 200 : 0) + (ember ? 150 : 0);   /* golden / ember smash bonuses */
   score += pts;
   earnRivets(2);
-  popup(hx, hy - 18, '+' + pts + (combo > 1 ? ' ×' + combo : ''), '#ffd166');
+  popup(hx, hy - 18, '+' + pts + (combo > 1 ? ' ×' + combo : '') + (ember ? ' 🔥' : ''), ember ? '#ff8c42' : '#ffd166');
   burst(hx, hy, kind === 'foe' ? 14 : 11, kind === 'foe' ? ['#ef476f', '#ff8c42', '#ffd166'] : ['#b0793f', '#8a5a2b', '#d9a05b'], 190);
   hitStop = REDUCED ? 0.02 : (combo >= 3 ? 0.07 : 0.045);
   SFX.smash(combo);
+  if (kind === 'barrel'){ SFX.clang(); SFX.breakB(); }
   hudDirty = true;
 }
 function hurtPlayer(){
   var p = player;
   if (p.invuln > 0 || state !== 'playing') return;
   if (p.shield){
-    p.shield = false; p.invuln = 1.6;
+    p.shield = false; p.invuln = 1.6; p.flashUntil = ambientT + 0.32;
     popup(p.x, p.y - 76, '🪖 SAVED BY THE HAT!', '#37d67a');
     if (!REDUCED){ shakeT = 0.25; shakeMag = 5; }
     SFX.shield();
@@ -1291,7 +1401,7 @@ function updateHazards(dt){
     updateBarrel(b, dt);
     if (b.dead){ barrels.splice(i, 1); continue; }
     if (hb && b.x > hb.x0 - 10 && b.x < hb.x1 + 10 && b.y > hb.y0 - 10 && b.y < hb.y1 + 10){
-      smashHazard('barrel', b.x, b.y, b.golden);
+      smashHazard('barrel', b.x, b.y, b.golden, b.ember);
       barrels.splice(i, 1); continue;
     }
     /* jump-over + graze */
@@ -1300,6 +1410,7 @@ function updateHazards(dt){
       if (!b.jumped && Math.abs(dx) < 15 && p.y < b.y - 16 && p.vy > -80){
         b.jumped = true;
         if (b.golden){ score += 300; popup(p.x, p.y - 66, '✨ GOLDEN JUMP +300', '#ffd166'); }
+        else if (b.ember){ score += 200; popup(p.x, p.y - 66, '🔥 EMBER JUMP +200', '#ff8c42'); }
         else { score += 100; popup(p.x, p.y - 66, 'JUMP +100', '#f2ead8'); }
         hudDirty = true;
       }
@@ -1413,6 +1524,8 @@ function stageClear(){
   }
   persistGame();
   if (!REDUCED){ shakeT = 0.35; shakeMag = 4; }
+  brunoRoarUntil = ambientT + 1.9; SFX.roar();
+  for (var dx = 0; dx < 5; dx++) burst(120 + dx * 180 + rng() * 60, 600 - dx * 90, 4, ['#b8a888', '#8a93a6'], 80);
   SFX.clear();
   burst(stage.rosie.x, yAt(stage.girders[stage.rosie.girder], stage.rosie.x) - 40, 26, ['#ffd166', '#ef476f', '#37d67a', '#f2ead8'], 240);
   flash('RESCUED! +' + bonus + ' bonus', '#37d67a');
@@ -1496,6 +1609,7 @@ function update(dt){
   if (hitStop > 0){ hitStop -= dt; draw(); return; }
   if (shakeT > 0) shakeT -= dt;
   ambientT += dt;
+  rumbleTick();
 
   if (state === 'title' || state === 'over'){
     stage = stage || buildStage(0);
@@ -1555,6 +1669,25 @@ function update(dt){
   updateCrane(dt);
   updatePlayer(dt);
   if (state !== 'playing'){ draw(); return; }   /* died by falling */
+  /* Bruno presence: chest-beat / roar tremble + dust off his platform */
+  if ((ambientT < brunoBeatUntil || ambientT < brunoRoarUntil) && !REDUCED){
+    shakeT = Math.max(shakeT, 0.06);
+    shakeMag = ambientT < brunoRoarUntil ? 3.4 : 2.2;
+    if (rng() < 0.4){
+      var bg2 = stage.girders[stage.bruno.girder];
+      burst(stage.bruno.x + (rng() * 160 - 80), yAt(bg2, stage.bruno.x) - 4, 2, ['#b8a888'], 60);
+    }
+  }
+  /* Sal reaches the final girder — Bruno roars */
+  if (!brunoRoared && player.mode === 'ground' && girderIndexOf(player.girder) === stage.topClimbGirder){
+    brunoRoared = true; brunoRoarUntil = ambientT + 1.2; SFX.roar();
+  }
+  /* Rosie calls for help now and then */
+  rosieT -= dt;
+  if (rosieT <= 0){
+    rosieT = 6 + rng() * 4;
+    if (girderIndexOf(player.girder) !== stage.rosie.girder) SFX.help();
+  }
   /* Bruno throws */
   if (brunoTaunt > 0){ brunoTaunt -= dt; }
   else {
@@ -1715,6 +1848,11 @@ function drawGirder(g){
   ctx.lineTo(g.x2, g.y2 + thick); ctx.lineTo(g.x1, g.y1 + thick);
   ctx.closePath();
   ctx.fillStyle = '#79839a'; ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(g.x1, g.y1 + thick + 2); ctx.lineTo(g.x2, g.y2 + thick + 2);
+  ctx.lineTo(g.x2, g.y2 + thick + 10); ctx.lineTo(g.x1, g.y1 + thick + 10);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(8,5,18,.30)'; ctx.fill();
   ctx.fillStyle = '#aeb6c6';
   ctx.fillRect(g.x1, g.y1 - 2, g.x2 - g.x1, 3);
   /* rivet dots along the beam */
@@ -1800,7 +1938,7 @@ function drawPickups(){
     if (pk.taken) continue;
     var y = pickupY(pk) + Math.sin(ambientT * 2.4 + pk.phase) * 2.5;
     var x = pk.x;
-    ctx.save(); ctx.translate(x, y);
+    ctx.save(); ctx.translate(x, y); ctx.scale(1.3, 1.3);
     if (pk.kind === 'rivet'){
       ctx.rotate(Math.sin(ambientT * 2 + pk.phase) * 0.4);
       ctx.fillStyle = '#ffd166';
@@ -1846,22 +1984,50 @@ function drawPickups(){
   }
 }
 function drawBarrel(b){
-  ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.rot);
-  ctx.fillStyle = b.golden ? '#e6b93d' : '#a06a35';
-  ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = b.golden ? '#a87c1e' : '#7a4e22'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(-13, -5); ctx.lineTo(13, -5); ctx.moveTo(-13, 5); ctx.lineTo(13, 5); ctx.stroke();
-  ctx.strokeStyle = '#503314'; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(-9, -10); ctx.lineTo(-9, 10); ctx.moveTo(9, -10); ctx.lineTo(9, 10); ctx.stroke();
-  ctx.fillStyle = 'rgba(255,220,160,.35)';
-  ctx.beginPath(); ctx.arc(-4, -4, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.rot); ctx.scale(BARREL_S, BARREL_S);
+  if (b.ember){
+    ctx.fillStyle = 'rgba(255,110,40,.30)';
+    ctx.beginPath(); ctx.arc(0, 0, 17.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#5e2f16';
+    ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#ff8c42'; ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(-9, -6); ctx.lineTo(-3, -1); ctx.lineTo(-8, 4);
+    ctx.moveTo(2, -9); ctx.lineTo(6, -3); ctx.lineTo(3, 3);
+    ctx.moveTo(-2, 6); ctx.lineTo(4, 10);
+    ctx.stroke();
+    ctx.strokeStyle = '#2e1a0c'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(-9, -10); ctx.lineTo(-9, 10); ctx.moveTo(9, -10); ctx.lineTo(9, 10); ctx.stroke();
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath(); ctx.arc(-3, -3, 2.2, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.fillStyle = b.golden ? '#e6b93d' : '#a06a35';
+    ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = b.golden ? '#a87c1e' : '#7a4e22'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-13, -5); ctx.lineTo(13, -5); ctx.moveTo(-13, 5); ctx.lineTo(13, 5); ctx.stroke();
+    ctx.strokeStyle = '#503314'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(-9, -10); ctx.lineTo(-9, 10); ctx.moveTo(9, -10); ctx.lineTo(9, 10); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,220,160,.35)';
+    ctx.beginPath(); ctx.arc(-4, -4, 4, 0, Math.PI * 2); ctx.fill();
+  }
   ctx.restore();
+  /* warning glint the instant Bruno lets the barrel go */
+  if (b.age < 0.18 && !REDUCED){
+    var ga = 1 - b.age / 0.18;
+    ctx.save(); ctx.translate(b.x, b.y - 24); ctx.scale(0.6 + ga * 0.5, 0.6 + ga * 0.5);
+    ctx.fillStyle = 'rgba(255,240,200,' + ga.toFixed(3) + ')';
+    ctx.beginPath();
+    ctx.moveTo(0, -12); ctx.quadraticCurveTo(2, -2, 12, 0); ctx.quadraticCurveTo(2, 2, 0, 12);
+    ctx.quadraticCurveTo(-2, 2, -12, 0); ctx.quadraticCurveTo(-2, -2, 0, -12);
+    ctx.fill();
+    ctx.restore();
+  }
 }
 function drawFoe(f){
   var g = stage.girders[f.girder];
   var y = yAt(g, f.x);
   var fl = 1 + Math.sin(f.animT * 15) * 0.13;
-  ctx.save(); ctx.translate(f.x, y);
+  ctx.save(); ctx.translate(f.x, y); ctx.scale(FOE_S, FOE_S);
   ctx.fillStyle = '#3a2b20';
   ctx.fillRect(-8 + Math.sin(f.animT * 10) * 2, -3, 5, 3);
   ctx.fillRect(3 - Math.sin(f.animT * 10) * 2, -3, 5, 3);
@@ -1889,75 +2055,158 @@ function drawBruno(){
   var bx = stage.bruno.x, g = stage.girders[stage.bruno.girder];
   var by = yAt(g, bx);
   var taunt = brunoTaunt > 0;
+  var beat = ambientT < brunoBeatUntil;
+  var roar = ambientT < brunoRoarUntil;
   var bob = Math.sin(ambientT * 2) * 2;
   if (taunt && !REDUCED) bob = -Math.abs(Math.sin(ambientT * 17)) * 4.5;
-  ctx.save(); ctx.translate(bx, by + bob);
-  /* feet + legs */
-  ctx.fillStyle = '#4a3220';
-  ellipse(-19, -3, 13, 6); ellipse(19, -3, 13, 6);
+  var lift = clearLiftPx();
+  var heldBarrel = null;
+  var FUR = '#5e4128', FURD = '#3f2a17', TAN = '#b98a5a';
+  ctx.save();
+  ctx.translate(bx + lift * 0.18, by + bob - lift);
+  ctx.scale(BRUNO_W_S, BRUNO_H_S);
+  if (!REDUCED) ctx.rotate(Math.sin(ambientT * 1.6) * 0.018);
+  if (beat && !REDUCED){
+    var sq = Math.abs(Math.sin(ambientT * 9));
+    ctx.scale(1 + sq * 0.03, 1 - sq * 0.035);
+  }
   /* tail curl */
-  ctx.strokeStyle = '#5e4128'; ctx.lineWidth = 5;
-  ctx.beginPath(); ctx.moveTo(-34, -30); ctx.quadraticCurveTo(-52, -22, -46, -6); ctx.stroke();
-  /* body + belly */
-  ctx.fillStyle = '#6b4a2f';
-  ellipse(0, -50, 41, 39);
-  ctx.fillStyle = '#a97c50';
-  ellipse(0, -42, 24, 27);
-  /* left arm hangs */
-  ctx.strokeStyle = '#6b4a2f'; ctx.lineWidth = 13; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(-36, -68); ctx.quadraticCurveTo(-50, -46, -45, -22); ctx.stroke();
-  ctx.fillStyle = '#a97c50'; ellipse(-45, -20, 8, 7);
-  /* right arm: throws, taunts, or hangs */
-  ctx.strokeStyle = '#6b4a2f'; ctx.lineWidth = 13;
-  if (taunt){
-    var p1 = Math.sin(ambientT * 17) > 0 ? -6 : 3;
-    var p2 = -p1;
-    ctx.beginPath(); ctx.moveTo(36, -68); ctx.quadraticCurveTo(48, -52, 26, -46 + p1); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-36, -68); ctx.quadraticCurveTo(-48, -52, -26, -46 + p2); ctx.stroke();
-    ctx.fillStyle = '#a97c50';
-    ellipse(26, -46 + p1, 8, 7); ellipse(-26, -46 + p2, 8, 7);
+  ctx.strokeStyle = FUR; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(-34, -30); ctx.quadraticCurveTo(-54, -22, -47, -5); ctx.stroke();
+  /* feet — big, toe-lined */
+  ctx.fillStyle = FURD;
+  ellipse(-20, -3, 14, 6); ellipse(20, -3, 14, 6);
+  ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(-27, -5); ctx.lineTo(-27, -1); ctx.moveTo(-20, -6); ctx.lineTo(-20, 0);
+  ctx.moveTo(13, -6); ctx.lineTo(13, 0); ctx.moveTo(20, -5); ctx.lineTo(20, -1);
+  ctx.stroke();
+  /* body mass + fur-clump silhouette */
+  ctx.fillStyle = FUR;
+  ellipse(0, -50, 43, 40);
+  ctx.strokeStyle = FURD; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  var furA = [-2.6, -2.2, -1.8, -1.35, -0.9, -0.45, 0, 0.45, 0.9, 1.35, 1.8, 2.2, 2.6];
+  ctx.beginPath();
+  for (var fi = 0; fi < furA.length; fi++){
+    var fa = furA[fi], fx = Math.sin(fa) * 43, fy = -50 + Math.cos(fa) * 40;
+    ctx.moveTo(fx, fy); ctx.lineTo(fx + Math.sin(fa) * 6, fy + Math.cos(fa) * 6);
+  }
+  ctx.stroke();
+  /* scarred chest plate with pectoral shading */
+  ctx.fillStyle = TAN;
+  ellipse(0, -44, 25, 28);
+  ctx.strokeStyle = 'rgba(90,55,25,.55)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, -68); ctx.quadraticCurveTo(1, -44, 0, -20); ctx.stroke();
+  ctx.beginPath(); ctx.arc(-12, -52, 10, -0.4, 1.9); ctx.stroke();
+  ctx.beginPath(); ctx.arc(12, -52, 10, Math.PI - 1.9, Math.PI + 0.4); ctx.stroke();
+  ctx.strokeStyle = '#e3c491'; ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(-19, -58); ctx.lineTo(-11, -46);
+  ctx.moveTo(-14, -61); ctx.lineTo(-6, -49);
+  ctx.moveTo(-9, -63); ctx.lineTo(-2, -52);
+  ctx.stroke();
+  /* arms — thick, furred, knuckle-fisted */
+  function arm(side, ex, ey, fistR){
+    ctx.strokeStyle = FUR; ctx.lineWidth = 14; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(37 * side, -68); ctx.quadraticCurveTo(52 * side, -48, ex, ey); ctx.stroke();
+    ctx.fillStyle = TAN; ellipse(ex, ey, fistR, fistR * 0.85);
+    ctx.strokeStyle = 'rgba(0,0,0,.3)'; ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(ex - 5, ey - 2); ctx.lineTo(ex - 5, ey + 3);
+    ctx.moveTo(ex, ey - 3); ctx.lineTo(ex, ey + 4);
+    ctx.moveTo(ex + 5, ey - 2); ctx.lineTo(ex + 5, ey + 3);
+    ctx.stroke();
+  }
+  if (beat){
+    var bph = (ambientT * 9) % 2;
+    arm(-1, -13, -50 + (bph < 1 ? 7 : 1.5), 9);
+    arm(1, 13, -50 + (bph < 1 ? 1.5 : 7), 9);
+  } else if (taunt){
+    var p1 = Math.sin(ambientT * 17) > 0 ? -6 : 3, p2 = -p1;
+    arm(1, 27, -46 + p1, 8); arm(-1, -27, -46 + p2, 8);
   } else if (brunoThrow > 0){
-    var ph = 1 - brunoThrow / 0.38;                       /* 0 → 1 over the throw */
+    var ph = 1 - brunoThrow / 0.38;
     var ang = ph < 0.45 ? -2.2 + (ph / 0.45) * 0.9 : -1.3 + ((ph - 0.45) / 0.55) * 1.9;
     var hx = 36 + Math.sin(ang) * 34, hy = -68 + Math.cos(ang) * 34;
-    ctx.beginPath(); ctx.moveTo(36, -68); ctx.quadraticCurveTo(52, -60, hx, hy); ctx.stroke();
-    ctx.fillStyle = '#a97c50'; ellipse(hx, hy, 8, 7);
-    if (ph < 0.45) drawBarrelAt(hx + 8, hy - 8, 0.6);
+    arm(1, hx, hy, 8.5);
+    arm(-1, -47, -5, 9);
+    if (ph < 0.45) heldBarrel = { x: hx + 8, y: hy - 8 };
+  } else if (roar){
+    arm(1, 47, -32, 9); arm(-1, -47, -32, 9);
   } else {
-    ctx.beginPath(); ctx.moveTo(36, -68); ctx.quadraticCurveTo(50, -46, 45, -22); ctx.stroke();
-    ctx.fillStyle = '#a97c50'; ellipse(45, -20, 8, 7);
+    arm(1, 47, -4, 9); arm(-1, -47, -4, 9);   /* knuckle-walk rest */
   }
-  /* head */
-  ctx.fillStyle = '#6b4a2f';
-  ellipse(-21, -104, 8, 9); ellipse(21, -104, 8, 9);
-  ctx.fillStyle = '#a97c50';
-  ellipse(-21, -104, 4, 4.6); ellipse(21, -104, 4, 4.6);
-  ctx.fillStyle = '#6b4a2f';
-  ellipse(0, -98, 22, 20);
-  ctx.fillStyle = '#54382a';
-  ctx.fillRect(-17, -110, 34, 7);                          /* brow ridge */
-  ctx.fillStyle = '#a97c50';
-  ellipse(0, -88, 13.5, 9.5);                              /* muzzle */
+  /* mane — dark shag behind the head */
+  ctx.fillStyle = FURD;
+  ctx.beginPath();
+  for (var mi = 0; mi <= 10; mi++){
+    var ma = Math.PI + mi * (Math.PI / 10);
+    var mr = (mi % 2 === 0) ? 31 : 25;
+    var mx = Math.cos(ma) * mr, my = -97 + Math.sin(ma) * mr * 0.92;
+    if (mi === 0) ctx.moveTo(mx, my); else ctx.lineTo(mx, my);
+  }
+  ctx.closePath(); ctx.fill();
+  /* head — thrown back when he roars */
+  ctx.save();
+  if (roar) { ctx.translate(0, -5); ctx.rotate(-0.1); }
+  ctx.fillStyle = FUR;
+  ellipse(-22, -106, 8.5, 9.5); ellipse(22, -106, 8.5, 9.5);
+  ctx.fillStyle = TAN;
+  ellipse(-22, -106, 4.2, 4.8); ellipse(22, -106, 4.2, 4.8);
+  ctx.fillStyle = FUR;
+  ellipse(0, -98, 23, 21);
+  /* heavy brow ridge + the shadow it casts */
+  ctx.fillStyle = FURD;
+  if (ctx.roundRect){ ctx.beginPath(); ctx.roundRect(-19, -112, 38, 9, 4); ctx.fill(); }
+  else ctx.fillRect(-19, -112, 38, 9);
+  ctx.fillStyle = 'rgba(0,0,0,.4)';
+  ctx.fillRect(-18, -103, 36, 4);
+  /* deep-set glowing amber eyes that track the player */
+  var look = player ? Math.max(-2.4, Math.min(2.4, (player.x - bx) / 60)) : 0;
+  ctx.fillStyle = roar ? 'rgba(255,170,60,.45)' : 'rgba(255,170,60,.28)';
+  ellipse(-8.5, -99, 7.2, 6.4); ellipse(8.5, -99, 7.2, 6.4);
+  ctx.fillStyle = '#ffb340';
+  ellipse(-8.5, -99, 4.6, 4.6); ellipse(8.5, -99, 4.6, 4.6);
+  ctx.fillStyle = '#241105';
+  ellipse(-8.5 + look, -99, 2.1, 2.9); ellipse(8.5 + look, -99, 2.1, 2.9);
+  /* muzzle + flared nostrils */
+  ctx.fillStyle = TAN;
+  ellipse(0, -86, 14.5, 10.5);
   ctx.fillStyle = '#3a2415';
-  ellipse(-4.5, -91, 2, 1.6); ellipse(4.5, -91, 2, 1.6);   /* nostrils */
-  if (taunt){
-    ctx.fillStyle = '#2a1408';
-    ellipse(0, -81, 7, 5.5);                               /* open roar mouth */
+  var fl = roar ? 1.55 : 1;
+  ellipse(-5, -89, 2.3 * fl, 1.8 * fl); ellipse(5, -89, 2.3 * fl, 1.8 * fl);
+  /* mouth: full roar / throw snarl / grim with one fang showing */
+  if (roar || brunoThrow > 0){
+    var mo = roar ? 1 : 0.55;
+    ctx.fillStyle = '#571d12';
+    ellipse(0, -76, 9.5 * mo + 2, 7.5 * mo + 1.5);
+    ctx.fillStyle = '#8e2f1d';
+    ellipse(0, -72.5, 6 * mo + 1, 3.4);
+    ctx.fillStyle = '#fff6e0';
+    ctx.beginPath(); ctx.moveTo(-6.5, -82); ctx.lineTo(-3, -82); ctx.lineTo(-4.8, -75); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(3, -82); ctx.lineTo(6.5, -82); ctx.lineTo(4.8, -75); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-2.2, -69.5); ctx.lineTo(0.6, -69.5); ctx.lineTo(-0.8, -74.5); ctx.closePath(); ctx.fill();
   } else {
     ctx.strokeStyle = '#3a2415'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(0, -84, 6, 0.25, Math.PI - 0.25); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, -82, 6.5, 0.3, Math.PI - 0.3); ctx.stroke();
+    ctx.fillStyle = '#fff6e0';
+    ctx.beginPath(); ctx.moveTo(4.2, -79.5); ctx.lineTo(6.6, -79.5); ctx.lineTo(5.4, -75.5); ctx.closePath(); ctx.fill();
   }
-  /* eyes track the player */
-  var look = player ? Math.max(-2.4, Math.min(2.4, (player.x - bx) / 60)) : 0;
-  ctx.fillStyle = '#fff';
-  ellipse(-8, -99, 4.4, 5); ellipse(8, -99, 4.4, 5);
-  ctx.fillStyle = '#1d130a';
-  ellipse(-8 + look, -99, 2.1, 2.6); ellipse(8 + look, -99, 2.1, 2.6);
   ctx.restore();
-  if (taunt) bubble(bx + 74, by - 128, 'OO-OO-AAH!');
+  ctx.restore();
+  /* held barrel + the fingers wrapped round it, in world space */
+  if (heldBarrel){
+    var wx = bx + lift * 0.18 + heldBarrel.x * BRUNO_W_S;
+    var wy = by + bob - lift + heldBarrel.y * BRUNO_H_S;
+    drawBarrelAt(wx, wy, 1.0);
+    ctx.fillStyle = TAN;
+    ellipse(wx - 13, wy - 5, 3.6, 3); ellipse(wx - 15, wy + 2, 3.6, 3); ellipse(wx - 12, wy + 9, 3.6, 3);
+  }
+  if (taunt) bubble(bx + 118, by - 240, 'OO-OO-AAH!');
+  if (roar && state === 'playing') bubble(bx + 124, by - 246, 'ROAR!!');
 }
 function drawBarrelAt(x, y, s){
-  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.save(); ctx.translate(x, y); ctx.scale(s * BARREL_S, s * BARREL_S);
   ctx.fillStyle = '#a06a35';
   ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = '#503314'; ctx.lineWidth = 3;
@@ -1967,7 +2216,13 @@ function drawBarrelAt(x, y, s){
 function drawRosie(){
   var rx = stage.rosie.x, g = stage.girders[stage.rosie.girder];
   var ry = yAt(g, rx);
-  ctx.save(); ctx.translate(rx, ry);
+  if (state === 'clear'){
+    /* Bruno has grabbed her — she rides his shoulder as he climbs off */
+    var bg = stage.girders[stage.bruno.girder];
+    rx = stage.bruno.x + 42;
+    ry = yAt(bg, stage.bruno.x) - 136 - clearLiftPx() + Math.sin(ambientT * 2) * 2;
+  }
+  ctx.save(); ctx.translate(rx, ry); ctx.scale(ROSIE_S, ROSIE_S);
   var wave = Math.sin(ambientT * 5.2) * 0.5;
   /* dress */
   ctx.fillStyle = '#ef6aa5';
@@ -1975,30 +2230,36 @@ function drawRosie(){
   ctx.moveTo(0, -38); ctx.lineTo(11, -6); ctx.lineTo(-11, -6); ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#d64f8e';
   ctx.fillRect(-11, -9, 22, 3.4);
-  /* legs */
+  /* legs + shoes */
   ctx.strokeStyle = '#f2c094'; ctx.lineWidth = 4; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(-4, -7); ctx.lineTo(-4, 0); ctx.moveTo(4, -7); ctx.lineTo(4, 0); ctx.stroke();
+  ctx.fillStyle = '#a03a5e';
+  ellipse(-4, 0.5, 3.4, 1.8); ellipse(4, 0.5, 3.4, 1.8);
   /* still arm */
   ctx.strokeStyle = '#f2c094';
   ctx.beginPath(); ctx.moveTo(-6, -34); ctx.quadraticCurveTo(-13, -26, -11, -17); ctx.stroke();
   /* waving arm */
   ctx.beginPath(); ctx.moveTo(6, -34); ctx.quadraticCurveTo(13, -42, 15 + wave * 5, -48 + wave * 3); ctx.stroke();
-  /* head + hair */
+  /* head + hair + bow */
   ctx.fillStyle = '#f2c094';
   ellipse(0, -46, 8, 9);
   ctx.fillStyle = '#7a4a21';
   ctx.beginPath(); ctx.arc(0, -50, 8.4, Math.PI * 0.95, Math.PI * 2.05); ctx.fill();
   ellipse(6, -55, 4, 4);
+  ctx.fillStyle = '#ef6aa5';
+  ctx.beginPath(); ctx.moveTo(6, -58); ctx.lineTo(1.5, -61.5); ctx.lineTo(2.5, -55.5); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(6, -58); ctx.lineTo(10.5, -61.5); ctx.lineTo(9.5, -55.5); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.arc(6, -58, 1.9, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#26203a';
   ellipse(-3, -46, 1.2, 1.7); ellipse(3, -46, 1.2, 1.7);
   ctx.strokeStyle = '#a03a5e'; ctx.lineWidth = 1.4;
   ctx.beginPath(); ctx.arc(0, -43.5, 3.4, 0.3, Math.PI - 0.3); ctx.stroke();
   ctx.restore();
-  if (state === 'playing' && (ambientT % 7) < 1.8) bubble(rx - 62, ry - 84, 'HELP!');
+  if (state === 'playing' && (ambientT % 7) < 1.8) bubble(rx - 74, ry - 106, 'HELP!');
   if (state === 'clear'){
     ctx.fillStyle = '#ef6aa5';
     for (var i = 0; i < 3; i++){
-      var hx = rx - 22 + i * 22, hy = ry - 66 - ((ambientT * 22 + i * 17) % 30);
+      var hx = rx - 22 + i * 22, hy = ry - 74 - ((ambientT * 22 + i * 17) % 30);
       ctx.save(); ctx.translate(hx, hy); ctx.scale(0.8, 0.8);
       ctx.beginPath();
       ctx.moveTo(0, 5);
@@ -2017,37 +2278,64 @@ function drawPlayer(){
     ctx.rotate(Math.min(1, Math.max(0, (0.95 - deathT))) * 1.5 * (p.face || 1));
     ctx.globalAlpha = Math.max(0.2, deathT);
   }
+  ctx.scale(SAL_S, SAL_S);
   var run = p.mode === 'ground' && Math.abs(p.vx) > 12;
   var ph = p.animT * 13;
   var legSwing = run ? Math.sin(ph) * 7 : 0;
   var legLift = run ? Math.abs(Math.cos(ph)) * 3.4 : 0;
-  /* legs */
-  ctx.strokeStyle = '#2e3a52'; ctx.lineWidth = 5.4; ctx.lineCap = 'round';
+  var SKIN = '#f2c094', SHIRT = '#3f6186', DENIM = '#2e3a52', GLOVE = '#8a5a2b';
+  /* contact shadow */
+  ctx.fillStyle = 'rgba(8,5,18,.35)';
+  ellipse(0, 1.5, 12.5, 3);
+  /* legs — run cycle / climb cycle / jump tuck — with work boots */
+  ctx.strokeStyle = DENIM; ctx.lineWidth = 5.4; ctx.lineCap = 'round';
+  var feet = [];
   if (p.mode === 'ladder'){
     var cs = Math.sin(p.animT * 9) * 4;
-    ctx.beginPath(); ctx.moveTo(0, -19); ctx.lineTo(-4, -9 + cs); ctx.lineTo(-4, 0 + Math.max(0, cs)); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, -19); ctx.lineTo(4, -9 - cs); ctx.lineTo(4, 0 + Math.max(0, -cs)); ctx.stroke();
+    feet = [[-4, Math.max(0, cs)], [4, Math.max(0, -cs)]];
+    ctx.beginPath(); ctx.moveTo(0, -19); ctx.lineTo(-4, -9 + cs); ctx.lineTo(-4, feet[0][1]); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -19); ctx.lineTo(4, -9 - cs); ctx.lineTo(4, feet[1][1]); ctx.stroke();
   } else if (p.mode === 'air'){
+    feet = [[9 * p.face, -1], [-8 * p.face, -3]];
     ctx.beginPath(); ctx.moveTo(0, -19); ctx.lineTo(6 * p.face, -9); ctx.lineTo(9 * p.face, -1); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(0, -19); ctx.lineTo(-5 * p.face, -10); ctx.lineTo(-8 * p.face, -3); ctx.stroke();
   } else {
-    ctx.beginPath(); ctx.moveTo(0, -19); ctx.lineTo(legSwing, -9); ctx.lineTo(legSwing * 1.15, -legLift); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, -19); ctx.lineTo(-legSwing, -9); ctx.lineTo(-legSwing * 1.15, -(run ? 3.4 - legLift : 0)); ctx.stroke();
+    feet = [[legSwing * 1.15, -legLift], [-legSwing * 1.15, -(run ? 3.4 - legLift : 0)]];
+    ctx.beginPath(); ctx.moveTo(0, -19); ctx.lineTo(legSwing, -9); ctx.lineTo(feet[0][0], feet[0][1]); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -19); ctx.lineTo(-legSwing, -9); ctx.lineTo(feet[1][0], feet[1][1]); ctx.stroke();
   }
-  /* torso: hi-vis vest */
-  ctx.fillStyle = '#ff8c42';
-  ctx.fillRect(-8, -40, 16, 21);
-  ctx.fillStyle = '#dfe6f2';
-  ctx.fillRect(-8, -31, 16, 4);
-  ctx.fillStyle = 'rgba(0,0,0,.18)';
-  ctx.fillRect(-8, -40, 16, 3);
-  /* arms */
-  ctx.strokeStyle = '#e8a06a'; ctx.lineWidth = 4.6;
-  if (p.hammer > 0){
+  ctx.fillStyle = '#4a3220';
+  for (var fi2 = 0; fi2 < 2; fi2++) ellipse(feet[fi2][0] + 1.5 * p.face, feet[fi2][1] - 0.5, 4.4, 2.4);
+  /* tool belt with buckle + pouch */
+  ctx.fillStyle = '#5e4128'; ctx.fillRect(-8.5, -21.5, 17, 3.6);
+  ctx.fillStyle = '#ffd166'; ctx.fillRect(-1.8, -21.5, 3.6, 3.6);
+  ctx.fillStyle = '#7a5a34'; ctx.fillRect(4.5, -18.2, 4.6, 5.4);
+  /* torso: shirt under a shaded hi-vis vest */
+  ctx.fillStyle = SHIRT; ctx.fillRect(-8.5, -40, 17, 19);
+  ctx.fillStyle = '#ff8c42'; ctx.fillRect(-8, -40, 16, 19.5);
+  ctx.fillStyle = 'rgba(0,0,0,.16)'; ctx.fillRect(2.5, -40, 5.5, 19.5);
+  ctx.fillStyle = '#dfe6f2'; ctx.fillRect(-8, -31, 16, 4);
+  ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(-8, -40, 16, 2);
+  /* arms: shirt sleeves, skin forearms, gloved hands */
+  ctx.lineCap = 'round';
+  if (state === 'clear'){
+    /* win pose — both arms up */
+    ctx.strokeStyle = SKIN; ctx.lineWidth = 4.6;
+    ctx.beginPath(); ctx.moveTo(-6, -36); ctx.lineTo(-11, -50); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(6, -36); ctx.lineTo(11, -50); ctx.stroke();
+    ctx.fillStyle = GLOVE; ellipse(-11, -51, 2.9, 2.9); ellipse(11, -51, 2.9, 2.9);
+  } else if (p.hammer > 0){
     var sw = (p.swingT % 0.36) / 0.36;
     var ang = -0.6 + Math.sin(sw * Math.PI * 2) * 1.15;
     var hx = p.face * 7, hy = -38;
-    ctx.beginPath(); ctx.moveTo(0, -36); ctx.lineTo(hx, hy); ctx.stroke();
+    ctx.strokeStyle = SHIRT; ctx.lineWidth = 5.2;
+    ctx.beginPath(); ctx.moveTo(0, -36); ctx.lineTo(hx * 0.55, hy + 2); ctx.stroke();
+    ctx.strokeStyle = SKIN; ctx.lineWidth = 4.4;
+    ctx.beginPath(); ctx.moveTo(hx * 0.55, hy + 2); ctx.lineTo(hx, hy); ctx.stroke();
+    if (sw > 0.25 && sw < 0.8 && !REDUCED){
+      ctx.strokeStyle = 'rgba(255,240,210,.4)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(0, -30, 24, -1.2, 0.9); ctx.stroke();
+    }
     ctx.save(); ctx.translate(hx, hy); ctx.rotate(ang * p.face + (p.face < 0 ? Math.PI : 0));
     ctx.strokeStyle = '#b0793f'; ctx.lineWidth = 4.4;
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(17, 0); ctx.stroke();
@@ -2055,33 +2343,68 @@ function drawPlayer(){
     ctx.fillRect(13, -7.5, 13, 15);
     ctx.fillStyle = '#5d6579';
     ctx.fillRect(13, -7.5, 13, 4);
+    ctx.fillStyle = 'rgba(255,255,255,.5)';
+    ctx.fillRect(13, -3.5, 13, 2);
+    ctx.fillStyle = '#454e63';
+    ctx.beginPath(); ctx.moveTo(24, -7.5); ctx.lineTo(29, -11); ctx.lineTo(26.5, -4.5); ctx.closePath(); ctx.fill();
     ctx.restore();
+    ctx.fillStyle = GLOVE; ellipse(hx, hy, 2.9, 2.9);
   } else if (p.mode === 'ladder'){
     var as = Math.sin(p.animT * 9) * 5;
+    ctx.strokeStyle = SKIN; ctx.lineWidth = 4.6;
     ctx.beginPath(); ctx.moveTo(-5, -36); ctx.lineTo(-8, -48 + as); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(5, -36); ctx.lineTo(8, -48 - as); ctx.stroke();
+    ctx.fillStyle = GLOVE; ellipse(-8, -48 + as, 2.9, 2.9); ellipse(8, -48 - as, 2.9, 2.9);
   } else {
     var armSwing = run ? -legSwing * 0.8 : Math.sin(p.animT * 2) * 1.4;
+    ctx.strokeStyle = SKIN; ctx.lineWidth = 4.6;
     ctx.beginPath(); ctx.moveTo(-6, -36); ctx.lineTo(-8, -24 + armSwing); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(6, -36); ctx.lineTo(8, -24 - armSwing); ctx.stroke();
+    ctx.fillStyle = GLOVE; ellipse(-8, -24 + armSwing, 2.7, 2.7); ellipse(8, -24 - armSwing, 2.7, 2.7);
     if (p.reachT > 0){
+      ctx.strokeStyle = SKIN;
       ctx.beginPath(); ctx.moveTo(6 * p.face, -36); ctx.lineTo(15 * p.face, -30); ctx.stroke();
+      ctx.fillStyle = GLOVE; ellipse(15 * p.face, -30, 2.7, 2.7);
     }
   }
-  /* head + hard hat */
-  ctx.fillStyle = '#f2c094';
+  /* head: face, nose, ear, determined brow, set mouth */
+  ctx.fillStyle = SKIN;
   ellipse(0, -47, 7.6, 8.4);
+  ellipse(3.5 * p.face, -44.5, 2.2, 2.8);
+  ctx.fillStyle = '#e0aa76';
+  ellipse(-3.5 * p.face, -47, 1.8, 2.4);
   ctx.fillStyle = '#26203a';
-  ellipse(3.4 * p.face, -47, 1.3, 1.8);
+  ellipse(3.4 * p.face, -47.5, 1.35, 1.85);
+  ctx.strokeStyle = '#5e4128'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(0.8 * p.face, -51.5); ctx.lineTo(5.6 * p.face, -50.4); ctx.stroke();
+  ctx.strokeStyle = '#a03a3a'; ctx.lineWidth = 1.3;
+  ctx.beginPath(); ctx.moveTo(2.2 * p.face, -41.6); ctx.lineTo(5.6 * p.face, -41.9); ctx.stroke();
+  /* hard hat: ridged dome, gloss, brim, chin strap */
   ctx.fillStyle = '#ffd166';
   ctx.beginPath(); ctx.arc(0, -49.5, 8.6, Math.PI, 0); ctx.fill();
+  ctx.fillStyle = '#e8b84b';
+  if (ctx.roundRect){ ctx.beginPath(); ctx.roundRect(-2.1, -59.5, 4.2, 9, 2); ctx.fill(); }
+  else ctx.fillRect(-2.1, -59.5, 4.2, 9);
+  ctx.fillStyle = 'rgba(255,255,255,.55)';
+  ctx.beginPath(); ctx.arc(-3.4, -53.5, 2.1, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffd166';
   ctx.fillRect(-11, -50.5, 22, 3.6);
+  ctx.strokeStyle = '#8a6d1f'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(-8.5, -48.5); ctx.quadraticCurveTo(0, -40.5, 8.5, -48.5); ctx.stroke();
+  /* hurt flash */
+  if (p.flashUntil && ambientT < p.flashUntil){
+    ctx.save();
+    ctx.globalAlpha = 0.4;
+    ctx.fillStyle = '#ef476f';
+    ellipse(0, -28, 11, 30);
+    ctx.restore();
+  }
   ctx.restore();
-  /* shield bubble */
+  /* shield bubble, scaled with the new sprite */
   if (p.shield){
     ctx.save();
-    ctx.strokeStyle = 'rgba(55,214,122,.75)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(p.x, p.y - 24, 27 + Math.sin(ambientT * 3) * 1.6, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(55,214,122,.75)'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(p.x, p.y - 24 * SAL_S, 27 * SAL_S + Math.sin(ambientT * 3) * 1.6, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
   }
 }
@@ -2109,7 +2432,7 @@ function drawFx(){
   for (i = 0; i < popups.length; i++){
     var pu = popups[i];
     ctx.globalAlpha = Math.max(0, 1 - pu.t / 1.05);
-    ctx.font = '800 16px system-ui, sans-serif';
+    ctx.font = '800 20px system-ui, sans-serif';
     ctx.fillStyle = pu.color;
     ctx.fillText(pu.text, pu.x, pu.y);
   }
@@ -2129,14 +2452,36 @@ function centerCard(title, sub){
   ctx.fillText(sub, VIEW_W / 2, 330);
   ctx.restore();
 }
+function clearLiftPx(){
+  if (state !== 'clear') return 0;
+  var pr = Math.max(0, Math.min(1, 1 - clearT / 2.3));
+  return pr * pr * 200;
+}
+function drawStageBanner(){
+  var a = stageTime < 0.72 ? 1 : Math.max(0, (1.02 - stageTime) / 0.3);
+  if (a <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.fillStyle = 'rgba(10,10,24,.62)';
+  if (ctx.roundRect){ ctx.beginPath(); ctx.roundRect(VIEW_W / 2 - 235, HEAD_PAD + 12, 470, 50, 12); ctx.fill(); }
+  else ctx.fillRect(VIEW_W / 2 - 235, HEAD_PAD + 12, 470, 50);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffd166';
+  ctx.font = '900 24px system-ui, sans-serif';
+  ctx.fillText(stage.def.sub.toUpperCase() + ' — ' + stage.def.name.toUpperCase() + (cycle > 1 ? ' · LOOP ' + cycle : ''), VIEW_W / 2, HEAD_PAD + 45);
+  ctx.restore();
+}
 function draw(){
   if (!stage) return;
   var pal = palette();
+  ctx.fillStyle = pal.sky[0];
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H + HEAD_PAD);
   ctx.save();
   if (shakeT > 0 && !REDUCED){
     var m = shakeMag * Math.min(1, shakeT / 0.3);
     ctx.translate((Math.random() * 2 - 1) * m, (Math.random() * 2 - 1) * m);
   }
+  ctx.translate(0, HEAD_PAD);
   drawSky(pal);
   drawStage();
   drawPickups();
@@ -2150,6 +2495,7 @@ function draw(){
   if (state === 'ready') centerCard(stage.def.sub.toUpperCase() + ' — ' + stage.def.name.toUpperCase(), dailyMode ? '☀️ Daily Climb · GET READY!' : 'GET READY!');
   if (state === 'clear') centerCard('RESCUED!', 'Rosie is safe — bonus banked');
   ctx.restore();
+  if (state === 'playing' && stageTime < 1.02) drawStageBanner();
 }
 </script>
 
@@ -2195,6 +2541,7 @@ function syncSoundBtns(){
 }
 function toggleSound(){
   S.settings.mute = !S.settings.mute;
+  if (S.settings.mute) rumble(false);
   persistGame();
   syncSoundBtns();
   if (!S.settings.mute) SFX.pickup();
@@ -2226,6 +2573,8 @@ $('overDailyBtn').addEventListener('click', function(){ startRun(true); });
 function setPaused(on){
   if (state !== 'playing' && state !== 'ready') return;
   paused = on;
+  rumble(false);
+  if (AC){ try { if (on) AC.suspend(); else if (AC.state === 'suspended') AC.resume(); } catch(e){} }
   $('pcMenu').hidden = !on;
   document.body.classList.toggle('pc-state-playing', !on);
   if (on) stickReset();
@@ -2327,97 +2676,40 @@ window.AA = {
 
 <script>
 /* ============================================================================
-   APEX APE — play camera (2026-11-30 screen-size fix).
-   Root cause of "far too small": the world is 960x640 and the play CSS
-   letterboxed that whole world into the screen (width:100%;height:100%;
-   object-fit:contain), so on a 390x844 portrait phone the game rendered
-   390x260 CSS px — Sal (55 world units) came out ~22px tall, barrels ~11px.
-   Fix: while a run is on screen (body.pc-playing) this module owns the
-   canvas element's CSS size/transform. Menus, GET READY and the rescue card
-   keep the full-stage fit view; during play a follow camera zooms in (Sal
-   ~1/10 of screen height) and tracks him — biased toward the uphill side
-   (the side barrels roll in from) and upward (the way he climbs), with
-   smooth glides between views. Pure view change: physics, speeds, spacing
-   and stage layouts in world units are untouched.
+   APEX APE — fit view (2026-11-30 framing rebalance).
+   History: the original fit view letterboxed the 960x640 world into the
+   portrait screen and Sal came out ~22px tall ("far too small"); the
+   follow camera fixed his size but hid most of the stage, so Christopher
+   could not see barrels coming ("still too large... I need to see the
+   whole screen"). This module REPLACES the follow camera: the whole
+   stage is always on screen (CSS fit, canvas centred with the bottom
+   ~150px kept clear for the touch controls), and readability comes from
+   the sprites being drawn larger around their unchanged hitboxes (see
+   SAL_S / BRUNO_H_S and HEAD_PAD in the game script). Pure presentation:
+   physics, speeds, spacing and stage layouts in world units untouched.
+   AACam is kept as the harness/debug surface.
    ============================================================================ */
 (function(){
   var cv = document.getElementById('game');
+  if (!cv) return;
+  /* clear any inline styles an earlier camera build may have left behind */
+  cv.style.width = ''; cv.style.height = ''; cv.style.transform = '';
+  cv.style.position = ''; cv.style.left = ''; cv.style.top = '';
   var stageEl = document.getElementById('stage');
-  if (!cv || !stageEl) return;
-  var WW = 960, WH = 640;
-  var cam = null, styled = false;
-  cv.style.transformOrigin = '0 0';
-
-  function fitTarget(vw, vh){
-    var s = Math.min(vw / WW, vh / WH);
-    return { s: s, x: (WW - vw / s) / 2, y: (WH - vh / s) / 2 };
-  }
-  function playScale(vw, vh){
-    var s = (vh >= vw) ? vh / 580 : vh / 330;   /* Sal (55u) ~ 1/10.5 of portrait screen height */
-    var fit = Math.min(vw / WW, vh / WH);
-    if (s < fit) s = fit;
-    if (s > 2.4) s = 2.4;
-    return s;
-  }
-  function clampCam(t, vw, vh){
-    var wv = vw / t.s, hv = vh / t.s;
-    if (wv >= WW) t.x = (WW - wv) / 2; else t.x = Math.max(0, Math.min(WW - wv, t.x));
-    if (hv >= WH) t.y = (WH - hv) / 2; else t.y = Math.max(0, Math.min(WH - hv, t.y));
-    return t;
-  }
-  function followTarget(vw, vh){
-    var s = playScale(vw, vh), wv = vw / s, hv = vh / s;
-    var p = player;
-    var upDir = 0;
-    if (p.girder) upDir = -downhill(p.girder);        /* barrels arrive from uphill */
-    var fx = 0.5 - upDir * 0.13 - (p.face || 1) * 0.05;
-    fx = Math.max(0.30, Math.min(0.72, fx));
-    var fy = (p.mode === 'ladder') ? 0.70 : 0.64;     /* keep the girder above in view */
-    return clampCam({ s: s, x: p.x - fx * wv, y: p.y - fy * hv }, vw, vh);
-  }
-  function apply(){
-    cv.style.width = (WW * cam.s) + 'px';
-    cv.style.height = (WH * cam.s) + 'px';
-    cv.style.transform = 'translate(' + (-cam.x * cam.s).toFixed(1) + 'px,' + (-cam.y * cam.s).toFixed(1) + 'px)';
-  }
-  function styleOn(){
-    if (styled) return; styled = true;
-    cv.style.position = 'absolute'; cv.style.left = '0'; cv.style.top = '0';
-    stageEl.style.overflow = 'hidden'; stageEl.style.background = '#120b26';
-  }
-  function styleOff(){
-    if (!styled) return; styled = false; cam = null;
-    cv.style.width = ''; cv.style.height = ''; cv.style.transform = '';
-    cv.style.position = ''; cv.style.left = ''; cv.style.top = '';
-    stageEl.style.overflow = ''; stageEl.style.background = '';
-  }
-  var last = 0;
-  function tick(ts){
-    requestAnimationFrame(tick);
-    if (!document.body.classList.contains('pc-playing')){ styleOff(); return; }
-    styleOn();
-    var vw = window.innerWidth, vh = window.innerHeight;
-    var dt = last ? Math.min(0.05, (ts - last) / 1000) : 0.016; last = ts;
-    var fit = fitTarget(vw, vh);
-    if (!cam) cam = fit;
-    var target = ((state === 'playing' || state === 'dying') && player) ? followTarget(vw, vh) : fit;
-    if (REDUCED){ cam = target; }
-    else {
-      var kp = 1 - Math.exp(-dt * 9), ks = 1 - Math.exp(-dt * 6);
-      cam.x += (target.x - cam.x) * kp;
-      cam.y += (target.y - cam.y) * kp;
-      cam.s += (target.s - cam.s) * ks;
-    }
-    apply();
-  }
-  requestAnimationFrame(tick);
-  /* harness / debug surface */
+  if (stageEl){ stageEl.style.overflow = ''; stageEl.style.background = ''; }
+  function rect(){ return cv.getBoundingClientRect(); }
+  function scale(){ var r = rect(); return r.width ? r.width / 960 : 0; }
   window.AACam = {
-    get s(){ return cam ? cam.s : null; },
-    get x(){ return cam ? cam.x : null; },
-    get y(){ return cam ? cam.y : null; },
-    get active(){ return styled; },
-    screenOf: function(wx, wy){ return cam ? { x: (wx - cam.x) * cam.s, y: (wy - cam.y) * cam.s } : null; }
+    get active(){ return document.body.classList.contains('pc-playing'); },
+    get s(){ return scale(); },
+    get x(){ return 0; },
+    get y(){ return 0; },
+    screenOf: function(wx, wy){
+      var r = rect(), s = r.width / 960;
+      return { x: r.left + wx * s, y: r.top + wy * s };
+    },
+    salPx: function(){ return (typeof AA_SAL_H !== 'undefined' ? AA_SAL_H : 86) * scale(); },
+    brunoPx: function(){ return (typeof AA_BRUNO_H !== 'undefined' ? AA_BRUNO_H : 215) * scale(); }
   };
 })();
 </script>
