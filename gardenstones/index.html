@@ -71,14 +71,16 @@
     100%{left:105%;top:45%;transform:rotate(0deg);}
   }
   #board{
-    display:grid;grid-template-columns:repeat(8,1fr);gap:3px;position:relative;
-    width:min(92vw,440px);margin:6px auto;padding:8px;
+    display:grid;grid-template-columns:repeat(10,1fr);gap:3px;position:relative;
+    width:min(94vw,560px);margin:6px auto;padding:8px;
     background:var(--board);border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.28);
     touch-action:none;user-select:none;-webkit-user-select:none;
   }
   .cell{aspect-ratio:1;border-radius:26%;background:var(--cell);position:relative;display:flex;align-items:center;justify-content:center;cursor:pointer;}
   .cell .stone{font-size:min(5.4vw,24px);line-height:1;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.45);pointer-events:none;}
   .cell.filled{box-shadow:inset 0 -3px 0 rgba(0,0,0,.28),inset 0 2px 0 rgba(255,255,255,.28);}
+  .cell.filled::after{content:'';position:absolute;inset:0;border-radius:inherit;background:radial-gradient(circle at 32% 26%,rgba(255,255,255,.55),rgba(255,255,255,.12) 42%,rgba(255,255,255,0) 62%);pointer-events:none;}
+  .cell .stone{position:relative;z-index:1;}
   .cell.sel{outline:3px solid var(--accent);outline-offset:-3px;}
   .cell.matched{animation:bloomPop .45s ease-out;}
   @keyframes bloomPop{
@@ -266,7 +268,7 @@
   #helpPop .start-card p{text-align:left;}
   #gardenFlowers{font-size:17px;line-height:1.35;min-height:25px;}
   #gardenStrip .g-title{font-size:11.5px;}
-  #board{width:min(100%,calc(100dvh - 232px),500px);margin:0 auto;}
+  #board{width:min(100%,calc(100dvh - 196px),560px);margin:0 auto;}
   #msg{margin:2px 0;}
 </style>
 
@@ -829,7 +831,8 @@ body.pc-playing .stage > *:not(#board):not(#tray){pointer-events:none !important
 'use strict';
 var THEME = { currency: 'Petals', saveKey: 'gardenstones-save-v1' };
 var STONE_TYPES = 6;
-var STONE_COLORS = ['#e86a6e', '#f28a4b', '#ecca4a', '#63b573', '#a678d8', '#63a8dd']; /* pastel-softened, hue-separated; glyphs keep shapes distinct in greyscale */
+var BOARD_SIZE = 10; /* 10x10 = 100 stones (was 8x8 until 2026-11-30 — bigger board, more stones) */
+var STONE_COLORS = ['#e0115f', '#ff6700', '#ffc400', '#00b248', '#9d00ff', '#0057e7']; /* saturated jewel tones (ruby, fire opal, citrine, emerald, amethyst, sapphire) — replaced the pastel set 2026-11-30; glyphs keep shapes distinct in greyscale */
 var STONE_GLYPHS = ['✿', '✧', '❀', '♣', '✦', '❁'];
 var FLOWER_EMOJI = ['🌹', '🌼', '🌷', '🍀', '💜', '🌺'];
 var GOLDEN_FLOWER = '🌟';
@@ -943,16 +946,25 @@ function persistSave(save){
 /* In-progress round snapshot (cozy §10.4: autosave + resume exactly where left).
    Additive field — older saves simply have no round and start fresh, as before. */
 function validRoundSnapshot(rd){
-  if (!rd || typeof rd !== 'object' || !Array.isArray(rd.board) || rd.board.length !== 8) return null;
-  for (var r = 0; r < 8; r++){
-    if (!Array.isArray(rd.board[r]) || rd.board[r].length !== 8) return null;
-    for (var c = 0; c < 8; c++){ var v = rd.board[r][c]; if (typeof v !== 'number' || v < 0 || v > STONE_TYPES) return null; }
+  if (!rd || typeof rd !== 'object' || !Array.isArray(rd.board) || !rd.board.length) return null;
+  var n = rd.board.length;
+  for (var r = 0; r < n; r++){
+    if (!Array.isArray(rd.board[r]) || rd.board[r].length !== n) return null;
+    for (var c = 0; c < n; c++){ var v = rd.board[r][c]; if (typeof v !== 'number' || v < 0 || v > STONE_TYPES) return null; }
   }
+  /* Board grew 8x8 -> 10x10 on 2026-11-30: an older save's board can't resume
+     cell-for-cell, so deal a fresh 10x10 board and keep EVERYTHING else —
+     bank, level, score, moves, mode, taught flags all carry over untouched.
+     The old lastSwap snapshot is the old-size board, so it is dropped. */
+  var board = rd.board;
+  var lastSwap = (rd.lastSwap && typeof rd.lastSwap === 'object') ? rd.lastSwap : null;
+  if (n !== BOARD_SIZE){ board = fillBoard(Math.random); lastSwap = null; }
+  else if (lastSwap && (!Array.isArray(lastSwap.board) || lastSwap.board.length !== BOARD_SIZE)) lastSwap = null;
   return {
-    board: rd.board.map(function(row){ return row.slice(); }),
+    board: board.map(function(row){ return row.slice(); }),
     score: rd.score|0, roundPetals: rd.roundPetals|0,
     movesLeft: Math.max(0, rd.movesLeft|0), over: !!rd.over,
-    rerollsUsed: rd.rerollsUsed|0, lastSwap: (rd.lastSwap && typeof rd.lastSwap === 'object') ? rd.lastSwap : null,
+    rerollsUsed: rd.rerollsUsed|0, lastSwap: lastSwap,
     flowersThisRound: rd.flowersThisRound|0, goldenThisRound: rd.goldenThisRound|0,
     mode: (rd.mode === 'daily' || rd.mode === 'challenge') ? rd.mode : 'normal',
     seed: rd.seed|0, target: rd.target|0
@@ -1005,19 +1017,19 @@ function storeSound(s){
 /* ================= Match-3 engine (pure) ================= */
 function emptyBoard(){
   var b = [];
-  for (var r = 0; r < 8; r++) b.push([0,0,0,0,0,0,0,0]);
+  for (var r = 0; r < BOARD_SIZE; r++){ var row = []; for (var c = 0; c < BOARD_SIZE; c++) row.push(0); b.push(row); }
   return b;
 }
 function cloneBoard(b){ return b.map(function(row){ return row.slice(); }); }
 function findMatches(board){
   var matched = {}, groups = [], r, c, len, k;
-  for (r = 0; r < 8; r++){
+  for (r = 0; r < BOARD_SIZE; r++){
     c = 0;
-    while (c < 8){
+    while (c < BOARD_SIZE){
       var v = board[r][c];
       if (v === 0){ c++; continue; }
       len = 1;
-      while (c + len < 8 && board[r][c + len] === v) len++;
+      while (c + len < BOARD_SIZE && board[r][c + len] === v) len++;
       if (len >= 3){
         var g = [];
         for (k = 0; k < len; k++){ matched[r + ',' + (c + k)] = true; g.push([r, c + k]); }
@@ -1026,13 +1038,13 @@ function findMatches(board){
       c += len;
     }
   }
-  for (c = 0; c < 8; c++){
+  for (c = 0; c < BOARD_SIZE; c++){
     r = 0;
-    while (r < 8){
+    while (r < BOARD_SIZE){
       var v2 = board[r][c];
       if (v2 === 0){ r++; continue; }
       len = 1;
-      while (r + len < 8 && board[r + len][c] === v2) len++;
+      while (r + len < BOARD_SIZE && board[r + len][c] === v2) len++;
       if (len >= 3){
         var g2 = [], seen = {};
         for (k = 0; k < len; k++){
@@ -1053,22 +1065,22 @@ function createsMatch(board, r, c){
   if (!v) return false;
   var n = 1, i;
   for (i = c - 1; i >= 0 && board[r][i] === v; i--) n++;
-  for (i = c + 1; i < 8 && board[r][i] === v; i++) n++;
+  for (i = c + 1; i < BOARD_SIZE && board[r][i] === v; i++) n++;
   if (n >= 3) return true;
   n = 1;
   for (i = r - 1; i >= 0 && board[i][c] === v; i--) n++;
-  for (i = r + 1; i < 8 && board[i][c] === v; i++) n++;
+  for (i = r + 1; i < BOARD_SIZE && board[i][c] === v; i++) n++;
   return n >= 3;
 }
 function swapCells(board, r1, c1, r2, c2){
   var t = board[r1][c1]; board[r1][c1] = board[r2][c2]; board[r2][c2] = t;
 }
 function findHintMove(board){
-  for (var r = 0; r < 8; r++) for (var c = 0; c < 8; c++){
+  for (var r = 0; r < BOARD_SIZE; r++) for (var c = 0; c < BOARD_SIZE; c++){
     var dirs = [[0, 1], [1, 0]];
     for (var d = 0; d < 2; d++){
       var r2 = r + dirs[d][0], c2 = c + dirs[d][1];
-      if (r2 > 7 || c2 > 7) continue;
+      if (r2 >= BOARD_SIZE || c2 >= BOARD_SIZE) continue;
       if (board[r][c] === board[r2][c2]) continue;
       var res = trySwap(board, r, c, r2, c2);
       if (res.ok) return [[r, c], [r2, c2]];
@@ -1077,11 +1089,11 @@ function findHintMove(board){
   return null;
 }
 function hasAnyMove(board){
-  for (var r = 0; r < 8; r++) for (var c = 0; c < 8; c++){
+  for (var r = 0; r < BOARD_SIZE; r++) for (var c = 0; c < BOARD_SIZE; c++){
     var dirs = [[0, 1], [1, 0]];
     for (var d = 0; d < 2; d++){
       var r2 = r + dirs[d][0], c2 = c + dirs[d][1];
-      if (r2 > 7 || c2 > 7) continue;
+      if (r2 >= BOARD_SIZE || c2 >= BOARD_SIZE) continue;
       if (board[r][c] === board[r2][c2]) continue;
       swapCells(board, r, c, r2, c2);
       var ok = createsMatch(board, r, c) || createsMatch(board, r2, c2);
@@ -1095,7 +1107,7 @@ function fillBoard(rng, types){
   var nTypes = types || STONE_TYPES;
   var board = emptyBoard(), r, c, v, guard = 0;
   do {
-    for (r = 0; r < 8; r++) for (c = 0; c < 8; c++){
+    for (r = 0; r < BOARD_SIZE; r++) for (c = 0; c < BOARD_SIZE; c++){
       do { v = 1 + Math.floor(rng() * nTypes); board[r][c] = v; }
       while ((c >= 2 && board[r][c-1] === v && board[r][c-2] === v) ||
              (r >= 2 && board[r-1][c] === v && board[r-2][c] === v));
@@ -1105,9 +1117,9 @@ function fillBoard(rng, types){
   return board;
 }
 function collapseBoard(board, rng){
-  for (var c = 0; c < 8; c++){
-    var write = 7;
-    for (var r = 7; r >= 0; r--){
+  for (var c = 0; c < BOARD_SIZE; c++){
+    var write = BOARD_SIZE - 1;
+    for (var r = BOARD_SIZE - 1; r >= 0; r--){
       if (board[r][c] !== 0){
         board[write][c] = board[r][c];
         if (write !== r) board[r][c] = 0;
@@ -1145,7 +1157,7 @@ function resolveBoard(board, rng){
 /* A swap is legal only if adjacent and it makes a match. Pure check on a clone. */
 function trySwap(board, r1, c1, r2, c2){
   if (Math.abs(r1 - r2) + Math.abs(c1 - c2) !== 1) return { ok:false, reason:'not-adjacent' };
-  if (r1 < 0 || r1 > 7 || c1 < 0 || c1 > 7 || r2 < 0 || r2 > 7 || c2 < 0 || c2 > 7) return { ok:false, reason:'off-board' };
+  if (r1 < 0 || r1 >= BOARD_SIZE || c1 < 0 || c1 >= BOARD_SIZE || r2 < 0 || r2 >= BOARD_SIZE || c2 < 0 || c2 >= BOARD_SIZE) return { ok:false, reason:'off-board' };
   var b = cloneBoard(board);
   swapCells(b, r1, c1, r2, c2);
   var m = findMatches(b);
@@ -1310,7 +1322,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   }
   function renderBoard(matchedSet, goldenHit){
     boardEl.innerHTML = '';
-    for (var r = 0; r < 8; r++) for (var c = 0; c < 8; c++){
+    for (var r = 0; r < BOARD_SIZE; r++) for (var c = 0; c < BOARD_SIZE; c++){
       var d = document.createElement('div');
       var v = round.board[r][c];
       d.className = 'cell'; d.dataset.r = r; d.dataset.c = c;
@@ -1334,7 +1346,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function renderAll(){ renderHud(); renderBoard(); renderGarden(); renderShop(); }
   function spawnPetals(cells, colorIdx, golden){
     var rect = boardEl.getBoundingClientRect();
-    var cellPx = rect.width / 8;
+    var cellPx = rect.width / BOARD_SIZE;
     cells.forEach(function(cell){
       for (var i = 0; i < 6; i++){
         var p = document.createElement('span');
@@ -1382,7 +1394,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       fxCanvas.style.width = w + 'px'; fxCanvas.style.height = h + 'px';
     }
     fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    return { w: w, h: h, cell: w / 8 };
+    return { w: w, h: h, cell: w / BOARD_SIZE };
   }
   function fxCenter(cell, size){
     return { x: (cell[1] + 0.5) * size.cell, y: (cell[0] + 0.5) * size.cell };
@@ -2297,7 +2309,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     fxSparkle(m.cells);
     if (boardEl.children.length){
       m.cells.forEach(function(cell){
-        var el = boardEl.children[cell[0] * 8 + cell[1]];
+        var el = boardEl.children[cell[0] * BOARD_SIZE + cell[1]];
         if (el && el.classList) el.classList.add('preSparkle');
       });
     }
@@ -2382,7 +2394,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       sfx('bad');
       renderBoard();
       [ [r1, c1], [r2, c2] ].forEach(function(cell){
-        var el = boardEl.children[cell[0] * 8 + cell[1]];
+        var el = boardEl.children[cell[0] * BOARD_SIZE + cell[1]];
         if (el && el.classList) el.classList.add('bounceBack');
       });
       setTimeout(function(){ renderBoard(); }, 115);
@@ -2411,7 +2423,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     round.movesLeft = Math.max(0, round.movesLeft - 1);
     busy = true;
     var cells = [];
-    for (var rr = 0; rr < 8; rr++) for (var cc = 0; cc < 8; cc++)
+    for (var rr = 0; rr < BOARD_SIZE; rr++) for (var cc = 0; cc < BOARD_SIZE; cc++)
       if (round.board[rr][cc] === type){ cells.push([rr, cc]); round.board[rr][cc] = 0; }
     round.score += cells.length * 10;
     round.roundPetals += cells.length;
@@ -2450,7 +2462,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       if (Math.max(Math.abs(dx), Math.abs(dy)) > 24){
         var tr = start.cell[0] + (Math.abs(dy) > Math.abs(dx) ? (dy > 0 ? 1 : -1) : 0);
         var tc = start.cell[1] + (Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 1 : -1) : 0);
-        if (tr >= 0 && tr <= 7 && tc >= 0 && tc <= 7) end = [tr, tc];
+        if (tr >= 0 && tr < BOARD_SIZE && tc >= 0 && tc < BOARD_SIZE) end = [tr, tc];
       }
     }
     if (bombArmed){
@@ -2506,7 +2518,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function hideHint(){
     if (hintCells){
       hintCells.forEach(function(cell){
-        var el = boardEl.children[cell[0] * 8 + cell[1]];
+        var el = boardEl.children[cell[0] * BOARD_SIZE + cell[1]];
         if (el && el.classList) el.classList.remove('hintPulse');
       });
       hintCells = null;
@@ -2520,7 +2532,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     hintCells = mv;
     teach('hint', 'Stuck? Tap 💡 Hint');
     mv.forEach(function(cell){
-      var el = boardEl.children[cell[0] * 8 + cell[1]];
+      var el = boardEl.children[cell[0] * BOARD_SIZE + cell[1]];
       if (el && el.classList) el.classList.add('hintPulse');
     });
   }
@@ -2643,27 +2655,32 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var pre = lastFall.pre;
     var cellH = boardEl.children[0].getBoundingClientRect().height;
     if (!cellH) return;
-    for (var c = 0; c < 8; c++){
+    for (var c = 0; c < BOARD_SIZE; c++){
       var surv = [];
-      for (var r = 0; r < 8; r++) if (pre[r][c] !== 0) surv.push(r);
+      for (var r = 0; r < BOARD_SIZE; r++) if (pre[r][c] !== 0) surv.push(r);
       var k = surv.length, i, newR;
       for (i = 0; i < k; i++){
-        newR = 8 - k + i;
-        dropEl(boardEl.children[newR * 8 + c], (newR - surv[i]) * cellH, i % 2 ? 5 : -5);
+        newR = BOARD_SIZE - k + i;
+        dropEl(boardEl.children[newR * BOARD_SIZE + c], (newR - surv[i]) * cellH, i % 2 ? 5 : -5);
       }
-      for (var r2 = 0; r2 < 8 - k; r2++)
-        dropEl(boardEl.children[r2 * 8 + c], (r2 + 1) * cellH, r2 % 2 ? -6 : 6);
+      for (var r2 = 0; r2 < BOARD_SIZE - k; r2++)
+        dropEl(boardEl.children[r2 * BOARD_SIZE + c], (r2 + 1) * cellH, r2 % 2 ? -6 : 6);
     }
   }
 
   /* ---- levels: score goal inside the 30 moves ---- */
   /* Pacing (§1.3/§10.4): Level 1 goal 300 so a new player's first completed level
-     lands inside ~60s; then +250/level with a calmer breather every 3rd level (sawtooth). */
+     lands inside ~60s; then +250/level with a calmer breather every 3rd level (sawtooth).
+     2026-11-30: board grew 8x8 -> 10x10 and scores run faster, so every goal is
+     scaled x1.5 (rounded to the nearest 10) — L1 450, L2 1130, L3 1280, ... */
   function lvlTarget(n){
-    if (n <= 1) return 300;
-    var t = 500 + 250 * (n - 1);
-    if (n % 3 === 0) t = Math.round(t * 0.85 / 25) * 25;
-    return t;
+    var t;
+    if (n <= 1) t = 300;
+    else {
+      t = 500 + 250 * (n - 1);
+      if (n % 3 === 0) t = Math.round(t * 0.85 / 25) * 25;
+    }
+    return Math.round(t * 1.5 / 10) * 10;
   }
   function updateLvlHud(){
     var chip = document.getElementById('lvlChip'), goal = document.getElementById('lvlGoal');
