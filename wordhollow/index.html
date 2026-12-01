@@ -149,6 +149,21 @@
   .start-card p{font-size:16.5px;margin-bottom:16px;}
   #teachToast{position:fixed;left:50%;bottom:132px;transform:translateX(-50%);z-index:9000;background:#b7791f;color:#fff8e6;font-weight:800;font-size:16.5px;padding:12px 20px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.45);pointer-events:none;text-align:center;max-width:88vw;}
   #teachToast[hidden]{display:none;}
+
+  /* ---------- Bloom Shelf (collection journal) ---------- */
+  .bloom-shelf{margin:12px 0 4px;text-align:left;}
+  .bloom-shelf h4{font-size:16px;margin-bottom:2px;}
+  .bloom-season{font-size:13px;color:var(--muted);margin-bottom:8px;}
+  .bloom-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;}
+  .bloom-slot{aspect-ratio:1;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:20px;line-height:1.1;border:1px dashed rgba(125,95,73,.35);background:rgba(255,250,240,.55);box-shadow:inset 0 2px 4px rgba(93,64,32,.12);}
+  .bloom-slot small{font-size:9px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);}
+  .bloom-slot.filled{border-style:solid;border-color:rgba(125,95,73,.3);}
+  .bloom-slot.tier-common{background-image:linear-gradient(165deg,#ffe4ef,#ffd1e3);}
+  .bloom-slot.tier-silver{background-image:linear-gradient(165deg,#ffffff,#d9dee8 60%,#b9c2d4);}
+  .bloom-slot.tier-golden{background-image:linear-gradient(165deg,#fff3b0,#ffd166 60%,#e8a317);}
+  .bloom-meta{font-size:13.5px;color:var(--muted);margin-top:8px;}
+  #bloomToast{position:fixed;left:50%;bottom:190px;transform:translateX(-50%);z-index:9100;background:#4a7c59;color:#fff8e6;font-weight:800;font-size:16px;padding:12px 20px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.4);pointer-events:none;text-align:center;max-width:88vw;}
+  #bloomToast[hidden]{display:none;}
   .ex-board{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;background:#efe0c0;border-radius:10px;padding:9px 11px;white-space:pre;overflow-x:auto;line-height:1.5;}
 </style>
 <style>
@@ -278,6 +293,7 @@ body.mode-night #rack{background-image:var(--paper-noise), linear-gradient(165de
       <button type="button" class="btn" id="modeBtn">🌙 Match mode</button>
       <button type="button" class="btn" id="shareBtn">📤 Share</button>
       <button type="button" class="btn" id="soundBtn">🔊 Sound</button>
+      <button type="button" class="btn" id="bloomBtn">🌸 Bloom Shelf</button>
     </div>
 
     <p class="pitch">A turn-based word duel in the Hollow. Build words on the big board, cross the Keeper's words, light the stones — your Wonder never resets.</p>
@@ -334,6 +350,17 @@ t = Triple Letter · d = Double Letter
     <label style="display:block;font-size:16px;margin:8px 0;"><input type="checkbox" id="sfxToggle"> Sound Effects</label>
     <button type="button" class="btn" id="soundClose" style="margin-top:12px;">Close</button>
   </div>
+  <div class="panel" id="bloomPanel" hidden>
+    <h3>🌸 Bloom Shelf</h3>
+    <p>Every match you win plants a flower in the Hollow. Blooms never wilt — each 28-day season fills its own shelf, and past seasons stay here to visit.</p>
+    <div data-bloom-shelf="panel"></div>
+    <p class="bloom-meta" data-bloom-meta="panel"></p>
+    <div style="margin-top:8px;display:flex;gap:7px;flex-wrap:wrap;">
+      <button type="button" class="btn" id="bloomPrevBtn">← Previous season</button>
+      <button type="button" class="btn" id="bloomCurrentBtn" hidden>Current season →</button>
+    </div>
+    <button type="button" class="btn" id="bloomClose" style="margin-top:12px;">Close</button>
+  </div>
 </div>
 
 <div id="startGate" role="dialog" aria-label="Welcome to Word Hollow">
@@ -341,6 +368,7 @@ t = Triple Letter · d = Double Letter
     <div style="font-size:52px" aria-hidden="true">🔤</div>
     <h2>Word Hollow</h2>
     <p>Outscore the Hollow Keeper, one word at a time — <b>free to play</b>.</p>
+    <div class="bloom-shelf"><h4>🌸 Bloom Shelf</h4><div data-bloom-shelf="start"></div><p class="bloom-meta" data-bloom-meta="start"></p></div>
     <button type="button" class="btn primary" id="startBtn">Start playing</button>
   </div>
 </div>
@@ -355,6 +383,7 @@ t = Triple Letter · d = Double Letter
 </div>
 
 <div id="overlay" hidden><div class="overlay-card" id="overlayCard"></div></div>
+<div id="bloomToast" hidden role="status"></div>
 <script>
 /* ============================================================================
    STORE MODULE — FREE core game + $6.99 Full Game unlock (deeper content) + direct-buy upgrade shelf +
@@ -1054,6 +1083,73 @@ function restoreMatch(data, rng){
 var FALLBACK_WORDS = ('AA AB AD AE AG AH AI AL AM AN AR AS AT AW AX AY BA BE BI BO BY DA DE DO ED EF EH EL EM EN ER ES ET EX FA GO HA HE HI HO ID IF IN IS IT JO KA KI KO KY LA LI LO MA ME MI MM MO MU MY NA NE NO NU OD OE OF OH OI OK OM ON OP OR OS OW OX OY PA PE PI PO QI RE SH SI SO TA TI TO UH UM UN UP US UT WE WO XI XU YA YE YO ZA ' +
 'ACE ACT ADD AGE AGO AID AIM AIR ALE ALL ALLY ALOE ALSO ALTO AREA ARMY ARTS ASH ASIDE ASK ATE ATOM AUNT AURA AUTO AWAY AXIS BABY BACK BAKE BALD BALE BALL BAND BANK BAR BARE BARK BARN BASE BASH BASK BASS BATH BEAD BEAK BEAM BEAN BEAR BEAT BEEN BEER BEET BELL BELT BEND BENT BEST BETA BETH BIAS BIDE BIDS BIER BIG BILE BILL BIND BIRD BITE BITS BLED BLEW BLOB BLOC BLOW BLUE BLUR BOAR BOAT BODE BODY BOG BOIL BOLD BOLT BOMB BOND BONE BONG BOOK BOOM BOON BOOR BOOT BORE BORN BOSS BOTH BOUT BOWL BULB BULK BULL BUMP BUN BUND BUNK BUNT BUOY BURL BURN BURP BURR BURY BUSH BUSK BUST BUSY BUTT BUZZ BYRE BYTE CAFE CAGE CAKE CALF CALL CALM CAME CAMP CANAL CANE CANT CAPE CAR CARD CARE CARP CART CASE CASH CASK CAST CAT CAVE CEDE CELL CENT CERA CHAD CHAI CHAP CHAR CHAT CHEF CHEW CHIC CHIN CHIP CHOP CHOW CHUB CHUG CHUM CHUT CIAO CITE CITY CLAD CLAM CLAN CLAP CLAW CLAY CLEAN CLEAR CLEF CLEFT CLERK CLICK CLIFF CLIMB CLINCH CLIP CLOAK CLOCK CLOD CLOG CLOSE CLOTH CLOUD CLOUT CLOWN CLUB CLUE COACH COAL COAST COAT COAX COB COCK COCO CODA CODE COED COFF COIF COIL COIN COKE COLA COLD COLE COLT COMA COMB COME COMFY COMP CON CONE CONK COOK COOL COOP COPE COPY CORD CORE CORK CORN COST COSY COT COUCH COULD COUP COUR COVE COW COWL COZY CRAB CRAG CRAM CRANE CRAP CRAW CREW CRIB CROP CROW CRUD CRUE CRUSH CRUX CRY CUB CUE CUFF CULL CULT CUP CUR CURB CURD CURE CURL CURRY CURSE CURT CUSP CUTE CUTS CYAN CYST DAB DAD DAFT DAG DAHL DAIL DALE DAM DAME DAMP DAN DANE DANG DANK DARE DARK DARN DART DASH DATA DATE DAUB DAWN DAYS DAZE DEAD DEAF DEAL DEAN DEAR DEATH DEB DEBT DEBUT DEC DECK DECO DEED DEEM DEEP DEER DEES DEFI DEFT DEFY DEIL DEITY DELAY DELE DELF DELI DELL DELTA DEME DEMO DENS DENT DENY DEPT DERE DERM DERR DESK DESK DEVI DEW DEWY DEYS DIAL DICE DICK DICT DIED DIEL DIES DIET DIFF DIG DIKE DILL DIME DIN DINE DING DINT DIP DIRE DIRT DISH DISK DISS DITCH DITS DIVA DIVE DIVY DIXIT DIZZY DOAT DOCK DOCT DOES DOFF DOG DOGE DOGS DOIL DOIT DOLE DOLL DOLT DOME DONE DONG DONNA DONS DOOM DOOR DOPA DOPE DORK DORM DORS DOSE DOSS DOST DOTE DOTH DOTS DOTY DOUG DOUR DOUSE DOVE DOWD DOWEL DOWN DOWNY DOWS DOXY DOZE DOZEN DRAB DRAG DRAM DRANK DRAT DRAW DRAY DREAD DREAR DREG DREK DREW DRIB DRIED DRIER DRIES DRIFT DRILL DRILY DRINK DRIP DRIT DRIV DROIT DROLL DRONE DROOL DROOP DROP DROPT DROSS DROVE DROW DRUB DRUG DRUM DRUP DRUSE DRUT DRYL DRYLY DUAL DUAD DUALS DUB DUBS DUCE DUCH DUCK DUCKS DUCT DUDE DUDS DUE DUEL DUES DUET DUFF DUFFS DUG DUGS DUI DUIKER DUKE DUKES DULIA DULL DULLS DULLY DULSE DULY DUMA DUMB DUMBO DUMMY DUMP DUMPS DUN DUNCE DUNE DUNES DUNG DUNGS DUNK DUNKS DUNLIN DUNN DUNO DUNS DUNT DUO DUOS DUPE DUPED DUPER DUPES DURAL DURA DURE DURED DURES DURG DURING DURION DURION DURL DURN DURRA DURR DURRA DURS DURST DURUM DURUSK DUSK DUSKS DUSKY DUST DUSTS DUSTY DUTCH DUTY DUUM DUUMS DUVA DUVET DUYK DUYKEN DUYKS DUYK DUYKER').split(/\s+/).filter(function(w){ return w.length >= 2 && w.length <= 11; });
 
+/* ================= Bloom Shelf (collection journal, device-local only) =================
+   Winning a match plants one bloom in the current 28-day season's 12-slot
+   shelf. Purely cosmetic/honour: no Wonder, earning, or difficulty changes.
+   State lives ONLY in its own key; the main save shape is never touched. */
+var BLOOM_KEY = 'wordhollow.blooms.v1';
+var BLOOM_SLOTS = 12;
+var BLOOM_SEASON_DAYS = 28;
+function bloomSeasonIndex(nowMs){
+  var ms = (typeof nowMs === 'number' && isFinite(nowMs)) ? nowMs : Date.now();
+  return Math.floor(Math.floor(ms / 86400000) / BLOOM_SEASON_DAYS);
+}
+function bloomTierFor(margin, modeId){
+  if ((margin|0) >= 50 || modeId === 'deep' || modeId === 'night') return 'golden';
+  if ((margin|0) >= 25) return 'silver';
+  return 'common';
+}
+function emptyBlooms(nowMs){
+  return { seasonIndex: bloomSeasonIndex(nowMs), slots: [], totalEver: 0, beyond: 0, archive: {} };
+}
+function normalizeBlooms(raw, nowMs){
+  var s = emptyBlooms(nowMs);
+  if (!raw || typeof raw !== 'object') return s;
+  if (typeof raw.seasonIndex === 'number' && isFinite(raw.seasonIndex)) s.seasonIndex = raw.seasonIndex|0;
+  if (Array.isArray(raw.slots)) s.slots = raw.slots.filter(function(x){ return x && (x.tier === 'common' || x.tier === 'silver' || x.tier === 'golden'); }).slice(0, BLOOM_SLOTS).map(function(x){ return { tier: x.tier, date: typeof x.date === 'string' ? x.date : '' }; });
+  s.totalEver = Math.max(0, raw.totalEver|0);
+  s.beyond = Math.max(0, raw.beyond|0);
+  if (raw.archive && typeof raw.archive === 'object'){
+    Object.keys(raw.archive).forEach(function(k){
+      var arr = raw.archive[k];
+      if (Array.isArray(arr)) s.archive[k] = arr.filter(function(x){ return x && (x.tier === 'common' || x.tier === 'silver' || x.tier === 'golden'); }).slice(0, BLOOM_SLOTS).map(function(x){ return { tier: x.tier, date: typeof x.date === 'string' ? x.date : '' }; });
+    });
+  }
+  return s;
+}
+function bloomRollover(state, nowMs){
+  var cur = bloomSeasonIndex(nowMs);
+  var s = normalizeBlooms(state, nowMs);
+  if (s.seasonIndex !== cur){
+    if (s.slots.length) s.archive[String(s.seasonIndex)] = s.slots.slice();
+    s.seasonIndex = cur; s.slots = []; s.beyond = 0;
+  }
+  return s;
+}
+function plantBloomInState(state, tier, nowMs){
+  var s = bloomRollover(state, nowMs);
+  if (tier !== 'silver' && tier !== 'golden') tier = 'common';
+  var d = new Date((typeof nowMs === 'number' && isFinite(nowMs)) ? nowMs : Date.now());
+  var iso = d.toISOString().slice(0, 10);
+  s.totalEver++;
+  if (s.slots.length < BLOOM_SLOTS){
+    s.slots.push({ tier: tier, date: iso });
+    return { state: s, planted: true, slot: s.slots.length, beyond: s.beyond };
+  }
+  s.beyond++;
+  return { state: s, planted: false, slot: BLOOM_SLOTS, beyond: s.beyond };
+}
+function loadBlooms(){
+  var raw = null;
+  try { if (typeof localStorage !== 'undefined') raw = localStorage.getItem(BLOOM_KEY); } catch(e){}
+  var parsed = null;
+  if (raw){ try { parsed = JSON.parse(raw); } catch(e){ parsed = null; } }
+  return bloomRollover(normalizeBlooms(parsed, Date.now()), Date.now());
+}
+function persistBlooms(state){
+  try { if (typeof localStorage !== 'undefined') localStorage.setItem(BLOOM_KEY, JSON.stringify(state)); } catch(e){}
+}
+
 /* ================= Save / profile / sound (device-local only) ================= */
 function newSave(){ return { contentVersion:3, meta:{ bank:0, lifetime:0, hintTokens:0, owned:{} }, setsLit:{}, learned:[], stats:{ words:0, sets:0 }, daily:{ lastKey:null, streak:0, results:{} }, taught:{}, wh:{ matches:0, wins:0, losses:0, ties:0, best:0, mode:'standard' }, whMatch:null }; }
 function loadSave(){
@@ -1112,7 +1208,8 @@ if (typeof module !== 'undefined' && module.exports){
     buildDictIndex:buildDictIndex, generateMoves:generateMoves, keeperChoose:keeperChoose, bestMoveFor:bestMoveFor,
     serializeMatch:serializeMatch, restoreMatch:restoreMatch, FALLBACK_WORDS:FALLBACK_WORDS,
     newSave:newSave, loadSave:loadSave, persistSave:persistSave, awardWonder:awardWonder, tryHintEconomy:tryHintEconomy,
-    loadSound:loadSound, storeSound:storeSound, SOUND_KEY:SOUND_KEY, isUnlocked:isUnlocked };
+    loadSound:loadSound, storeSound:storeSound, SOUND_KEY:SOUND_KEY, isUnlocked:isUnlocked,
+    BLOOM_KEY:BLOOM_KEY, BLOOM_SLOTS:BLOOM_SLOTS, BLOOM_SEASON_DAYS:BLOOM_SEASON_DAYS, bloomSeasonIndex:bloomSeasonIndex, bloomTierFor:bloomTierFor, emptyBlooms:emptyBlooms, normalizeBlooms:normalizeBlooms, bloomRollover:bloomRollover, plantBloomInState:plantBloomInState, loadBlooms:loadBlooms, persistBlooms:persistBlooms };
 }
 // ==LOGIC END==
 </script>
@@ -1127,6 +1224,9 @@ var boardEl = $('board'), rackEl = $('rack'), msgEl = $('msg'), keeperLineEl = $
 
 var save = loadSave();
 var sound = loadSound();
+var bloomState = loadBlooms(); persistBlooms(bloomState);
+var bloomView = null; /* null = current season */
+var bloomTimer = null;
 var match = null;
 var dict = null, dictReady = false, dictFallback = false;
 var pending = [];           /* [{tileId, r, c, letter}] */
@@ -1488,6 +1588,7 @@ function endFlow(){
   save.wh.best = Math.max(save.wh.best, Math.max(0, match.scores.you));
   save.whMatch = null;
   persistSave(save);
+  var bloomResult = plantBloomForWin();
   renderAll();
   sfx(match.winner === 'you' ? 'win' : 'keeper');
   var title = match.winner === 'you' ? '🏆 You win the Hollow!' : match.winner === 'keeper' ? '🪨 The Keeper takes this one' : '🤝 A tie in the Hollow';
@@ -1500,6 +1601,7 @@ function endFlow(){
     '<p style="font-size:19px"><b>You ' + match.scores.you + ' — ' + match.scores.keeper + ' Keeper</b></p>' +
     '<p>' + why + '</p>' +
     '<p>You banked <b>' + won + ' Wonder</b> for this match. Your bank: <b>' + save.meta.bank + '</b> — it never resets.</p>' +
+    (bloomResult ? '<p>🌸 A <b>' + bloomResult.tier + ' bloom</b> joins the Bloom Shelf' + (bloomResult.planted ? ' (' + bloomResult.slot + '/12 this season)' : ' — this season\'s shelf is full, so it rests beyond the shelf') + '. ' + bloomState.totalEver + ' bloom' + (bloomState.totalEver === 1 ? '' : 's') + ' ever.</p>' : '') +
     '<button type="button" class="btn primary" id="ovNew">▶ New match</button>' +
     '<button type="button" class="btn" id="ovMode">🌙 Change match mode</button>';
   $('overlay').hidden = false;
@@ -1507,12 +1609,60 @@ function endFlow(){
   $('ovMode').addEventListener('click', function(){ $('overlay').hidden = true; openPanel('modePanel'); });
 }
 
+/* ---------- Bloom Shelf ---------- */
+var BLOOM_EMOJI = { common: '🌸', silver: '✨🌸', golden: '🌟🌸' };
+function bloomSlotsHTML(slots){
+  var html = '<div class="bloom-grid" role="list" aria-label="Bloom shelf slots">';
+  for (var i = 0; i < BLOOM_SLOTS; i++){
+    var s = slots && slots[i];
+    if (s) html += '<div class="bloom-slot filled tier-' + s.tier + '" role="listitem" title="' + s.tier + ' bloom' + (s.date ? ' · ' + s.date : '') + '">' + BLOOM_EMOJI[s.tier] + '<small>' + s.tier + '</small></div>';
+    else html += '<div class="bloom-slot" role="listitem" aria-label="Empty bloom slot"><span style="opacity:.45">🌱</span><small>empty</small></div>';
+  }
+  return html + '</div>';
+}
+function renderBlooms(){
+  var cur = bloomSeasonIndex(Date.now());
+  var viewing = (bloomView == null ? cur : bloomView);
+  var isCurrent = viewing === cur;
+  var slots = isCurrent ? bloomState.slots : ((bloomState.archive && bloomState.archive[String(viewing)]) || []);
+  var seasonLabel = '<div class="bloom-season">Season ' + viewing + (isCurrent ? ' · this season' : ' · a past season, kept safe') + ' — ' + slots.length + '/12 blooms</div>';
+  document.querySelectorAll('[data-bloom-shelf]').forEach(function(el){ el.innerHTML = seasonLabel + bloomSlotsHTML(slots); });
+  document.querySelectorAll('[data-bloom-meta]').forEach(function(el){
+    el.textContent = '🌸 ' + bloomState.totalEver + ' bloom' + (bloomState.totalEver === 1 ? '' : 's') + ' ever · ' + (isCurrent && bloomState.beyond ? bloomState.beyond + ' beyond this shelf · ' : '') + 'Blooms never wilt.';
+  });
+  var prev = $('bloomPrevBtn'), curBtn = $('bloomCurrentBtn');
+  if (prev){
+    var hasPrev = bloomState.archive && Object.keys(bloomState.archive).some(function(k){ return (bloomState.archive[k] || []).length; });
+    prev.hidden = !hasPrev && isCurrent;
+    prev.textContent = isCurrent ? '← Previous season' : '← Earlier season';
+  }
+  if (curBtn) curBtn.hidden = isCurrent;
+}
+function showBloomToast(tier, n, beyond){
+  var el = $('bloomToast'); if (!el) return;
+  el.textContent = beyond ? '🌸 A ' + tier + ' bloom joins the Hollow beyond the shelf — ' + bloomState.totalEver + ' ever' : '🌸 A ' + tier + ' bloom joins the shelf (' + n + '/12)';
+  el.hidden = false;
+  clearTimeout(bloomTimer);
+  bloomTimer = setTimeout(function(){ el.hidden = true; }, 4200);
+}
+function plantBloomForWin(){
+  if (!match || match.winner !== 'you') return null;
+  var margin = match.scores.you - match.scores.keeper;
+  var tier = bloomTierFor(margin, match.mode);
+  var res = plantBloomInState(bloomState, tier, Date.now());
+  bloomState = res.state; bloomView = null;
+  persistBlooms(bloomState); renderBlooms();
+  showBloomToast(tier, res.slot, !res.planted);
+  return { tier: tier, planted: res.planted, slot: res.slot };
+}
+
 /* ---------- panels ---------- */
-var PANELS = ['helpPanel', 'boostPanel', 'modePanel', 'sharePanel', 'soundPanel'];
+var PANELS = ['helpPanel', 'boostPanel', 'modePanel', 'sharePanel', 'soundPanel', 'bloomPanel'];
 function openPanel(id){
   PANELS.forEach(function(p){ $(p).hidden = (p !== id); });
   if (id === 'boostPanel') renderBoost();
   if (id === 'modePanel') renderModes();
+  if (id === 'bloomPanel') renderBlooms();
 }
 function closePanels(){ PANELS.forEach(function(p){ $(p).hidden = true; }); }
 function togglePanel(id){ if ($(id).hidden) openPanel(id); else closePanels(); }
@@ -1526,6 +1676,14 @@ $('shareBtn').addEventListener('click', function(){ togglePanel('sharePanel'); }
 $('shareClose').addEventListener('click', closePanels);
 $('soundBtn').addEventListener('click', function(){ $('sfxToggle').checked = !!sound.sfx; togglePanel('soundPanel'); });
 $('soundClose').addEventListener('click', closePanels);
+$('bloomBtn').addEventListener('click', function(){ bloomView = null; togglePanel('bloomPanel'); });
+$('bloomClose').addEventListener('click', closePanels);
+$('bloomPrevBtn').addEventListener('click', function(){
+  var cur = bloomSeasonIndex(Date.now()); var viewing = (bloomView == null ? cur : bloomView);
+  var keys = Object.keys(bloomState.archive || {}).map(Number).filter(function(k){ return k < viewing && (bloomState.archive[String(k)] || []).length; }).sort(function(a,b){ return b-a; });
+  if (keys.length) bloomView = keys[0]; renderBlooms();
+});
+$('bloomCurrentBtn').addEventListener('click', function(){ bloomView = null; renderBlooms(); });
 $('sfxToggle').addEventListener('change', function(){ sound.sfx = this.checked; storeSound(sound); if (this.checked) sfx('pick'); });
 
 function renderBoost(){
@@ -1607,6 +1765,7 @@ $('startBtn').addEventListener('click', function(){
 window.addEventListener('pagehide', function(){ if (match && started) persistAll(); });
 ensureMatch();
 renderAll();
+renderBlooms();
 })();
 </script>
 <!-- PLAYCHROME -->
@@ -1652,6 +1811,16 @@ renderAll();
     refreshHold();
   });
   card.appendChild(storeB);
+  var bloomB = document.createElement('button');
+  bloomB.type = 'button'; bloomB.className = 'pc-menu-btn'; bloomB.id = 'pcBloomProxy';
+  bloomB.textContent = '\uD83C\uDF38 Bloom Shelf';
+  bloomB.addEventListener('click', function(){
+    closeMenu();
+    var o = document.getElementById('bloomBtn');
+    if (o) o.click();
+    refreshHold();
+  });
+  card.appendChild(bloomB);
   menu.appendChild(card);
   document.body.appendChild(menu);
   
