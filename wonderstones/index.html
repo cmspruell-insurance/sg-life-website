@@ -66,6 +66,7 @@
   .cell.preview-ok{outline:3px solid var(--ok);outline-offset:-3px;}
   .cell.preview-bad{outline:3px solid var(--bad);outline-offset:-3px;}
   .cell.flash{animation:flashAnim .28s ease-out;}
+  .cell.falling{transition:transform .32s cubic-bezier(.3,.7,.35,1);z-index:2;}
   @keyframes flashAnim{
     0%{background:var(--flash);box-shadow:0 0 18px 6px var(--flash);transform:scale(1.12);}
     100%{background:var(--cell);box-shadow:none;transform:scale(1);}
@@ -439,6 +440,7 @@ body{background-image:radial-gradient(1100px 640px at 50% -12%,rgba(255,255,255,
     <p><b>Tap a piece</b> below the board to pick it up (or drag it), then <b>tap the board</b> where it should land. Fill a whole row or column to clear it.</p>
     <p><b>Spin a piece:</b> tap a piece to spin it 90° (or press R on a keyboard). Dragging a piece never spins it — only a tap does. A piece that won't fit one way often fits turned — and a row you complete <b>melts</b> off the board.</p>
     <p><b>Scoring:</b> 1 point per stone placed, 10 per line cleared — clearing 2 or 3 lines at once multiplies the line points ×2 or ×3.</p>
+    <p><b>Wonder Links:</b> connect <b>6 or more</b> stones of one colour — up, down, left or right — and the whole link <b>melts away</b>, paying 3 Wonder for every stone in it. After any melt or line clear, the stones above <b>drop down</b> to fill the gaps — and a stone that drops into place can finish a line or form a whole new link.</p>
     <p><b>Wonder:</b> every line clear pays 25 Wonder (combo clears pay 50, 75 or more per line), plus 1 per piece placed. Your Wonder bank <b>never resets</b> — a finished round only ends the board, never your bank or your Circle Level.</p>
     <p><b>Upgrades</b> are bought with Wonder and last forever: a bigger tray, bomb stones, charms, and more. Undo tokens are the one spendable extra — Undo returns your last placed piece to the tray (it can't undo a placement that cleared a line).</p>
     <p><b>Second Chance:</b> when no piece fits, you can clear the bottom row once per round to keep going — 120 Wonder, or free forever with the Second Chance Charm.</p>
@@ -542,7 +544,7 @@ body{background-image:radial-gradient(1100px 640px at 50% -12%,rgba(255,255,255,
   </div>
 
 
-  <p class="pitch">The jewel-stone block puzzle. Place the stones, melt lines clear, bank the Wonder — and spend it on upgrades that never run out.</p>
+  <p class="pitch">The jewel-stone block puzzle. Place the stones, melt lines clear, link six of a colour to melt the whole chain — bank the Wonder and spend it on upgrades that never run out.</p>
 <footer>Wonder Stones — a jewel-stone puzzle that keeps what you earn.<br>Made in Las Vegas.<br><span style="font-size:13px"><a href="https://www.sglifeinsurance.com/apps/">More Life Apps</a> · <a href="https://www.sglifeinsurance.com/games/">Play Games</a></span></footer>
 </div>
 
@@ -1191,6 +1193,107 @@ function afterMove(game){
   if (anyMoves(game)) return;
   if (!game.secondUsed) game.pendingSecond = true; else game.over = true;
 }
+/* ---- GRAVITY (2026-11-30): after any clear or melt, the stones above drop
+   straight down (order preserved in each column). A temporary id grid
+   tracks every stone through the whole resolution so the result can
+   report each surviving stone's total fall for animation. ---- */
+function makeIdGrid(board){
+  var ids = [], pos = {}, n = 0, r, c;
+  for (r = 0; r < board.length; r++){ ids.push([]); for (c = 0; c < board.length; c++){ if (board[r][c]){ n++; ids[r].push(n); pos[n] = [r, c]; } else ids[r].push(0); } }
+  return { ids: ids, pos: pos };
+}
+function gravityStep(game, ids){
+  var N = game.board.length, c, r, write;
+  for (c = 0; c < N; c++){
+    write = N - 1;
+    for (r = N - 1; r >= 0; r--){
+      if (game.board[r][c] !== 0){
+        if (write !== r){
+          game.board[write][c] = game.board[r][c]; game.board[r][c] = 0;
+          if (ids){ ids[write][c] = ids[r][c]; ids[r][c] = 0; }
+          if (game.goldenCells && game.goldenCells[r + ',' + c]){ game.goldenCells[write + ',' + c] = true; delete game.goldenCells[r + ',' + c]; }
+        }
+        write--;
+      }
+    }
+  }
+}
+function clearLineCells(game, lines){
+  var cells = [], seen = {};
+  lines.rows.forEach(function(row){ for (var k = 0; k < game.board.length; k++) seen[row + ',' + k] = true; });
+  lines.cols.forEach(function(col){ for (var k = 0; k < game.board.length; k++) seen[k + ',' + col] = true; });
+  Object.keys(seen).forEach(function(key){ var p = key.split(','); game.board[+p[0]][+p[1]] = 0; cells.push([+p[0], +p[1]]); });
+  return cells;
+}
+function collectFalls(track){
+  var falls = [], r, c, id;
+  for (r = 0; r < track.ids.length; r++) for (c = 0; c < track.ids.length; c++){
+    id = track.ids[r][c];
+    if (id && track.pos[id] && (track.pos[id][0] !== r || track.pos[id][1] !== c)) falls.push({ from: track.pos[id], to: [r, c] });
+  }
+  return falls;
+}
+/* ---- WONDER LINKS (2026-11-30): a connected group (up/down/left/right)
+   of 6 or more stones of one colour melts away entirely. findLinkGroups
+   returns every such group; when `seeds` is given, only groups touching a
+   seed cell count (the first pass after a placement). Melt pays +3 Wonder
+   and +2 score per stone. ---- */
+function findLinkGroups(board, seeds){
+  var N = board.length, seen = {}, groups = [], r, c;
+  for (r = 0; r < N; r++) for (c = 0; c < N; c++){
+    var v = board[r][c];
+    if (!v || seen[r + ',' + c]) continue;
+    var stack = [[r, c]], cells = [];
+    seen[r + ',' + c] = true;
+    while (stack.length){
+      var cur = stack.pop(); cells.push(cur);
+      var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      for (var di = 0; di < 4; di++){
+        var nr = cur[0] + dirs[di][0], nc = cur[1] + dirs[di][1];
+        if (nr >= 0 && nr < N && nc >= 0 && nc < N && board[nr][nc] === v && !seen[nr + ',' + nc]){ seen[nr + ',' + nc] = true; stack.push([nr, nc]); }
+      }
+    }
+    if (cells.length >= 6){
+      if (!seeds) groups.push(cells);
+      else if (cells.some(function(cell){ return seeds.some(function(s){ return s[0] === cell[0] && s[1] === cell[1]; }); })) groups.push(cells);
+    }
+  }
+  return groups;
+}
+/* Settle after an initial clear/melt: drop the stones, then re-check the
+   WHOLE board — a fall can finish a line or form a brand-new Wonder Link,
+   and both clear again (Wonder's chain). Points are tallied here and paid
+   by the caller; Second Chance calls this and pays nothing. */
+function settleWonder(game, meta){
+  var track = makeIdGrid(game.board);
+  var out = { clearedCells: [], lines: 0, chains: 0, linePoints: 0, scoreGain: 0, linkStones: 0, linkGroups: 0, falls: [] };
+  gravityStep(game, track.ids);
+  var guard = 0;
+  while (guard++ < 12){
+    var lines = findLines(game.board);
+    var groups = findLinkGroups(game.board, null);
+    if (!lines.count && !groups.length) break;
+    out.chains++;
+    if (lines.count){
+      var cells = clearLineCells(game, lines);
+      cells.forEach(function(cell){ track.ids[cell[0]][cell[1]] = 0; });
+      out.clearedCells = out.clearedCells.concat(cells);
+      out.lines += lines.count;
+      out.scoreGain += 10 * lines.count * lines.count;
+      var lp = 25 * lines.count * lines.count;
+      if (lines.count >= 2 && meta.owned.comboCharm) lp = Math.round(lp * 1.5);
+      out.linePoints += lp;
+    }
+    groups.forEach(function(g){
+      var melted = 0;
+      g.forEach(function(cell){ if (game.board[cell[0]][cell[1]] !== 0){ game.board[cell[0]][cell[1]] = 0; track.ids[cell[0]][cell[1]] = 0; out.clearedCells.push(cell); melted++; } });
+      if (melted){ out.linkGroups++; out.linkStones += melted; out.linePoints += 3 * melted; out.scoreGain += 2 * melted; }
+    });
+    gravityStep(game, track.ids);
+  }
+  out.falls = collectFalls(track);
+  return out;
+}
 function place(game, meta, slot, r, c, rng){
   rng = rng || Math.random;
   if (game.over || game.pendingSecond) return { ok:false, reason:'round-over' };
@@ -1209,14 +1312,21 @@ function place(game, meta, slot, r, c, rng){
       }
     }
     var bombPts = removed * 2;
+    var bombScore = removed;
+    /* The blast drops the stones above it — and a drop can finish a line
+       or form a Wonder Link; both pay into the bomb's points and score. */
+    var bst = settleWonder(game, meta);
+    bombPts += bst.linePoints;
+    bombScore += bst.scoreGain;
+    var bombCleared = placedCells.concat(bst.clearedCells);
     if (game.boardMode === 'grand') bombPts *= 2;   /* Grand Board pays double Wonder */
-    game.score += removed;
+    game.score += bombScore;
     awardPoints(game, meta, bombPts);
     entry.used = true;
     game.lastMove = null;
     if (game.tray.every(function(t){ return t.used; })) dealTray(game, meta, rng);
     afterMove(game);
-    return { ok:true, bomb:true, removed:removed, clearedCells:placedCells, lines:0, scoreGain:removed, pointsGain:bombPts };
+    return { ok:true, bomb:true, removed:removed, clearedCells:bombCleared, lines:bst.lines, chains:bst.chains, falls:bst.falls, linkStones:bst.linkStones, linkGroups:bst.linkGroups, scoreGain:bombScore, pointsGain:bombPts };
   }
 
   for (i = 0; i < piece.shape.cells.length; i++){
@@ -1226,28 +1336,47 @@ function place(game, meta, slot, r, c, rng){
   var scoreGain = piece.shape.cells.length;
   var pointsGain = 1; /* 1 per piece placed */
   var lines = findLines(game.board);
+  var linkGroupsNow = findLinkGroups(game.board, placedCells);
   var clearedCells = [];
-  if (lines.count > 0){
-    var seen = {};
-    lines.rows.forEach(function(row){ for (var k = 0; k < game.board.length; k++){ seen[row + ',' + k] = true; } });
-    lines.cols.forEach(function(col){ for (var k = 0; k < game.board.length; k++){ seen[k + ',' + col] = true; } });
-    Object.keys(seen).forEach(function(key){
-      var p = key.split(','); game.board[+p[0]][+p[1]] = 0; clearedCells.push([+p[0], +p[1]]);
+  var falls = [], totalLines = 0, chains = 0, linkStones = 0, linkGroups = 0;
+  if (lines.count > 0 || linkGroupsNow.length){
+    if (lines.count > 0){
+      var lineCells = clearLineCells(game, lines);
+      clearedCells = clearedCells.concat(lineCells);
+      scoreGain += 10 * lines.count * lines.count;      /* 10/line, ×2/×3 combo multiplier */
+      var linePoints = 25 * lines.count * lines.count;  /* 25/line, combo pays 50/75+ per line */
+      if (lines.count >= 2 && meta.owned.comboCharm) linePoints = Math.round(linePoints * 1.5);
+      pointsGain += linePoints;
+      totalLines = lines.count;
+    }
+    /* WONDER LINKS: a connected 6+ group of one colour touching the placed
+       piece melts away entirely (+3 Wonder, +2 score per stone). */
+    linkGroupsNow.forEach(function(g){
+      var melted = 0;
+      g.forEach(function(cell){ if (game.board[cell[0]][cell[1]] !== 0){ game.board[cell[0]][cell[1]] = 0; clearedCells.push(cell); melted++; } });
+      if (melted){ linkGroups++; linkStones += melted; pointsGain += 3 * melted; scoreGain += 2 * melted; }
     });
-    scoreGain += 10 * lines.count * lines.count;      /* 10/line, ×2/×3 combo multiplier */
-    var linePoints = 25 * lines.count * lines.count;  /* 25/line, combo pays 50/75+ per line */
-    if (lines.count >= 2 && meta.owned.comboCharm) linePoints = Math.round(linePoints * 1.5);
-    pointsGain += linePoints;
+    /* The stones above drop down — and a fall can finish a line or form a
+       brand-new Wonder Link, which melts too (Wonder's chain). */
+    var st = settleWonder(game, meta);
+    clearedCells = clearedCells.concat(st.clearedCells);
+    totalLines += st.lines;
+    chains = st.chains;
+    scoreGain += st.scoreGain;
+    pointsGain += st.linePoints;
+    linkStones += st.linkStones;
+    linkGroups += st.linkGroups;
+    falls = st.falls;
   }
   if (game.boardMode === 'grand') pointsGain *= 2;   /* Grand Board pays double Wonder */
   game.score += scoreGain;
   awardPoints(game, meta, pointsGain);
   entry.used = true;
-  game.lastMove = { slot: slot, cells: placedCells, hadClear: lines.count > 0, dealId: game.dealId };
+  game.lastMove = { slot: slot, cells: placedCells, hadClear: (totalLines > 0 || linkStones > 0), dealId: game.dealId };
   if (game.tray.every(function(t){ return t.used; })) dealTray(game, meta, rng);
   afterMove(game);
   return { ok:true, bomb:false, placed:placedCells, clearedCells:clearedCells,
-           lines:lines.count, scoreGain:scoreGain, pointsGain:pointsGain };
+           lines:totalLines, chains:chains, falls:falls, linkStones:linkStones, linkGroups:linkGroups, scoreGain:scoreGain, pointsGain:pointsGain };
 }
 function useReroll(game, meta, rng){
   rng = rng || Math.random;
@@ -1288,8 +1417,11 @@ function useSecondChance(game, meta){
   var lastRow = game.board.length - 1;
   for (var c = 0; c < game.board.length; c++) game.board[lastRow][c] = 0;
   game.lastMove = null;
+  /* Everything above the cleared row drops down; lines and Wonder Links
+     the fall completes clear too — but a Second Chance pays no points. */
+  var st = settleWonder(game, meta);
   if (!anyMoves(game)) game.over = true;
-  return { ok:true, cost: cost };
+  return { ok:true, cost: cost, falls: st.falls, lines: st.lines, linkStones: st.linkStones };
 }
 function endRound(game){ game.pendingSecond = false; game.over = true; }
 
@@ -1711,9 +1843,10 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     fxRing(xy.x, xy.y, '#ffb703', g.cw * 2, 460); fxShake(6, 260);
   }
 
-  function renderBoard(flashMap, fx){
+  function renderBoard(flashMap, fx, fallsMap){
     boardEl.innerHTML = '';
     boardEl.classList.remove('wobble', 'wobble-big');
+    var fallEls = [];
     var cellCount = flashMap ? Object.keys(flashMap).length : 0;
     var per = cellCount ? Math.max(4, Math.min(9, Math.floor(90 / cellCount))) : 0;
     boardEl.style.gridTemplateColumns = 'repeat(' + boardN() + ', 1fr)';
@@ -1744,6 +1877,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
         if (fx && fx >= 2){ var rg = document.createElement('span'); rg.className = 'ring'; d.appendChild(rg); }
       }
       else if (v !== 0){ d.classList.add('filled'); d.dataset.col = v; d.style.background = THEME.palette[v - 1]; var gsF = gsFaceBg(v); if (gsF){ d.style.backgroundImage = gsF; d.style.backgroundSize = 'cover'; } }
+      if (fallsMap && fallsMap[key] && v !== 0){ d.classList.add('falling'); d.style.transform = 'translateY(calc(' + (-fallsMap[key]) + ' * (100% + 3px)))'; fallEls.push(d); }
       boardEl.appendChild(d);
     }
     if (flashMap && fx && fx >= 2){
@@ -1768,6 +1902,11 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
           boardEl.appendChild(pc);
         }
       }
+    }
+    if (fallEls.length){
+      void boardEl.offsetWidth;   /* commit the raised positions, then let go */
+      requestAnimationFrame(function(){ fallEls.forEach(function(el){ el.style.transform = 'translateY(0)'; }); });
+      setTimeout(function(){ fallEls.forEach(function(el){ el.classList.remove('falling'); el.style.transform = ''; }); }, 450);
     }
   }
   function pieceGridHTML(piece, cellPx){
@@ -1802,7 +1941,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       if (entry.piece.bomb) teachShow('bomb', '💣 Bomb stone! Drop it on the board — it blasts a 3×3 area clear.');
     });
   }
-  function renderAll(flashMap, fx){ renderHud(); renderBoard(flashMap, fx); renderTray(); renderShop(); }
+  function fallsMapOf(falls){ var m = {}; (falls || []).forEach(function(f){ m[f.to[0] + ',' + f.to[1]] = f.to[0] - f.from[0]; }); return m; }
+  function renderAll(flashMap, fx, fallsMap){ renderHud(); renderBoard(flashMap, fx, fallsMap); renderTray(); renderShop(); }
 
   function clearPreview(){
     previewKeys.forEach(function(key){
@@ -1862,9 +2002,12 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var entry = game.tray[slot];
     if (!entry) return;
     var color = entry.piece.bomb ? THEME.bombColor : THEME.palette[entry.piece.color - 1];
+    var preColors = game.board.map(function(row){ return row.slice(); });
     var res = place(game, meta, slot, r, c, rngForRun);
     if (!res.ok){ invalidFeedback(slot); say('That spot doesn’t fit — try another.'); return; }
     teachHide('drag');
+    if (res.linkStones > 0) teachShow('wonderlink', '🔗 Wonder Link! Connect 6 or more stones of one colour and the whole link melts away.');
+    else if (res.falls && res.falls.length) teachShow('wonderfall', 'When stones melt away, the stones above drop down to fill the gap.');
     selected = -1;
     runLines += (res.lines || 0);
     sfx(res.lines >= 3 ? 'bigclear' : res.lines > 0 ? 'clear' : (res.bomb ? 'boom' : 'place'), res.lines || 0);
@@ -1873,16 +2016,28 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (res.clearedCells && res.clearedCells.length){
       var flashMap = {};
       res.clearedCells.forEach(function(cell){ flashMap[cell[0] + ',' + cell[1]] = color; });
-      var fxLvl = Math.max(res.lines || 0, res.bomb ? 2 : 0);
-      renderAll(flashMap, fxLvl);
+      var fxLvl = Math.max(res.lines || 0, res.bomb ? 2 : 0, (res.linkStones || 0) >= 6 ? 2 : 0);
+      /* Phase A: the board as it stood when the piece landed — pre-move
+         stones plus the placed survivors — with cleared/melted cells
+         bursting. Phase B (after the beat) renders the settled board and
+         drops every fallen stone into place. */
+      var fallsMap = fallsMapOf(res.falls);
+      var settledBoard = game.board;
+      var phaseA = preColors.map(function(row){ return row.slice(); });
+      if (res.placed) res.placed.forEach(function(cell){ if (!flashMap[cell[0] + ',' + cell[1]]) phaseA[cell[0]][cell[1]] = entry.piece.color; });
+      game.board = phaseA;
+      renderHud(); renderBoard(flashMap, fxLvl); renderTray(); renderShop();
+      game.board = settledBoard;
     if (fxLvl >= 2) jewelSparkleBurst();
       wfxOnClear(res, color);
       popPlacedCells(entry, r, c);
       comboSfx(res);
       maybeSurprise(res);
-      setTimeout(function(){ renderBoard(); }, fxLvl >= 2 ? FUN.CLEAR_BIG_MS : FUN.CLEAR_MS);
+      setTimeout(function(){ renderAll(null, null, fallsMap); }, fxLvl >= 2 ? FUN.CLEAR_BIG_MS : FUN.CLEAR_MS);
     } else { renderAll(); popPlacedCells(entry, r, c); if (res.bomb) wfxBomb(r, c); else wfxPlace(res.placed); }
     if (res.bomb) say('💣 Boom! ' + res.removed + ' stones blasted (+' + res.pointsGain + ' ' + THEME.currency + ')');
+    else if (res.linkStones > 0 && res.lines > 0) say('🔗 Wonder Link! ' + res.linkStones + ' stones melted + ' + res.lines + (res.lines === 1 ? ' line' : ' lines') + ' — +' + res.pointsGain + ' ' + THEME.currency);
+    else if (res.linkStones > 0) say('🔗 Wonder Link! ' + res.linkStones + ' stones melted — +' + res.pointsGain + ' ' + THEME.currency);
     else if (res.lines > 1) say('Combo ×' + res.lines + '! +' + res.pointsGain + ' ' + THEME.currency);
     else if (res.lines === 1) say('Line clear! +' + res.pointsGain + ' ' + THEME.currency);
     else say('');
@@ -2809,7 +2964,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (afford) document.getElementById('scBtn').addEventListener('click', function(){
       var res = useSecondChance(game, meta);
       overlayEl.hidden = true;
-      if (res.ok){ persist(); renderAll(); say('Second Chance! Bottom row cleared — keep going.'); if (game.over) showGameOver(); }
+      if (res.ok){ persist(); renderAll(null, null, fallsMapOf(res.falls)); say('Second Chance! Bottom row cleared — keep going.'); if (game.over) showGameOver(); }
     });
     document.getElementById('endBtn').addEventListener('click', function(){
       endRound(game); overlayEl.hidden = true; persist(); renderAll(); showGameOver();
