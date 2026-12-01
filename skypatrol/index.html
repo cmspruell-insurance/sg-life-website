@@ -310,7 +310,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
     <p><b>It never really ends:</b> Photon Lances, Aegis Shield Weave and Omega Overclock rank up forever, four Wingman buddies can join your formation — and with Dock & Merge they fuse into one flagship. The <b>Omni Array</b> adds side cannons, a rear gun and spiral shots, so top ships fire in every direction. Your hull visibly evolves as you climb: new colors, new silhouette, more barrels. And the sky keeps score — waves, bosses and enemy hulls scale up right alongside your power.</p>
     <p><b>Pause & resume:</b> tap ⏸ any time (top bar), or just switch apps — the game auto-pauses and saves your run on this device, and offers <b>Resume</b> when you come back. Daily runs are the one exception: they always start fresh.</p>
     <p><b>Know your enemy:</b> open the 👾 <b>Field Guide</b> from the menu — every enemy's trick, and the tell that gives it away.</p>
-    <p><b>Challenge a friend:</b> share your score and they fly the <i>exact same waves</i> you did. The 🗓️ <b>Daily Run</b> is one seeded sky per day, the same for everyone — finish it on back-to-back days to build your streak.</p>
+    <p><b>Challenge a friend:</b> share your score and they fly the <i>exact same waves</i> you did. The 🗓️ <b>Daily Run</b> is one seeded sky per day, the same for everyone — finish it to build your streak (one missed day is always forgiven), and the first Daily flight of each day banks +25 bonus Stars.</p>
   </div>
 
   <div class="panel" id="guidePanel" hidden>
@@ -2119,17 +2119,32 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     });
     return '<h3 style="margin-top:12px;">🏆 Top Scores (this device)</h3>' + rows.join('');
   }
+  var DAILY_FIRST_FLIGHT_STARS = 25; /* Daily Habit Standard: the day's first Daily Sortie pays an earned bonus */
+  function dailyDayNum(key){ return Math.round(Date.parse(key + 'T12:00:00') / 86400000); }
+  function dailyStreakNext(lastKey, streak, todayKey){
+    /* Streak WITH GRACE (house rule, same math as the other games): a gap of
+       2 days = one missed day, always forgiven and the streak extends; a
+       longer gap restarts at 1. Never loss-framed. */
+    if (!lastKey) return 1;
+    var gap = dailyDayNum(todayKey) - dailyDayNum(lastKey);
+    if (gap <= 0) return streak || 1;
+    return gap <= 2 ? (streak || 0) + 1 : 1;
+  }
   function recordDaily(){
     var key = dateKeyLocal(new Date());
     var prev = save.daily.results[key];
+    var bonus = 0;
     if (!prev){
-      var y = dateKeyLocal(new Date(Date.now() - 86400000));
-      save.daily.streak = (save.daily.lastKey === y) ? save.daily.streak + 1 : 1;
+      save.daily.streak = dailyStreakNext(save.daily.lastKey, save.daily.streak, key);
       save.daily.lastKey = key;
+      bonus = DAILY_FIRST_FLIGHT_STARS; /* first flight of the day: earned Stars, banked once per day */
+      meta.bank += bonus;
+      meta.lifetime += bonus;
     }
     if (!prev || score > prev.score)
       save.daily.results[key] = { score: score, wave: wave };
     persist();
+    return bonus;
   }
   function startLoop(){
     if (running) return;
@@ -3501,8 +3516,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       }
       if (mHit) missiles.splice(mi, 1);
     }
-    /* FUN PASS graze: near-miss inside GRAZE_R but outside the core = tick sound + spark + counter.
-       Feedback ONLY — graze never adds score, Stars or currency. */
+    /* FUN PASS graze: near-miss inside GRAZE_R but outside the core = tick sound + spark + counter
+       + 10 run score (spec 9.5 graze bonus). Graze never adds Stars or currency. */
     if (dying <= 0){
       for (var gi = ebullets.length - 1; gi >= 0; gi--){
         var gb = ebullets[gi];
@@ -3511,7 +3526,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
         var hitR2 = (gb.r + PLAYER_HITBOX_R) * (gb.r + PLAYER_HITBOX_R);
         var grzR2 = (gb.r + GRAZE_R) * (gb.r + GRAZE_R);
         if (gd2 > hitR2 && gd2 < grzR2){
-          gb.grazed = true; grazeCount++;
+          gb.grazed = true; grazeCount++; score += 10; /* FUN PASS 9.5: graze pays run SCORE (+10) for threading gaps — never Stars or currency */
           /* GHOST hull: grazing charges a phase shield — five near-misses bank one free hit */
           var gDef = activeShipDef(meta);
           if (gDef.grazeCharge && player){
@@ -4530,7 +4545,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     persist();
     recordScore();
     persist();
-    if (runMode === 'daily') recordDaily();
+    var dailyBonus = 0;
+    if (runMode === 'daily') dailyBonus = recordDaily();
     sfx(runMode === 'challenge' && score > challengeTarget ? 'win' : 'lose');
     var verdict = '';
     if (runMode === 'challenge'){
@@ -4540,7 +4556,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
           ? '<p>🤝 <b>Dead tie at ' + challengeTarget + '!</b></p>'
           : '<p>🎯 The challenge was <b>' + challengeTarget + '</b> — you finished ' + (challengeTarget - score) + ' short. Fly Again deals the same sky for another run at it.</p>';
     } else if (runMode === 'daily'){
-      verdict = '<p>🗓️ <b>Daily run complete!</b> Waves cleared: ' + Math.max(0, wave - 1) + ' · Daily streak: <b>' + save.daily.streak + '</b> 🔥</p>';
+      verdict = '<p>🗓️ <b>Daily run complete!</b> Waves cleared: ' + Math.max(0, wave - 1) + ' · Daily streak: <b>' + save.daily.streak + '</b> 🔥</p>' +
+        (dailyBonus > 0 ? '<p>☀️ <b>First flight of the day: +' + dailyBonus + ' Stars banked!</b></p>' : '');
     } else if (runMode === 'rush'){
       if (score > (save.rushBest || 0)) save.rushBest = score;
       persist();
@@ -4919,6 +4936,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       '<h2>✈️ Sky Strike</h2>' +
       (profileBadgeHTML() ? '<p class="profile-line">' + profileBadgeHTML() + '</p>' : '') +
       '<p>Best: <b>' + save.best + '</b> · Bank: <b>' + meta.bank + ' Stars</b> · Free to play</p>' +
+      '<p>☀️ <b>Today\'s Daily Sortie is ready</b> — one seeded sky for everyone. First Daily flight of the day banks +25 Stars.' + (save.daily.streak > 0 ? ' Daily streak: <b>' + save.daily.streak + '</b> 🔥' : '') + '</p>' +
       (noteHTML || '') +
       '<button type="button" class="btn primary start-big" id="startGateBtn">Start playing</button>' +
       '<details class="more-fold"><summary>More — top scores</summary>' + topScoresHTML() + '</details>';
