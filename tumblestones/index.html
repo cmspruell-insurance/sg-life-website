@@ -80,6 +80,7 @@
   @keyframes sparkFly{to{transform:translate(var(--dx),var(--dy)) scale(.35);opacity:0;}}
   }
   #msg{text-align:center;min-height:24px;font-size:15px;font-weight:700;color:var(--accent);margin:2px 0;}
+  #teachToast{position:absolute;left:50%;bottom:118px;transform:translateX(-50%);z-index:40;background:rgba(10,12,24,.92);color:#fff;font-size:16px;font-weight:800;padding:10px 18px;border-radius:999px;border:2px solid var(--accent);pointer-events:none;text-align:center;max-width:88%;box-shadow:0 6px 18px rgba(0,0,0,.4);}
   #tray{display:flex;gap:10px;justify-content:center;align-items:flex-start;margin:8px auto 4px;min-height:86px;}
   .piece{
     background:var(--panel);border:3px solid transparent;border-radius:14px;padding:8px;cursor:pointer;
@@ -386,19 +387,16 @@ body{background-image:radial-gradient(1100px 640px at 50% -12%,rgba(255,255,255,
   <div class="start-card">
     <div class="start-emoji">💎🪨💎</div>
     <h2>Tumble Stones</h2>
-    <p class="start-line">Free to play — drag pieces onto the board and fill a row or column to clear it. Tap a piece to spin it.</p>
+    <p class="start-line">Free to play — no timers, just stones.</p>
     <p class="start-line" id="dailyStartLine">🗓️ Today's Daily Board is ready — the same stones for everyone today.<span id="dailyStreakLine"></span></p>
     <button type="button" id="startBtn">Start playing</button>
     <details class="more-fold" style="margin-top:12px;text-align:left;">
-      <summary style="cursor:pointer;font-weight:700;text-align:center;padding:10px;">More — board size &amp; how it works</summary>
+      <summary style="cursor:pointer;font-weight:700;text-align:center;padding:10px;">More — board size</summary>
       <div class="mode-pick" role="group" aria-label="Board size">
         <button type="button" class="btn" id="modeClassicBtn">Classic 8×8</button>
         <button type="button" class="btn" id="modeGrandBtn">👑 Grand 10×10</button>
       </div>
       <p class="mode-desc" id="modeDesc"></p>
-      <p class="start-line">🖐️ Tap a piece to spin it 90°, then drag it (or tap the board) to place it.</p>
-      <p class="start-line">✨ Fill a whole row or column to clear it — clear 2 or 3 lines at once for combo points!</p>
-      <p class="start-line">💛 Every clear earns Glow that never goes away. Spend it on upgrades!</p>
     </details>
   </div>
 </div>
@@ -406,6 +404,7 @@ body{background-image:radial-gradient(1100px 640px at 50% -12%,rgba(255,255,255,
 
   <div id="board" aria-label="Game board"></div>
   <div id="msg" aria-live="polite"></div>
+  <div id="teachToast" hidden></div>
   <div id="tray" aria-label="Your pieces"></div>
 </main>
 
@@ -935,7 +934,7 @@ function shopItem(id){ for (var i=0;i<SHOP.length;i++) if (SHOP[i].id===id) retu
 /* ================= Meta (persistent bank & upgrades) ================= */
 function newMeta(){ return { bank:0, lifetime:0, owned:{}, undoTokens:0 }; }
 function loadSave(){
-  var fallback = { best:0, meta:newMeta(), lvl:1, stars:{}, daily:{ lastKey:null, streak:0, results:{} }, game:null, run:null, prefs:{ boardMode:'classic', theme:'default' } };
+  var fallback = { best:0, meta:newMeta(), lvl:1, stars:{}, daily:{ lastKey:null, streak:0, results:{} }, game:null, run:null, prefs:{ boardMode:'classic', theme:'default' }, taught:{} };
   try {
     var raw = null;
     if (typeof localStorage !== 'undefined') raw = localStorage.getItem(THEME.saveKey);
@@ -970,7 +969,8 @@ function loadSave(){
       if (data.prefs.boardMode === 'grand') prefs.boardMode = 'grand';
       if (typeof data.prefs.theme === 'string' && data.prefs.theme) prefs.theme = data.prefs.theme;
     }
-    return { best: data.best|0, meta: meta, lvl: Math.max(1, data.lvl|0), stars: stars, daily: daily, game: savedGame, run: run, prefs: prefs };
+    var taught = (data.taught && typeof data.taught === 'object') ? data.taught : {};
+    return { best: data.best|0, meta: meta, lvl: Math.max(1, data.lvl|0), stars: stars, daily: daily, game: savedGame, run: run, prefs: prefs, taught: taught };
   } catch(e){ return fallback; }
 }
 function persistSave(save){
@@ -1373,6 +1373,7 @@ function endRound(game){ game.pendingSecond = false; game.over = true; }
 /* ================= UI layer (browser only) ================= */
 if (typeof document !== 'undefined' && document.getElementById && document.getElementById('board')){
   var save = loadSave();
+  var taught = (save.taught && typeof save.taught === 'object') ? save.taught : {};
   var meta = save.meta;
   var prefs = save.prefs || { boardMode:'classic', theme:'default' };
   var rngForRun = Math.random;
@@ -1724,6 +1725,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function persist(){
     if (game.score > save.best) save.best = game.score;
     save.meta = meta;
+    save.taught = taught;
     save.prefs = prefs;
     /* Auto-save EVERYTHING as it changes: Glow bank, purchased pack credits,
        upgrade inventory and Circle Level progress live in save.meta / save.lvl
@@ -1744,6 +1746,31 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       }
     } catch(e){}
     persistSave(save);
+  }
+  /* ---- one-shot in-play teaching prompts (REPLACES start-screen instructions):
+     shown once per mechanic, at the moment it's first needed; dismissed by the
+     player's next correct action (or a ~4s backstop); taught flags persist in
+     the save (save.taught) so they never repeat. Non-blocking, one at a time. */
+  var teachEl = document.getElementById('teachToast');
+  var teachCurrent = null, teachTimer = null;
+  function teach(key, text){
+    if (!teachEl || taught[key] || teachCurrent) return;
+    if (window.__pcHold || gamePaused()) return;
+    teachCurrent = key;
+    teachEl.textContent = text;
+    teachEl.hidden = false;
+    clearTimeout(teachTimer);
+    teachTimer = setTimeout(function(){ dismissTeach(key); }, 4000);
+  }
+  function dismissTeach(key){
+    if (!key) return;
+    taught[key] = true;
+    if (teachCurrent === key){
+      teachCurrent = null;
+      clearTimeout(teachTimer);
+      if (teachEl) teachEl.hidden = true;
+    }
+    persist();
   }
   /* Safety net: any change not already persisted lands on page hide / close. */
   window.addEventListener('beforeunload', function(){ persist(); });
@@ -1875,9 +1902,17 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       b.className = 'piece' + (entry.used ? ' used' : '') + (selected === idx ? ' selected' : '') + (entry.piece.golden ? ' golden-piece' : '');
       b.style.gridTemplateColumns = 'repeat(' + entry.piece.shape.w + ', 17px)';
       b.innerHTML = pieceGridHTML(entry.piece, 17);
-      b.setAttribute('aria-label', entry.piece.bomb ? 'Bomb stone' : 'Piece ' + (idx + 1));
+      b.setAttribute('aria-label', entry.piece.bomb ? 'Bomb stone — blasts a 3 by 3 area clear' : entry.piece.golden ? 'Golden stone — clear a line through it for bonus Glow' : 'Piece ' + (idx + 1));
       b.addEventListener('pointerdown', function(ev){ onPiecePointerDown(ev, idx, b); });
       trayEl.appendChild(b);
+    });
+    /* Best-in-class special-piece clarity (2026-11-30 audit): a special is
+       only "instantly clear" if its first appearance teaches what it does,
+       in play, at the moment it lands in the tray — one-shot teach toasts. */
+    game.tray.forEach(function(entry){
+      if (entry.used) return;
+      if (entry.piece.bomb) teach('bomb', '💣 Bomb stone! Drop it on the board — it blasts a 3×3 area clear.');
+      else if (entry.piece.golden) teach('golden', '✨ Golden stone! Clear a line through it for +50 Glow per golden stone.');
     });
   }
   function renderAll(flashMap, fx){ renderHud(); renderBoard(flashMap, fx); if (game.goldenCells){ Object.keys(game.goldenCells).forEach(function(k){ var p = k.split(','); var el = boardEl.children[(+p[0]) * boardN() + (+p[1])]; if (el) el.classList.add('goldcell'); }); } renderTray(); renderShop(); }
@@ -1935,6 +1970,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var preGolden = {}; if (game.goldenCells) Object.keys(game.goldenCells).forEach(function(k){ preGolden[k] = true; });
     var res = place(game, meta, slot, r, c, rngForRun);
     if (!res.ok){ invalidFeedback(slot); say('That spot doesn’t fit — try another.'); return; }
+    dismissTeach('spin'); dismissTeach('drag');
     selected = -1;
     runLines += (res.lines || 0);
     sfx(res.lines >= 3 ? 'bigclear' : res.lines > 0 ? 'clear' : (res.bomb ? 'boom' : 'place'), res.lines || 0);
@@ -2051,6 +2087,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (entry.piece.bomb){ say('The bomb stone is round — no need to spin it.'); return; }
     entry.piece = { shape: rotateShape(entry.piece.shape), color: entry.piece.color, bomb: false, golden: !!entry.piece.golden };
     selected = idx;
+    dismissTeach('spin');
+    teach('drag', 'Drag a piece onto the board');
     sfx('spin');
     clearPreview(); renderTray(); spinFx(idx); persist();
   }
@@ -2076,10 +2114,12 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     else say('Nothing to reroll.');
   });
   document.getElementById('helpBtn').addEventListener('click', function(){
+    /* How to Play lives in the help panel (reachable from the pause menu) —
+       it no longer re-opens the start screen. */
     document.getElementById('shopPanel').hidden = true;
     document.getElementById('proPanel').hidden = true;
-    document.getElementById('helpPanel').hidden = true;
-    openHowTo();
+    var hp = document.getElementById('helpPanel');
+    hp.hidden = !hp.hidden;
   });
   /* ================= PASS 4: themes + Grand Board mode ================= */
   var THEME_LIST = [
@@ -2234,7 +2274,15 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     });
   }
   function renderProfileStats(){
-    document.getElementById('profileStats').innerHTML = '<b>Best score:</b> ' + save.best + ' · <b>Circle Level:</b> ' + levelInfo(meta.lifetime).level + '<br><b>Lifetime ' + THEME.currency + ':</b> ' + meta.lifetime + ' · <b>Bank:</b> ' + meta.bank + '<br><b>Daily streak:</b> ' + save.daily.streak + (save.daily.streak === 1 ? ' day' : ' days');
+    document.getElementById('profileStats').innerHTML = '<b>Best score:</b> ' + save.best + ' · <b>Circle Level:</b> ' + levelInfo(meta.lifetime).level + '<br><b>Lifetime ' + THEME.currency + ':</b> ' + meta.lifetime + ' · <b>Bank:</b> ' + meta.bank + '<br><b>Daily streak:</b> ' + save.daily.streak + (save.daily.streak === 1 ? ' day' : ' days') + '<br>' + starMapHTML();
+  }
+  /* Best-in-class map/star visibility (2026-11-30 audit): the per-level star
+     map in miniature — every level's best star rating, so progression is
+     visible in a session, not just the running total in the HUD chip. */
+  function starMapHTML(){
+    var keys = Object.keys(save.stars || {}).map(function(k){ return +k; }).filter(function(n){ return n > 0 && (save.stars[n]|0) > 0; }).sort(function(a, b){ return a - b; });
+    if (!keys.length) return '<b>Level stars:</b> none yet — beat a level goal to earn your first ★';
+    return '<b>Level stars:</b> ★ ' + totalStars(save.stars) + ' total · ' + keys.map(function(n){ return 'L' + n + ' ' + '★★★'.slice(0, save.stars[n]|0); }).join(' · ');
   }
   function hidePanels(except){
     ['helpPanel','shopPanel','proPanel','themePanel','sharePanel','profilePanel','soundPanel','boostPanel','boostSoonPanel','shortfallPanel'].forEach(function(id){
@@ -2999,6 +3047,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       else if (game.over) showGameOver();
     }
     else startRun('normal', newSeed());
+    teach('spin', 'Tap a piece to spin it');
   });
 }
 
