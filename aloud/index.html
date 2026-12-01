@@ -327,6 +327,12 @@ textarea.field{min-height:104px;resize:vertical}
 .mini-btn:disabled{opacity:.55;cursor:default}
 .scan-books-head{font-weight:800;font-size:.9rem;color:var(--muted);margin-bottom:6px}
 .progress{margin-top:10px;text-align:center;color:var(--muted);font-size:.95rem;font-weight:700}
+.voice-test-note{text-align:center;color:var(--brown);font-weight:700;font-size:.92rem;min-height:1.3em;margin-top:8px}
+.libpromo{margin-top:26px;background:var(--amber-soft,#FBF3DF);border:2px solid #EBCB7A;border-radius:20px;padding:18px 20px;text-align:center}
+.libpromo-big{font-size:1.3rem;font-weight:900;color:var(--brown);margin-bottom:.35em}
+.libpromo p{margin:.2em auto .8em;max-width:56ch}
+.lib-sell{text-align:center;max-width:60ch;margin:.2em auto .8em}
+.lib-result{text-align:center;color:var(--brown);font-weight:800;min-height:1.3em;margin:.4em 0}
 @media (max-width:640px){.bookframe{padding:22px 18px}.pages{font-size:1.08rem}}
 </style>
 
@@ -348,16 +354,24 @@ textarea.field{min-height:104px;resize:vertical}
       <p class="kids-note"><b>A note for grown-ups, plainly:</b> the Kids Shelf is classics and openly licensed books. Newer picture books from the store aren&rsquo;t in the free library — those are the publisher&rsquo;s to sell — but any book you own can be page-scanned and read aloud, and picture books are perfect for it: short books, few pages, one quick bedtime scan. Scan a kids&rsquo; cover above and Aloud checks the Kids Shelf first.</p>
       <p class="kids-note">More free kids&rsquo; books, openly licensed for anyone to read: <a href="https://open.storyweaver.org.in/" target="_blank" rel="noopener">StoryWeaver by Pratham Books</a> — thousands of open storybooks in many languages — plus the African Storybook and Book Dash collections, and the Global Digital Library. Those libraries live on their own sites; Aloud links you there rather than copying their books.</p>
     
+      <div class="libpromo">
+        <div class="libpromo-big">📚 &hellip;and a whole library: 9,314 free books</div>
+        <p>The Kids Shelf is just the front door. Behind it sit <b>9,314 free books</b> from Project Gutenberg — <i>Alice&rsquo;s Adventures in Wonderland</i>, <i>Peter Pan</i>, <i>Treasure Island</i>, <i>Little Women</i>, <i>A Christmas Carol</i>, <i>Winnie-the-Pooh</i>, <i>The Secret Garden</i>, <i>Anne of Green Gables</i> and thousands more of the most-loved books ever written. Search by title or author, tap <b>Read to me</b>, and Aloud reads the whole book out loud.</p>
+        <a class="btn small" href="#library">Browse the Big Library ↓</a>
+      </div>
+
       <div class="library" id="library">
-        <h4>📚 The Big Kids Library</h4>
+        <h4>📚 The Big Library — 9,314 free books</h4>
         <p class="lib-count" id="libCount">Opening the library&hellip;</p>
-        <input class="field lib-search" id="libSearch" type="search" placeholder="🔍 Search by title or author&hellip;" aria-label="Search the Kids Library">
+        <p class="lib-sell">Thousands of the most-loved books ever written — <i>Alice&rsquo;s Adventures in Wonderland</i>, <i>Peter Pan</i>, <i>Treasure Island</i>, <i>Little Women</i>, <i>A Christmas Carol</i>, <i>The Jungle Book</i>, <i>Black Beauty</i>, <i>Heidi</i> — every one free, every one read aloud. Type a title or an author and start listening.</p>
+        <input class="field lib-search" id="libSearch" type="search" placeholder="🔍 Search 9,314 books — title or author&hellip;" aria-label="Search the Kids Library">
         <div class="lib-chips" role="group" aria-label="Filter by age band">
           <button type="button" class="lchip on" data-band="0">All ages</button>
           <button type="button" class="lchip" data-band="1">🐣 About 4&ndash;7</button>
           <button type="button" class="lchip" data-band="2">🦊 About 6&ndash;9</button>
           <button type="button" class="lchip" data-band="3">🦉 About 8&ndash;12</button>
         </div>
+        <p class="lib-result" id="libResult" role="status"></p>
         <div class="shelf" id="libShelf"></div>
         <p class="lib-empty" id="libEmpty" hidden>No stories match that search &mdash; try another title or author.</p>
         <button type="button" class="btn small ghost" id="libMore" hidden>Show more stories</button>
@@ -466,7 +480,9 @@ textarea.field{min-height:104px;resize:vertical}
         <div class="ctl"><label for="voiceSel">Voice</label><select id="voiceSel"></select></div>
         <div class="ctl grow"><label for="rateRange">Speed — <span id="rateVal">1.00×</span></label><input type="range" id="rateRange" min="0.5" max="3" step="0.05" value="1"></div>
         <div class="ctl"><label for="timerSel">🌙 Sleepy-time timer</label><select id="timerSel"><option value="0">Off</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option></select><span class="timer-left" id="timerLeft"></span></div>
+        <div class="ctl"><label for="voiceTestBtn">Voice check</label><button id="voiceTestBtn" class="btn small" type="button">🔊 Test the voice</button></div>
       </div>
+      <div class="voice-test-note" id="voiceTestNote" role="status"></div>
       <div class="progress" id="progress">Pick a book above, then press play.</div>
     </div>
 
@@ -714,7 +730,7 @@ function splitSentences(text) {
 var S = {
   book: null, model: [], sents: [], spans: [],
   idx: 0, playing: false, paused: false, gen: 0,
-  voice: null, voicesList: [], rate: 1, view: null,
+  voice: null, voiceName: null, voicesList: [], rate: 1, view: null,
   timer: { endAt: 0, int: null }
 };
 var synth = window.speechSynthesis || null;
@@ -845,45 +861,150 @@ function updateProgress() {
   if (S.book.kind === "scanned" && cur) pageNote = " · 📖 Page " + (cur.sec + 1) + " of " + S.book.sections.length + " — follow along in your copy";
   el.textContent = S.book.title + " — sentence " + (S.idx + 1) + " of " + S.sents.length + (cur ? " · " + S.book.sections[cur.sec].heading : "") + pageNote;
 }
+
+/* ================= Speech engine v2 — built for the ways iOS stays silent =================
+   The old engine trusted speak(): hand over an utterance and assume sound.
+   On iPhones — Safari and in-app browsers alike — that trust is misplaced:
+   · An utterance can be silently dropped: accepted, then no start event, no
+     error, no end event. The old page sat on "playing" forever, mute.
+   · A voice object captured from an earlier getVoices() list can go stale
+     when iOS swaps the list (voiceschanged) — speaking with it fails silently.
+   · A speak() issued while a cancel() is still flushing gets swallowed by
+     that pending cancel.
+   · A paused utterance can be lost by the system; resume() then "plays" an
+     empty queue forever.
+   · Very long sentences (classic books are full of them) hit iOS's
+     long-utterance truncation.
+   This engine verifies instead of trusting: every utterance must prove it
+   started (onstart watchdog), stalls are watched for and recovered, the
+   voice is re-resolved fresh from the live list at every speak, sentences
+   are fed in clause-sized chunks, and if the device truly has no working
+   voice the reader says so on screen instead of going quiet. */
+var ENG = {
+  chunks: [], ci: 0,          /* clause-sized chunks of the current sentence */
+  startTimer: null,           /* onstart watchdog */
+  stallTimer: null,           /* periodic stall watchdog */
+  retries: 0,                 /* recovery attempts for the current chunk */
+  awaitingStart: false,       /* an utterance is requested but not yet started */
+  userPaused: false
+};
+function clearStartTimer() { if (ENG.startTimer) { clearTimeout(ENG.startTimer); ENG.startTimer = null; } }
+function chunkSentence(text) {
+  var MAX = 170, out = [], rest = String(text || "").trim();
+  while (rest.length > MAX) {
+    var cut = -1, head = rest.slice(0, MAX);
+    var marks = ["; ", ": ", ", ", " — ", " – "];
+    for (var m = 0; m < marks.length; m++) {
+      var p = head.lastIndexOf(marks[m]);
+      if (p > cut) cut = p + marks[m].length - 1;
+    }
+    if (cut < 60) { var sp = head.lastIndexOf(" "); cut = sp > 40 ? sp : MAX; }
+    out.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  if (rest) out.push(rest);
+  return out.length ? out : [String(text || "")];
+}
+function waitForIdle(done) {
+  var tries = 0;
+  (function poll() {
+    var busy = false;
+    try { busy = !!(synth.speaking || synth.pending); } catch (e) {}
+    if (!busy || tries++ > 12) { done(); return; }
+    setTimeout(poll, 50);
+  })();
+}
+function voiceFailed() {
+  S.playing = false; S.paused = false; S.gen++;
+  ENG.awaitingStart = false; clearStartTimer();
+  if (synth) { try { synth.cancel(); } catch (e) {} }
+  var b = $("playBtn"); if (b) b.textContent = "▶";
+  $("progress").textContent = "Your device isn't giving Aloud a voice right now, so it can't read out loud. Check the volume and the silent switch, then tap play once more — if it still won't read, open this page in Safari or Chrome and tap play there.";
+}
+function recoverChunk(gen) {
+  if (!S.playing || gen !== S.gen) return;
+  if (ENG.retries >= 2) { voiceFailed(); return; }
+  ENG.retries++;
+  ENG.awaitingStart = true; /* a fresh utterance is on its way — stall watch stands down */
+  clearStartTimer();
+  try { synth.cancel(); } catch (e) {}
+  waitForIdle(function () { if (S.playing && gen === S.gen) speakChunk(); });
+}
+function speakChunk() {
+  if (!synth || !S.playing) return;
+  var chunk = ENG.chunks[ENG.ci];
+  if (chunk == null) { advance(); return; }
+  var gen = S.gen;
+  var u = new SpeechSynthesisUtterance(chunk);
+  var v = resolveVoice(); /* fresh object from the live list — never a cached one */
+  if (v) { try { u.voice = v; } catch (e) {} u.lang = v.lang || "en-US"; }
+  else u.lang = "en-US";
+  u.rate = S.rate;
+  ENG.awaitingStart = true;
+  u.onstart = function () {
+    if (gen !== S.gen) return;
+    ENG.awaitingStart = false; ENG.retries = 0;
+    clearStartTimer();
+  };
+  u.onend = function () {
+    if (gen !== S.gen || !S.playing) return;
+    ENG.awaitingStart = false; clearStartTimer();
+    ENG.ci++;
+    if (ENG.ci < ENG.chunks.length) speakChunk(); else advance();
+  };
+  u.onerror = function (e) {
+    if (gen !== S.gen) return;
+    if (e.error === "canceled" || e.error === "interrupted") return; /* our own cancel */
+    if (!S.playing) return;
+    if (e.error === "not-allowed" || e.error === "synthesis-unavailable" || e.error === "audio-busy" || e.error === "language-unavailable" || e.error === "voice-unavailable") { voiceFailed(); return; }
+    ENG.awaitingStart = false; clearStartTimer();
+    recoverChunk(gen);
+  };
+  try { synth.resume(); } catch (e) {} /* un-stick an iOS queue left paused */
+  try { synth.speak(u); } catch (e) { recoverChunk(gen); return; }
+  /* The start watchdog: if iOS swallowed this utterance whole — no start,
+     no error — notice within a breath and recover instead of sitting mute. */
+  clearStartTimer();
+  ENG.startTimer = setTimeout(function () {
+    if (gen !== S.gen || !S.playing || !ENG.awaitingStart) return;
+    recoverChunk(gen);
+  }, 1200);
+}
+function startStallWatch() {
+  if (ENG.stallTimer) return;
+  ENG.stallTimer = setInterval(function () {
+    if (!S.playing) { clearInterval(ENG.stallTimer); ENG.stallTimer = null; return; }
+    if (S.paused || ENG.awaitingStart) return;
+    var active = false, isPaused = false;
+    try { active = !!(synth.speaking || synth.pending); isPaused = !!synth.paused; } catch (e) {}
+    if (isPaused && !ENG.userPaused) { try { synth.resume(); } catch (e) {} return; }
+    if (!active) {
+      /* The queue is empty but the book isn't finished: the last utterance
+         ended without its end event (another silent drop). Move on. */
+      ENG.ci++;
+      if (ENG.ci < ENG.chunks.length) speakChunk(); else advance();
+    }
+  }, 1500);
+}
 function speakCurrent() {
   if (!synth || !S.sents.length) return;
   S.gen++;
   var gen = S.gen;
-  var u = new SpeechSynthesisUtterance(S.sents[S.idx].text);
-  if (S.voice) u.voice = S.voice;
-  u.lang = (S.voice && S.voice.lang) || "en-US";
-  u.rate = S.rate;
-  u.onend = function () { if (S.playing && gen === S.gen) advance(); };
-  u.onerror = function (e) {
-    if (e.error === "canceled" || e.error === "interrupted") return;
-    if (e.error === "not-allowed" || e.error === "synthesis-unavailable" || e.error === "audio-busy" || e.error === "language-unavailable" || e.error === "voice-unavailable") {
-      /* Fatal on this device — stop and say so plainly instead of silently flipping pages. */
-      S.playing = false; S.paused = false; S.gen++;
-      var b = $("playBtn"); if (b) b.textContent = "▶";
-      $("progress").textContent = "Your phone's voice couldn't start reading just now. Try tapping play once more — if it still won't read, open this page in Safari or Chrome and tap play there.";
-      return;
-    }
-    if (S.playing && gen === S.gen) advance();
-  };
+  ENG.chunks = chunkSentence(S.sents[S.idx].text);
+  ENG.ci = 0; ENG.retries = 0;
   markHL(true); updateProgress(); savePos();
-  /* iOS Safari silently drops an utterance that is spoken in the same tick as a
-     cancel() — the pending cancel kills it, no sound, no error. So: when the
-     queue is idle (the normal Play tap and sentence-to-sentence chaining), speak
-     immediately with NO cancel first — this also keeps the first speak inside
-     the tap gesture, which iOS requires. Only cancel when something really is
-     queued, and then let the cancel flush before speaking (speech is already
-     unlocked by then, so the short delay is safe). */
-  if (synth.speaking || synth.pending) {
-    synth.cancel();
-    setTimeout(function () {
-      if (!S.playing || gen !== S.gen) return;
-      try { synth.resume(); } catch (e) {}
-      synth.speak(u);
-    }, 60);
-  } else {
-    try { synth.resume(); } catch (e) {} /* un-stick an iOS queue left paused */
-    synth.speak(u);
-  }
+  var busy = false;
+  try { busy = !!(synth.speaking || synth.pending); } catch (e) {}
+  if (busy) {
+    /* Restarting mid-stream (jump / voice / speed change): cancel first and
+       wait until the cancel has truly flushed — speaking into a pending
+       cancel is how iOS swallows utterances. Speech is already unlocked by
+       the earlier Play tap, so this short wait is safe. A fresh Play tap
+       takes the idle path and speaks immediately, inside the gesture. */
+    ENG.awaitingStart = true;
+    try { synth.cancel(); } catch (e) {}
+    waitForIdle(function () { if (S.playing && gen === S.gen) speakChunk(); });
+  } else speakChunk();
 }
 function advance() {
   if (S.idx < S.sents.length - 1) { S.idx++; speakCurrent(); }
@@ -898,21 +1019,30 @@ function playReading() {
   if (!S.book) { $("progress").textContent = "Pick a book from the shelf first — or scan a cover, scan pages, add a file, or paste your own text."; return; }
   if (!synth) { $("progress").textContent = "This browser doesn't offer read-aloud voices — try Chrome, Edge, or Safari."; return; }
   loadVoices(); /* warm the voice list inside the tap — iOS often has none ready at page load */
-  S.playing = true;
+  S.playing = true; ENG.userPaused = false;
   $("playBtn").textContent = "⏸";
+  startStallWatch();
   if (S.paused) {
     /* Resume the paused utterance where it left off (iOS pattern: resume(),
-       never cancel + re-speak). If the queue lost it, start the sentence fresh. */
+       never cancel + re-speak). But iOS can lose the paused utterance
+       entirely, leaving resume() playing an empty queue — verify something
+       is actually speaking, and if not, start the sentence fresh. */
     S.paused = false;
-    var held = false;
-    try { held = !!synth.paused; } catch (e) {}
+    var gen = S.gen;
     try { synth.resume(); } catch (e) {}
-    if (!held && !synth.speaking && !synth.pending) speakCurrent();
+    setTimeout(function () {
+      if (!S.playing || S.paused || gen !== S.gen) return;
+      var active = false;
+      try { active = !!(synth.speaking || synth.pending); } catch (e) {}
+      if (!active) speakCurrent();
+    }, 450);
     return;
   }
   speakCurrent();
 }
 function pauseReading() {
+  ENG.userPaused = true;
+  ENG.awaitingStart = false; clearStartTimer();
   S.playing = false; S.paused = true;
   if (synth) { try { synth.pause(); } catch (e) {} }
   $("playBtn").textContent = "▶";
@@ -920,10 +1050,16 @@ function pauseReading() {
 }
 function stopReading() {
   S.playing = false; S.paused = false; S.gen++;
-  if (synth) synth.cancel();
+  ENG.awaitingStart = false; ENG.userPaused = false; clearStartTimer();
+  if (synth) { try { synth.cancel(); } catch (e) {} }
   var b = $("playBtn"); if (b) b.textContent = "▶";
 }
 $("playBtn").addEventListener("click", function () { S.playing ? pauseReading() : playReading(); });
+/* iOS pauses synthesis when the page is backgrounded; on return, nudge it —
+   the stall watch then verifies speech really came back. */
+document.addEventListener("visibilitychange", function () {
+  if (!document.hidden && S.playing && !S.paused && synth) { try { synth.resume(); } catch (e) {} }
+});
 
 function sectionStart(si) {
   for (var i = 0; i < S.sents.length; i++) { if (S.sents[i].sec === si) return i; }
@@ -952,12 +1088,30 @@ $("nextSec").addEventListener("click", function () {
 });
 $("secSelect").addEventListener("change", function () { jumpTo(sectionStart(+this.value)); });
 
-/* ================= Voices ================= */
+/* ================= Voices =================
+   The chosen voice is stored by NAME, never as an object: iOS replaces its
+   voice objects whenever the list changes, and speaking with a stale object
+   is a known silent failure. resolveVoice() picks a fresh object from the
+   live list at the moment of speaking. */
+function resolveVoice() {
+  if (!synth) return null;
+  var vs = [];
+  try { vs = synth.getVoices() || []; } catch (e) {}
+  if (!vs.length) return null;
+  if (S.voiceName) {
+    for (var i = 0; i < vs.length; i++) if (vs[i].name === S.voiceName) return vs[i];
+  }
+  var pick = null;
+  vs.forEach(function (v) { if (v.default) pick = v; });
+  if (!pick) vs.forEach(function (v) { if (/^en/i.test(v.lang || "") && v.localService) pick = v; });
+  if (!pick) vs.forEach(function (v) { if (/^en/i.test(v.lang || "")) pick = v; });
+  return pick || vs[0];
+}
 function loadVoices() {
   if (!synth) return;
   var vs = synth.getVoices();
   var sel = $("voiceSel");
-  var prevName = S.voice ? S.voice.name : (sel.value ? (S.voicesList[+sel.value] || {}).name : null);
+  var prevName = S.voiceName || (sel.value ? (S.voicesList[+sel.value] || {}).name : null);
   S.voicesList = vs.slice().sort(function (a, b) {
     var ae = /^en/i.test(a.lang || "") ? 0 : 1, be = /^en/i.test(b.lang || "") ? 0 : 1;
     return ae - be || a.name.localeCompare(b.name);
@@ -984,6 +1138,7 @@ function loadVoices() {
   S.voicesList.forEach(function (v, i) { if (prevName && v.name === prevName) pick = i; });
   sel.value = pick;
   S.voice = S.voicesList[pick];
+  S.voiceName = S.voice ? S.voice.name : null;
 }
 if (synth) { loadVoices(); if ("onvoiceschanged" in synth) synth.onvoiceschanged = loadVoices; }
 /* iOS frequently returns an empty voice list until the first user touch —
@@ -999,8 +1154,33 @@ if (synth) {
 }
 $("voiceSel").addEventListener("change", function () {
   S.voice = S.voicesList[+this.value] || null;
+  S.voiceName = S.voice ? S.voice.name : null;
   if (S.playing) speakCurrent();
 });
+
+/* ================= Test the voice =================
+   The first speak on iOS must happen inside a deliberate tap — this button
+   is that tap. It also proves, out loud, whether the device will speak at
+   all, and says plainly what to check when it won't. */
+function testVoice() {
+  var note = $("voiceTestNote");
+  if (!synth) { note.textContent = "This browser doesn't offer read-aloud voices — try opening this page in Safari or Chrome."; return; }
+  if (S.playing) { note.textContent = "🔊 It's already reading — that's the voice, working."; return; }
+  loadVoices();
+  var u = new SpeechSynthesisUtterance("Hello! Aloud is ready to read to you.");
+  var v = resolveVoice();
+  if (v) { try { u.voice = v; } catch (e) {} u.lang = v.lang || "en-US"; }
+  u.rate = 1;
+  var started = false;
+  u.onstart = function () { started = true; note.textContent = "🔊 That's the voice — it works! Pick a story and press play."; };
+  u.onerror = function () { if (!started) note.textContent = "The voice didn't start. Check the volume and the silent switch, then tap once more."; };
+  try { synth.resume(); } catch (e) {}
+  try { synth.speak(u); } catch (e) { note.textContent = "The voice didn't start. Check the volume and the silent switch, then tap once more."; return; }
+  setTimeout(function () {
+    if (!started) note.textContent = "No sound yet — check the volume and the silent switch on the side of the phone, then tap once more. If it still won't speak, open this page in Safari and try there.";
+  }, 1500);
+}
+$("voiceTestBtn").addEventListener("click", testVoice);
 
 /* ================= Speed (0.5×–3×) ================= */
 $("rateRange").addEventListener("input", function () {
@@ -1749,14 +1929,27 @@ var LIB_BAND_LABEL = { 1: "About ages 4\u20137 \u00b7 read-to-me", 2: "About age
 var LIB_BAND_EMOJI = { 1: "\ud83d\udc23", 2: "\ud83e\udd8a", 3: "\ud83e\udd89" };
 var libData = null, libLoading = false, libBand = 0, libQuery = "", libShown = 0;
 var LIB_PAGE = 24;
+function libRank(row, q) {
+  var t = row._t || row[1].toLowerCase();
+  var toks = q.split(/\s+/), any = false, all = true;
+  for (var i = 0; i < toks.length; i++) {
+    if (t.indexOf(toks[i]) !== -1) any = true; else all = false;
+  }
+  return all ? 0 : (any ? 1 : 2);
+}
 function libFiltered() {
   if (!libData) return [];
   var q = libQuery.trim().toLowerCase();
-  return libData.filter(function (row) {
+  var toks = q ? q.split(/\s+/) : [];
+  var rows = libData.filter(function (row) {
     if (libBand && row[3] !== libBand) return false;
-    if (q && (row[1] + " " + row[2]).toLowerCase().indexOf(q) === -1) return false;
+    if (!toks.length) return true;
+    var s = row._s || (row[1] + " " + row[2]).toLowerCase();
+    for (var i = 0; i < toks.length; i++) if (s.indexOf(toks[i]) === -1) return false;
     return true;
   });
+  if (q) rows.sort(function (a, b) { var d = libRank(a, q) - libRank(b, q); return d || a[1].length - b[1].length; });
+  return rows;
 }
 function makeLibCard(row) {
   var def = { id: "kids-lib-" + row[0], pg: row[0], title: row[1], author: row[2], band: LIB_BAND_LABEL[row[3]] };
@@ -1778,6 +1971,10 @@ function renderLib() {
   var shelf = $("libShelf");
   if (!shelf || !libData) return;
   var rows = libFiltered();
+  var resEl = $("libResult");
+  if (resEl) {
+    resEl.textContent = libQuery.trim() && rows.length ? rows.length.toLocaleString("en-US") + (rows.length === 1 ? " book matches \u201C" : " books match \u201C") + libQuery.trim() + "\u201D \u2014 tap Read to me on any of them." : "";
+  }
   shelf.innerHTML = "";
   var n = Math.min(libShown, rows.length);
   for (var i = 0; i < n; i++) shelf.appendChild(makeLibCard(rows[i]));
@@ -1790,7 +1987,8 @@ function loadLibCatalog() {
   libLoading = true;
   fetch("kids-catalog.json").then(function (r) { return r.json(); }).then(function (data) {
     libData = data; libLoading = false; libShown = LIB_PAGE;
-    $("libCount").textContent = data.length.toLocaleString("en-US") + " free stories in the Big Kids Library \u2014 every one a public-domain classic from Project Gutenberg.";
+    libData.forEach(function (row) { row._s = (row[1] + " " + row[2]).toLowerCase(); row._t = row[1].toLowerCase(); });
+    $("libCount").textContent = data.length.toLocaleString("en-US") + " free books in the Big Library \u2014 every one a public-domain classic from Project Gutenberg, and every one read aloud.";
     renderLib();
   }).catch(function () {
     libLoading = false;
@@ -1809,7 +2007,7 @@ function loadLibCatalog() {
     });
   });
   var search = $("libSearch");
-  if (search) search.addEventListener("input", function () { libQuery = search.value; libShown = LIB_PAGE; loadLibCatalog(); renderLib(); });
+  if (search) { var libDeb = null; search.addEventListener("input", function () { var val = search.value; clearTimeout(libDeb); libDeb = setTimeout(function () { libQuery = val; libShown = LIB_PAGE; loadLibCatalog(); renderLib(); }, 130); }); }
   var more = $("libMore");
   if (more) more.addEventListener("click", function () { libShown += LIB_PAGE; renderLib(); });
   document.querySelectorAll("[data-band-link]").forEach(function (a) {
