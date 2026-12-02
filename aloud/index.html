@@ -1199,11 +1199,53 @@ function chunksFor(i) {
   if (S.allChunks && S.allChunks[i]) return S.allChunks[i];
   return buildChunksFor(i);
 }
-/* The voice for one attempt, resolved FRESH from the live list at the
-   moment of speaking — voice objects are never cached across speaks,
-   because iOS replaces them when its list changes (voiceschanged) and a
-   stale object fails silently. Returns null for "no voice object —
-   system default", which is the safest way to speak on iOS. */
+/* ================= The ladder (v11 Siri spec) =================
+   Every utterance climbs the same short ladder of TOP-TIER voices,
+   built fresh from the live list at the moment of speaking (iOS
+   replaces voice objects when its list changes; stale objects fail
+   silently):
+     rung 0 - the chunk's own voice: Her for narration and women's
+              dialogue, Him for men's dialogue (the v7 role locks);
+     rung 1 - the OTHER app voice (Him for a Her chunk, Her for a
+              Him chunk);
+     rung 2 - the best remaining Premium/Enhanced voice.
+   Then STOP: the failure note, in silence. The old ladder's last
+   rungs - the compact system default, and speaking with no voice
+   object at all (which IS the system default) - are gone, by
+   Christopher's direction: "get rid of any robot sounding voices."
+   The reliability trade is real and accepted: a top-tier voice that
+   will not start now ends the book with the failure note instead of
+   finishing it in a robot voice. */
+function buildLadder(vsIn) {
+  var vs = vsIn;
+  if (!vs) { vs = []; try { vs = synth ? (synth.getVoices() || []) : []; } catch (e) {} }
+  var tops = topVoices(vs);
+  if (!tops.length) return [];
+  var role = null, other = null;
+  if (STORY_ON && ENG.chunkRole === "F") { role = ENG.sessionVoiceF; other = ENG.sessionVoiceM; }
+  else if (STORY_ON && ENG.chunkRole === "M") { role = ENG.sessionVoiceM; other = ENG.sessionVoiceF; }
+  else other = ENG.sessionVoiceM;
+  var primary = role || ENG.sessionVoice || tops[0];
+  if (other && primary && other.voiceURI === primary.voiceURI) other = null;
+  var out = [];
+  function push(v) { if (v && !out.some(function (o) { return o.voiceURI === v.voiceURI; })) out.push(v); }
+  push(primary); push(other);
+  var rest = tops.filter(function (v) { return !out.some(function (o) { return o.voiceURI === v.voiceURI; }); });
+  /* Rung 2 is the best remaining Premium/Enhanced (curated name order
+     breaks ties); a leftover Siri voice (e.g. the unmapped Voice 5)
+     serves only when no Premium/Enhanced voice remains. */
+  var rankOf = function (v) {
+    var all = CURATED_WOMEN.concat(CURATED_MEN), idx = all.indexOf(voiceBaseName(v));
+    return idx < 0 ? 99 : idx;
+  };
+  var pe = rest.filter(function (v) { return !isSiriVoice(v); });
+  pe.sort(function (a, b) {
+    var ta = /premium/i.test(a.name) ? 0 : 1, tb = /premium/i.test(b.name) ? 0 : 1;
+    return ta - tb || rankOf(a) - rankOf(b) || a.name.localeCompare(b.name);
+  });
+  if (pe.length) push(pe[0]); else if (rest.length) push(rest[0]);
+  return out.slice(0, 3);
+}
 function voiceForAttempt(attempt) {
   if (!synth) return null;
   var vs = [];
@@ -1211,53 +1253,11 @@ function voiceForAttempt(attempt) {
   if (!vs.length) return null;
   if (ENG.previewURI) {
     for (var p = 0; p < vs.length; p++) if (vs[p].voiceURI === ENG.previewURI) return vs[p];
+    return null;
   }
-  /* v6 session lock: during book playback the voice was resolved ONCE
-     when Play was pressed (resolveSessionVoice) — every utterance of
-     the book uses that same voice object (re-matched fresh from the
-     live list by URI, then by name). No per-sentence re-picking: that
-     is how a book used to wander between different robot voices. A
-     null session voice means the lock is the system default itself. */
-  if (ENG.sessionResolved && !ENG.testing) {
-    /* v7 story voices: a dialogue chunk speaks in its role's locked
-       voice — resolved once at Play alongside the narration lock and
-       re-matched fresh from the live list exactly like it. A role
-       whose voice already failed back to the system default returns
-       null (lang-only); a role with no voice at all falls through to
-       the narration lock. Novelty voices can never appear here: the
-       role voices come only from the curated human groups. */
-    if (STORY_ON && (ENG.chunkRole === "F" || ENG.chunkRole === "M")) {
-      var isF = ENG.chunkRole === "F";
-      if (isF ? ENG.roleOffF : ENG.roleOffM) return null;
-      var rv = isF ? ENG.sessionVoiceF : ENG.sessionVoiceM;
-      if (rv) {
-        for (var r = 0; r < vs.length; r++) if (vs[r].voiceURI === rv.voiceURI) return vs[r];
-        for (var r2 = 0; r2 < vs.length; r2++) if (vs[r2].name === rv.name && vs[r2].lang === rv.lang) return vs[r2];
-        return rv;
-      }
-    }
-    if (!ENG.sessionVoice) return null;
-    for (var s = 0; s < vs.length; s++) if (vs[s].voiceURI === ENG.sessionVoice.voiceURI) return vs[s];
-    for (var s2 = 0; s2 < vs.length; s2++) if (vs[s2].name === ENG.sessionVoice.name && vs[s2].lang === ENG.sessionVoice.lang) return vs[s2];
-    return ENG.sessionVoice;
-  }
-  if (attempt === 1) {
-    var enLocal = null, enAny = null;
-    for (var i = 0; i < vs.length; i++) {
-      var v = vs[i];
-      if (isNoveltyVoice(v)) continue;
-      if (/^en([-_]|$)/i.test(v.lang || "")) { if (v.localService && !enLocal) enLocal = v; if (!enAny) enAny = v; }
-    }
-    return enLocal || enAny || null;
-  }
-  if (attempt === 0 && (S.voiceURI || S.voiceName)) {
-    /* A saved pick that has since been filtered out as a novelty voice
-       no longer matches — the chain falls through to the calm default
-       instead of resurrecting a robot voice. */
-    for (var j = 0; j < vs.length; j++) if (S.voiceURI && vs[j].voiceURI === S.voiceURI && !isNoveltyVoice(vs[j])) return vs[j];
-    for (var k = 0; k < vs.length; k++) if (vs[k].name === S.voiceName && !isNoveltyVoice(vs[k])) return vs[k];
-  }
-  return null;
+  var lad = buildLadder(vs);
+  if (!lad.length) return null;
+  return lad[Math.min(attempt, lad.length - 1)];
 }
 /* fireUtterance(text, gen, hooks) — the ONE way anything gets spoken.
    hooks: onStart(), onDone(), onFail(err). Speaks immediately (callers
@@ -1267,28 +1267,35 @@ function voiceForAttempt(attempt) {
 function fireUtterance(text, gen, hooks) {
   if (!synth) { hooks.onFail && hooks.onFail("no-synth"); return; }
   clearStartTimer();
+  /* v11 Siri spec gate: outside a Hear-it preview, NOTHING speaks
+     without a top-tier voice. An empty ladder fails here, before any
+     utterance exists — the compact system default is never a
+     fallback, not even by omission (an utterance with no voice set
+     IS the system default). */
+  if (!ENG.previewURI) {
+    if (!ENG.sessionResolved) resolveSessionVoice();
+    ENG.ladderLen = buildLadder().length;
+    if (!ENG.ladderLen) { hooks.onFail && hooks.onFail("no-top-tier-voice"); return; }
+  } else {
+    ENG.ladderLen = 3; /* a Hear-it preview retries its own voice, like the old ladder's depth */
+  }
   var u = new SpeechSynthesisUtterance(text);
   u.lang = "en-US"; u.rate = S.rate; u.pitch = 1; u.volume = 1;
   var v = voiceForAttempt(ENG.attempt);
-  if (v) { try { u.voice = v; if (v.lang) u.lang = v.lang; } catch (e) {} }
+  if (!v) { hooks.onFail && hooks.onFail("no-voice"); return; }
+  try { u.voice = v; if (v.lang) u.lang = v.lang; } catch (e) {}
   var voiceLabel = v ? v.name + " (" + (v.lang || "en-US") + ")" : "device default voice";
   var startedFired = false;
   ENG.started = false;
   function retryOrFail(err) {
     if (gen !== S.gen) return;
-    if (err === "not-allowed" || ENG.attempt >= 2) { hooks.onFail && hooks.onFail(err); return; }
+    if (err === "not-allowed" || ENG.attempt >= (ENG.ladderLen || 1) - 1) { hooks.onFail && hooks.onFail(err); return; }
     ENG.attempt++;
-    /* Session-lock rule: attempts 0→1 retry the SAME locked voice (one
-       cancel-and-retry is iOS's usual recovery). If it still can't
-       start, the last resort is the system default — locked for the
-       rest of the book, never a hop to some other named voice. v7: the
-       same rule applies per story-voice role — a failed role locks to
-       the system default for that role only. */
-    if (ENG.attempt === 2 && ENG.sessionResolved) {
-      if (ENG.chunkRole === "F") ENG.roleOffF = true;
-      else if (ENG.chunkRole === "M") ENG.roleOffM = true;
-      else if (ENG.sessionVoice) ENG.sessionVoice = null;
-    }
+    /* Ladder rule (v11 Siri spec): each retry steps to the NEXT
+       top-tier voice — the other app voice, then the best remaining
+       Premium/Enhanced — with the usual cancel-and-retry between
+       rungs. When the ladder runs out, onFail ends the book with
+       the failure note. There is no rung below the ladder. */
     try { synth.cancel(); } catch (e) {}
     setTimeout(function () {
       if (gen !== S.gen) return;
@@ -1343,7 +1350,13 @@ function voiceFailed() {
   clearStartTimer(); stopNudge();
   if (synth) { try { synth.cancel(); } catch (e) {} }
   setPlayIcon("▶");
-  var msg = "No voice came out — Aloud asked your phone to speak and it stayed silent. Check the volume and the side silent switch, then tap play once more. If it still won't read, open this page in Safari (www.sglifeinsurance.com/aloud) and tap play there — some in-app browsers block read-aloud voices.";
+  /* v11 Siri spec: when the phone has no top-tier voice at all, the
+     note names the actual fix (the Settings downloads) instead of
+     generic troubleshooting — silence here is the designed outcome
+     until a Siri/Premium voice exists on the device. */
+  var msg = !hasTopTier()
+    ? "Aloud couldn't read — it only uses your phone's best voices (Siri, Premium or Enhanced), and none are downloaded on this phone yet. iPhone Settings → Accessibility → Spoken Content → Voices → English — download a Siri voice, then reopen Aloud and tap play."
+    : "No voice came out — Aloud asked your phone to speak and it stayed silent. Check the volume and the side silent switch, then tap play once more. If it still won't read, open this page in Safari (www.sglifeinsurance.com/aloud) and tap play there — some in-app browsers block read-aloud voices.";
   setStatus(msg);
   $("progress").textContent = msg;
 }
@@ -1450,7 +1463,7 @@ function speakChunk() {
     onFail: function () {
       if (!S.playing || gen !== S.gen) return;
       stopTrack();
-      if (ENG.autoStart) autoStartFailed(); else voiceFailed();
+      if (ENG.autoStart && hasTopTier()) autoStartFailed(); else voiceFailed();
     }
   });
 }
@@ -1681,46 +1694,93 @@ function savedStoryURI(key) { try { return localStorage.getItem(key) || ""; } ca
 function storeStoryURI(key, uri) { try { if (uri) localStorage.setItem(key, uri); else localStorage.removeItem(key); } catch (e) {} }
 function storyVoicesOn() { try { var v = localStorage.getItem(STORY_ON_KEY); return v === null ? true : v !== "0"; } catch (e) { return true; } }
 var STORY_ON = storyVoicesOn();
+/* ================= Top-tier voices only (v11, Christopher 23:32) =====
+   "Get rid of any robot sounding voices and use 1 of the best women
+   Siri voices and 1 of the best male Siri voices." From this build,
+   the app's voice universe is ONLY the top tier — Siri voices, then
+   Premium, then Enhanced. Compact/default-quality voices are not
+   ranked low; they are ABSENT: the picker never shows them, no
+   default ever lands on one, and the engine's retry ladder (see
+   buildLadder) stops silent rather than fall back to one. The trade
+   is deliberate and his: a device with no downloaded voices gets the
+   Settings hint and silence, never a robot.
+   A web page still cannot call Siri-the-assistant or Gemini — those
+   voices live inside Apple/Google's own apps. What a page CAN use is
+   what speechSynthesis exposes after the listener downloads voices
+   in Settings → Accessibility → Spoken Content: the Siri voices
+   themselves. So Aloud runs on two of them: Her (narration + women's
+   dialogue) and Him (men's dialogue). */
+function isSiriVoice(v) { return !!v && /siri/i.test(v.name || ""); }
+function isTopTier(v) { return !!v && (isSiriVoice(v) || /premium/i.test(v.name || "") || /enhanced/i.test(v.name || "")); }
+function topVoices(vs) { return humanVoices(vs).filter(isTopTier); }
+function hasTopTier() {
+  if (!synth) return false;
+  var vs = [];
+  try { vs = synth.getVoices() || []; } catch (e) {}
+  return topVoices(vs).length > 0;
+}
+/* Which numbered Siri voice is which gender (en-US). Apple labels
+   none of them by gender; the mapping below is the documented
+   community one, verified 2026-12-01 against four independent
+   sources (9to5Mac, Beebom, BusinessTechAfrica, iPhoneFAQ — all
+   covering the iOS 14.5 voice launch): Voice 1 = male (the original
+   male), Voice 2 = female (the new neural female), Voice 3 = male
+   (the new neural male), Voice 4 = female (the classic Siri).
+   Confidence: HIGH for en-US. Voice 5 is described in sources as a
+   gender-neutral voice, so it is deliberately UNMAPPED — never an
+   automatic Her/Him; it rides at the end of the women's list where
+   Hear-it lets the listener judge. Other English varieties number
+   their voices differently (confidence LOW there) — en-US voices
+   rank first for the defaults, and Hear-it is the proof. Defaults
+   prefer the neural pair (2 for Her, 3 for Him), then the classics. */
+var SIRI_GENDER = { 1: "M", 2: "F", 3: "M", 4: "F" };
+var SIRI_PREF_F = [2, 4], SIRI_PREF_M = [3, 1];
+function siriNum(v) {
+  var m = /voice\s*(\d+)/i.exec(v.name || "") || /(\d+)\s*$/.exec(v.name || "");
+  return m ? +m[1] : null;
+}
 function curatedGroups(vs) {
-  var humans = humanVoices(vs);
+  var tops = topVoices(vs).filter(function (v) { return /^en/i.test(v.lang || ""); });
+  function localeRank(v) { return /^en[-_]US/i.test(v.lang || "") ? 0 : /^en[-_]GB/i.test(v.lang || "") ? 1 : 2; }
+  function siriSort(pref) {
+    return function (a, b) {
+      var pa = pref.indexOf(siriNum(a)), pb = pref.indexOf(siriNum(b));
+      return localeRank(a) - localeRank(b) || (pa < 0 ? 9 : pa) - (pb < 0 ? 9 : pb) || a.name.localeCompare(b.name);
+    };
+  }
+  var siriF = [], siriM = [], siriU = [];
+  tops.forEach(function (v) {
+    if (!isSiriVoice(v)) return;
+    var g = SIRI_GENDER[siriNum(v)];
+    if (g === "F") siriF.push(v); else if (g === "M") siriM.push(v); else siriU.push(v);
+  });
+  siriF.sort(siriSort(SIRI_PREF_F)); siriM.sort(siriSort(SIRI_PREF_M));
+  siriU.sort(function (a, b) { return localeRank(a) - localeRank(b) || a.name.localeCompare(b.name); });
+  /* Premium/Enhanced names, curated order — drawn from the top tier
+     ONLY, so a name whose device copy is compact-only never appears. */
   function pickFor(ranked) {
     var out = [];
     ranked.forEach(function (name) {
       var cands = [];
-      humans.forEach(function (v) {
-        if (voiceBaseName(v) === name && /^en/i.test(v.lang || "")) cands.push(v);
-      });
+      tops.forEach(function (v) { if (voiceBaseName(v) === name) cands.push(v); });
       if (!cands.length) return;
-      cands.sort(function (a, b) {
-        var la = /^en[-_]US/i.test(a.lang || "") ? 0 : /^en[-_]GB/i.test(a.lang || "") ? 1 : 2;
-        var lb = /^en[-_]US/i.test(b.lang || "") ? 0 : /^en[-_]GB/i.test(b.lang || "") ? 1 : 2;
-        return la - lb;
-      });
+      cands.sort(function (a, b) { return localeRank(a) - localeRank(b); });
       out.push(cands[0]);
     });
     return out.slice(0, 5);
   }
-  /* v11 (Christopher): "I want Apple's Siri for the woman's voice and
-     Google Gemini for the man voice." A web page cannot call Siri the
-     assistant or Gemini — those voices live inside Apple/Google's own
-     apps and are not exposed to websites. What the device DOES expose
-     to speechSynthesis, once the listener downloads them in Settings,
-     are the Siri spoken-content voices (names containing "Siri") and,
-     on Chrome-class browsers, Google's voices. So the ranking grabs
-     the best the device offers, automatically: downloaded Siri voices
-     head the women's list (she becomes the woman's default), and a
-     Google male voice heads the men's list where one exists. */
-  function localeRank(v) { return /^en[-_]US/i.test(v.lang || "") ? 0 : /^en[-_]GB/i.test(v.lang || "") ? 1 : 2; }
-  var siri = humans.filter(function (v) { return /siri/i.test(v.name || "") && /^en/i.test(v.lang || ""); });
-  siri.sort(function (a, b) { return localeRank(a) - localeRank(b) || a.name.localeCompare(b.name); });
-  var gMale = humans.filter(function (v) { return /google/i.test(v.name || "") && /\bmale\b/i.test(v.name || "") && /^en/i.test(v.lang || ""); });
-  gMale.sort(function (a, b) { return localeRank(a) - localeRank(b) || a.name.localeCompare(b.name); });
-  function dedupeCap(list) {
+  function cap(list) {
     var seen = {}, out = [];
     list.forEach(function (v) { if (v && !seen[v.voiceURI]) { seen[v.voiceURI] = 1; out.push(v); } });
     return out.slice(0, 5);
   }
-  return { women: dedupeCap(siri.concat(pickFor(CURATED_WOMEN))), men: dedupeCap(gMale.concat(pickFor(CURATED_MEN))) };
+  /* Per gender: Siri voices run the group when any exist for that
+     gender; Premium/Enhanced appear only when no Siri voice of that
+     gender is on the device. */
+  return {
+    women: siriF.length ? cap(siriF.concat(siriU)) : pickFor(CURATED_WOMEN),
+    men: siriM.length ? cap(siriM) : pickFor(CURATED_MEN)
+  };
 }
 /* The voice a story role actually uses: his saved pick for that
    gender when it is still on the device (searched across the whole
@@ -1746,39 +1806,33 @@ function pickStoryVoice(gender, v) {
     : "🎙 Story voice cleared — the best voice on this phone will be used.";
   if (S.playing) { resolveSessionVoice(); speakCurrent(); } /* re-lock the roles mid-book, like a narration pick */
 }
-/* Resolve the ONE voice for a playback session (v6): his saved human
-   pick when he made one; otherwise the calm human default — Samantha
-   first (the en-US voice iOS itself treats as its showcase), then the
-   system default voice, then an on-device US English human voice,
-   then any English human voice. Returns the voice object, or null to
-   lock onto the system default itself (lang-only speech). */
+/* Resolve the session's voices at Play (v6 lock, v11 Siri spec):
+   TWO voices run the app — Her (narration + women's dialogue) and
+   Him (men's dialogue) — drawn only from the top tier. The narration
+   pick is: his saved pick when it is still a top-tier voice on this
+   device (an old pick pointing at a compact voice is NOT honoured —
+   it silently upgrades to Her), else Her herself (the best woman's
+   Siri voice, or the best Premium/Enhanced woman), else Him when no
+   woman's top-tier voice exists. Returns the narration voice, or
+   null when the device has NO top-tier voice at all — null now means
+   "do not speak" (the ladder stops silent with the Settings note),
+   never "use the system default". */
 function resolveSessionVoice() {
   var vs = [];
   try { if (synth) vs = synth.getVoices() || []; } catch (e) {}
-  var humans = humanVoices(vs), pick = null, i;
+  var tops = topVoices(vs), pick = null, i;
   if (S.voiceURI || S.voiceName) {
-    for (i = 0; i < humans.length; i++) if (S.voiceURI && humans[i].voiceURI === S.voiceURI) { pick = humans[i]; break; }
-    if (!pick) for (i = 0; i < humans.length; i++) if (S.voiceName && humans[i].name === S.voiceName) { pick = humans[i]; break; }
+    for (i = 0; i < tops.length; i++) if (S.voiceURI && tops[i].voiceURI === S.voiceURI) { pick = tops[i]; break; }
+    if (!pick) for (i = 0; i < tops.length; i++) if (S.voiceName && tops[i].name === S.voiceName) { pick = tops[i]; break; }
   }
-  /* v11: a downloaded Siri voice outranks Samantha as the calm
-     default — she is the most natural voice an iPhone can offer a
-     web page, when the listener has downloaded her (see the audit
-     note in curatedGroups). en-US first, then any English Siri. */
-  if (!pick) for (i = 0; i < humans.length; i++) if (/siri/i.test(humans[i].name || "") && /^en[-_]US/i.test(humans[i].lang || "")) { pick = humans[i]; break; }
-  if (!pick) for (i = 0; i < humans.length; i++) if (/siri/i.test(humans[i].name || "") && /^en/i.test(humans[i].lang || "")) { pick = humans[i]; break; }
-  if (!pick) for (i = 0; i < humans.length; i++) if (voiceBaseName(humans[i]) === "samantha") { pick = humans[i]; break; }
-  if (!pick) for (i = 0; i < humans.length; i++) if (humans[i].default) { pick = humans[i]; break; }
-  if (!pick) for (i = 0; i < humans.length; i++) if (/^en[-_]US/i.test(humans[i].lang || "") && humans[i].localService) { pick = humans[i]; break; }
-  if (!pick) for (i = 0; i < humans.length; i++) if (/^en/i.test(humans[i].lang || "")) { pick = humans[i]; break; }
-  ENG.sessionVoice = pick;
-  /* v7: lock the two story voices at the same moment, from the same
-     curated groups the picker shows — his saved pick per gender when
-     he made one, else the top-ranked voice of that gender on this
-     device. Failure flags reset so each book starts with all three
-     voices live. */
   var groups = curatedGroups(vs);
-  ENG.sessionVoiceF = effectiveStoryVoice("F", groups, humans);
-  ENG.sessionVoiceM = effectiveStoryVoice("M", groups, humans);
+  if (!pick) pick = groups.women[0] || groups.men[0] || null;
+  ENG.sessionVoice = pick;
+  /* The story-voice locks resolve at the same moment, from the same
+     groups the picker shows — his saved pick per gender when it is a
+     top-tier voice still on the device, else that gender's best. */
+  ENG.sessionVoiceF = effectiveStoryVoice("F", groups, tops);
+  ENG.sessionVoiceM = effectiveStoryVoice("M", groups, tops);
   ENG.roleOffF = false; ENG.roleOffM = false;
   ENG.sessionResolved = true;
   return pick;
@@ -1788,12 +1842,13 @@ function loadVoices() {
   var vs = [];
   try { vs = synth.getVoices() || []; } catch (e) {}
   var sel = $("voiceSel");
-  S.voicesList = humanVoices(vs);
+  S.rawVoiceCount = vs.length;
+  S.voicesList = topVoices(vs); /* v11 Siri spec: every picker surface offers the top tier only */
   /* Restore the saved pick until the listener makes a fresh one here. */
   if (!S._voicePicked && !S.voiceURI) { var sv = savedVoiceURI(); if (sv) S.voiceURI = sv; }
   sel.innerHTML = "";
   if (!S.voicesList.length) {
-    var o = document.createElement("option"); o.textContent = "Default voice"; sel.appendChild(o);
+    var o = document.createElement("option"); o.textContent = vs.length ? "No Siri / Premium voices yet" : "Default voice"; sel.appendChild(o);
     S.voice = null;
     renderVoicePanel();
     return;
@@ -1801,7 +1856,7 @@ function loadVoices() {
   S.voicesList.forEach(function (v, i) {
     var o = document.createElement("option");
     o.value = i;
-    o.textContent = v.name + (/premium|enhanced|neural|google/i.test(v.name) ? " ⭐" : "") + " (" + v.lang + ")";
+    o.textContent = v.name + (/siri|premium|enhanced/i.test(v.name) ? " ⭐" : "") + " (" + v.lang + ")";
     sel.appendChild(o);
   });
   var pick = -1;
@@ -1835,15 +1890,26 @@ function renderVoicePanel() {
   auto.className = "voice-row" + (!S.voiceURI && !S.voiceName ? " on" : "");
   var autoBtn = document.createElement("button");
   autoBtn.type = "button"; autoBtn.className = "v-pick";
-  autoBtn.innerHTML = '<span class="v-name">✨ Automatic narration</span> <span class="v-lang">your phone&rsquo;s default voice reads the narration</span>';
+  autoBtn.innerHTML = '<span class="v-name">✨ Automatic narration</span> <span class="v-lang">the best Siri voice on your phone reads the narration</span>';
   autoBtn.addEventListener("click", function () { pickVoice(null); });
   auto.appendChild(autoBtn);
   list.appendChild(auto);
   if (!S.voicesList || !S.voicesList.length) {
     var p = document.createElement("p");
     p.className = "v-lang"; p.style.padding = "6px 2px";
-    p.textContent = "Your phone hasn't shared its voice list yet — tap 🔊 Test the voice once, then open Voices again.";
-    list.appendChild(p);
+    if (S.rawVoiceCount > 0) {
+      /* The phone HAS voices — just none Aloud will use. Say so, and
+         show the one path to the real voices. */
+      p.textContent = "Aloud reads only in Siri, Premium and Enhanced voices — the built-in compact voices sound too robotic, so they aren't offered. None of the good voices are on this phone yet:";
+      list.appendChild(p);
+      var hint0 = document.createElement("p");
+      hint0.className = "v-hint"; hint0.id = "voiceHint"; hint0.style.padding = "2px 2px";
+      hint0.textContent = "For the most natural voices: iPhone Settings → Accessibility → Spoken Content → Voices → English — download a Siri voice and the Premium voices, then reopen Aloud.";
+      list.appendChild(hint0);
+    } else {
+      p.textContent = "Your phone hasn't shared its voice list yet — tap 🔊 Test the voice once, then open Voices again.";
+      list.appendChild(p);
+    }
     return;
   }
   /* v7: two curated groups — the 5 best women's and 5 best men's
@@ -1886,13 +1952,13 @@ function renderVoicePanel() {
   }
   groupBlock("F", groups.women, effF, savedStoryURI(VOICE_F_KEY));
   groupBlock("M", groups.men, effM, savedStoryURI(VOICE_M_KEY));
-  /* v11: if this device offers nothing above the compact built-in
-     tier — no Siri download, no Premium/Enhanced variant, no Google
-     voice — say how to get the natural voices, once, quietly. The
-     moment any such voice exists on the device, no hint is shown. */
-  var hasPro = false;
-  (S.voicesList || []).forEach(function (v) { if (/siri|premium|enhanced|neural|google/i.test(v.name || "")) hasPro = true; });
-  if (!hasPro) {
+  /* v11 Siri spec: the hint is the path to the REAL voices, so it
+     shows whenever this device has NO Siri voice at all — even when
+     Premium/Enhanced voices are standing in. Once a Siri voice is on
+     the phone, no hint. */
+  var hasSiri = false;
+  vs.forEach(function (v) { if (isSiriVoice(v)) hasSiri = true; });
+  if (!hasSiri) {
     var hint = document.createElement("p");
     hint.className = "v-hint"; hint.id = "voiceHint"; hint.style.padding = "8px 2px 2px";
     hint.textContent = "For the most natural voices: iPhone Settings → Accessibility → Spoken Content → Voices → English — download a Siri voice and the Premium voices, then reopen Aloud.";
@@ -1966,7 +2032,9 @@ function testVoice() {
     onDone: function () { ENG.testing = false; },
     onFail: function () {
       ENG.testing = false;
-      note.textContent = "No sound came out. Check the volume and the silent switch on the side of the phone, then tap once more. If it still won't speak, open this page in Safari and try there.";
+      note.textContent = !hasTopTier()
+        ? "No sound — this phone has no Siri, Premium or Enhanced voice downloaded yet, and Aloud only reads in those. iPhone Settings → Accessibility → Spoken Content → Voices → English — download a Siri voice, then reopen Aloud."
+        : "No sound came out. Check the volume and the silent switch on the side of the phone, then tap once more. If it still won't speak, open this page in Safari and try there.";
     }
   });
 }
