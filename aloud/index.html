@@ -1175,6 +1175,25 @@ var ENG = {
   trackTimer: null            /* v11: its interval handle */
 };
 function setStatus(msg) { var el = $("speechStatus"); if (el) el.textContent = msg || ""; }
+/* v15: the full-screen reader gets a voice too. Every failure and
+   state message used to land ONLY in the minimized reader's
+   #speechStatus / #progress — surfaces BEHIND the full-screen
+   overlay a fresh Play opens. In the full-screen reader (where the
+   play tap actually happens) a failure therefore looked like
+   nothing at all: tap, silence, no explanation — across five
+   builds. kdSay() mirrors the IMPORTANT messages (failures, the
+   voices-waiting state, the loaded-and-ready invite) into a banner
+   inside the overlay itself, which never fades with the chrome.
+   Routine "Reading… part N" chatter stays off it. The element is
+   created by the reader script later in the page; the lookup is by
+   id at call time, and the banner lives inside #kdFS, so it is
+   hidden with the overlay when the reader is closed. */
+function kdSay(msg) {
+  var el = document.getElementById("kdStatus");
+  if (!el) return;
+  el.textContent = msg || "";
+  el.hidden = !msg;
+}
 function setPlayIcon(t) {
   var p = $("playBtn"); if (p) p.textContent = t;
   var r = $("readBtn"); if (r) r.textContent = t === "⏸" ? "⏸ Pause" : "🔊 Read to me";
@@ -1363,7 +1382,7 @@ function voiceFailed() {
      generic troubleshooting — silence here is the designed outcome
      until a Siri/Premium voice exists on the device. */
   var msg = !hasTopTier()
-    ? "Aloud couldn't read — it only uses your phone's best voices (Siri, Premium or Enhanced), and none are downloaded on this phone yet. iPhone Settings → Accessibility → Spoken Content → Voices → English — download a Siri voice, then reopen Aloud and tap play."
+    ? noVoiceMessage()
     : "No voice came out — Aloud asked your phone to speak and it stayed silent. Check the volume and the side silent switch, then tap play once more. If it still won't read, open this page in Safari (www.sglifeinsurance.com/aloud) and tap play there — some in-app browsers block read-aloud voices.";
   /* v13: the failure note IS the bug report — it carries the build
      stamp and the full voice diagnostic (every voice's name AND
@@ -1371,6 +1390,7 @@ function voiceFailed() {
      browser actually exposed. */
   msg += " [" + BUILD_STAMP + "] " + voiceDiagText();
   setStatus(msg);
+  kdSay(msg);
   $("progress").textContent = msg;
 }
 /* An auto-start (a download finishing) that the phone wouldn't honour:
@@ -1384,6 +1404,7 @@ function autoStartFailed() {
   setPlayIcon("▶");
   var msg = "📖 " + (S.book ? S.book.title : "Your book") + " is loaded and ready — tap 🔊 Read to me and it will read out loud.";
   setStatus(msg);
+  kdSay(msg);
   $("progress").textContent = msg;
 }
 /* ================= Passage tracking (v11) =================
@@ -1458,7 +1479,7 @@ function speakChunk() {
   var partMsg = "🔊 Reading… part " + (ENG.ci + 1) + " of " + ENG.chunks.length;
   fireUtterance(chunkText, gen, {
     onStart: function () {
-      ENG.autoStart = false; setStatus(partMsg);
+      ENG.autoStart = false; setStatus(partMsg); kdSay("");
       if (chunk.first != null) {
         /* a fresh utterance of this passage speaks it from its first
            sentence — the highlight belongs there, wherever it sat */
@@ -1568,7 +1589,16 @@ function waitForVoices(gen) {
     ENG.attempt = ENG.workingAttempt || 0; ENG.started = false;
     markHL(true); updateProgress(); savePos();
     setStatus("🔊 Reading…");
-    speakChunk();
+    /* v15: flush the primer before the first real utterance — a
+       volume-0 primer left sitting in iOS's serial queue can hold
+       the channel in front of the book. The cancel + short beat is
+       the same restart pattern speakCurrent uses once speech has
+       been unlocked by the tap. */
+    try { synth.cancel(); } catch (e) {}
+    setTimeout(function () {
+      if (gen !== S.gen || !S.playing || S.paused) return;
+      speakChunk();
+    }, 90);
   }, 150);
 }
 /* v13 gesture anchor: ONE silent primer utterance — empty text,
@@ -1582,8 +1612,15 @@ function waitForVoices(gen) {
 function primeSpeech() {
   if (!synth) return;
   try {
+    /* v13's silent anchor, kept exactly: empty text, volume 0 — it
+       says nothing. v15 adds ordinary lifecycle handlers, and the
+       real protection against a primer left sitting in iOS's serial
+       queue is in waitForVoices: a cancel flushes it before the
+       book's first real utterance (see there). */
     var pu = new SpeechSynthesisUtterance("");
     pu.volume = 0; pu.rate = 1;
+    pu.onend = function () {};
+    pu.onerror = function () {};
     synth.speak(pu);
   } catch (e) {}
 }
@@ -1596,8 +1633,8 @@ function playReading(auto) {
      failure text as if it were the story. Speech starts only when a
      validated real book is loaded — a noSpeak page stays silent, and
      the progress line says why. */
-  if (S.book.noSpeak) { $("progress").textContent = "That page isn't the book yet — once the real book has loaded, it will read. If it wouldn't download, tap Try again in the reader."; setStatus(""); return; }
-  if (!synth) { var m = "This browser doesn't offer read-aloud voices — open this page in Safari or Chrome and it will read to you."; $("progress").textContent = m; setStatus(m); return; }
+  if (S.book.noSpeak) { var np = "That page isn't the book yet — once the real book has loaded, it will read. If it wouldn't download, tap Try again in the reader."; $("progress").textContent = np; setStatus(""); kdSay(np); return; }
+  if (!synth) { var m = "This browser doesn't offer read-aloud voices at all — open this page in Safari (www.sglifeinsurance.com/aloud) and tap play there, and it will read to you."; $("progress").textContent = m; setStatus(m); kdSay(m); return; }
   if (S.paused) {
     /* Resume the paused utterance where it left off (iOS pattern:
        resume(), never cancel + re-speak). But iOS can lose the paused
@@ -1636,6 +1673,7 @@ function playReading(auto) {
        there — the normal case — nothing waits: the speak below is
        still synchronous inside the tap. */
     setStatus("🔊 Getting the voices ready…");
+    kdSay("🔊 Getting the voices ready…");
     primeSpeech();
     startNudge();
     ENG.waitingVoices = true;
@@ -1738,7 +1776,7 @@ function voiceBaseName(v) {
 }
 function isNoveltyVoice(v) { return !!NOVELTY_VOICES[voiceBaseName(v)]; }
 var VOICE_CAP = 40;
-function humanVoices(vs) {
+function humanVoices(vs, uncapped) {
   var byKey = {}, order = [];
   (vs || []).forEach(function (v) {
     if (!v || isNoveltyVoice(v)) return;
@@ -1766,7 +1804,14 @@ function humanVoices(vs) {
     var ae = /^en/i.test(a.lang || "") ? 0 : 1, be = /^en/i.test(b.lang || "") ? 0 : 1;
     return ae - be || a.name.localeCompare(b.name);
   });
-  return out.slice(0, VOICE_CAP);
+  /* v15: the cap is a DISPLAY courtesy only. The speech path must
+     never lose a top-tier voice to it: a device whose folded English
+     list runs past 40 (many locale downloads) could have its Siri /
+     Premium voices sorted beyond the cut, and the old topVoices()
+     then reported "no top-tier voice" on a phone that HAS the voices
+     — silence, and an empty picker, with every small-mock harness
+     green. topVoices() and the story-pick resolver pass uncapped. */
+  return uncapped ? out : out.slice(0, VOICE_CAP);
 }
 /* ================= Curated story voices: 5 women + 5 men (v7) =====
    Christopher (2026-12-01): "I want 5 of the best women's voices and
@@ -1843,12 +1888,35 @@ function siriGenderOf(v) {
   if (/\(\s*male\s*\)/i.test(n)) return "M";
   return SIRI_GENDER[siriNum(v)] || null;
 }
-function topVoices(vs) { return humanVoices(vs).filter(isTopTier); }
+function topVoices(vs) { return humanVoices(vs, true).filter(isTopTier); }
 function hasTopTier() {
   if (!synth) return false;
   var vs = [];
   try { vs = synth.getVoices() || []; } catch (e) {}
   return topVoices(vs).length > 0;
+}
+/* v15: the two "no voice" situations are DIFFERENT, and the app can
+   tell them apart. Every iPhone ships with built-in voices, so once
+   the warm-up and the voice-wait have run, a raw list of ZERO does
+   not mean "nothing downloaded" — it means THIS BROWSER is
+   withholding the phone's voice list from the page (the known
+   in-app-browser / WKWebView behaviour). The downloads note is the
+   right fix only when the list IS populated but carries no
+   top-tier voice. v11–v14 showed the downloads note for both,
+   sending Christopher to re-download voices he already had while
+   the real wall — the browser — went unnamed. */
+function rawVoiceCount() {
+  if (!synth) return -1; /* no synthesizer at all */
+  var vs = [];
+  try { vs = synth.getVoices() || []; } catch (e) {}
+  return vs.length;
+}
+function browserBlockedMessage() {
+  return "This browser isn't sharing your phone's voices with Aloud — it hasn't handed over a single voice, not even the built-in ones every iPhone has. Your downloaded voices are fine; this in-app browser is the wall. Open this page in Safari instead — www.sglifeinsurance.com/aloud — and tap play there.";
+}
+function noVoiceMessage() {
+  if (rawVoiceCount() <= 0) return browserBlockedMessage();
+  return "Aloud couldn't read — it only uses your phone's best voices (Siri, Premium or Enhanced), and none are downloaded on this phone yet. iPhone Settings → Accessibility → Spoken Content → Voices → English — download a Siri voice, then reopen Aloud and tap play.";
 }
 /* Which numbered Siri voice is which gender (en-US). Apple labels
    none of them by gender; the mapping below is the documented
@@ -1924,7 +1992,7 @@ function effectiveStoryVoice(gender, groups, humans) {
   var saved = savedStoryURI(gender === "F" ? VOICE_F_KEY : VOICE_M_KEY);
   var i;
   if (saved) {
-    var all = humans || humanVoices(synth ? (function () { try { return synth.getVoices() || []; } catch (e) { return []; } })() : []);
+    var all = humans || humanVoices(synth ? (function () { try { return synth.getVoices() || []; } catch (e) { return []; } })() : [], true);
     for (i = 0; i < all.length; i++) if (all[i].voiceURI === saved) return all[i];
   }
   var list = gender === "F" ? groups.women : groups.men;
@@ -1982,7 +2050,7 @@ function loadVoices() {
   if (!S._voicePicked && !S.voiceURI) { var sv = savedVoiceURI(); if (sv) S.voiceURI = sv; }
   sel.innerHTML = "";
   if (!S.voicesList.length) {
-    var o = document.createElement("option"); o.textContent = vs.length ? "No Siri / Premium voices yet" : "Default voice"; sel.appendChild(o);
+    var o = document.createElement("option"); o.textContent = vs.length ? "No Siri / Premium voices yet" : "No voices shared by this browser"; sel.appendChild(o);
     S.voice = null;
     renderVoicePanel();
     return;
@@ -2036,7 +2104,7 @@ function maybeUpgradeSessionVoices() {
 /* v13 BUILD STAMP: shown in the Grown-ups screen and on the failure
    note, so any phone report can be matched to the exact build that
    produced it — the stale-cache ambiguity dies here. */
-var BUILD_STAMP = "Aloud build v14 · Dec 2, 2026";
+var BUILD_STAMP = "Aloud build v15 · Dec 2, 2026";
 /* v13 DIAGNOSTIC: the plain ground truth — every voice this browser
    is actually showing Aloud right now, each with its name AND its
    voiceURI (on iOS the quality facts live in the URI, not the name),
@@ -2079,6 +2147,18 @@ function prependVoiceDiag(list) { list.insertBefore(buildVoiceDiag(), list.first
 function renderVoicePanel() {
   var list = $("voiceList");
   if (!list) return;
+  /* v15 rebuild guard: iOS fires voiceschanged repeatedly while its
+     list arrives in stages, and every call used to rebuild the rows
+     from scratch — a row under the listener's finger could be
+     destroyed mid-tap, so the tap never landed ("I tap a voice and
+     nothing happens"). When nothing that the panel shows has
+     actually changed, keep the existing rows (and their listeners)
+     exactly as they are. */
+  var sig = [rawVoiceCount(), (S.voicesList || []).map(function (v) { return v.voiceURI; }).join(","),
+             S.voiceURI || "", S.voiceName || "", savedStoryURI(VOICE_F_KEY), savedStoryURI(VOICE_M_KEY),
+             STORY_ON ? "1" : "0"].join("|");
+  if (list.children.length && renderVoicePanel._sig === sig) return;
+  renderVoicePanel._sig = sig;
   list.innerHTML = "";
   var auto = document.createElement("div");
   auto.className = "voice-row" + (!S.voiceURI && !S.voiceName ? " on" : "");
@@ -2101,7 +2181,12 @@ function renderVoicePanel() {
       hint0.textContent = "For the most natural voices: iPhone Settings → Accessibility → Spoken Content → Voices → English — download a Siri voice and the Premium voices, then reopen Aloud.";
       list.appendChild(hint0);
     } else {
-      p.textContent = "Your phone hasn't shared its voice list yet — tap 🔊 Test the voice once, then open Voices again.";
+      /* v15: the raw list is ZERO (or there is no synthesizer at
+         all). Every iPhone has built-in voices, so a settled zero
+         means this browser is withholding the list — name that, and
+         give the one route that works, instead of looping him back
+         to a Test button that fails for the same reason. */
+      p.textContent = "This browser hasn't shared ANY of your phone's voices with Aloud — not even the built-in ones every iPhone has — so there are no voices here to choose from. If Aloud has been open a few seconds and it still says this, this in-app browser is blocking the voice list; your downloaded voices are fine. Open www.sglifeinsurance.com/aloud in Safari — the voices you downloaded will be there to pick from.";
       list.appendChild(p);
     }
     prependVoiceDiag(list);
@@ -2193,6 +2278,12 @@ function previewVoice(v) {
 if (synth) {
   loadVoices();
   try { synth.addEventListener("voiceschanged", loadVoices); } catch (e) { synth.onvoiceschanged = loadVoices; }
+} else {
+  /* v15: with no synthesizer at all, loadVoices never runs and the
+     panel used to stay a blank box. Render it once so it explains
+     the situation (and the Safari route) instead of showing
+     nothing. */
+  renderVoicePanel();
 }
 /* v12: the list also arrives in STAGES on iOS (empty → built-ins →
    downloads) and voiceschanged is not guaranteed to fire for every
@@ -2244,7 +2335,7 @@ function testVoice() {
     onFail: function () {
       ENG.testing = false;
       note.textContent = !hasTopTier()
-        ? "No sound — this phone has no Siri, Premium or Enhanced voice downloaded yet, and Aloud only reads in those. iPhone Settings → Accessibility → Spoken Content → Voices → English — download a Siri voice, then reopen Aloud."
+        ? noVoiceMessage()
         : "No sound came out. Check the volume and the silent switch on the side of the phone, then tap once more. If it still won't speak, open this page in Safari and try there.";
     }
   });
@@ -3883,6 +3974,7 @@ window.__bv={product:"aloud",features:{readingLantern:{start:startLantern,stop:s
 #kdFS.kd-chrome-off .kd-nav{opacity:0;transform:translateY(10px);pointer-events:none}
 #kdFS.kd-chrome-off .kd-coverbot{opacity:0;pointer-events:none}
 #kdFS.kd-chrome-off .v8-fs-tab{opacity:0;pointer-events:none}
+#kdStatus{position:absolute;left:12px;right:12px;top:calc(118px + env(safe-area-inset-top));z-index:30;background:#FFF3D6;border:2px solid rgba(122,77,0,.5);color:#3A2703;border-radius:12px;padding:10px 13px;font-size:.92rem;line-height:1.5;box-shadow:0 6px 22px rgba(90,55,0,.25);pointer-events:none}
 #kdMenu{position:absolute;top:calc(60px + env(safe-area-inset-top));right:10px;background:#fffdf8;border:2px solid rgba(122,77,0,.3);border-radius:16px;box-shadow:0 16px 40px rgba(90,55,0,.3);padding:10px;min-width:240px;z-index:5}
 #kdMenu button{display:block;width:100%;text-align:left;min-height:44px;padding:9px 12px;border:none;background:none;font:inherit;font-weight:800;color:inherit;cursor:pointer;border-radius:10px}
 #kdMenu button:hover{background:#FFF3D6}
@@ -3943,6 +4035,7 @@ window.__bv={product:"aloud",features:{readingLantern:{start:startLantern,stop:s
       '<button type="button" class="kd-tbtn" id="kdMenuBtn">☰ Options</button>' +
     '</div>' +
     '<div class="kd-pagewrap" id="kdPageWrap"><div id="kdPage"></div></div>' +
+    '<div id="kdStatus" hidden role="status"></div>' +
     '<div class="kd-pageno" id="kdPageNo"></div>' +
     '<div id="kdWaitHint" hidden>📖 The voice has turned the page — tap Next page when you are ready.</div>' +
     '<div id="kdCover" hidden></div>' +
@@ -5577,7 +5670,7 @@ details.v8-fold[open ] summary::after{content:"▾"}
   function stamp(id) {
     var s = D.createElement("div");
     s.className = "v13-stamp"; s.id = id;
-    s.textContent = W.BUILD_STAMP || "Aloud build v14 · Dec 2, 2026";
+    s.textContent = W.BUILD_STAMP || "Aloud build v15 · Dec 2, 2026";
     return s;
   }
   tray.appendChild(stamp("v13StampTray"));
