@@ -5131,5 +5131,440 @@ try { localStorage.setItem("ninjaclash.bv.v1", JSON.stringify({ installed: Date.
 })();
 </script>
 
+<style id="ba-lad-style">
+/* STORY-LADDER-v1 (idea #33, chaptered) — ba- namespace, additive only */
+#baLadBeat{position:fixed;inset:0;z-index:13000;display:flex;align-items:center;justify-content:center;background:rgba(4,4,14,.9);padding:18px}
+#baLadBeat[hidden]{display:none}
+.ba-lad-bossheet{max-width:440px;border-color:#ff5d6c;box-shadow:0 24px 70px rgba(0,0,0,.7),0 0 34px rgba(216,64,79,.35)}
+.ba-lad-bossname{font-size:40px}
+.ba-lad-story{font-size:15px;line-height:1.55;margin:10px 0;text-align:left}
+.ba-lad-story p{margin:6px 0;color:#f2ead8}
+.ba-lad-skip{font-size:12px;opacity:.65;margin-top:8px}
+.ba-chap{margin:14px 0 4px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:rgba(10,8,32,.4)}
+.ba-chap.done{border-color:rgba(125,255,138,.45)}
+.ba-chap.cur{border-color:rgba(244,169,59,.75);background:rgba(244,169,59,.07)}
+.ba-chap.future{opacity:.82}
+.ba-chap-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.ba-chap-t{font-weight:900;font-size:16px;color:var(--gold2)}
+.ba-chap-s{font-size:11.5px;color:var(--muted);white-space:nowrap}
+.ba-rung{display:flex;align-items:center;gap:9px;padding:7px 9px;margin:5px 0;border:1px solid rgba(255,255,255,.07);border-radius:11px;font-size:14px}
+.ba-rung .n{flex:0 0 auto;width:26px;height:26px;border-radius:50%;background:#241c4d;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800}
+.ba-rung.done{color:#7dff8a}
+.ba-rung.cur{border-color:var(--gold);background:rgba(244,169,59,.13);font-weight:800;box-shadow:0 0 14px rgba(244,169,59,.25)}
+.ba-rung.boss{border-color:rgba(255,93,108,.6);background:rgba(216,64,79,.10);font-weight:800}
+.ba-rung .tag{margin-left:auto;font-size:11px;color:var(--muted);white-space:nowrap}
+.ba-lad-record{font-size:13px;color:var(--muted);text-align:center;margin-top:10px}
+/* Refinement 3 — boss presence: slow, heavy card entrance + arena shadow sweep */
+.ba-lad-bossheet{animation:baLadBossIn .95s cubic-bezier(.2,1.2,.3,1) both}
+@keyframes baLadBossIn{0%{transform:scale(.88) translateY(16px);opacity:0}55%{transform:scale(1.03) translateY(-2px);opacity:1}100%{transform:scale(1) translateY(0)}}
+#baLadSweep{position:absolute;inset:0;z-index:16;pointer-events:none;opacity:0;background:linear-gradient(105deg,transparent 25%,rgba(2,0,12,.72) 50%,transparent 75%);transform:translateX(-110%)}
+#baLadSweep.go{animation:baLadSweepA .85s ease-in-out}
+@keyframes baLadSweepA{0%{opacity:0;transform:translateX(-110%)}25%{opacity:1}100%{opacity:0;transform:translateX(110%)}}
+@media (prefers-reduced-motion:reduce){.ba-lad-bossheet{animation:none}#baLadSweep.go{animation-duration:.2s}}
+</style>
+<script id="ba-lad-script">
+/* ============================================================================
+   STORY-LADDER-v1 — idea #33 (Christopher 2026-12-01, chaptered refinement)
+   "The Three Shards" — a chaptered arcade ladder with one storyline.
+   STRUCTURE FOR EXPANSION: everything is DATA in CHAPTERS below — title,
+   teaser, regular rungs (existing roster ids + pre/post beats) and one boss
+   def per chapter. Append a new chapter object to add a chapter; no mode
+   code changes. Bosses are NEW fighters built from the existing hybrid
+   parts system (species tiger/serpent/fox + their pounce/coil/mirror
+   specials); a boss def is appended to ROSTER only while its fight is
+   being built and stripped again afterwards, so the playable roster,
+   character select and every other mode stay byte-for-byte as they were.
+   Difficulty = the game's own ladderScale(level), level = global fight
+   number (1..15), so Chapter 2's boss is stronger than Chapter 1's, etc.
+   Base frame data / damage for normal modes untouched. Progress lives ONLY
+   in the new key ninjaclash.ladder.v1. Story beats are story content (not
+   instruction overlays): they show regardless of the Instructions toggle
+   and are always one tap past. Losing = retry the same rung, no penalty.
+   ============================================================================ */
+(function(){try{
+  var KEY='ninjaclash.ladder.v1';
+  function store(){ try{ return JSON.parse(localStorage.getItem(KEY)||'{}')||{}; }catch(e){ return {}; } }
+  function saveStore(p){ try{ var d=store(); for(var k in p) d[k]=p[k]; localStorage.setItem(KEY,JSON.stringify(d)); return d; }catch(e){ return store(); } }
+  function rosterIdx(id){ for(var i=0;i<ROSTER.length;i++) if(ROSTER[i].id===id) return i; return -1; }
+  function sigOf(def){ var s=null; (def.combos||[]).forEach(function(c){ if(c.sig) s=c; }); return (s?s.name+' \u2014 ':'')+(def.specialName||''); }
+  function fmtMs(ms){ if(!ms) return '\u2014'; var s=Math.round(ms/1000); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
+
+  /* ---------------- BOSS DEFS (hybrid parts system) ---------------- */
+  /* Refinement 3: scale = on-screen height vs a normal fighter (ht=172*scale
+     drives deriveStats().hScale; wt drives wScale mass). telegraphMs = extra
+     readable wind-up added to this boss's heavy/signature attacks ONLY. */
+  var BOSS1={ id:"kagetora", name:"KAGETORA", title:"The Striped Tyrant", element:"beast", species:"tiger", scale:1.42, telegraphMs:150,
+    color:"#ff7a1a", color2:"#2a0d00", skin:"#e8b08a", ht:244, wt:158, weapon:"fangclaws", weaponName:"Tyrant Fang Gauntlets",
+    gear:"band", outfit:"Black-and-ember war gi, striped fur shoulders, a tail like a war banner",
+    speed:1.0, power:1.2, reach:1.0, specialId:"pounce", specialName:"Tyrant Pounce",
+    arena:{ name:"The Broken Gate", mood:"ember-dark, drifting ash", tint:"radial-gradient(ellipse at 50% 100%,rgba(255,110,20,.28),rgba(20,4,0,.12) 60%,transparent)" }, summon:null,
+    specialDesc:"Leaps the whole mat, claws first, and slams his rival down \u2014 a flying grab guard cannot stop.",
+    bolt:"Tyrant Roar Wave", risingName:"Fang Cataclysm", dashName:"Striped Onslaught",
+    combos:[{seq:["punch","punch","kick"],move:"comboA",name:"Tyrant Stitch"},{seq:["kick","kick","sword"],move:"comboB",name:"Canopy Crush"},{seq:["punch","kick","special"],move:"signature",name:"King of the Broken Gate",sig:true}],
+    finisher:"Striped Extinction" };
+  var BOSS2={ id:"oroka", name:"OROKA", title:"The Coiled Empress", element:"serpent", species:"serpent", scale:1.56, telegraphMs:170,
+    color:"#b388ff", color2:"#12041f", skin:"#d9e8c8", ht:268, wt:178, weapon:"whip", weaponName:"Empress Scale Whip",
+    gear:"hood", outfit:"Violet scale-weave court gi, jeweled cobra hood, a tail that never stops moving",
+    speed:1.02, power:1.12, reach:1.05, specialId:"coil", specialName:"Empress Coil",
+    arena:{ name:"The Violet Court", mood:"silk gloom, jeweled lanterns", tint:"radial-gradient(ellipse at 50% 0%,rgba(150,90,255,.26),rgba(10,0,26,.12) 60%,transparent)" },
+    summon:{ minion:"akari", label:"Crimson Errand", note:"AKARI darts in, throws one kunai bolt, and is gone" },
+    specialDesc:"Her tail whips out, wraps the rival and squeezes \u2014 a grab from across the mat.",
+    bolt:"Imperial Venom Dart", risingName:"Empress Ascendant", dashName:"Velvet Slither",
+    combos:[{seq:["punch","punch","kick"],move:"comboA",name:"Court Stitch"},{seq:["kick","kick","sword"],move:"comboB",name:"Coil Coronation"},{seq:["punch","kick","special"],move:"signature",name:"The Long Obedience",sig:true}],
+    finisher:"Eternal Embrace" };
+  var BOSS3={ id:"yakumo", name:"YAKUMO", title:"The Nine-Tail Mist", element:"fox", species:"fox", scale:1.75, telegraphMs:190,
+    color:"#e8e3ff", color2:"#0d0221", skin:"#f2c9a4", ht:301, wt:205, weapon:"orbs", weaponName:"Mistfire Orbs",
+    gear:"band", outfit:"White-and-violet mist-weave gi, fox ears wreathed in fog, nine tails of living mist",
+    speed:1.06, power:1.15, reach:1.0, specialId:"mirror", specialName:"Mirror Mist",
+    arena:{ name:"The Throne of Fog", mood:"pale mist, nine shadows", tint:"radial-gradient(ellipse at 50% 50%,rgba(210,200,255,.22),rgba(6,0,20,.14) 65%,transparent)" },
+    summon:{ minion:"kon", label:"Mirror Errand", note:"A KON mirror slips in, looses one foxfire wisp, and melts away" },
+    specialDesc:"Leaves a mist decoy to take the hit and strikes from the blind side \u2014 the Mist itself, wearing a fox's smile.",
+    bolt:"Mistfire Bolt", risingName:"Phantom Rising", dashName:"Nine-Tail Vanish",
+    combos:[{seq:["punch","punch","kick"],move:"comboA",name:"Fog Stitch"},{seq:["kick","kick","sword"],move:"comboB",name:"Wispfire Leap"},{seq:["punch","kick","special"],move:"signature",name:"Hall of Nine Mirrors",sig:true}],
+    finisher:"The Last Fog" };
+  var BOSS_IDS={}; [BOSS1,BOSS2,BOSS3].forEach(function(b){ BOSS_IDS[b.id]=b; });
+  try{ ART2.kagetora={id:"tigerrend",name:"Tyrant Rend"}; ART2.oroka={id:"venomspit",name:"Imperial Spit"}; ART2.yakumo={id:"wispbarrage",name:"Mist Barrage"};
+       GRAB_NAME.kagetora="Tyrant Maul"; GRAB_NAME.oroka="Empress Coil"; GRAB_NAME.yakumo="Phantom Trip"; }catch(e){}
+  var TAUNT={ kagetora:"\u201CLittle climber. The gate eats climbers.\u201D", oroka:"\u201CKneel early, darling. The coil is patient.\u201D", yakumo:"\u201CYou have been fighting my fog all along. Now fight its face.\u201D" };
+
+  /* ---------------- CHAPTER DATA (append new chapters here) ---------------- */
+  var CHAPTERS=[
+   { title:"The Gate of Stripes", teaser:"A tyrant tiger holds the tower gate \u2014 and the First Shard of the Dawn Bell.",
+     crewNote:"\uD83D\uDC3E Crew: KAGETORA\u2019s Gate Crew \u2014 KAZE, DOKU and MIWA wear his Mist Mark and hold the gate in his name. Free them, and the Tyrant stands alone.",
+     rungs:[
+      { char:"kaze", pre:["The Dawn Bell is silent. Last night the Mist poured over the dojo wall and KAGETORA, the Striped Tyrant, took the tower gate.","KAZE guards that gate now \u2014 your old friend, a Mist Mark burning on his wrist. He doesn't want this fight. The Mark does."],
+        post:["KAZE's Mark cracks and fades. \u201CThe Tyrant rings us like bells,\u201D he warns. \u201CFree us all \u2014 and take back the Shard he wears.\u201D"] },
+      { char:"doku", pre:["DOKU's garden has grown wild over the tower path, and every flower drips with the Mist's venom.","She tends KAGETORA's poisons now. Cut through the garden, and the gate stands open."],
+        post:["DOKU blinks as her Mark dissolves. \u201CHe promised the garden would never die,\u201D she whispers. \u201CIt was already dead. Go \u2014 the gate is yours.\u201D"] },
+      { char:"miwa", pre:["MIWA coils around the gate itself, the last lock on KAGETORA's door.","Her Mark is wound tightest of all \u2014 the Tyrant trusts his serpent. Unwind her, and you face him."],
+        post:["Freed, MIWA bows low. \u201CHe fears one thing,\u201D she says. \u201CA climber who keeps getting up. Be that, and the gate falls.\u201D"] }
+     ],
+     boss:BOSS1,
+     bossPre:["The gate crashes open. KAGETORA wears the First Shard of the Dawn Bell on a chain of broken masks.","Beat the Tyrant, ring the Shard, and the tower's first light comes back."],
+     payoff:["The First Shard RINGS \u2014 one clear note rolling up the tower, and the Mist recoils from the stairs.","But above, silk curtains stir in a violet court. OROKA, the Coiled Empress, smiles down: \u201CPretty note, climber. My court holds the Second Shard \u2014 come and kneel for it.\u201D","Chapter 2 is open: The Coiled Court."] },
+   { title:"The Coiled Court", teaser:"An empress of serpents holds the Second Shard \u2014 and the tower's court dances to her coil.",
+     crewNote:"\uD83D\uDC0D Crew: OROKA\u2019s Coiled Court \u2014 YUNA, AKARI, TORAJI and SHIMO, bound to dance attendance on the Empress. Her runner AKARI still answers her call in the boss fight itself.",
+     rungs:[
+      { char:"yuna", pre:["The court makes YUNA dance attendance on the Empress, her healing winds spent on OROKA's courtiers.","Her Mark blooms violet on her circlet. Free the court's kindest prisoner first."],
+        post:["YUNA's Mark wilts away. \u201CShe makes us grateful for the coil,\u201D she says. \u201CDon't let her make you grateful. The Empress hates an unbowed head.\u201D"] },
+      { char:"akari", pre:["AKARI runs the court's errands at knife-speed \u2014 every message, every threat, delivered in a blink.","Catch the Crimson Flash, and the court's nerves go quiet."],
+        post:["Breathing hard, AKARI grins as her Mark fades. \u201CFaster than the coil, climber. The Empress noticed you three rungs ago \u2014 she's coiling tighter.\u201D"] },
+      { char:"toraji", pre:["TORAJI was the jungle's king before the Mist made him the court's hunting cat.","Two tigers serve this tower now \u2014 but only one of them chose the stripes he wears. Remind him."],
+        post:["TORAJI shakes his Mark off like rain. \u201CKAGETORA took the gate, but OROKA took my pride,\u201D he growls. \u201CTake hers. The court's heart is next.\u201D"] },
+      { char:"shimo", pre:["SHIMO is the court's frozen heart \u2014 OROKA keeps her coldest blade closest, a wall of ice around the throne.","Melt through, and only the Empress remains."],
+        post:["Ice cracks; the Mark shatters with it. \u201CShe is afraid of the top of this tower,\u201D SHIMO says quietly. \u201CAsk yourself why, when you face her.\u201D"] }
+     ],
+     boss:BOSS2,
+     bossPre:["The court falls silent as OROKA descends, the Second Shard glowing inside her jeweled hood.","\u201CKAGETORA was merely loud,\u201D she purrs. \u201CI am inevitable.\u201D Prove the Empress wrong."],
+     payoff:["The Second Shard RINGS with the first \u2014 two notes, and somewhere high above, something ancient turns in its sleep.","The Mist itself gathers at the tower top, and for the first time it wears a face: nine tails of fog, and a fox's patient smile. YAKUMO. \u201CChildren and their bells,\u201D it sighs. \u201CClimb, then. The last Shard is mine \u2014 I am the last Shard.\u201D","Final chapter open: The Nine-Tail Throne."] },
+   { title:"The Nine-Tail Throne", teaser:"The Mist itself wears a fox's face at the tower top \u2014 and it IS the Third Shard.",
+     crewNote:"\uD83E\uDD8A Crew: YAKUMO\u2019s Throne Guard \u2014 GOROU, IKAZUCHI, HOMURA, KON and GENSAI, the strongest fighters in the tower. KON\u2019s mirrors still answer its call in the boss fight itself.",
+     rungs:[
+      { char:"gorou", pre:["The throne stairs begin behind GOROU \u2014 the Mist has set the Mountain himself as its doorstep.","Move the Mountain, climber. Everything above him is fog and teeth."],
+        post:["GOROU's Mark splits like bedrock in spring. \u201CIt whispers with your voice up there,\u201D he rumbles. \u201CDon't answer it. Just climb.\u201D"] },
+      { char:"ikazuchi", pre:["IKAZUCHI is the throne's weather now \u2014 the Living Storm, leashed by a Mark of black lightning.","Outrun the storm, and the fog above starts to thin."],
+        post:["The black lightning leaves him all at once. IKAZUCHI laughs, free: \u201CIt struck a bargain with me once. It never said it would strike one with you.\u201D"] },
+      { char:"homura", pre:["HOMURA's ember spear is the last warm thing the Mist hasn't swallowed \u2014 so it chained her fire to the throne door.","Her Mark glows like a coal. Break it, and take her fire with you into the fog."],
+        post:["\u201CMy fire was never its to chain,\u201D HOMURA says, Mark ash on the wind. \u201CBurn bright up there, climber. Fog hates a flame that won't kneel.\u201D"] },
+      { char:"kon", pre:["KON meets you wearing your own face \u2014 the throne's trickster, nine tails deep in the Mist's service.","Which of her is real hardly matters. The Mark is real, and it is on every one of her."],
+        post:["All the KONs bow at once as the Mark unravels. \u201CIt borrowed my mirrors,\u201D they say together. \u201CClimber \u2014 give it back its own reflection.\u201D"] },
+      { char:"gensai", pre:["GENSAI read this chapter long ago \u2014 the Arcane Exile is the throne's last page, and he has been waiting to be turned.","He serves YAKUMO because he read that everyone does, in the end. Show him a page he hasn't read."],
+        post:["GENSAI closes an invisible book, smiling, as his Mark burns away. \u201CUnwritten,\u201D he marvels. \u201CYou are the first unwritten thing in this tower. Go \u2014 end the story it started.\u201D"] }
+     ],
+     boss:BOSS3,
+     bossPre:["The fog opens like a curtain. YAKUMO is the Third Shard \u2014 the Mist poured itself into a fox's shape around it, long ago.","Ring this Shard, and the Dawn Bell rings whole. End the Mist's long night, climber."],
+     payoff:["THE DAWN BELL RINGS WHOLE \u2014 three Shards, one voice, and the Mist tears apart like fog at sunrise. Below, in dojo and garden and court, every last Mark fades, and thirteen fighters look up at a clear sky.","YAKUMO's smile is the last of the fog to go. \u201CA bell, a climber, a morning,\u201D it whispers. \u201C...Well climbed.\u201D","THE STORY SO FAR IS COMPLETE \u2014 the tower stands open, the bell rings at dawn, and the ladder remembers your name. New chapters will rise here when the tower calls again. Until then: climb it again, faster."] }
+  ];
+
+  /* Flatten chapters -> global rung list (fight number = index+1 = ladder level) */
+  var RUNGS=[]; CHAPTERS.forEach(function(ch,ci){ ch.rungs.forEach(function(r,ri){ RUNGS.push({chap:ci,ri:ri,boss:false,char:r.char,pre:r.pre,post:r.post}); });
+    RUNGS.push({chap:ci,ri:ch.rungs.length,boss:true,def:ch.boss,pre:ch.bossPre,post:ch.payoff}); });
+  function rungDef(r){ return r.boss ? r.def : ROSTER[rosterIdx(r.char)]; }
+
+  var active=false, curRung=0, fightStartAt=0, endHandled=false;
+  function ensureBoss(def){ var i=rosterIdx(def.id); if(i<0){ ROSTER.push(def); i=ROSTER.length-1; } return i; }
+  function stripBosses(){ for(var i=ROSTER.length-1;i>=0;i--) if(BOSS_IDS[ROSTER[i].id]) ROSTER.splice(i,1); }
+
+  /* buildFighters wrap: feed the rung's opponent through the existing #26
+     hook, then clear it so the Daily Trial streak never mistakes a ladder
+     bout for a daily one. Mirror-match fallback rebuilds fighters[1]. */
+  try{
+    var _bf=buildFighters;
+    buildFighters=function(){
+      if(active){ var r=RUNGS[curRung]; window.__baDailyOpponent = r.boss ? ensureBoss(r.def) : rosterIdx(r.char); }
+      var out=_bf.apply(this,arguments);
+      window.__baDailyOpponent=null;
+      if(active && typeof fighters!=="undefined" && fighters[1]){
+        var r2=RUNGS[curRung], want=r2.boss ? rosterIdx(r2.def.id) : rosterIdx(r2.char);
+        if(fighters[1].charIdx!==want && want>=0){
+          var mods=powerModsFromIds([]); var cb=cpuBrandForLevel(level,ROSTER[want].element);
+          if(cb) mods=powerModsFromIds([BRAND_ITEM_OF[cb]]);
+          fighters[1]=makeFighter(want,1,true,ladderScale(level),mods);
+        }
+        if(r2.boss && fighters[1].def.id===r2.def.id){ fighters[1].stats.hScale=r2.def.scale; fighters[1]._baBoss=true; }
+      }
+      return out;
+    };
+  }catch(e){}
+
+  /* ---- Refinement 3 + Final: boss presence, telegraphs, summons ----
+     Telegraph: while the boss winds up a heavy/signature attack, hold its
+     stateT just short of the hitbox going live for def.telegraphMs extra —
+     the renderer's own wind-up element-flash shows the whole time, plus a
+     shockwave tell at the start of the hold. Hitbox timing, damage and the
+     player's frame data are untouched; boss attacks are never sped up.
+     Summon (chapter bosses 2 & 3 only, data-driven via def.summon): once
+     per round, below 55% HP, the boss calls a crew minion — banner +
+     shockwave telegraph, ~850ms later the minion's ghost darts in and
+     throws ONE ordinary, blockable bolt (the game's own projectile +
+     applyHit path, dmgMul 0.45), then leaves. Counterplay: block, ward,
+     roll or jump the bolt, exactly like any bolt in the game. */
+  var tele={atkId:-1,until:0};
+  var stageEl=document.getElementById('stage');
+  var sweep=document.createElement('div'); sweep.id='baLadSweep'; stageEl.appendChild(sweep);
+  var tint=document.createElement('div'); tint.id='baLadArenaTint';
+  tint.style.cssText='position:absolute;inset:0;z-index:3;pointer-events:none;display:none'; stageEl.appendChild(tint);
+  function bossThump(){ try{ noise(0.14,0.30,300); tone(65,0.20,'triangle',0.5,34); tone(46,0.26,'sine',0.4,28,0.02); }catch(e){} }
+  try{
+    var _ah=applyHit;
+    applyHit=function(att,def,moveKey){
+      var hp0=def?def.hp:0, out=_ah.apply(this,arguments);
+      if(active && att && def && BOSS_IDS[att.def.id] && def.hp<hp0){
+        bossThump();
+        if(moveKey==='signature'||moveKey==='special'){ try{ shake=Math.max(shake,10); triggerHitStop(90,5); spawnShockwave(def.x,def.y-80,att.def.color); }catch(e){} }
+      }
+      return out;
+    };
+  }catch(e){}
+  function bossTick(){
+    if(!active || typeof fighters==="undefined" || !fighters[1] || !fighters[0]) return;
+    var b=fighters[1]; if(!b || !BOSS_IDS[b.def.id]) return;
+    /* arena flavour tint for this boss fight */
+    if(b.def.arena){ tint.style.background=b.def.arena.tint; tint.style.display='block'; }
+    /* telegraph hold */
+    if(b.state==='attack' && b.atk && typeof MOVES!=="undefined"){
+      var heavy={signature:1,special:1,break:1,sword:1,comboB:1,grab:1,rising:1,rend:1,airsmash:1,dashhit:1};
+      var m=MOVES[b.atk];
+      if(heavy[b.atk] && m){
+        var now=performance.now(), holdAt=Math.max(0,m.windup-50);
+        if(tele.atkId!==b.atkId && b.stateT>=holdAt){ tele.atkId=b.atkId; tele.until=now+(b.def.telegraphMs||150);
+          try{ spawnShockwave(b.x,b.y-110,b.def.color); }catch(e){} }
+        if(tele.atkId===b.atkId && now<tele.until && b.stateT>holdAt) b.stateT=holdAt;
+      }
+    }
+    /* summon assist */
+    var sm=b.def.summon;
+    if(sm && !b._baSummoned && b.state!=='ko' && fighters[0].state!=='ko' && typeof phase!=="undefined" && phase==='fight'
+       && b.hp>0 && b.hp<=b.maxHp*0.55){
+      b._baSummoned=true;
+      var md=ROSTER[rosterIdx(sm.minion)]; if(!md) return;
+      try{ banner={ text:b.def.name+' calls '+md.name+'!', sub:sm.label+' \u2014 '+sm.note+'. Incoming!', t:0, ttl:1100, color:b.def.color }; spawnShockwave(b.x,b.y-110,b.def.color); SFX.bolt(); }catch(e){}
+      setTimeout(function(){
+        try{
+          if(typeof phase==="undefined" || phase!=='fight' || !fighters[1] || fighters[1].def.id!==b.def.id) return;
+          var mx=b.x-b.face*80;
+          pushP({ kind:'ghost', x:mx, y:GROUND, face:b.face, def:md, color:md.color, hScale:0.95, t:0, ttl:900 });
+          projectiles.push({ x:mx+b.face*30, y:GROUND-78, vx:b.face*330, vy:0, owner:b, color:md.color, element:md.element, r:11, life:1700, dmgMul:0.45, ground:false });
+          SFX.bolt();
+        }catch(e){}
+      }, 850);
+    }
+  }
+  try{ var _rdL=render; render=function(t){ bossTick(); return _rdL(t); }; }catch(e){}
+
+  /* ---------------- UI: ladder overlay ---------------- */
+  var stage=document.getElementById('stage');
+  var ov=document.createElement('div'); ov.className='overlay'; ov.id='baLadOv';
+  ov.innerHTML='<div class="sheet"><div class="closeRow"><h2>\uD83D\uDDFC Story Ladder \u2014 The Three Shards</h2><button class="xbtn" id="baLadClose" aria-label="Close ladder">\u2715</button></div>'
+    +'<p>The Dawn Bell is silent and the Mist holds the tower. Climb chapter by chapter \u2014 every boss holds a Shard, and every fighter you free weakens the fog. Your climb saves itself; a lost fight is just a rung to try again.</p>'
+    +'<p class="mini" id="baLadYou"></p><div id="baLadList"></div>'
+    +'<button class="bigbtn" id="baLadFight" style="text-align:center">\u25B6 Fight</button>'
+    +'<button class="bigbtn ghost" id="baLadPick" style="text-align:center">Choose your ninja</button>'
+    +'<div class="ba-lad-record" id="baLadRecord"></div></div>';
+  stage.appendChild(ov);
+
+  var beat=document.createElement('div'); beat.id='baLadBeat'; beat.hidden=true; beat.setAttribute('role','dialog'); document.body.appendChild(beat);
+
+  function renderLadder(){
+    var d=store(), rung=Math.min(d.rung||0, RUNGS.length), cleared=!!d.cleared;
+    var html='', gi=0;
+    CHAPTERS.forEach(function(ch,ci){
+      var start=gi, n=ch.rungs.length+1; gi+=n;
+      var doneAll = cleared || rung>=gi, isCur = !cleared && rung>=start && rung<gi;
+      html+='<div class="ba-chap '+(doneAll?'done':isCur?'cur':'future')+'"><div class="ba-chap-h"><span class="ba-chap-t">Chapter '+(ci+1)+' \u2014 '+ch.title+'</span><span class="ba-chap-s">'+(doneAll?'\u2713 Complete':isCur?'\u25B6 You are here':'Boss: '+ch.boss.name)+'</span></div>'
+        +'<div class="mini" style="margin:2px 0 2px">'+ch.teaser+'</div><div class="mini" style="margin:0 0 6px;color:#ffd98a">'+ch.crewNote+'</div>';
+      ch.rungs.forEach(function(r,ri){ var g=start+ri, def=ROSTER[rosterIdx(r.char)];
+        html+='<div class="ba-rung '+(g<rung||cleared?'done':g===rung?'cur':'')+'"><span class="n">'+(g+1)+'</span><span style="color:'+def.color+'">'+def.name+'</span><span class="tag">'+def.title+'</span></div>'; });
+      var bg=start+ch.rungs.length, bd=ch.boss;
+      html+='<div class="ba-rung boss '+(bg<rung||cleared?'done':bg===rung?'cur':'')+'"><span class="n">\uD83D\uDC51</span><span style="color:'+bd.color+'">'+bd.name+' \u2014 BOSS</span><span class="tag">'+bd.title+' \u00B7 '+bd.scale.toFixed(2)+'\u00D7 size \u00B7 '+bd.arena.name+'</span></div></div>';
+    });
+    document.getElementById('baLadList').innerHTML=html;
+    var you='Your ninja: <b>'+(ROSTER[Math.min(picks[0],12)]?ROSTER[Math.min(picks[0],12)].name:'KAZE')+'</b>';
+    document.getElementById('baLadYou').innerHTML=you;
+    var f=document.getElementById('baLadFight');
+    if(cleared){ f.textContent='\u21BB Climb the tower again'; }
+    else { var r=RUNGS[rung], def=rungDef(r); f.textContent='\u25B6 Fight '+(r.boss?'\uD83D\uDC51 BOSS \u2014 ':'Rung '+(rung+1)+' \u2014 ')+def.name; }
+    document.getElementById('baLadRecord').textContent='Tower completions: '+(d.completions||0)+' \u00B7 Fastest clear (fight time): '+fmtMs(d.bestMs)+(d.completions?' \u00B7 The bell rings for you at dawn.':'');
+  }
+  function openLadder(){ stripBosses(); renderLadder(); try{ openOv('baLadOv'); }catch(e){ ov.classList.add('open'); } }
+
+  /* ---------------- Story beats + boss intro card (#26 pattern) ---------------- */
+  function showBeat(kind){
+    var r=RUNGS[curRung], def=rungDef(r), ch=CHAPTERS[r.chap], lines, kicker, btn;
+    if(kind==='pre'){
+      lines=r.pre; btn='\u2694\uFE0F Fight '+def.name;
+      kicker='Chapter '+(r.chap+1)+' \u00B7 '+(r.boss?'\uD83D\uDC51 BOSS FIGHT':'Rung '+(curRung+1)+' of '+RUNGS.length);
+    } else if(kind==='payoff'){
+      lines=r.post; btn=(r.chap>=CHAPTERS.length-1)?'\uD83C\uDFC6 See your triumph':'\u25B6 Begin Chapter '+(r.chap+2)+' \u2014 '+CHAPTERS[r.chap+1].title;
+      kicker='\uD83D\uDD14 Chapter '+(r.chap+1)+' complete \u2014 '+ch.title;
+    } else { /* post */
+      lines=r.post; btn='\u25B6 Climb to Rung '+(curRung+2);
+      kicker='\u2713 Rung '+(curRung+1)+' cleared';
+    }
+    var story=lines.map(function(l){ return '<p>'+l+'</p>'; }).join('');
+    var inner;
+    if(kind==='pre' && r.boss){
+      inner='<div class="ba-intro-sheet ba-lad-bossheet"><div class="ba-intro-kicker" style="color:#ff8f9a">'+kicker+' \u2014 FINAL RUNG OF THE CHAPTER</div>'
+        +'<div class="ba-intro-swatch" style="background:linear-gradient(135deg,'+def.color+','+def.color2+');width:72px;height:72px"></div>'
+        +'<div class="ba-intro-name ba-lad-bossname" style="color:'+def.color+'">'+def.name+'</div>'
+        +'<div class="ba-intro-title">'+def.title+' \u00B7 Chapter '+(r.chap+1)+' Boss</div>'
+        +'<div>\uD83E\uDD4B Stance: '+def.outfit+' \u00B7 '+(def.weaponName||def.weapon)+'</div>'
+        +'<div class="ba-intro-taunt">'+TAUNT[def.id]+'</div>'
+        +'<div class="ba-lad-story">'+story+'</div>'
+        +'<div>\uD83C\uDFEF Arena: <b>'+def.arena.name+'</b> \u2014 '+def.arena.mood+' \u00B7 Stands <b>'+def.scale.toFixed(2)+'\u00D7</b> your height</div>'
+        +'<div style="margin-top:4px">'+CHAPTERS[r.chap].crewNote+'</div>'
+        +(def.summon?'<div style="margin-top:4px">\uD83D\uDCE3 The crew answers mid-fight: <b>'+def.summon.label+'</b> \u2014 '+def.summon.note+'. It is always called out first \u2014 block, ward or roll it.</div>':'')
+        +'<div class="ba-intro-watch">\u26A0\uFE0F Watch for: <b>'+sigOf(def)+'</b> \u00B7 Heavy blows gather light before they fall \u2014 a longer, honest wind-up. Read the glow, then move.'+(curRung+1>=8?' \u00B7 Grandmaster tier: the boss refuses to fall once (Second Wind).':'')+'</div>'
+        +'<button type="button" class="bigbtn ba-intro-btn" id="baLadBeatBtn" style="text-align:center">'+btn+'</button>'
+        +'<div class="ba-lad-skip">Tap anywhere to skip the story and fight</div></div>';
+    } else if(kind==='payoff' && r.chap>=CHAPTERS.length-1){
+      inner='<div class="ba-intro-sheet ba-lad-bossheet"><div class="ba-intro-kicker" style="color:#ffd98a">\uD83C\uDF05 THE DAWN BELL RINGS</div>'
+        +'<div class="ba-intro-name" style="color:#ffd98a">TOWER CLEARED!</div>'
+        +'<div class="ba-lad-story">'+story+'</div>'
+        +'<div class="ba-intro-watch" id="baLadEndRecord"></div>'
+        +'<button type="button" class="bigbtn ba-intro-btn" id="baLadBeatBtn" style="text-align:center">\uD83D\uDDFC Back to the tower</button>'
+        +'<div class="ba-lad-skip">Tap anywhere to continue</div></div>';
+    } else {
+      inner='<div class="ba-intro-sheet"><div class="ba-intro-kicker">'+kicker+'</div>'
+        +'<div class="ba-intro-swatch" style="background:linear-gradient(135deg,'+def.color+','+def.color2+')"></div>'
+        +'<div class="ba-intro-name" style="color:'+def.color+'">'+(kind==='pre'?def.name:CHAPTERS[r.chap].title)+'</div>'
+        +(kind==='pre'?'<div class="ba-intro-title">'+def.title+'</div><div class="ba-intro-watch">\u26A0\uFE0F Watch for: <b>'+sigOf(def)+'</b></div>':'')
+        +'<div class="ba-lad-story">'+story+'</div>'
+        +'<button type="button" class="bigbtn ba-intro-btn" id="baLadBeatBtn" style="text-align:center">'+btn+'</button>'
+        +'<div class="ba-lad-skip">Tap anywhere to '+(kind==='pre'?'skip the story and fight':'continue')+'</div></div>';
+    }
+    beat.innerHTML=inner; beat.hidden=false;
+    if(kind==='payoff' && r.chap>=CHAPTERS.length-1){ var d=store(); var rec=document.getElementById('baLadEndRecord');
+      if(rec) rec.innerHTML='\uD83C\uDFC6 Tower completions: <b>'+(d.completions||0)+'</b> \u00B7 Fastest clear (fight time): <b>'+fmtMs(d.bestMs)+'</b>'; }
+    beat.onclick=function(){
+      beat.hidden=true; beat.onclick=null;
+      if(kind==='pre') startRungFight();
+      else if(kind==='payoff' && RUNGS[curRung].chap>=CHAPTERS.length-1){ active=false; openLadder(); }
+      else openLadder();
+    };
+  }
+
+  function showRetry(){
+    var r=RUNGS[curRung], def=rungDef(r);
+    beat.innerHTML='<div class="ba-intro-sheet"><div class="ba-intro-kicker">The tower waits</div>'
+      +'<div class="ba-intro-swatch" style="background:linear-gradient(135deg,'+def.color+','+def.color2+')"></div>'
+      +'<div class="ba-intro-name" style="color:'+def.color+'">'+def.name+'</div>'
+      +'<div class="ba-lad-story"><p>'+def.name+' holds this rung \u2014 and the tower is in no hurry. Your climb is saved exactly where you stand.</p><p>Try this rung again whenever you\u2019re ready. It will be here, and so will the bell.</p></div>'
+      +'<button type="button" class="bigbtn ba-intro-btn" id="baLadRetryBtn" style="text-align:center">\u21BB Fight '+def.name+' again</button>'
+      +'<button type="button" class="bigbtn ghost ba-intro-btn" id="baLadRetryLadder" style="text-align:center">Back to the ladder</button></div>';
+    beat.hidden=false;
+    document.getElementById('baLadRetryBtn').addEventListener('click',function(ev){ ev.stopPropagation(); beat.hidden=true; startRungFight(); });
+    document.getElementById('baLadRetryLadder').addEventListener('click',function(ev){ ev.stopPropagation(); beat.hidden=true; active=false; openLadder(); });
+  }
+
+  /* ---------------- Fight flow ---------------- */
+  function startRungFight(){
+    var d=store(); curRung=Math.min(d.rung||0, RUNGS.length-1);
+    if(d.cleared){ d=saveStore({cleared:false, rung:0, runMs:0}); curRung=0; }
+    if(curRung===0 && !(d.rung>0)) saveStore({runMs:0});
+    active=true; endHandled=false; fightStartAt=Date.now();
+    beat.hidden=true;
+    try{ openOv(null); }catch(e){ document.querySelectorAll('.overlay').forEach(function(o){ o.classList.remove('open'); }); }
+    mode='cpu'; level=curRung+1;
+    try{ startMatch(); }catch(e){}
+    if(RUNGS[curRung].boss){ /* entrance sells the size: shadow sweep + ground-shake + deep boom */
+      setTimeout(function(){ try{
+        sweep.classList.remove('go'); void sweep.offsetWidth; sweep.classList.add('go');
+        shake=Math.max(shake,18); tone(52,0.5,'sine',0.6,30); triggerHitStop(100,4);
+      }catch(e){} }, 300);
+    }
+  }
+  document.getElementById('baLadClose').addEventListener('click',function(){ try{ openOv('menuOv'); }catch(e){ ov.classList.remove('open'); } });
+  document.getElementById('baLadPick').addEventListener('click',function(){ try{ openSelect('cpu'); }catch(e){} });
+  document.getElementById('baLadFight').addEventListener('click',function(){
+    var d=store(); if(d.cleared){ saveStore({cleared:false, rung:0, runMs:0}); }
+    curRung=Math.min(store().rung||0, RUNGS.length-1);
+    try{ openOv(null); }catch(e){}
+    showBeat('pre');
+  });
+
+  /* Match-end watch: advance / retry / payoff, and hide the normal ladder's
+     Next/Rematch buttons while a Story Ladder bout is resolving. */
+  setInterval(function(){
+    try{
+      if(!(active && RUNGS[curRung] && RUNGS[curRung].boss)) tint.style.display='none';
+      if(active && typeof phase!=="undefined" && phase==='menu'){ active=false; stripBosses(); }
+      var eov=document.getElementById('endOv'); if(!eov) return;
+      var open=eov.classList.contains('open');
+      if(open && active){
+        var nb=document.getElementById('nextBtn'), rb=document.getElementById('rematchBtn');
+        if(nb) nb.style.display='none'; if(rb) rb.style.display='none';
+        if(!endHandled){
+          endHandled=true;
+          var won=(typeof roundsWon!=="undefined" && roundsWon[0]>=2);
+          var r=RUNGS[curRung];
+          setTimeout(function(){
+            try{ openOv(null); }catch(e){}
+            if(!won){ showRetry(); return; }
+            var d=store(), runMs=(d.runMs||0)+(Date.now()-fightStartAt);
+            if(r.boss && r.chap>=CHAPTERS.length-1){
+              var best=d.bestMs?Math.min(d.bestMs,runMs):runMs;
+              saveStore({completions:(d.completions||0)+1, bestMs:best, cleared:true, rung:RUNGS.length, runMs:0});
+              showBeat('payoff');
+            } else if(r.boss){
+              saveStore({rung:curRung+1, runMs:runMs});
+              showBeat('payoff');
+            } else {
+              saveStore({rung:curRung+1, runMs:runMs});
+              showBeat('post');
+            }
+          }, 900);
+        }
+      }
+      if(!open && endHandled && !active) endHandled=false;
+      if(!open && !active) endHandled=false;
+    }catch(e){}
+  }, 500);
+
+  /* ---------------- Menu entry ---------------- */
+  function wireMenu(){
+    var menu=document.querySelector('#menuOv .sheet'); if(!menu) return;
+    var b0=document.getElementById('baLadMenuBtn');
+    if(b0){ var d=store(), sp=b0.querySelector('span');
+      var txt = d.cleared ? 'Tower cleared \u2014 the Dawn Bell rings! Climb again, faster. Completions: '+(d.completions||0)+'.' : 'The Three Shards: 3 chapters, 15 fights, 3 bosses. You are on fight '+Math.min((d.rung||0)+1,RUNGS.length)+' of '+RUNGS.length+'. Your climb saves itself.';
+      if(sp && sp.textContent!==txt) sp.textContent=txt; /* only mutate when changed \u2014 re-setting textContent would retrigger our own MutationObserver forever */
+      return; }
+    var b=document.createElement('button'); b.type='button'; b.className='bigbtn'; b.id='baLadMenuBtn';
+    b.innerHTML='\uD83D\uDDFC STORY LADDER \u2014 The Three Shards<span></span>';
+    b.addEventListener('click',function(){ active=false; openLadder(); });
+    var vs=document.getElementById('vsCpuBtn');
+    if(vs && vs.parentNode) vs.parentNode.insertBefore(b,vs); else menu.appendChild(b);
+    wireMenu();
+  }
+  wireMenu();
+  var mo=new MutationObserver(wireMenu); mo.observe(document.documentElement,{childList:true,subtree:true});
+  setTimeout(function(){ mo.disconnect(); },15000);
+
+  window.__baLadder={ chapters:CHAPTERS, rungs:RUNGS, open:openLadder, store:store,
+    startRung:function(){ curRung=Math.min(store().rung||0,RUNGS.length-1); showBeat('pre'); },
+    _setActive:function(v){ active=!!v; }, _state:function(){ return {active:active, curRung:curRung}; } };
+}catch(e){}})();
+</script>
+
 </body>
 </html>
