@@ -328,6 +328,7 @@ textarea.field{min-height:104px;resize:vertical}
 .scan-books-head{font-weight:800;font-size:.9rem;color:var(--muted);margin-bottom:6px}
 .progress{margin-top:10px;text-align:center;color:var(--muted);font-size:.95rem;font-weight:700}
 .voice-test-note{text-align:center;color:var(--brown);font-weight:700;font-size:.92rem;min-height:1.3em;margin-top:8px}
+.speech-status{text-align:center;color:var(--brown);font-weight:800;font-size:.98rem;min-height:1.35em;margin-top:8px}
 .libpromo{margin-top:26px;background:var(--amber-soft,#FBF3DF);border:2px solid #EBCB7A;border-radius:20px;padding:18px 20px;text-align:center}
 .libpromo-big{font-size:1.3rem;font-weight:900;color:var(--brown);margin-bottom:.35em}
 .libpromo p{margin:.2em auto .8em;max-width:56ch}
@@ -483,6 +484,7 @@ textarea.field{min-height:104px;resize:vertical}
         <div class="ctl"><label for="voiceTestBtn">Voice check</label><button id="voiceTestBtn" class="btn small" type="button">🔊 Test the voice</button></div>
       </div>
       <div class="voice-test-note" id="voiceTestNote" role="status"></div>
+      <div class="speech-status" id="speechStatus" role="status" aria-live="polite"></div>
       <div class="progress" id="progress">Pick a book above, then press play.</div>
     </div>
 
@@ -862,32 +864,61 @@ function updateProgress() {
   el.textContent = S.book.title + " — sentence " + (S.idx + 1) + " of " + S.sents.length + (cur ? " · " + S.book.sections[cur.sec].heading : "") + pageNote;
 }
 
-/* ================= Speech engine v2 — built for the ways iOS stays silent =================
-   The old engine trusted speak(): hand over an utterance and assume sound.
-   On iPhones — Safari and in-app browsers alike — that trust is misplaced:
-   · An utterance can be silently dropped: accepted, then no start event, no
-     error, no end event. The old page sat on "playing" forever, mute.
-   · A voice object captured from an earlier getVoices() list can go stale
-     when iOS swaps the list (voiceschanged) — speaking with it fails silently.
-   · A speak() issued while a cancel() is still flushing gets swallowed by
-     that pending cancel.
-   · A paused utterance can be lost by the system; resume() then "plays" an
-     empty queue forever.
-   · Very long sentences (classic books are full of them) hit iOS's
-     long-utterance truncation.
-   This engine verifies instead of trusting: every utterance must prove it
-   started (onstart watchdog), stalls are watched for and recovered, the
-   voice is re-resolved fresh from the live list at every speak, sentences
-   are fed in clause-sized chunks, and if the device truly has no working
-   voice the reader says so on screen instead of going quiet. */
+/* ================= Speech engine v3 — speak inside the tap, prove it started =================
+   Why v2 still stayed silent on Christopher's iPhone (found reading v2 end
+   to end, 2026-12-01 evening):
+   · The first speak could LEAVE the tap. speakCurrent() checked
+     synth.speaking/synth.pending, and after openBook() → stopReading() →
+     cancel(), iOS routinely reports the queue busy on the Play tap — so v2
+     detoured through cancel() + a waitForIdle setTimeout poll (up to
+     ~650 ms) before speak(). iOS only honours a page's FIRST speak when it
+     happens synchronously inside a user gesture; a deferred first speak is
+     dropped without a sound or an error, the page never unlocks, and every
+     watchdog recovery speak after it is dropped the same way.
+   · A voice object was forced onto every utterance (auto-picked by
+     loadVoices/resolveVoice even when the listener never chose one).
+     Speaking with a voice iOS lists but has not loaded is a classic silent
+     failure; the safe default is NO voice object — just lang — letting the
+     system default voice speak.
+   · synth.resume() was called immediately in front of every speak(). On
+     iOS that can poison a fresh queue; resume() belongs in a periodic
+     nudge WHILE speech is playing (the long-utterance stall fix), never
+     in front of a first utterance.
+   · Two independent timers (start watchdog + stall watch) could fight:
+     the stall watch advanced chunks while a recovery speak was pending.
+   v3 rules, in order of importance:
+   1. The Play tap speaks the first chunk SYNCHRONOUSLY — no awaits, no
+      polls, no cancel, no resume in front of it. Everything else is
+      bookkeeping that happens after speak() is already issued.
+   2. One primitive speaks everything: fireUtterance(). The book reader
+      and the "Test the voice" button go through the exact same call.
+   3. Voice strategy escalates per chunk: attempt 0 = the listener's own
+      picked voice, or lang-only when they never picked one; attempt 1 =
+      a fresh on-device English voice from the live getVoices() list;
+      attempt 2 = lang-only again after a cancel. Whichever attempt first
+      proves it can start (workingAttempt) is where later chunks begin.
+   4. Every utterance must prove it started (onstart watchdog, 1.6 s);
+      failures cancel, wait a beat, and retry with the next strategy —
+      never a mute "playing" state. Total failure says so on screen, in
+      the status line AND the progress line.
+   5. While playing, a 4-second nudge calls resume() (un-sticks iOS's
+      long-utterance stall) and notices a lost end event (queue empty,
+      book unfinished) and moves on.
+   6. Voices are warmed at load, on voiceschanged, and on first touch —
+      but speech NEVER waits for the voice list: an empty list just means
+      the lang-only strategy, and the list is re-read fresh at every
+      chunk, so voices that arrive late join in on the next chunk. */
 var ENG = {
   chunks: [], ci: 0,          /* clause-sized chunks of the current sentence */
+  attempt: 0,                 /* voice strategy for the current chunk */
+  workingAttempt: 0,          /* strategy that last proved it can start */
+  started: false,             /* current utterance fired onstart, not yet ended */
+  testing: false,             /* the Test-the-voice utterance is in flight */
   startTimer: null,           /* onstart watchdog */
-  stallTimer: null,           /* periodic stall watchdog */
-  retries: 0,                 /* recovery attempts for the current chunk */
-  awaitingStart: false,       /* an utterance is requested but not yet started */
+  nudgeTimer: null,           /* periodic resume() nudge while playing */
   userPaused: false
 };
+function setStatus(msg) { var el = $("speechStatus"); if (el) el.textContent = msg || ""; }
 function clearStartTimer() { if (ENG.startTimer) { clearTimeout(ENG.startTimer); ENG.startTimer = null; } }
 function chunkSentence(text) {
   var MAX = 170, out = [], rest = String(text || "").trim();
@@ -905,129 +936,169 @@ function chunkSentence(text) {
   if (rest) out.push(rest);
   return out.length ? out : [String(text || "")];
 }
-function waitForIdle(done) {
-  var tries = 0;
-  (function poll() {
-    var busy = false;
-    try { busy = !!(synth.speaking || synth.pending); } catch (e) {}
-    if (!busy || tries++ > 12) { done(); return; }
-    setTimeout(poll, 50);
-  })();
+/* The voice for one attempt, resolved FRESH from the live list at the
+   moment of speaking — voice objects are never cached across speaks,
+   because iOS replaces them when its list changes (voiceschanged) and a
+   stale object fails silently. Returns null for "no voice object —
+   system default", which is the safest way to speak on iOS. */
+function voiceForAttempt(attempt) {
+  if (!synth) return null;
+  var vs = [];
+  try { vs = synth.getVoices() || []; } catch (e) {}
+  if (!vs.length) return null;
+  if (attempt === 1) {
+    var enLocal = null, enAny = null;
+    for (var i = 0; i < vs.length; i++) {
+      var v = vs[i];
+      if (/^en([-_]|$)/i.test(v.lang || "")) { if (v.localService && !enLocal) enLocal = v; if (!enAny) enAny = v; }
+    }
+    return enLocal || enAny || null;
+  }
+  if (attempt === 0 && S.voiceName) {
+    for (var j = 0; j < vs.length; j++) if (vs[j].name === S.voiceName) return vs[j];
+  }
+  return null;
+}
+/* fireUtterance(text, gen, hooks) — the ONE way anything gets spoken.
+   hooks: onStart(), onDone(), onFail(err). Speaks immediately (callers
+   invoke it synchronously inside the tap for a first chunk), then proves
+   the utterance started; on a silent drop it cancels and retries with
+   the next voice strategy, up to attempt 2, then calls onFail. */
+function fireUtterance(text, gen, hooks) {
+  if (!synth) { hooks.onFail && hooks.onFail("no-synth"); return; }
+  clearStartTimer();
+  var u = new SpeechSynthesisUtterance(text);
+  u.lang = "en-US"; u.rate = S.rate; u.pitch = 1; u.volume = 1;
+  var v = voiceForAttempt(ENG.attempt);
+  if (v) { try { u.voice = v; if (v.lang) u.lang = v.lang; } catch (e) {} }
+  var startedFired = false;
+  ENG.started = false;
+  function retryOrFail(err) {
+    if (gen !== S.gen) return;
+    if (err === "not-allowed" || ENG.attempt >= 2) { hooks.onFail && hooks.onFail(err); return; }
+    ENG.attempt++;
+    try { synth.cancel(); } catch (e) {}
+    setTimeout(function () {
+      if (gen !== S.gen) return;
+      if (!S.playing && !ENG.testing) return; /* paused/stopped meanwhile — the resume path restarts the chunk */
+      fireUtterance(text, gen, hooks);
+    }, 120);
+  }
+  u.onstart = function () {
+    if (gen !== S.gen) return;
+    startedFired = true; ENG.started = true;
+    ENG.workingAttempt = ENG.attempt;
+    clearStartTimer();
+    hooks.onStart && hooks.onStart();
+  };
+  u.onend = function () {
+    if (gen !== S.gen) return;
+    ENG.started = false;
+    clearStartTimer();
+    hooks.onDone && hooks.onDone();
+  };
+  u.onerror = function (e) {
+    if (gen !== S.gen) return;
+    var err = e && e.error;
+    if (err === "canceled" || err === "interrupted") return; /* our own cancel */
+    clearStartTimer();
+    retryOrFail(err || "error");
+  };
+  try { synth.speak(u); } catch (e) { retryOrFail("throw"); return; }
+  /* The start watchdog: if iOS swallowed this utterance whole — no start,
+     no error — notice within a breath and retry with the next strategy
+     instead of sitting mute. The timer-token check keeps a superseded
+     watchdog from firing against a newer utterance. */
+  var wd = setTimeout(function () {
+    if (ENG.startTimer !== wd) return;
+    ENG.startTimer = null;
+    if (gen !== S.gen || startedFired) return;
+    retryOrFail("no-start");
+  }, 1600);
+  ENG.startTimer = wd;
 }
 function voiceFailed() {
   S.playing = false; S.paused = false; S.gen++;
-  ENG.awaitingStart = false; clearStartTimer();
+  ENG.started = false; ENG.testing = false;
+  clearStartTimer(); stopNudge();
   if (synth) { try { synth.cancel(); } catch (e) {} }
   var b = $("playBtn"); if (b) b.textContent = "▶";
-  $("progress").textContent = "Your device isn't giving Aloud a voice right now, so it can't read out loud. Check the volume and the silent switch, then tap play once more — if it still won't read, open this page in Safari or Chrome and tap play there.";
-}
-function recoverChunk(gen) {
-  if (!S.playing || gen !== S.gen) return;
-  if (ENG.retries >= 2) { voiceFailed(); return; }
-  ENG.retries++;
-  ENG.awaitingStart = true; /* a fresh utterance is on its way — stall watch stands down */
-  clearStartTimer();
-  try { synth.cancel(); } catch (e) {}
-  waitForIdle(function () { if (S.playing && gen === S.gen) speakChunk(); });
+  var msg = "No voice came out — Aloud asked your phone to speak and it stayed silent. Check the volume and the side silent switch, then tap play once more. If it still won't read, open this page in Safari (www.sglifeinsurance.com/aloud) and tap play there — some in-app browsers block read-aloud voices.";
+  setStatus(msg);
+  $("progress").textContent = msg;
 }
 function speakChunk() {
   if (!synth || !S.playing) return;
   var chunk = ENG.chunks[ENG.ci];
   if (chunk == null) { advance(); return; }
   var gen = S.gen;
-  var u = new SpeechSynthesisUtterance(chunk);
-  var v = resolveVoice(); /* fresh object from the live list — never a cached one */
-  if (v) { try { u.voice = v; } catch (e) {} u.lang = v.lang || "en-US"; }
-  else u.lang = "en-US";
-  u.rate = S.rate;
-  ENG.awaitingStart = true;
-  u.onstart = function () {
-    if (gen !== S.gen) return;
-    ENG.awaitingStart = false; ENG.retries = 0;
-    clearStartTimer();
-  };
-  u.onend = function () {
-    if (gen !== S.gen || !S.playing) return;
-    ENG.awaitingStart = false; clearStartTimer();
-    ENG.ci++;
-    if (ENG.ci < ENG.chunks.length) speakChunk(); else advance();
-  };
-  u.onerror = function (e) {
-    if (gen !== S.gen) return;
-    if (e.error === "canceled" || e.error === "interrupted") return; /* our own cancel */
-    if (!S.playing) return;
-    if (e.error === "not-allowed" || e.error === "synthesis-unavailable" || e.error === "audio-busy" || e.error === "language-unavailable" || e.error === "voice-unavailable") { voiceFailed(); return; }
-    ENG.awaitingStart = false; clearStartTimer();
-    recoverChunk(gen);
-  };
-  try { synth.resume(); } catch (e) {} /* un-stick an iOS queue left paused */
-  try { synth.speak(u); } catch (e) { recoverChunk(gen); return; }
-  /* The start watchdog: if iOS swallowed this utterance whole — no start,
-     no error — notice within a breath and recover instead of sitting mute. */
-  clearStartTimer();
-  ENG.startTimer = setTimeout(function () {
-    if (gen !== S.gen || !S.playing || !ENG.awaitingStart) return;
-    recoverChunk(gen);
-  }, 1200);
+  fireUtterance(chunk, gen, {
+    onStart: function () { setStatus("🔊 Reading…"); },
+    onDone: function () {
+      if (!S.playing || gen !== S.gen) return;
+      ENG.ci++; ENG.attempt = ENG.workingAttempt || 0;
+      if (ENG.ci < ENG.chunks.length) speakChunk(); else advance();
+    },
+    onFail: function () { if (S.playing && gen === S.gen) voiceFailed(); }
+  });
 }
-function startStallWatch() {
-  if (ENG.stallTimer) return;
-  ENG.stallTimer = setInterval(function () {
-    if (!S.playing) { clearInterval(ENG.stallTimer); ENG.stallTimer = null; return; }
-    if (S.paused || ENG.awaitingStart) return;
-    var active = false, isPaused = false;
-    try { active = !!(synth.speaking || synth.pending); isPaused = !!synth.paused; } catch (e) {}
-    if (isPaused && !ENG.userPaused) { try { synth.resume(); } catch (e) {} return; }
-    if (!active) {
-      /* The queue is empty but the book isn't finished: the last utterance
-         ended without its end event (another silent drop). Move on. */
-      ENG.ci++;
+/* While playing: every 4 s, resume() to un-stick iOS's long-utterance
+   stall, and catch a lost end event (an utterance that started, the
+   queue is now empty, but onend never arrived) by moving on. */
+function startNudge() {
+  stopNudge();
+  ENG.nudgeTimer = setInterval(function () {
+    if (!S.playing) { if (!S.paused) stopNudge(); return; }
+    if (S.paused || !synth) return;
+    var active = false;
+    try { active = !!(synth.speaking || synth.pending); } catch (e) {}
+    if (active) { try { synth.resume(); } catch (e) {} return; }
+    if (ENG.started) {
+      ENG.started = false;
+      ENG.ci++; ENG.attempt = ENG.workingAttempt || 0;
       if (ENG.ci < ENG.chunks.length) speakChunk(); else advance();
     }
-  }, 1500);
+  }, 4000);
 }
+function stopNudge() { if (ENG.nudgeTimer) { clearInterval(ENG.nudgeTimer); ENG.nudgeTimer = null; } }
+/* Restart the current sentence (jump / voice / speed change while
+   playing). Speech was already unlocked by the original Play tap, so a
+   short beat here is safe: it lets the cancel flush so the pending
+   cancel can't swallow the new utterance. */
 function speakCurrent() {
   if (!synth || !S.sents.length) return;
   S.gen++;
   var gen = S.gen;
   ENG.chunks = chunkSentence(S.sents[S.idx].text);
-  ENG.ci = 0; ENG.retries = 0;
+  ENG.ci = 0; ENG.attempt = ENG.workingAttempt || 0; ENG.started = false;
   markHL(true); updateProgress(); savePos();
-  var busy = false;
-  try { busy = !!(synth.speaking || synth.pending); } catch (e) {}
-  if (busy) {
-    /* Restarting mid-stream (jump / voice / speed change): cancel first and
-       wait until the cancel has truly flushed — speaking into a pending
-       cancel is how iOS swallows utterances. Speech is already unlocked by
-       the earlier Play tap, so this short wait is safe. A fresh Play tap
-       takes the idle path and speaks immediately, inside the gesture. */
-    ENG.awaitingStart = true;
-    try { synth.cancel(); } catch (e) {}
-    waitForIdle(function () { if (S.playing && gen === S.gen) speakChunk(); });
-  } else speakChunk();
+  clearStartTimer();
+  try { synth.cancel(); } catch (e) {}
+  setTimeout(function () { if (S.playing && gen === S.gen) speakChunk(); }, 90);
 }
 function advance() {
   if (S.idx < S.sents.length - 1) { S.idx++; speakCurrent(); }
   else {
     stopReading();
     $("progress").textContent = "Finished — " + S.book.title + ". Pick another book any time.";
+    setStatus("📖 Finished " + S.book.title + " — pick another book any time.");
     try { localStorage.removeItem(posKey(S.book.id)); } catch (e) {}
     refreshResumeLabels();
   }
 }
 function playReading() {
   if (!S.book) { $("progress").textContent = "Pick a book from the shelf first — or scan a cover, scan pages, add a file, or paste your own text."; return; }
-  if (!synth) { $("progress").textContent = "This browser doesn't offer read-aloud voices — try Chrome, Edge, or Safari."; return; }
-  loadVoices(); /* warm the voice list inside the tap — iOS often has none ready at page load */
-  S.playing = true; ENG.userPaused = false;
-  $("playBtn").textContent = "⏸";
-  startStallWatch();
+  if (!synth) { var m = "This browser doesn't offer read-aloud voices — open this page in Safari or Chrome and it will read to you."; $("progress").textContent = m; setStatus(m); return; }
   if (S.paused) {
-    /* Resume the paused utterance where it left off (iOS pattern: resume(),
-       never cancel + re-speak). But iOS can lose the paused utterance
-       entirely, leaving resume() playing an empty queue — verify something
-       is actually speaking, and if not, start the sentence fresh. */
-    S.paused = false;
+    /* Resume the paused utterance where it left off (iOS pattern:
+       resume(), never cancel + re-speak). But iOS can lose the paused
+       utterance entirely, leaving resume() playing an empty queue —
+       verify something is actually speaking, and if not, start the
+       sentence fresh. */
+    S.paused = false; S.playing = true; ENG.userPaused = false;
+    $("playBtn").textContent = "⏸";
+    setStatus("🔊 Reading…");
+    startNudge();
     var gen = S.gen;
     try { synth.resume(); } catch (e) {}
     setTimeout(function () {
@@ -1035,28 +1106,43 @@ function playReading() {
       var active = false;
       try { active = !!(synth.speaking || synth.pending); } catch (e) {}
       if (!active) speakCurrent();
-    }, 450);
+    }, 500);
     return;
   }
-  speakCurrent();
+  /* Fresh start — the first speak happens RIGHT HERE, synchronously
+     inside this tap handler: no awaits, no polls, no cancel and no
+     resume in front of speak(). That is the one pattern iOS always
+     honours; everything above this line is cheap bookkeeping. */
+  S.playing = true; ENG.userPaused = false;
+  $("playBtn").textContent = "⏸";
+  S.gen++;
+  ENG.chunks = chunkSentence(S.sents[S.idx].text);
+  ENG.ci = 0; ENG.attempt = ENG.workingAttempt || 0; ENG.started = false;
+  markHL(true); updateProgress(); savePos();
+  setStatus("🔊 Reading…");
+  startNudge();
+  speakChunk();
 }
 function pauseReading() {
   ENG.userPaused = true;
-  ENG.awaitingStart = false; clearStartTimer();
+  clearStartTimer();
   S.playing = false; S.paused = true;
   if (synth) { try { synth.pause(); } catch (e) {} }
   $("playBtn").textContent = "▶";
+  setStatus("⏸ Paused — tap play to keep reading.");
   savePos();
 }
 function stopReading() {
   S.playing = false; S.paused = false; S.gen++;
-  ENG.awaitingStart = false; ENG.userPaused = false; clearStartTimer();
+  ENG.userPaused = false; ENG.started = false; ENG.testing = false;
+  clearStartTimer(); stopNudge();
   if (synth) { try { synth.cancel(); } catch (e) {} }
   var b = $("playBtn"); if (b) b.textContent = "▶";
+  setStatus("");
 }
 $("playBtn").addEventListener("click", function () { S.playing ? pauseReading() : playReading(); });
-/* iOS pauses synthesis when the page is backgrounded; on return, nudge it —
-   the stall watch then verifies speech really came back. */
+/* iOS pauses synthesis when the page is backgrounded; on return, nudge
+   it — the periodic nudge then verifies speech really came back. */
 document.addEventListener("visibilitychange", function () {
   if (!document.hidden && S.playing && !S.paused && synth) { try { synth.resume(); } catch (e) {} }
 });
@@ -1070,7 +1156,7 @@ function jumpTo(i) {
   var was = S.playing;
   S.idx = Math.max(0, Math.min(i, S.sents.length - 1));
   if (S.paused) { /* the paused utterance is for the old spot — drop it so Play starts here */
-    S.paused = false; S.gen++;
+    S.paused = false; S.gen++; ENG.started = false; clearStartTimer();
     if (synth) synth.cancel();
   }
   if (was) speakCurrent(); else { markHL(true); updateProgress(); savePos(); }
@@ -1089,29 +1175,16 @@ $("nextSec").addEventListener("click", function () {
 $("secSelect").addEventListener("change", function () { jumpTo(sectionStart(+this.value)); });
 
 /* ================= Voices =================
-   The chosen voice is stored by NAME, never as an object: iOS replaces its
-   voice objects whenever the list changes, and speaking with a stale object
-   is a known silent failure. resolveVoice() picks a fresh object from the
-   live list at the moment of speaking. */
-function resolveVoice() {
-  if (!synth) return null;
-  var vs = [];
-  try { vs = synth.getVoices() || []; } catch (e) {}
-  if (!vs.length) return null;
-  if (S.voiceName) {
-    for (var i = 0; i < vs.length; i++) if (vs[i].name === S.voiceName) return vs[i];
-  }
-  var pick = null;
-  vs.forEach(function (v) { if (v.default) pick = v; });
-  if (!pick) vs.forEach(function (v) { if (/^en/i.test(v.lang || "") && v.localService) pick = v; });
-  if (!pick) vs.forEach(function (v) { if (/^en/i.test(v.lang || "")) pick = v; });
-  return pick || vs[0];
-}
+   S.voiceName holds ONLY a voice the listener picked themselves in the
+   dropdown — never an auto-pick. Auto-picking is how v2 ended up forcing
+   a possibly-unloaded voice object onto every utterance; with no pick,
+   the engine speaks lang-only and iOS uses its system default voice,
+   which always works. The dropdown still shows a sensible default. */
 function loadVoices() {
   if (!synth) return;
-  var vs = synth.getVoices();
+  var vs = [];
+  try { vs = synth.getVoices() || []; } catch (e) {}
   var sel = $("voiceSel");
-  var prevName = S.voiceName || (sel.value ? (S.voicesList[+sel.value] || {}).name : null);
   S.voicesList = vs.slice().sort(function (a, b) {
     var ae = /^en/i.test(a.lang || "") ? 0 : 1, be = /^en/i.test(b.lang || "") ? 0 : 1;
     return ae - be || a.name.localeCompare(b.name);
@@ -1128,21 +1201,23 @@ function loadVoices() {
     sel.appendChild(o);
   });
   var pick = 0;
-  /* Default pick: the system default voice, else an on-device English voice.
-     Alphabetical-first on iOS can be a novelty or not-yet-downloaded voice,
-     which fails silently — the default/local voice always speaks. */
+  /* Display default: the system default voice, else an on-device English
+     voice (alphabetical-first on iOS can be a novelty voice). */
   S.voicesList.forEach(function (v, i) { if (v.default) pick = i; });
   if (!S.voicesList[pick] || !S.voicesList[pick].default) {
     S.voicesList.forEach(function (v, i) { if (/^en/i.test(v.lang || "") && v.localService) pick = i; });
   }
-  S.voicesList.forEach(function (v, i) { if (prevName && v.name === prevName) pick = i; });
+  if (S.voiceName) S.voicesList.forEach(function (v, i) { if (v.name === S.voiceName) pick = i; });
   sel.value = pick;
   S.voice = S.voicesList[pick];
-  S.voiceName = S.voice ? S.voice.name : null;
 }
-if (synth) { loadVoices(); if ("onvoiceschanged" in synth) synth.onvoiceschanged = loadVoices; }
+if (synth) {
+  loadVoices();
+  try { synth.addEventListener("voiceschanged", loadVoices); } catch (e) { synth.onvoiceschanged = loadVoices; }
+}
 /* iOS frequently returns an empty voice list until the first user touch —
-   warm it up on the first tap anywhere so voices are ready by Play time. */
+   warm it up on the first tap anywhere so voices are ready by Play time.
+   (Speech itself never waits for this — see the engine note above.) */
 if (synth) {
   var warmVoicesOnce = function () {
     loadVoices();
@@ -1154,34 +1229,33 @@ if (synth) {
 }
 $("voiceSel").addEventListener("change", function () {
   S.voice = S.voicesList[+this.value] || null;
-  S.voiceName = S.voice ? S.voice.name : null;
+  S.voiceName = S.voice ? S.voice.name : null; /* a real listener pick — the engine honours it from here on */
+  ENG.workingAttempt = 0; ENG.attempt = 0; /* re-prove the strategy with the new voice */
   if (S.playing) speakCurrent();
 });
 
 /* ================= Test the voice =================
-   The first speak on iOS must happen inside a deliberate tap — this button
-   is that tap. It also proves, out loud, whether the device will speak at
-   all, and says plainly what to check when it won't. */
+   Speaks through fireUtterance — the exact same call the book reader
+   uses, fired synchronously inside this tap, with the same voice
+   strategy and the same start watchdog. If this stays silent, the book
+   reader would too, and the note says plainly what to check. */
 function testVoice() {
   var note = $("voiceTestNote");
   if (!synth) { note.textContent = "This browser doesn't offer read-aloud voices — try opening this page in Safari or Chrome."; return; }
   if (S.playing) { note.textContent = "🔊 It's already reading — that's the voice, working."; return; }
-  loadVoices();
-  var u = new SpeechSynthesisUtterance("Hello! Aloud is ready to read to you.");
-  var v = resolveVoice();
-  if (v) { try { u.voice = v; } catch (e) {} u.lang = v.lang || "en-US"; }
-  u.rate = 1;
-  var started = false;
-  u.onstart = function () { started = true; note.textContent = "🔊 That's the voice — it works! Pick a story and press play."; };
-  u.onerror = function () { if (!started) note.textContent = "The voice didn't start. Check the volume and the silent switch, then tap once more."; };
-  try { synth.resume(); } catch (e) {}
-  try { synth.speak(u); } catch (e) { note.textContent = "The voice didn't start. Check the volume and the silent switch, then tap once more."; return; }
-  setTimeout(function () {
-    if (!started) note.textContent = "No sound yet — check the volume and the silent switch on the side of the phone, then tap once more. If it still won't speak, open this page in Safari and try there.";
-  }, 1500);
+  note.textContent = "Trying the voice…";
+  ENG.testing = true;
+  ENG.attempt = ENG.workingAttempt || 0;
+  fireUtterance("Hello! Aloud is ready to read to you.", S.gen, {
+    onStart: function () { note.textContent = "🔊 That's the voice — it works! Pick a story and press play."; },
+    onDone: function () { ENG.testing = false; },
+    onFail: function () {
+      ENG.testing = false;
+      note.textContent = "No sound came out. Check the volume and the silent switch on the side of the phone, then tap once more. If it still won't speak, open this page in Safari and try there.";
+    }
+  });
 }
 $("voiceTestBtn").addEventListener("click", testVoice);
-
 /* ================= Speed (0.5×–3×) ================= */
 $("rateRange").addEventListener("input", function () {
   S.rate = parseFloat(this.value);
