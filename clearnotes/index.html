@@ -280,6 +280,36 @@ footer{padding-bottom:88px}
 <body>
 <nav class="ux-nav" aria-label="Page navigation"><span class="ux-brand">ClearNotes</span><span class="ux-links"><a href="#ux-how">How it works</a><a href="#ux-price">Pricing</a><a href="#ux-faq">FAQ</a><a class="ux-join" href="#signup">Join the list — free</a></span></nav>
 
+<!-- BUILD 2026-12-02 item 17: Capture-a-Promise — one field pinned at the very top of the app.
+     Files straight into the existing commitments list (ul.commit) and the existing
+     clearnotes.wb.v1 quick-capture store (new "promises" field only — no new key,
+     existing quickCaptures / lastDueCount fields untouched). Additive only, cap- namespaced. -->
+<style id="cap-style-clearnotes">
+.cap-card{max-width:680px;margin:0 auto;background:var(--paper);border:1px solid var(--line);border-radius:28px;box-shadow:var(--shadow-lg);padding:24px 26px;position:relative;overflow:hidden;text-align:left}
+.cap-card:before{content:"";position:absolute;inset:0 0 auto 0;height:6px;background:linear-gradient(90deg,var(--navy),var(--amber))}
+.cap-label{display:block;font-weight:900;color:var(--navy);font-size:1.2rem;margin-bottom:.15em}
+.cap-note{color:#54617C;font-size:.97rem;margin-bottom:14px}
+.cap-row{display:flex;gap:10px;flex-wrap:wrap}
+.cap-row input{flex:1;min-width:220px;font:inherit;font-size:1.05rem;min-height:52px;padding:13px 18px;border-radius:999px;border:2px solid var(--line);background:var(--paper);color:var(--ink)}
+.cap-row input:focus{outline:none;border-color:var(--amber)}
+.cap-row button{font:inherit;font-weight:900;min-height:52px;padding:13px 26px;border-radius:999px;border:none;background:var(--amber);color:#3A2703;cursor:pointer;box-shadow:0 8px 20px rgba(233,161,59,.4)}
+.cap-status{color:var(--green);font-weight:800;font-size:.95rem;min-height:1.2em;margin-top:10px}
+</style>
+<section class="sec-tight" id="capSection" aria-label="Capture a promise">
+  <div class="wrap">
+    <div class="cap-card">
+      <form id="capForm">
+        <label class="cap-label" for="capInput">Capture a promise</label>
+        <p class="cap-note">Heard a commitment — yours or someone else&rsquo;s? Type it here and file it straight onto the commitments list below. No note to open first.</p>
+        <div class="cap-row">
+          <input type="text" id="capInput" placeholder="e.g. Send the signed form to Priya" autocomplete="off" aria-label="The promise to file">
+          <button type="submit" id="capAdd">File it</button>
+        </div>
+        <p class="cap-status" id="capStatus" role="status"></p>
+      </form>
+    </div>
+  </div>
+</section>
 
 <section id="cnSharedView" hidden style="padding:28px 0 6px">
   <div class="wrap">
@@ -1221,6 +1251,60 @@ window.__wb={product:'clearnotes',features:{
 },state:function(){return load();}};
 })();
 
+</script>
+
+<script id="cap-script-clearnotes">
+/* Item 17: Capture-a-Promise filing. Reuses the app's existing commitment list
+   (ul.commit — the same list commitments from digests land in, same li shape:
+   .cbox + .ctask > b + .csrc) and the existing clearnotes.wb.v1 store.
+   No new localStorage key: promises live in a "promises" field alongside the
+   wb layer's own quickCaptures / lastDueCount, which are loaded and re-saved
+   whole so their semantics are untouched. No date parsing is invented — the
+   text is filed as-is, exactly as typed. */
+(function(){
+  "use strict";
+  var KEY='clearnotes.wb.v1';
+  function load(){ try{ var v=JSON.parse(localStorage.getItem(KEY)||'null'); if(v&&typeof v==='object') return v; }catch(e){} return {quickCaptures:0,lastDueCount:null}; }
+  function save(s){ try{ localStorage.setItem(KEY, JSON.stringify(s)); }catch(e){} }
+  function storedPromises(){ var s=load(); return Array.isArray(s.promises)?s.promises.slice():[]; }
+  var list=document.querySelector('ul.commit');
+  function renderItem(text){
+    var li=document.createElement('li');
+    li.setAttribute('data-cap-promise','1');
+    var box=document.createElement('span'); box.className='cbox'; box.setAttribute('aria-hidden','true');
+    var task=document.createElement('span'); task.className='ctask';
+    var b=document.createElement('b'); b.textContent=text;
+    var src=document.createElement('span'); src.className='csrc'; src.textContent='From: Captured by you — filed from the top of the app';
+    task.appendChild(b); task.appendChild(src);
+    li.appendChild(box); li.appendChild(task);
+    return li;
+  }
+  function refreshDuePill(){ if(window.__wb&&window.__wb.features&&typeof window.__wb.features.refresh==='function'){ try{ window.__wb.features.refresh(); }catch(e){} } }
+  function file(text){
+    text=(text==null?'':String(text)).trim();
+    if(!text||!list) return false;
+    var s=load(); if(!Array.isArray(s.promises)) s.promises=[];
+    s.promises.push(text); save(s);
+    list.appendChild(renderItem(text));
+    refreshDuePill();
+    return true;
+  }
+  if(list){ storedPromises().forEach(function(t){ list.appendChild(renderItem(t)); }); refreshDuePill(); }
+  var form=document.getElementById('capForm');
+  var input=document.getElementById('capInput');
+  var status=document.getElementById('capStatus');
+  if(form&&input){
+    form.addEventListener('submit',function(ev){
+      ev.preventDefault();
+      if(file(input.value)){
+        input.value='';
+        if(status) status.textContent='Filed — it is on your commitments list below.';
+        input.focus();
+      }
+    });
+  }
+  window.__cap={ file:file, promises:storedPromises };
+})();
 </script>
 </body>
 </html>

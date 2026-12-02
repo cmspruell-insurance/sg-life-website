@@ -985,5 +985,62 @@ window.__wb={product:'sayitright',features:{
 })();
 
 </script>
+
+<!-- rb: Say It Right read-it-back preview (Item 16, additive) -->
+<style id="rb-style-sayitright">
+.rb-row{max-width:680px;margin:14px auto 0;text-align:left}
+.rb-openbtn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 20px;border-radius:999px;border:1.5px solid #5B3350;background:#5B3350;color:#fff;font:inherit;font-weight:800;cursor:pointer;transition:transform .25s ease,opacity .25s ease}
+.rb-openbtn:active{transform:scale(.97)}
+.rb-note{font-size:.95rem;line-height:1.45;margin:8px 0 0;opacity:.85}
+.rb-overlay{display:none;position:fixed;inset:0;z-index:1000;overflow:auto;background:#FFFDF8;color:#33272E}
+.rb-overlay.rb-show{display:block}
+.rb-bar{position:sticky;top:0;display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:#FFFDF8;border-bottom:1.5px solid rgba(91,51,80,.25);padding:12px 16px}
+.rb-bar-label{font-size:.72rem;font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:#7A4468;margin-right:auto}
+.rb-btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 18px;border-radius:999px;border:1.5px solid #5B3350;background:#fff;color:#5B3350;font:inherit;font-weight:800;cursor:pointer}
+.rb-btn.rb-primary{background:#5B3350;color:#fff}
+.rb-btn:disabled{opacity:.45;cursor:default}
+.rb-reader{max-width:680px;margin:0 auto;padding:28px 20px 72px;font-size:1.55rem;line-height:1.85;white-space:pre-wrap;word-break:break-word;text-align:left}
+.rb-reader:empty::before{content:"Nothing here yet \2014 write your draft first, then read it back before you send.";color:#A08A93}
+.rb-nospeech{max-width:680px;margin:0 auto;padding:0 20px;font-size:.95rem;color:#8A707C}
+@media (prefers-reduced-motion: reduce){.rb-openbtn{transition:none}}
+</style>
+<script id="rb-script-sayitright">
+(function(){
+"use strict";
+var ta=document.getElementById('sirVoiceDraft');if(!ta)return;
+var canSpeak=false;try{canSpeak=('speechSynthesis' in window)&&typeof window.SpeechSynthesisUtterance==='function';}catch(e){canSpeak=false;}
+/* ---- open button, placed with the other draft tools ---- */
+var row=document.createElement('div');row.className='rb-row';row.id='rbRow';
+var openBtn=document.createElement('button');openBtn.type='button';openBtn.className='rb-openbtn';openBtn.id='rbOpen';openBtn.textContent='\uD83D\uDD0A Hear it / Read it back';
+var note=document.createElement('p');note.className='rb-note';note.textContent='Before you send: see your draft in big type, or hear it read aloud. Read-only \u2014 your draft stays exactly as you left it.';
+row.appendChild(openBtn);row.appendChild(note);
+var wbCard=document.getElementById('wbToneChips'),baPanel=document.getElementById('baTone');
+if(wbCard&&wbCard.parentNode===ta.parentNode){ta.parentNode.insertBefore(row,wbCard.nextSibling);}
+else if(baPanel&&baPanel.parentNode===ta.parentNode){ta.parentNode.insertBefore(row,baPanel.nextSibling);}
+else{ta.parentNode.insertBefore(row,ta.nextSibling);}
+/* ---- reader overlay: read-only snapshot of the draft, never writes back ---- */
+var overlay=document.createElement('div');overlay.className='rb-overlay';overlay.id='rbReader';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label','Read your draft back');
+overlay.innerHTML='<div class="rb-bar"><span class="rb-bar-label">Read it back \u2014 before you send</span>'
+ +'<button type="button" class="rb-btn rb-primary" id="rbListen">\u25B6 Listen</button>'
+ +'<button type="button" class="rb-btn" id="rbStop" disabled>\u23F9 Stop</button>'
+ +'<button type="button" class="rb-btn" id="rbClose">\u2715 Back to my draft</button></div>'
+ +'<p class="rb-nospeech" id="rbNoSpeech" style="display:none">Listening isn\u2019t available on this device \u2014 the big-type read-back still works.</p>'
+ +'<div class="rb-reader" id="rbText"></div>';
+document.body.appendChild(overlay);
+var readerText=document.getElementById('rbText'),listenBtn=document.getElementById('rbListen'),stopBtn=document.getElementById('rbStop'),closeBtn=document.getElementById('rbClose'),noSpeech=document.getElementById('rbNoSpeech');
+var snapshot='',speaking=false;
+function setSpeaking(on){speaking=on;listenBtn.disabled=on||!snapshot.trim();stopBtn.disabled=!on;}
+function stop(){if(canSpeak){try{window.speechSynthesis.cancel();}catch(e){}}setSpeaking(false);}
+function open(){snapshot=ta.value;readerText.textContent=snapshot;noSpeech.style.display=canSpeak?'none':'block';listenBtn.style.display=canSpeak?'':'none';stopBtn.style.display=canSpeak?'':'none';setSpeaking(false);overlay.classList.add('rb-show');overlay.scrollTop=0;closeBtn.focus();return true;}
+function close(){stop();overlay.classList.remove('rb-show');openBtn.focus();return true;}
+function listen(){if(!canSpeak||!snapshot.trim())return false;stop();var u=new window.SpeechSynthesisUtterance(snapshot);u.onend=function(){setSpeaking(false);};u.onerror=function(){setSpeaking(false);};try{window.speechSynthesis.speak(u);setSpeaking(true);return true;}catch(e){setSpeaking(false);return false;}}
+openBtn.addEventListener('click',open);
+closeBtn.addEventListener('click',close);
+listenBtn.addEventListener('click',listen);
+stopBtn.addEventListener('click',stop);
+document.addEventListener('keydown',function(e){if((e.key==='Escape'||e.keyCode===27)&&overlay.classList.contains('rb-show'))close();});
+window.__rb={product:'sayitright',features:{reader:{open:open,close:close,listen:listen,stop:stop,isOpen:function(){return overlay.classList.contains('rb-show');},text:function(){return readerText.textContent;},canSpeak:function(){return canSpeak;}}}};
+})();
+</script>
 </body>
 </html>

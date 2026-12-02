@@ -894,6 +894,156 @@ window.__wb={product:'loopcard',features:{sendAgain:sendAgain,refreshCountdown:r
 })();
 </script>
 
+<style id="vi-style-loopcard">
+.vi-wrap{max-width:640px;margin:30px auto;padding:0;font-family:inherit}
+.vi-card{background:#fff;border:1.5px solid rgba(124,92,255,.45);border-radius:20px;padding:22px;box-shadow:0 10px 26px rgba(124,92,255,.14)}
+.vi-card h2{margin:0 0 6px;font-size:1.25rem}
+.vi-card p{margin:0 0 12px;line-height:1.5;opacity:.85}
+.vi-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 18px;border-radius:999px;border:1.5px solid #7C5CFF;background:#7C5CFF;color:#fff;font:inherit;font-weight:800;cursor:pointer;margin:4px 4px 4px 0}
+.vi-btn.alt{background:#fff;color:#7C5CFF}
+.vi-btn[disabled]{opacity:.45;cursor:default}
+.vi-btn.recording{background:#FF5C8A;border-color:#FF5C8A;color:#fff}
+.vi-status{margin:12px 0 0;font-size:.92rem;min-height:1.3em}
+.vi-stage{position:relative;max-width:360px;margin:12px auto 0;border-radius:18px;overflow:hidden;background:#111;display:none}
+.vi-stage video{width:100%;display:block}
+.vi-stage .vi-frame-label{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.55);color:#fff;border-radius:999px;padding:3px 10px;font-size:.8rem;font-weight:700}
+</style>
+<script id="vi-script-loopcard">
+(function(){
+"use strict";
+/* Item #12 (2026-12-02): 3-Second Voice Intro. New key only; nothing is written
+   to storage until a recording is actually saved. Sharing reality check: the
+   card form and the recipient link carry words/liner/cover only — no audio —
+   so the intro is honestly an on-device preview extra, and the copy says so. */
+var KEY="loopcard.voiceintro.v1";
+var MAXMS=3000;
+function $(id){return document.getElementById(id);}
+function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||"null");return (v&&typeof v==="object"&&typeof v.dataUrl==="string")?v:null;}catch(e){return null;}}
+function saveIntro(d){try{localStorage.setItem(KEY,JSON.stringify(d));return true;}catch(e){return false;}}
+function clearIntro(){try{localStorage.removeItem(KEY);}catch(e){}}
+var sec=document.createElement("section"); sec.className="vi-wrap"; sec.id="viLoopcard";
+sec.setAttribute("aria-label","Voice intro");
+sec.innerHTML='<div class="vi-card">'
+ +'<h2>🎙️ Add a 3-second voice intro</h2>'
+ +'<p>Record up to 3 seconds in your own voice — a quick \u201CHi, this one\u2019s from me!\u201D It plays over the card\u2019s opening frame, before the video starts, when the card is previewed here.</p>'
+ +'<div role="group" aria-label="Voice intro controls">'
+ +'<button type="button" class="vi-btn" id="viRecord">● Record intro</button>'
+ +'<button type="button" class="vi-btn alt" id="viPlay">▶ Play back</button>'
+ +'<button type="button" class="vi-btn alt" id="viPreview">Preview card with intro</button>'
+ +'<button type="button" class="vi-btn alt" id="viDelete">Delete</button>'
+ +'</div>'
+ +'<p class="vi-status" id="viStatus" role="status" aria-live="polite"></p>'
+ +'<div class="vi-stage" id="viStage"><video id="viStageVideo" src="loopcard-demo-v5.mp4" poster="loopcard-demo-v5-poster.png" playsinline preload="metadata" controls></video><span class="vi-frame-label">Opening frame</span></div>'
+ +'<p style="margin:12px 0 0;font-size:.88rem;opacity:.75;">Saved on this device only, with your card draft, in this browser. Plain talk: the intro does <b>not</b> travel with a sent or shared card — the card form and link carry the words, liner and cover, not audio — so it plays in the on-device preview here, and nowhere else. Nothing sends without your tap.</p>'
+ +'</div>';
+var bvHost=$("bvLoopcard");
+if(bvHost&&bvHost.parentNode){bvHost.parentNode.insertBefore(sec,bvHost.nextSibling);}
+else{var anchor=$("habit-share")||document.querySelector(".bottom-cta"); if(anchor&&anchor.parentNode){anchor.parentNode.insertBefore(sec,anchor);}else{document.body.appendChild(sec);}}
+var status=$("viStatus"), recBtn=$("viRecord"), playBtn=$("viPlay"), prevBtn=$("viPreview"), delBtn=$("viDelete");
+var supported=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.MediaRecorder);
+var intro=load();
+var audio=null;
+function refresh(){
+  var has=!!intro;
+  playBtn.disabled=!has; delBtn.disabled=!has; prevBtn.disabled=false;
+  recBtn.disabled=!supported;
+  recBtn.textContent=has?"● Re-record intro":"● Record intro";
+  if(!supported){ status.textContent="Voice intro isn\u2019t available in this browser — no microphone access here, so this feature is simply off. The rest of the card maker works as usual."; }
+  else if(has){ status.textContent="Intro saved on this device ✓ — play it back, or preview the card to hear it over the opening frame."; }
+  else { status.textContent="No intro recorded yet. Tap Record — you get about 3 seconds, and it stops on its own."; }
+}
+function getAudio(){ if(!intro) return null; if(!audio){ audio=new Audio(); } audio.src=intro.dataUrl; return audio; }
+function playIntroOnly(){
+  var a=getAudio(); if(!a) return null;
+  try{ a.currentTime=0; }catch(e){}
+  var p=a.play&&a.play(); if(p&&p.catch) p.catch(function(){});
+  return a;
+}
+/* ---------- recording: hard 3-second cap, timer auto-stops ---------- */
+var recorder=null, chunks=[], stream=null, stopTimer=null, tickTimer=null, startedAt=0;
+function stopTracks(){ if(stream){ stream.getTracks().forEach(function(t){ try{t.stop();}catch(e){} }); stream=null; } }
+function stopRecording(){
+  if(stopTimer){ clearTimeout(stopTimer); stopTimer=null; }
+  if(tickTimer){ clearInterval(tickTimer); tickTimer=null; }
+  if(recorder&&recorder.state!=="inactive"){ try{ recorder.stop(); }catch(e){} }
+}
+function startRecording(){
+  if(!supported||recorder) return;
+  status.textContent="Asking for the microphone…";
+  navigator.mediaDevices.getUserMedia({audio:true}).then(function(s){
+    stream=s; chunks=[];
+    var mime="";
+    ["audio/webm","audio/mp4","audio/ogg"].forEach(function(m){ if(!mime&&window.MediaRecorder&&MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(m)) mime=m; });
+    try{ recorder=mime?new MediaRecorder(s,{mimeType:mime}):new MediaRecorder(s); }
+    catch(e){ stopTracks(); status.textContent="Voice intro isn\u2019t available in this browser — recording could not start, so this feature is simply off."; return; }
+    recorder.ondataavailable=function(ev){ if(ev.data&&ev.data.size) chunks.push(ev.data); };
+    recorder.onstop=function(){
+      stopTracks();
+      var rec=recorder; recorder=null;
+      recBtn.classList.remove("recording"); recBtn.textContent=intro?"● Re-record intro":"● Record intro";
+      if(!chunks.length){ refresh(); return; }
+      var blob=new Blob(chunks,{type:(rec&&rec.mimeType)||(chunks[0]&&chunks[0].type)||"audio/webm"});
+      var reader=new FileReader();
+      reader.onload=function(){
+        var dataUrl=String(reader.result||"");
+        if(dataUrl.length>4000000){ status.textContent="That recording was too large to save on this device — the intro was not kept."; refresh(); return; }
+        intro={dataUrl:dataUrl,mime:blob.type,savedAt:new Date().toISOString(),ms:Math.min(MAXMS,Date.now()-startedAt)};
+        audio=null;
+        if(saveIntro(intro)){ status.textContent="Intro saved on this device ✓ — play it back, or preview the card to hear it over the opening frame."; refresh(); }
+        else { intro=null; status.textContent="Your browser could not save the intro on this device — it was not kept."; refresh(); }
+      };
+      reader.onerror=function(){ status.textContent="That recording could not be read back — the intro was not kept."; refresh(); };
+      reader.readAsDataURL(blob);
+    };
+    startedAt=Date.now();
+    recorder.start();
+    recBtn.classList.add("recording");
+    status.textContent="Recording… 3.0s left — it stops on its own.";
+    tickTimer=setInterval(function(){
+      var left=Math.max(0,MAXMS-(Date.now()-startedAt));
+      status.textContent="Recording… "+(left/1000).toFixed(1)+"s left — it stops on its own.";
+      if(left<=0) stopRecording();
+    },100);
+    stopTimer=setTimeout(stopRecording,MAXMS);
+  }).catch(function(){
+    status.textContent="Microphone not allowed — no problem, the voice intro is simply off. The rest of the card maker works as usual.";
+  });
+}
+recBtn.addEventListener("click",function(){ if(recorder){ stopRecording(); } else { startRecording(); } });
+playBtn.addEventListener("click",function(){ if(intro) playIntroOnly(); });
+delBtn.addEventListener("click",function(){ intro=null; audio=null; clearIntro(); status.textContent="Intro deleted from this device."; refresh(); if(!supported){ status.textContent="Intro deleted. Voice intro isn\u2019t available in this browser — no microphone access here, so recording stays off."; } else { status.textContent="Intro deleted from this device. Tap Record to make a new one."; } });
+/* ---------- preview: intro over the opening frame, then the video ---------- */
+function previewCard(){
+  var stage=$("viStage"), v=$("viStageVideo");
+  stage.style.display="block";
+  if(v){ try{ v.pause(); v.currentTime=0; }catch(e){} }
+  if(!intro){ status.textContent="No intro recorded yet — showing the card video on its own. Record an intro and it will play here first."; if(v){ var p=v.play&&v.play(); if(p&&p.catch) p.catch(function(){}); } return; }
+  status.textContent="Playing your intro over the opening frame — the card video follows.";
+  var a=playIntroOnly();
+  var started=false;
+  function startVideo(){ if(started) return; started=true; if(v){ var p=v.play&&v.play(); if(p&&p.catch) p.catch(function(){}); } }
+  if(a){ a.addEventListener("ended",startVideo); setTimeout(startVideo,MAXMS+600); } else { startVideo(); }
+}
+prevBtn.addEventListener("click",previewCard);
+/* Also honour the envelope/stage preview in the card view above: the first
+   time its stage video starts, hold it, play the intro, then let it run. */
+var bvStage=$("bvStageVideo"), viHookUsed=false, viHookBusy=false;
+if(bvStage){
+  bvStage.addEventListener("play",function(){
+    if(!intro||viHookUsed||viHookBusy) return;
+    viHookUsed=true; viHookBusy=true;
+    try{ bvStage.pause(); }catch(e){}
+    var a=playIntroOnly();
+    function resume(){ viHookBusy=false; var p=bvStage.play&&bvStage.play(); if(p&&p.catch) p.catch(function(){}); }
+    if(a){ var done=false; a.addEventListener("ended",function(){ if(!done){ done=true; resume(); } }); setTimeout(function(){ if(!done){ done=true; resume(); } },MAXMS+600); }
+    else { viHookBusy=false; }
+  });
+}
+refresh();
+window.__vi={product:"loopcard",features:{preview:previewCard,hasIntro:function(){return !!intro;},supported:function(){return supported;}},key:KEY};
+})();
+</script>
+
 <style id="perfection-2026">
 /* ==== perfection-2026-12-02: ONE spacing scale + 44px tap contract + single-brand fixes (accent #FF5C8A) ====
    Scale: page gutter 20px (=.wrap) · content width 640px · section top 56px (40px mobile, ease-2026) ·

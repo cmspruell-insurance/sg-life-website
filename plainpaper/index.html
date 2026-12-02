@@ -843,5 +843,95 @@ window.__wb={ product:'plainpaper', features:{ gist:gist, renderQuickLook:render
 })();
 </script>
 
+
+<style id="ls-style-plainpaper">
+.ls-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0 4px;border-top:1.5px dashed #D8CFC0;padding-top:14px}
+.ls-btn{min-height:48px;padding:12px 22px;border-radius:999px;border:2px solid #1E2A44;background:#1E2A44;color:#FFF6E8;font:inherit;font-weight:900;cursor:pointer}
+.ls-btn.ls-stop{background:transparent;color:#1E2A44}
+.ls-btn[disabled]{opacity:.45;cursor:default}
+.ls-note{font-size:.85rem;color:#54617C;line-height:1.5;margin:8px 0 0}
+.ls-state{font-size:.9rem;color:#54617C}
+@media (prefers-reduced-motion: reduce){.ls-btn{transition:none}}
+</style>
+<script id="ls-script-plainpaper">
+/* PlainPaper (PlainMail) — Item #14 Listen to the Digest (additive only).
+   Reads ONLY the digest summary lines exactly as displayed in the digest
+   (each envelope's subject + date/sender line in #bvWrap). It never reads
+   full mail bodies (the reader text is not used), sends nothing anywhere,
+   and uses only the device voice via speechSynthesis. No storage is used:
+   this feature needs no localStorage key. If speechSynthesis is
+   unavailable, no control is shown and nothing errors. */
+(function(){
+"use strict";
+var supported = ("speechSynthesis" in window) && (typeof window.SpeechSynthesisUtterance !== "undefined");
+function summaries(){
+  var wrap=document.getElementById("bvWrap"); if(!wrap) return [];
+  var envs=wrap.querySelectorAll(".bv-env"); var out=[];
+  for(var i=0;i<envs.length;i++){
+    var subj=envs[i].querySelector(".bv-subject"), meta=envs[i].querySelector(".bv-meta");
+    var parts=[];
+    if(subj){ var s=(subj.textContent||"").replace(/\s+/g," ").trim(); if(s) parts.push(s); }
+    if(meta){ var m=(meta.textContent||"").replace(/\s+/g," ").trim(); if(m) parts.push(m); }
+    var t=parts.length?parts.join(". "):(envs[i].textContent||"").replace(/\s+/g," ").trim();
+    if(t) out.push(t);
+  }
+  return out;
+}
+function stopSpeech(){
+  if(!supported) return false;
+  try{ window.speechSynthesis.cancel(); }catch(e){}
+  setState("idle");
+  return true;
+}
+var wrap=document.getElementById("bvWrap");
+var btn=null, stopBtn=null, stateEl=null, speaking=false, paused=false;
+function setState(s){
+  if(s==="idle"){ speaking=false; paused=false; }
+  if(!btn) return;
+  if(s==="playing"){ btn.textContent="\u23F8 Pause"; btn.setAttribute("aria-pressed","true"); if(stopBtn) stopBtn.disabled=false; if(stateEl) stateEl.textContent="Reading the summaries aloud\u2026"; }
+  else if(s==="paused"){ btn.textContent="\u25B6 Resume"; btn.setAttribute("aria-pressed","true"); if(stateEl) stateEl.textContent="Paused."; }
+  else if(s==="playing-resumed"){ btn.textContent="\u23F8 Pause"; btn.setAttribute("aria-pressed","true"); if(stateEl) stateEl.textContent="Reading the summaries aloud\u2026"; }
+  else { btn.textContent="\uD83D\uDD0A Listen to the digest"; btn.setAttribute("aria-pressed","false"); if(stopBtn) stopBtn.disabled=true; if(stateEl) stateEl.textContent=""; }
+}
+function play(){
+  if(!supported) return false;
+  var lines=summaries(); if(!lines.length) return false;
+  try{ window.speechSynthesis.cancel(); }catch(e){}
+  speaking=true; paused=false; setState("playing");
+  var pending=lines.length;
+  lines.forEach(function(line){
+    var u=new window.SpeechSynthesisUtterance(line);
+    u.onend=u.onerror=function(){ pending--; if(pending<=0 && speaking && !paused) setState("idle"); };
+    try{ window.speechSynthesis.speak(u); }catch(e){ pending--; if(pending<=0) setState("idle"); }
+  });
+  return true;
+}
+function toggle(){
+  if(!supported) return false;
+  if(speaking && !paused){ try{ window.speechSynthesis.pause(); }catch(e){} paused=true; setState("paused"); return true; }
+  if(speaking && paused){ try{ window.speechSynthesis.resume(); }catch(e){} paused=false; setState("playing-resumed"); return true; }
+  return play();
+}
+if(supported && wrap){
+  var row=document.createElement("div"); row.className="ls-row"; row.id="ls-listen";
+  row.innerHTML='<button type="button" class="ls-btn" id="ls-play" aria-pressed="false">\uD83D\uDD0A Listen to the digest</button>'
+    +'<button type="button" class="ls-btn ls-stop" id="ls-stop" disabled>Stop</button>'
+    +'<span class="ls-state" id="ls-state" aria-live="polite"></span>';
+  var note=document.createElement("p"); note.className="ls-note"; note.id="ls-note";
+  note.textContent="Listen reads the summary lines shown in this digest aloud, using your device\u2019s voice. It does not read full mail bodies, and nothing is sent anywhere \u2014 it all happens on this device.";
+  var stack=document.getElementById("bvStack");
+  if(stack && stack.parentNode===wrap){ wrap.insertBefore(row, stack); wrap.insertBefore(note, stack); }
+  else { wrap.appendChild(row); wrap.appendChild(note); }
+  btn=document.getElementById("ls-play"); stopBtn=document.getElementById("ls-stop"); stateEl=document.getElementById("ls-state");
+  btn.addEventListener("click", toggle);
+  stopBtn.addEventListener("click", stopSpeech);
+  window.addEventListener("pagehide", stopSpeech);
+  window.addEventListener("beforeunload", stopSpeech);
+  document.addEventListener("visibilitychange", function(){ if(document.hidden) stopSpeech(); });
+  document.addEventListener("click", function(e){ var a=e.target && e.target.closest ? e.target.closest("a[href]") : null; if(a && !wrap.contains(a)) stopSpeech(); }, true);
+}
+window.__ls={ product:"plainpaper", features:{ listen:{ supported:function(){return supported;}, summaries:summaries, play:play, toggle:toggle, stop:stopSpeech, isSpeaking:function(){return speaking;}, isPaused:function(){return paused;} } } };
+})();
+</script>
 </body>
 </html>

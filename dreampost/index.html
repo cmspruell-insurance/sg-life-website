@@ -295,6 +295,15 @@ footer{padding-bottom:88px}
     </div>
   </section>
 
+  <div class="dp-comfort" role="group" aria-label="Reading comfort">
+    <p>&#128083; Reading comfort<small>For the dream &amp; decode views that follow &mdash; same words, kinder presentation. Saved on this device only.</small></p>
+    <div class="dp-comfort-row">
+      <button type="button" class="dp-comfort-btn" id="dpComfortLarge" aria-pressed="false">A+ Larger text</button>
+      <button type="button" class="dp-comfort-btn" id="dpComfortContrast" aria-pressed="false">&#9684; High contrast</button>
+      <button type="button" class="dp-comfort-btn" id="dpComfortMotion" aria-pressed="false">&#10038; Reduce motion</button>
+    </div>
+  </div>
+
   <section>
     <h2>A real <span class="hl">Dream Card</span></h2>
     <div class="dream-card">
@@ -483,6 +492,8 @@ footer{padding-bottom:88px}
         <button type="button" style="border:1.5px solid rgba(127,127,127,.4);background:transparent;color:inherit;border-radius:999px;padding:9px 16px;font:inherit;font-weight:700;cursor:pointer;min-height:44px;" onclick="dpShow(2)">🦷 Teeth</button>
         <button type="button" style="border:1.5px solid rgba(127,127,127,.4);background:transparent;color:inherit;border-radius:999px;padding:9px 16px;font:inherit;font-weight:700;cursor:pointer;min-height:44px;" onclick="dpShow(3)">🏠 A house</button>
       </div>
+      <div class="dp-guess" id="dpGuessPanel" hidden></div>
+      <div class="dp-guess-results" id="dpGuessResults" aria-live="polite"></div>
       <p id="dpOut" style="margin-top:14px;font-size:1.02rem;line-height:1.55;min-height:3.2em;">Your full Dream Card goes deeper — the whole scene, what it might be about, and a painting of its strangest moment.</p>
       <script>
       var dpLines = [
@@ -1080,6 +1091,152 @@ window.__wb={product:'dreampost',features:{
 },state:function(){return load();}};
 })();
 
+</script>
+<style id="cf-style-dreampost">
+/* CF 2026-12-02: DreamPost #2 reading comfort + #7 Guess-Then-Reveal Dream Notebook.
+   Comfort state lives ONLY in the new key dreampost.comfort.v1; guesses ONLY in dreampost.guesses.v1. */
+.dp-comfort{max-width:640px;margin:26px auto 0;padding:14px 16px;background:rgba(127,127,127,.07);border:1.5px solid rgba(127,127,127,.28);border-radius:16px;text-align:left}
+.dp-comfort p{margin:0 0 10px;font-weight:700}
+.dp-comfort p small{display:block;font-weight:400;opacity:.75;margin-top:2px}
+.dp-comfort-row{display:flex;gap:8px;flex-wrap:wrap}
+.dp-comfort-btn{border:1.5px solid rgba(127,127,127,.45);background:transparent;color:inherit;border-radius:999px;padding:9px 16px;font:inherit;font-weight:700;cursor:pointer;min-height:44px}
+.dp-comfort-btn[aria-pressed="true"]{background:#F2C14E;color:#241B02;border-color:#F2C14E}
+html.dp-c-large .dream-card .dc-dream{font-size:20px;line-height:1.6}
+html.dp-c-large .dream-card .dc-meaning,html.dp-c-large .dream-card .dc-callback p{font-size:18.5px;line-height:1.65}
+html.dp-c-large #dpOut{font-size:1.22rem;line-height:1.7}
+html.dp-c-large #dpWeekBody,html.dp-c-large #dpDictBody{font-size:1.12rem;line-height:1.65}
+html.dp-c-contrast{--ink:#FFFFFF;--muted:#E9E4FF;--faint:#CFC9F2}
+html.dp-c-contrast body{background:#07061A}
+html.dp-c-contrast .dream-card{border-color:rgba(255,255,255,.65)}
+html.dp-c-contrast .dp-comfort-btn,html.dp-c-contrast .dp-guess-btn{border-color:rgba(255,255,255,.7)}
+html.dp-c-motion .dream-card *,html.dp-c-motion #dpOut,html.dp-c-motion .dp-guess,html.dp-c-motion .dp-guess-results{animation:none!important;transition:none!important}
+html.dp-c-motion .ba-reveal-wrap canvas.ba-chart{display:none!important}
+html.dp-c-motion .bv-moon-dot{animation:none!important}
+.dp-guess{margin-top:14px;border:1.5px dashed rgba(242,193,78,.55);border-radius:14px;padding:14px 16px;text-align:left}
+.dp-guess h4{margin:0 0 6px;font-size:1.05rem}
+.dp-guess p{margin:0 0 6px;opacity:.8;font-size:.95rem;line-height:1.5}
+.dp-guess label{display:block;font-weight:700;margin:10px 0 4px}
+.dp-guess input{width:100%;box-sizing:border-box;background:rgba(18,16,46,.55);border:1.5px solid rgba(127,127,127,.4);border-radius:10px;color:inherit;font:inherit;font-size:16px;padding:10px 12px}
+.dp-guess-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.dp-guess-btn{border:1.5px solid rgba(127,127,127,.45);background:transparent;color:inherit;border-radius:999px;padding:9px 16px;font:inherit;font-weight:700;cursor:pointer;min-height:44px}
+.dp-guess-btn.primary{background:#F2C14E;color:#241B02;border-color:#F2C14E}
+.dp-guess-results{text-align:left}
+.dp-guess-results p{margin:0 0 8px;line-height:1.5}
+.dp-guess-tag{font-weight:800}
+</style>
+<script id="cf-script-dreampost">
+(function(){
+"use strict";
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function cap(s){s=String(s||"");return s.charAt(0).toUpperCase()+s.slice(1);}
+
+/* ================= #2 Reading comfort (new key: dreampost.comfort.v1) ================= */
+var CKEY="dreampost.comfort.v1";
+function cLoad(){try{var v=JSON.parse(localStorage.getItem(CKEY)||"null");return (v&&typeof v==="object")?v:null;}catch(e){return null;}}
+function cSave(st){try{localStorage.setItem(CKEY,JSON.stringify(st));}catch(e){}}
+var mqReduced=false; try{mqReduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;}catch(e){}
+var saved=cLoad();
+var cState={largeText:!!(saved&&saved.largeText),highContrast:!!(saved&&saved.highContrast),reduceMotion:saved?!!saved.reduceMotion:mqReduced};
+function applyComfort(){
+  var h=document.documentElement;
+  h.classList.toggle("dp-c-large",cState.largeText);
+  h.classList.toggle("dp-c-contrast",cState.highContrast);
+  h.classList.toggle("dp-c-motion",cState.reduceMotion);
+  var pairs=[["dpComfortLarge","largeText"],["dpComfortContrast","highContrast"],["dpComfortMotion","reduceMotion"]];
+  pairs.forEach(function(pr){var b=$(pr[0]); if(b) b.setAttribute("aria-pressed",cState[pr[1]]?"true":"false");});
+}
+[["dpComfortLarge","largeText"],["dpComfortContrast","highContrast"],["dpComfortMotion","reduceMotion"]].forEach(function(pr){
+  var b=$(pr[0]); if(!b) return;
+  b.addEventListener("click",function(){ cState[pr[1]]=!cState[pr[1]]; cSave(cState); applyComfort(); });
+});
+applyComfort();
+window.__dpComfort={key:CKEY,state:function(){return {largeText:cState.largeText,highContrast:cState.highContrast,reduceMotion:cState.reduceMotion};},apply:applyComfort};
+
+/* ================= #7 Guess-Then-Reveal Dream Notebook (new key: dreampost.guesses.v1) =================
+   Flow: quick-look symbol buttons now open this notebook FIRST (2-3 symbols, one-line guesses).
+   Reveal calls the original dpShow(i) untouched, so the ink-bloom reveal behaves exactly as before.
+   window.dpShow itself is NOT wrapped or altered. */
+var GKEY="dreampost.guesses.v1", EKEY="dreampost.entries.v1";
+var QL=[{name:"Flying"},{name:"Water"},{name:"Teeth"},{name:"A house"}];
+var ENTRY_SYMBOLS=[["water",["water","ocean","sea","rain","river","flood","lake","swimming","wave"]],["flying",["flying","flew","flight","soaring"]],["falling",["falling","fell","dropping"]],["teeth",["teeth","tooth"]],["being chased",["chased","chasing","chase","running from","ran from"]],["house",["house","home","room","kitchen","bedroom"]],["door",["door","doorway","gate"]],["road",["road","path","street","highway","bridge"]],["mirror",["mirror","reflection"]],["animal",["animal","dog","cat","bird","horse","snake","bear","turtle","fish"]]];
+var pending=-1, pendingSymbols=[];
+function normName(s){return String(s||"").toLowerCase().replace(/^a /,"").trim();}
+function entrySymbols(){
+  var all=[]; try{all=JSON.parse(localStorage.getItem(EKEY)||"[]");}catch(e){}
+  if(!Array.isArray(all)||!all.length) return [];
+  var e=all[all.length-1], text=((e.line||"")+" "+(e.text||"")).toLowerCase(), found=[];
+  ENTRY_SYMBOLS.forEach(function(s){ for(var i=0;i<s[1].length;i++){ if(text.indexOf(s[1][i])!==-1){ found.push(s[0]); break; } } });
+  return found;
+}
+function symbolsFor(i){
+  var list=[QL[i].name], seen={}; seen[normName(QL[i].name)]=1;
+  entrySymbols().forEach(function(n){ if(list.length<3&&!seen[normName(n)]){ seen[normName(n)]=1; list.push(n); } });
+  QL.forEach(function(q){ if(list.length<3&&!seen[normName(q.name)]){ seen[normName(q.name)]=1; list.push(q.name); } });
+  return list;
+}
+var STOP={about:1,what:1,when:1,your:1,yours:1,with:1,that:1,this:1,from:1,have:1,been:1,were:1,they:1,them:1,then:1,than:1,just:1,like:1,into:1,over:1,under:1,some:1,dream:1,mean:1,might:1,could:1,would:1,there:1,their:1,will:1,feel:1,feeling:1,life:1,part:1,time:1,thing:1,something:1,anything:1,really:1,very:1,more:1,most:1,being:1,gets:1,getting:1};
+function stem(w){ if(w.length>5&&/ing$/.test(w)) return w.slice(0,-3); if(w.length>4&&/ed$/.test(w)) return w.slice(0,-2); if(w.length>4&&/es$/.test(w)) return w.slice(0,-2); if(w.length>3&&/s$/.test(w)&&!/ss$/.test(w)) return w.slice(0,-1); return w; }
+function tokens(s){ return String(s||"").toLowerCase().replace(/[^a-z\s]/g," ").split(/\s+/).filter(Boolean).map(stem).filter(function(w){ return w.length>=4&&!STOP[w]; }); }
+function guessClose(guess,decode){ var dt={}; tokens(decode).forEach(function(w){ dt[w]=1; }); return tokens(guess).some(function(w){ return !!dt[w]; }); }
+function dpGuessFirst(i){
+  if(!QL[i]) return;
+  pending=i; pendingSymbols=symbolsFor(i);
+  var panel=$("dpGuessPanel"), res=$("dpGuessResults"); if(!panel){ if(typeof window.dpShow==="function") window.dpShow(i); return; }
+  if(res) res.innerHTML="";
+  var html='<h4>&#128211; Guess first &mdash; your Dream Notebook</h4>'
+    +'<p>Before the decode appears, jot a one-line guess for each symbol. No right answers, no score &mdash; just your instinct, kept next to the decode. And a decode is a reflection to wonder about, not a fact.</p>';
+  pendingSymbols.forEach(function(name,idx){
+    html+='<label for="dpGuessIn'+idx+'">'+esc(cap(name))+'</label>'
+      +'<input type="text" id="dpGuessIn'+idx+'" data-dp-guess="'+esc(name)+'" maxlength="140" autocomplete="off" placeholder="Your one-line guess &mdash; what might this mean to you?">';
+  });
+  html+='<div class="dp-guess-row"><button type="button" class="dp-guess-btn primary" id="dpGuessReveal">Reveal the decode</button>'
+    +'<button type="button" class="dp-guess-btn" id="dpGuessSkip">Skip &mdash; just reveal it</button></div>';
+  panel.innerHTML=html; panel.hidden=false;
+  $("dpGuessReveal").addEventListener("click",function(){ revealGuess(false); });
+  $("dpGuessSkip").addEventListener("click",function(){ revealGuess(true); });
+  var first=$("dpGuessIn0"); if(first) first.focus();
+}
+function revealGuess(skip){
+  if(pending<0) return;
+  var i=pending, decode=(window.dpLines&&window.dpLines[i])||"", guesses=[];
+  if(!skip){
+    pendingSymbols.forEach(function(name,idx){
+      var inp=$("dpGuessIn"+idx), g=inp?inp.value.trim():"";
+      if(g) guesses.push({symbol:name,guess:g,close:guessClose(g,decode)});
+    });
+    if(guesses.length){
+      var all=[]; try{all=JSON.parse(localStorage.getItem(GKEY)||"[]");}catch(e){}
+      if(!Array.isArray(all)) all=[];
+      all.push({date:new Date().toISOString(),symbol:QL[i].name,guesses:guesses,decode:decode});
+      try{localStorage.setItem(GKEY,JSON.stringify(all));}catch(e){}
+    }
+  }
+  var panel=$("dpGuessPanel"); if(panel){ panel.hidden=true; panel.innerHTML=""; }
+  pending=-1;
+  if(typeof window.dpShow==="function") window.dpShow(i);
+  if(guesses.length){
+    var res=$("dpGuessResults");
+    if(res){
+      res.innerHTML='<h4 style="margin:0 0 6px;font-size:1.02rem;">&#128211; Your notebook, next to the decode</h4>'
+        +guesses.map(function(r){
+          return '<p><b>'+esc(cap(r.symbol))+'</b> &mdash; your guess: &ldquo;'+esc(r.guess)+'&rdquo; &mdash; '
+            +(r.close?'<span class="dp-guess-tag">&#10038; Close &mdash; your instinct shared a word with the decode.</span>':'<span class="dp-guess-tag">Your take &mdash; kept as yours.</span>')
+            +'</p>';
+        }).join("")
+        +'<p style="opacity:.7;font-size:.9rem;margin:0;">No scores, no grades &mdash; just your first instinct, saved on this device only under <code>dreampost.guesses.v1</code>.</p>';
+    }
+  }
+}
+/* Route the quick-look symbol buttons through the notebook first; dpShow stays the reveal itself. */
+window.dpGuessFirst=dpGuessFirst;
+var qbtns=document.querySelectorAll('button[onclick^="dpShow"]');
+for(var b=0;b<qbtns.length;b++){
+  var m=/dpShow\((\d+)\)/.exec(qbtns[b].getAttribute("onclick")||"");
+  if(m) qbtns[b].setAttribute("onclick","dpGuessFirst("+m[1]+")");
+}
+window.__dpGuess={key:GKEY,open:dpGuessFirst,closeTest:guessClose,symbolsFor:symbolsFor};
+})();
 </script>
 </body>
 </html>

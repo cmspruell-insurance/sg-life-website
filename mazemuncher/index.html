@@ -946,6 +946,49 @@ function dailyMazeSpec(dateStr){
   var bonusAt = 40 + (Math.floor(seed / 3) % 5) * 10; /* 40..80 munches */
   return { key: dateStr, seed: seed, layoutIdx: layoutIdx, bonusAt: bonusAt, fruit: FRUITS[layoutIdx] };
 }
+/* ---------- Item #27: Ascending-Combo Fridays (Daily Maze only) ----------
+   On Fridays (player's local date) the Daily Maze pays an ascending-combo
+   bonus in the game's existing streak terms: streakCount is the chain of
+   dots eaten within the rolling 2s window (see eatAt); when a chain keeps
+   climbing to a multiple of 10, that step pays a growing bonus
+   (10 -> 50, 20 -> 100, 30 -> 150, ...). A gap over 2s resets streakCount
+   in eatAt, so a broken chain resets the ascent. Other days / modes: the
+   helpers below are never consulted by eatAt, so scoring is unchanged. */
+function isFridayDate(d){ return !!d && typeof d.getDay === 'function' && d.getDay() === 5; }
+function fridayComboActiveFor(mode, d){ return mode === 'daily' && isFridayDate(d); }
+function fridayAscendBonusFor(chain){
+  chain = chain | 0;
+  if (chain <= 0 || chain % 10 !== 0) return 0;
+  return (chain / 10) * 50;
+}
+/* ---------- Item #5: Friend Challenge code (Daily Maze) ----------
+   Short shareable code carrying ONLY the daily maze's date (its seed is
+   derived deterministically from the date by dailyMazeSpec) plus the
+   sharer's score when finished ('X' = no score yet). No accounts, no
+   server: scores travel only inside the code. Format:
+     MMZ1-YYYYMMDD-<score|X>-<2-char checksum>
+   Decode returns null for anything malformed or with a bad checksum. */
+function challengeChecksum(dateStr, scoreStr){
+  var h = dailySeedFromString('mazemuncher:challenge:' + dateStr + ':' + scoreStr);
+  var c = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  return c.charAt(h % 36) + c.charAt(Math.floor(h / 36) % 36);
+}
+function challengeCodeEncode(dateStr, score){
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr || '')) return null;
+  var scoreStr = (score === null || score === undefined || !(score >= 0)) ? 'X' : String(Math.floor(score));
+  return 'MMZ1-' + dateStr.replace(/-/g, '') + '-' + scoreStr + '-' + challengeChecksum(dateStr, scoreStr);
+}
+function challengeCodeDecode(code){
+  if (typeof code !== 'string') return null;
+  var m = code.trim().toUpperCase().match(/^MMZ1-(\d{4})(\d{2})(\d{2})-(X|\d{1,7})-([0-9A-Z]{2})$/);
+  if (!m) return null;
+  var dateStr = m[1] + '-' + m[2] + '-' + m[3];
+  var dt = new Date(+m[1], +m[2] - 1, +m[3]);
+  if (dt.getFullYear() !== +m[1] || dt.getMonth() !== +m[2] - 1 || dt.getDate() !== +m[3]) return null;
+  if (challengeChecksum(dateStr, m[4]) !== m[5]) return null;
+  var spec = dailyMazeSpec(dateStr);
+  return { key: dateStr, seed: spec.seed, layoutIdx: spec.layoutIdx, bonusAt: spec.bonusAt, score: m[4] === 'X' ? null : parseInt(m[4], 10) };
+}
 function dailyStreakNext(lastKey, streak, todayKey){
   if (lastKey === todayKey) return streak | 0;
   if (!lastKey) return 1;
@@ -1018,6 +1061,7 @@ var dailyBerrySpawned = false, dailyDoneThisRun = false;
    cleared — either counts). Idempotent per day; extends the streak
    with grace exactly once, on the first finish of the day. */
 function recordDaily(kind){
+  if (challengeRun && challengeRun.key !== todayStr()) return false; /* Friend Challenge for another day: play it, but the streak belongs to today's maze */
   var key = todayStr();
   var first = !dailyStore.results[key];
   if (first){
@@ -1038,6 +1082,12 @@ function currentWeekInfo(){ return isoWeekInfo(new Date()); }
 function currentWeekFlag(){ return weekFlagForDate(new Date()); }
 function weekFlagId(){ return currentWeekFlag().id; }
 function todayStr(){ var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+/* Item #5 runtime: in-memory only (no new storage keys). challengeRun is
+   the decoded challenge being played; pendingChallenge is set by the code
+   field and consumed by the next startGame('daily'). */
+var challengeRun = null, pendingChallenge = null;
+function dailyRunKey(){ return (gameMode === 'daily' && challengeRun && challengeRun.key) ? challengeRun.key : todayStr(); }
+function fridayComboActive(){ return fridayComboActiveFor(gameMode, new Date()); }
 function levelInfo(lifetime){
   var lvl = 1, acc = 0, need = 1000;
   while (lifetime >= acc + need){ acc += need; lvl++; need = 1000 + (lvl - 1) * 750; }
@@ -1214,7 +1264,7 @@ function resetPositions(){
   if (typeof updateFxHud === 'function') updateFxHud();
 }
 function applyLayoutForLevel(){
-  if (gameMode === 'daily'){ curLayoutIdx = dailyMazeSpec(todayStr()).layoutIdx; setLayout(curLayoutIdx); return; }
+  if (gameMode === 'daily'){ curLayoutIdx = dailyMazeSpec(dailyRunKey()).layoutIdx; setLayout(curLayoutIdx); return; }
   curLayoutIdx = gameMode === 'frenzy' ? frenzySwap % 3 : layoutIndexForLevel(level);
   setLayout(curLayoutIdx);
 }
@@ -1230,6 +1280,8 @@ function startGame(mode){
   }
   save = loadSave(); meta = save.meta;
   gameMode = mode === 'frenzy' ? 'frenzy' : (mode === 'daily' ? 'daily' : 'normal');
+  if (gameMode === 'daily' && pendingChallenge){ challengeRun = pendingChallenge; pendingChallenge = null; }
+  if (gameMode !== 'daily'){ challengeRun = null; pendingChallenge = null; }
   dailyBerrySpawned = false; dailyDoneThisRun = false;
   if (window.SFX) SFX.init();
   if (window.SFX && SFX.start) SFX.start();
@@ -1243,7 +1295,7 @@ function startGame(mode){
   berrySpawned = [false, false, false];
   state = 'playing'; readyTimer = READY_TIME;
   hideOverlay(); refreshHud();
-  say(gameMode === 'frenzy' ? '🔥 FRENZY! Endless maze, rising speed — beat your best of ' + save.frenzyBest + '!' : gameMode === 'daily' ? '☀️ Daily Maze! Grab today\'s bonus ' + dailyMazeSpec(todayStr()).fruit.name + ' or clear the maze to keep your streak.' : 'Go! Munch every dot — watch out for the Gloomies!');
+  say(gameMode === 'frenzy' ? '🔥 FRENZY! Endless maze, rising speed — beat your best of ' + save.frenzyBest + '!' : gameMode === 'daily' ? '☀️ Daily Maze! Grab today\'s bonus ' + dailyMazeSpec(dailyRunKey()).fruit.name + ' or clear the maze to keep your streak.' : 'Go! Munch every dot — watch out for the Gloomies!');
 }
 function startFrenzy(){ startGame('frenzy'); }
 function nextLevel(){
@@ -1526,6 +1578,17 @@ function eatAt(tx, ty){
       popup(tx + 0.5, ty - 0.4, 'STREAK ' + streakCount + '! +' + streakBonusFor(ms), '#37d67a');
       flashMsg('🔥 ' + streakCount + '-dot streak! +' + streakBonusFor(ms) + ' Munch');
     }
+    /* Item #27: Friday Daily Maze only — a chain that keeps climbing pays
+       an escalating bonus at every 10th dot in a row; eatAt's 2s window
+       above already reset streakCount on a break, resetting the ascent. */
+    if (fridayComboActive()){
+      var friBonus = fridayAscendBonusFor(streakCount);
+      if (friBonus > 0){
+        addScore(friBonus);
+        popup(tx + 0.5, ty - 0.4, 'FRIDAY ASCEND x' + streakCount + '! +' + friBonus, '#ffb300');
+        flashMsg('🎉 Friday ascending combo x' + streakCount + '! +' + friBonus + ' points');
+      }
+    }
     if (streakCount >= 50) unlockAch('streak50');
     spawnParticles(tx + 0.5, ty + 0.5, '#ffe9a8', 2, 1.6);
     if (dotStreak % 15 === 0){ var words = ['CHOMP!', 'MUNCH!', 'YUM!', 'NOM NOM!']; popup(tx + 0.5, ty, words[Math.floor(Math.random() * words.length)]); }
@@ -1545,11 +1608,11 @@ function eatAt(tx, ty){
   /* Daily Maze bonus target: today's seeded prize appears earlier than
      the normal ladder (at the day's seeded munch count) and is named for
      the day. It pays the normal level prize points — no extra economy. */
-  if (gameMode === 'daily' && !dailyBerrySpawned && dotsEaten >= dailyMazeSpec(todayStr()).bonusAt && !berry && !power){
+  if (gameMode === 'daily' && !dailyBerrySpawned && dotsEaten >= dailyMazeSpec(dailyRunKey()).bonusAt && !berry && !power){
     dailyBerrySpawned = true;
     spawnBerry();
     if (berry){
-      var dspec = dailyMazeSpec(todayStr());
+      var dspec = dailyMazeSpec(dailyRunKey());
       berry.daily = true;
       berry.prize = { name: 'Daily ' + dspec.fruit.name, icon: '☀️', color: dspec.fruit.color, points: berry.prize ? berry.prize.points : 100, grand: false };
       popup(berry.x, berry.y - 0.6, '☀️ DAILY ' + dspec.fruit.name.toUpperCase() + '!', dspec.fruit.color);
@@ -2730,13 +2793,48 @@ function renderWeeks(){ var w = $('weekList'); if (w) w.innerHTML = weekPanelHtm
 function dailyLineHtml(){
   var spec = dailyMazeSpec(todayStr());
   var done = !!dailyStore.results[spec.key];
-  return '<p class="week-banner">☀️ ' + (done ? 'Today\'s Daily Maze is done — nice! Streak: ' + dailyStore.streak + (dailyStore.streak === 1 ? ' day' : ' days') + '.' : 'Today\'s Daily Maze is ready — the ' + spec.fruit.name + ' maze, with a bonus ' + spec.fruit.name + ' target at ' + spec.bonusAt + ' munches.') + '</p>';
+  var fri = isFridayDate(new Date()) ? ' Friday bonus: ascending combos pay extra — in today\'s Daily Maze, keep a dot streak climbing and every 10th dot in a row pays a growing bonus (50, then 100, then 150 points…).' : '';
+  return '<p class="week-banner">☀️ ' + (done ? 'Today\'s Daily Maze is done — nice! Streak: ' + dailyStore.streak + (dailyStore.streak === 1 ? ' day' : ' days') + '.' : 'Today\'s Daily Maze is ready — the ' + spec.fruit.name + ' maze, with a bonus ' + spec.fruit.name + ' target at ' + spec.bonusAt + ' munches.') + fri + '</p>';
+}
+/* Item #5 UI: Friend Challenge share + code entry (start & game-over cards) */
+function challengeHtml(){
+  return '<div style="text-align:left;margin:10px 0;padding:10px;border:1px solid rgba(255,179,0,.45);border-radius:10px;">' +
+    '<p style="margin:0 0 8px;">🤝 <b>Friend Challenge</b> — share today\'s maze, or enter a friend\'s code to play the exact same maze. Scores travel only inside the code — no accounts, no server.</p>' +
+    '<button type="button" class="big-start" id="chShare" style="background:#4dd0e1;color:#06222a;box-shadow:0 10px 26px rgba(77,208,225,.3);">📣 Share today\'s maze</button>' +
+    '<p id="chCodeOut" style="word-break:break-all;margin:8px 0 0;"></p>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;"><input id="chCodeIn" type="text" placeholder="Enter a challenge code" aria-label="Enter a challenge code" style="flex:1;min-width:180px;padding:10px;border-radius:8px;">' +
+    '<button type="button" class="big-start" id="chLoad" style="background:#ffb300;color:#231a00;">▶ Play challenge</button></div>' +
+    '<p id="chMsg" style="margin:8px 0 0;"></p></div>';
+}
+function wireChallenge(){
+  var sh = $('chShare');
+  if (sh) sh.addEventListener('click', function(){
+    var code = challengeCodeEncode(dailyRunKey(), state === 'gameover' ? score : null);
+    var out = $('chCodeOut');
+    if (out && code) out.textContent = 'Your challenge code: ' + code + ' — send it to a friend!';
+    if (code && navigator.clipboard && navigator.clipboard.writeText){ try { navigator.clipboard.writeText(code); } catch (e) {} }
+    if (code) say('📣 Your challenge code is ' + code + ' — send it to a friend. Scores travel only inside the code.');
+  });
+  var ld = $('chLoad');
+  if (ld) ld.addEventListener('click', function(){
+    var inp = $('chCodeIn');
+    var dec = challengeCodeDecode(inp ? inp.value : '');
+    if (!dec){
+      var msg = $('chMsg');
+      if (msg) msg.textContent = 'That code doesn\'t look right — check it and try again.';
+      say('That code doesn\'t look right — check it and try again.');
+      return;
+    }
+    pendingChallenge = dec; challengeRun = null;
+    startGame('daily');
+  });
 }
 function startHtml(){
   return '<div style="font-size:2.6rem">🟡👻</div>' +
     '<h2>Maze Muncher</h2>' +
     '<p>Munch every dot to clear the maze — free to play.</p>' +
     dailyLineHtml() +
+    challengeHtml() +
     '<button type="button" class="big-start" id="ovDaily" style="background:#ffb300;color:#231a00;box-shadow:0 10px 26px rgba(255,179,0,.35);">☀️ DAILY MAZE' + (dailyStore.streak > 0 ? ' · 🔥 ' + dailyStore.streak : '') + '</button>' +
     weekBannerHtml() +
     '<details class="more-fold"><summary>🌀 Maze Weeks — all flags &amp; your badges</summary><div style="text-align:left;margin-top:8px;">' + weekPanelHtml() + '</div></details>' +
@@ -2751,13 +2849,16 @@ function gameOverHtml(){
     '<p>Your Munch bank keeps every point: <b>' + meta.bank + ' Munch</b>. It never resets.</p>' +
     (gameMode === 'daily' && dailyStore.results[todayStr()] ? '<p>☀️ Daily Maze complete today — streak <b>' + dailyStore.streak + '</b>. One missed day is always forgiven.</p>' : '') +
     (gameMode === 'frenzy' ? '<p>🔥 Frenzy best: <b>' + save.frenzyBest + '</b></p>' : '') +
+    (gameMode === 'daily' && challengeRun ? '<p>🤝 Friend Challenge (' + challengeRun.key + '): You scored <b>' + score + '</b>' + (challengeRun.score !== null && challengeRun.score !== undefined ? ' · Friend\'s score: <b>' + challengeRun.score + '</b>' : ' · No friend score was in this code.') + '</p>' : '') +
+    (gameMode === 'daily' ? challengeHtml() : '') +
     '<button type="button" class="big-start" id="ovStart">▶ PLAY AGAIN</button>';
 }
 function wireOverlay(){
   var b = $('ovStart');
   if (b) b.addEventListener('click', function(){ startGame(gameMode === 'daily' ? 'daily' : undefined); });
   var d = $('ovDaily');
-  if (d) d.addEventListener('click', function(){ startGame('daily'); });
+  if (d) d.addEventListener('click', function(){ challengeRun = null; pendingChallenge = null; startGame('daily'); });
+  wireChallenge();
   var f = $('ovFrenzy');
   if (f) f.addEventListener('click', function(){ startFrenzy(); });
 }

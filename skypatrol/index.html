@@ -217,6 +217,9 @@ body.pc-playing:not(.pc-paused) #pcBomb{display:block}
 /* ===== Instructions toggle (2026-12-01 standard) ===== */
 body.fb-noinst #teachToast{display:none!important}
 .fb-inst-btn{cursor:pointer;font:inherit}
+.fb-calm-btn{cursor:pointer;font:inherit}
+/* CALM SKY MODE: steady menu twinkle while calm is on (canvas effects are gated in the game script) */
+body.fb-calm #overlay::before{animation:none}
 </style>
 <style id="fb-sensory-style">
 /* ===== Sensory standards (2026-12-01): vivid, shine, twinkle, soft corners ===== */
@@ -1987,7 +1990,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   /* VFX upgrade (visual only) */
   var shakeAmp = 4, shakeDur = 0.3, hitStopT = 0, slowMoT = 0, timeScale = 1, vignetteT = 0;
   var casings = [], bursts = [], particlePool = [], casingPool = [];
-  function addShake(mag, dur){ if (mag >= shakeAmp || shakeT <= 0){ shakeAmp = mag; } shakeDur = Math.max(0.01, dur || 0.3); shakeT = Math.max(shakeT, shakeDur); }
+  function addShake(mag, dur){ if (calmSky()) return; /* CALM SKY: no screen shake */ if (mag >= shakeAmp || shakeT <= 0){ shakeAmp = mag; } shakeDur = Math.max(0.01, dur || 0.3); shakeT = Math.max(shakeT, shakeDur); }
+  var calmNow = false; /* CALM SKY: per-frame snapshot of calmSky(), refreshed at the top of draw() */
   function obtainParticle(){ return particlePool.pop() || {}; }
   function spawnVFX(o){ if (particles.length >= MAX_PARTICLES) return null; var q = obtainParticle(); q.smoke = false; q.bounced = false; q.rot = 0; q.vr = 0; q.w = 4; q.h = 3; for (var k in o) q[k]=o[k]; q.maxLife = q.life; particles.push(q); return q; }
   function shipGrowth(gun, merged){
@@ -2488,6 +2492,15 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function reducedMotion(){
     try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
     catch(e){ return false; }
+  }
+  function calmSky(){
+    /* CALM SKY MODE (item #25): presentation-only toggle, persisted in its OWN
+       key — skypatrol.calm.v1 ('on' = calm). Default OFF, so the current
+       presentation is unchanged. Gates muzzle flash, screen shake and
+       strobe/flashing effects only; waves, scoring and difficulty are
+       untouched. Independent of prefers-reduced-motion, which keeps working
+       exactly as before alongside it. */
+    try { return localStorage.getItem('skypatrol.calm.v1') === 'on'; } catch(e){ return false; }
   }
   function spawnTick(x, y, val){
     if (dmgTicks.length >= MAX_TICKS) return;
@@ -3595,10 +3608,11 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
 
   /* ---- drawing ---- */
   function draw(){
+    calmNow = calmSky(); /* CALM SKY: one flag snapshot for every visual gate this frame */
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, GW, GH);
     ctx.save();
-    if (shakeT > 0){ var shMag = shakeAmp * Math.max(0, Math.min(1, shakeT / Math.max(0.01, shakeDur))); ctx.translate((Math.random() * 2 - 1) * shMag, (Math.random() * 2 - 1) * shMag); }
+    if (shakeT > 0 && !calmNow){ var shMag = shakeAmp * Math.max(0, Math.min(1, shakeT / Math.max(0.01, shakeDur))); ctx.translate((Math.random() * 2 - 1) * shMag, (Math.random() * 2 - 1) * shMag); }
     /* GFX: pre-rendered far parallax layer (sea + distant clouds, slow) */
     ctx.drawImage(bgFarCv, 0, bgFarY - GH); ctx.drawImage(bgFarCv, 0, bgFarY);
     ctx.save(); ctx.strokeStyle = '#bfe3ff'; ctx.lineWidth = 1.4;
@@ -3758,13 +3772,13 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       ctx.textAlign = 'center';
       ctx.fillText('PAUSED', GW / 2, GH / 2);
     }
-    if (flashA > 0){
+    if (flashA > 0 && !calmNow){ /* CALM SKY: no full-screen flash overlay */
       ctx.fillStyle = 'rgba(255,240,200,' + (flashA * 0.55) + ')';
       ctx.fillRect(0, 0, GW, GH);
     }
     if (vignetteT > 0){
       var vg = ctx.createRadialGradient(GW/2, GH/2, GH*0.32, GW/2, GH/2, GH*0.72);
-      var va = (vignetteT / 0.45) * 0.6;
+      var va = (vignetteT / 0.45) * 0.6 * (calmNow ? 0.35 : 1); /* CALM SKY: hit vignette kept, but much softer */
       vg.addColorStop(0, 'rgba(239,71,111,0)'); vg.addColorStop(1, 'rgba(239,35,60,' + va + ')');
       ctx.fillStyle = vg; ctx.fillRect(0, 0, GW, GH);
     }
@@ -3908,7 +3922,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     ctx.save();
     ctx.translate(p.x, p.y);
     if (recoilT > 0) ctx.translate(0, recoilT * 34); /* volley recoil — a subtle hull kick while the guns cycle */
-    if (p.invuln > 0 && Math.floor(p.invuln * 10) % 2 === 0) ctx.globalAlpha = 0.35;
+    if (p.invuln > 0 && calmNow) ctx.globalAlpha = 0.65; /* CALM SKY: steady translucency instead of the invulnerability strobe blink */
+    else if (p.invuln > 0 && Math.floor(p.invuln * 10) % 2 === 0) ctx.globalAlpha = 0.35;
     else if (sDef.id === 'ghost') ctx.globalAlpha = 0.8; /* the Ghost flies half-seen */
     var growth = shipGrowth(p.gun, merged);
     /* HANGAR SHIPS: the hull's own proportions — no two ships share a silhouette */
@@ -4126,7 +4141,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       ctx.restore();
       if (growth.t >= 8){ ctx.fillStyle = '#ffd43b'; for (var mb = 0; mb < tierDraw.offsets.length; mb++){ var mx3 = tierDraw.offsets[mb]; ctx.fillRect(mx3 - growth.barrelW/2 - 2.5, -growth.hullLen - growth.barrelLen - 3, growth.barrelW + 5, 4); } }
     }
-    if (muzzleT > 0){
+    if (muzzleT > 0 && !calmNow){ /* CALM SKY: no muzzle flash */
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = Math.min(1, muzzleT / 0.05);
@@ -4298,7 +4313,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       }
       hpBar(e, 26, -22);
     } else if (e.type === 'kamikaze'){
-      var flash = e.mode === 'warn' && Math.floor(e.t * 14) % 2 === 0;
+      var flash = !calmNow && e.mode === 'warn' && Math.floor(e.t * 14) % 2 === 0; /* CALM SKY: steady colours instead of the warn strobe (the dive itself is unchanged) */
       ctx.fillStyle = flash ? '#ffffff' : '#ff922b';
       ctx.beginPath(); ctx.moveTo(0, 14); ctx.lineTo(8, -9); ctx.lineTo(0, -4); ctx.lineTo(-8, -9); ctx.closePath(); ctx.fill();
       ctx.fillStyle = flash ? '#ff2255' : '#ffe66d';
@@ -4307,7 +4322,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       ctx.beginPath(); ctx.moveTo(-6, -6); ctx.lineTo(6, -6); ctx.stroke();
       if (e.mode === 'warn'){
         ctx.strokeStyle = 'rgba(255,34,85,0.8)'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(0, 0, 17 + Math.sin(e.t * 20) * 2, 0, 6.283); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, 0, 17 + (calmNow ? 0 : Math.sin(e.t * 20) * 2), 0, 6.283); ctx.stroke(); /* CALM SKY: warn ring holds steady instead of pulsing */
       }
     } else if (e.type === 'shielded'){
       ctx.fillStyle = '#4dabf7';
@@ -4475,7 +4490,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     }
     /* GRAPHICS STANDARD 2026-11-30: per-enemy gradient shading overlay + gloss + rim (presentation only) */
     (function(){ var er=e.r||14; ctx.save(); ctx.globalAlpha=0.20; ctx.fillStyle='#ffffff'; ctx.beginPath(); ctx.ellipse(-er*0.32,-er*0.38,er*0.55,er*0.32,-0.5,0,6.283); ctx.fill(); ctx.globalAlpha=0.16; ctx.fillStyle='#000000'; ctx.beginPath(); ctx.ellipse(er*0.18,er*0.55,er*0.7,er*0.35,0,0,6.283); ctx.fill(); ctx.globalAlpha=0.5; ctx.fillStyle='#ffffff'; ctx.beginPath(); ctx.arc(-er*0.28,-er*0.30,Math.max(1.2,er*0.09),0,6.283); ctx.fill(); ctx.strokeStyle='rgba(255,255,255,0.38)'; ctx.lineWidth=1.2; ctx.beginPath(); ctx.arc(0,0,er,Math.PI*1.05,Math.PI*1.55); ctx.stroke(); ctx.restore(); })();
-    if (e.flashT > 0){ ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, e.flashT / 0.09) * 0.85; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, (e.r || 14) + 3, 0, 6.283); ctx.fill(); ctx.restore(); }
+    if (e.flashT > 0 && !calmNow){ ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, e.flashT / 0.09) * 0.85; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, (e.r || 14) + 3, 0, 6.283); ctx.fill(); ctx.restore(); } /* CALM SKY: no white hit-flash overlay on enemies (damage numbers/damage itself unchanged) */
     ctx.restore();
   }
   function drawPickup(u){
@@ -5389,6 +5404,37 @@ window.FBKit=(function(){
     label(b);
     b.addEventListener('click',function(){
       try{localStorage.setItem(KEY,isOff()?'on':'off');}catch(e){}
+      apply();label(b);
+    });
+    box.appendChild(b);
+  }
+  wire();
+  var mo=new MutationObserver(function(){wire();});
+  mo.observe(document.documentElement,{childList:true,subtree:true});
+  setTimeout(function(){mo.disconnect();},20000);
+}catch(e){}})();
+</script>
+<script id="fb-calm-script">
+/* skypatrol — Calm Sky Mode toggle (item #25): pause-menu switch that calms
+   the PRESENTATION only — less muzzle flash, no screen shake, no strobe/
+   flashing effects. Waves, scoring and difficulty stay identical. Persisted
+   per game in its own key; default OFF (current presentation unchanged). */
+(function(){try{
+  var KEY='skypatrol.calm.v1';
+  function isOn(){try{return localStorage.getItem(KEY)==='on';}catch(e){return false;}}
+  function apply(){document.body.classList.toggle('fb-calm',isOn());}
+  function label(b){b.textContent='\u2601 Calm Sky: '+(isOn()?'On':'Off');}
+  apply();
+  function wire(){
+    if(document.getElementById('fbCalmBtn'))return;
+    var box=document.querySelector('#pauseOverlay .overlay-card')||document.querySelector('#pauseOverlay');
+    if(!box)return;
+    var b=document.createElement('button');b.type='button';b.id='fbCalmBtn';
+    b.className=('fb-calm-btn btn').trim();
+    b.title='Calmer visuals: less muzzle flash, screen shake and flashing. Same waves, score and difficulty.';
+    label(b);
+    b.addEventListener('click',function(){
+      try{localStorage.setItem(KEY,isOn()?'off':'on');}catch(e){}
       apply();label(b);
     });
     box.appendChild(b);

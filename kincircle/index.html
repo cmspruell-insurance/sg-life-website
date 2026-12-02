@@ -532,6 +532,13 @@ summary::-webkit-details-marker{display:none}
       <div id="kcEveningBody"></div>
       <p id="kcEveningLine" role="status" style="margin:12px 0 0;font-weight:700;"></p>
       <p style="margin:10px 0 0;font-size:.88rem;opacity:.65;">Preview only — your taps are kept on this device (local key <code>kincircle.eveningdemo.v1</code>). The live evening moment arrives with the app version. Everyone opts in, anyone can pause sharing any time, and your family&rsquo;s location is never sold. Ever.</p>
+      <div style="margin-top:18px;border-top:1.5px solid rgba(127,127,127,.28);padding-top:16px;">
+        <h3 style="margin:0 0 6px;font-size:1.05rem;">🏠 All Home — tonight&rsquo;s voluntary tap card</h3>
+        <p style="margin:0 0 10px;opacity:.8;">A calmer way to fill in the evening digest: as each person gets home, someone in the household taps <b>&ldquo;I&rsquo;m home&rdquo;</b> next to their name, right here on this device, and the card fills in — 1 of 3 home, 2 of 3 home. It is <b>completely voluntary</b>: a member shows as home <b>only</b> if that tap happens today, and nothing carries over — every new day starts with a blank card. There is <b>no location involved at all</b>: no GPS, no position tracking, no record of where anyone has been. The taps are kept only on this device and are never sent or shared anywhere.</p>
+        <div id="kcAllHomeBody"></div>
+        <p id="kcAllHomeLine" role="status" style="margin:12px 0 0;font-weight:700;"></p>
+        <p style="margin:10px 0 0;font-size:.88rem;opacity:.65;">Kept on this device only, under the local key <code>kincircle.allhome.v1</code>, saved by date so a new day begins empty. Tapping a name again takes the mark back — nobody is ever marked home by a sensor, a schedule, or a guess.</p>
+      </div>
     </div>
   </div>
 </section>
@@ -710,6 +717,51 @@ if (window.FORM_URL) {
     var btns = body.querySelectorAll('[data-kc-member]');
     for(var i=0;i<btns.length;i++) btns[i].addEventListener('click', function(){
       var st2 = load(); st2[this.getAttribute('data-kc-member')] = !st2[this.getAttribute('data-kc-member')]; store(st2); render();
+    });
+  }
+  render();
+})();
+</script>
+
+<script id="kc-allhome">
+/* KinCircle #18: voluntary "All Home" card for the evening digest.
+   Strictly opt-in, per-day: a member shows as home ONLY if their "I'm home" tap
+   happened today, on this device. The taps are the household marking members home
+   on this device — no member taps from their own phone in this preview.
+   No location data of any kind: no geolocation, no position tracking, no arrival
+   history beyond today's card state. Nothing is sent or shared anywhere.
+   State lives on-device only under 'kincircle.allhome.v1' =
+   { "date": "YYYY-MM-DD", "home": { "Mom": true } }, keyed by date so a new
+   day starts empty. The key is written only on a tap, never on page load. */
+(function(){
+  var KEY = 'kincircle.allhome.v1';
+  var MEMBERS = ['Mom', 'Dad', 'Sam'];
+  function today(){ var d = new Date(), m = d.getMonth() + 1, day = d.getDate(); return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day; }
+  function load(){
+    try{ var v = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if(v && typeof v === 'object' && v.date === today() && v.home && typeof v.home === 'object') return v.home;
+    }catch(e){}
+    return {};
+  }
+  function store(home){ try{ localStorage.setItem(KEY, JSON.stringify({ date: today(), home: home })); }catch(e){} }
+  function render(){
+    var body = document.getElementById('kcAllHomeBody'), line = document.getElementById('kcAllHomeLine');
+    if(!body || !line) return;
+    var home = load();
+    body.innerHTML = MEMBERS.map(function(name){
+      var isHome = !!home[name];
+      return '<button type="button" data-kc-allhome="' + name + '" aria-pressed="' + isHome + '" aria-label="' + (isHome ? name + ' is marked home today — tap to undo' : 'Mark ' + name + ' home for today') + '" style="display:block;width:100%;text-align:left;margin:8px 0;border:1.5px solid rgba(127,127,127,.35);background:transparent;color:inherit;border-radius:14px;padding:12px 14px;font:inherit;cursor:pointer;min-height:44px;">' +
+        (isHome ? '\uD83D\uDFE2 <b>' + name + '</b> — home \u2713 · marked by a tap on this device today (tap again to undo)'
+                : '\uD83C\uDFE0 <b>' + name + '</b> — I\u2019m home') + '</button>';
+    }).join('');
+    var homeN = MEMBERS.filter(function(n){ return !!home[n]; }).length;
+    line.textContent = homeN === MEMBERS.length ? 'Everyone\u2019s home — ' + homeN + ' of ' + MEMBERS.length + ', every one marked by a voluntary tap today. Good night.' :
+      (homeN + ' of ' + MEMBERS.length + ' home' + (homeN ? ' — the rest simply aren\u2019t marked yet. No alarm attached.' : ' so far — the card fills in only as the taps happen.'));
+    var btns = body.querySelectorAll('[data-kc-allhome]');
+    for(var i=0;i<btns.length;i++) btns[i].addEventListener('click', function(){
+      var h = load(); var n = this.getAttribute('data-kc-allhome');
+      if(h[n]) delete h[n]; else h[n] = true;
+      store(h); render();
     });
   }
   render();

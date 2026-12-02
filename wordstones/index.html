@@ -2486,5 +2486,128 @@ window.FBKit=(function(){
 })();
 </script>
 
+
+<style id="pc-style">
+.pc-postcard{border:2px dashed var(--accent,#f4b942);border-radius:14px;padding:12px 14px;margin:10px 0;text-align:left;background:rgba(255,255,255,.05)}
+.pc-pc-head{margin:2px 0;font-size:12px;letter-spacing:1px;opacity:.85}
+.pc-pc-word{margin:4px 0;font-size:26px;font-weight:900;letter-spacing:2px}
+.pc-pc-def{margin:4px 0;font-size:14px;font-style:italic}
+.pc-pc-meta{margin:4px 0;font-size:14px}
+.pc-album-item{border:2px solid var(--accent,#f4b942);border-radius:14px;padding:12px 14px;margin:10px 0}
+</style>
+<script id="pc-script">
+/* Item #23 — Definition Postcard: clearing the Daily Board earns a collectible
+   postcard for the day's word (the Daily Board starter word, the same word for
+   everyone that day). The postcard shows the word, its definition WHEN the
+   game's own data carries one, and the streak-with-grace count — the game's
+   real save.streak.count, which settleStreak/applyDailyClear maintain with
+   the free grace day and Streak Shields already applied. Definitions are
+   looked up only in game data (a board's own definition field, or a global
+   definitions map if the game ever ships one); the current word data
+   (words.txt + STARTERS) carries NO definitions, so postcards currently
+   render without a definition line rather than inventing one.
+   Collection persists ONLY in the new key wordstones.postcards.v1 — no
+   existing save key or semantics are touched. */
+(function(){try{
+  var KEY='wordstones.postcards.v1';
+  function load(){
+    try{ var a=JSON.parse(localStorage.getItem(KEY)||'[]'); return Array.isArray(a)?a:[]; }catch(e){ return []; }
+  }
+  function storeAll(a){ try{ localStorage.setItem(KEY, JSON.stringify(a)); }catch(e){} }
+  function todayKey(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(ch){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]; }); }
+  function definitionFor(word, st){
+    if (st && typeof st.definition==='string' && st.definition) return st.definition;
+    var maps=[window.WORDSTONES_DEFINITIONS, window.__wsDefinitions];
+    for (var i=0;i<maps.length;i++){
+      var m=maps[i];
+      if (m && typeof m==='object'){
+        if (typeof m[word]==='string' && m[word]) return m[word];
+        var lw=String(word||'').toLowerCase();
+        if (typeof m[lw]==='string' && m[lw]) return m[lw];
+      }
+    }
+    return '';
+  }
+  /* Record today's postcard from live game state. Returns the postcard, the
+     existing one for that date, or null when the daily board is not cleared. */
+  function collect(st, save){
+    st = st || (window.__ws && __ws.current ? __ws.current() : null);
+    save = save || (window.__ws ? __ws.save : null);
+    if (!st || st.mode!=='daily' || !save) return null;
+    var date = st.dailyKey || todayKey();
+    var cleared = (st.status==='won') || !!(save.dailyResults && save.dailyResults[date] && save.dailyResults[date].cleared);
+    if (!cleared) return null;
+    var word = String(st.starter || '').toUpperCase();
+    if (!word) return null;
+    var all = load();
+    for (var i=0;i<all.length;i++) if (all[i] && all[i].date===date) return all[i];
+    var pc = { date: date, word: word, streak: (save.streak && save.streak.count)|0 };
+    var def = definitionFor(word, st);
+    if (def) pc.definition = def;
+    all.push(pc);
+    storeAll(all);
+    return pc;
+  }
+  function postcardHtml(pc){
+    var days = pc.streak===1 ? 'day' : 'days';
+    return '<p class="pc-pc-head">\u2709\uFE0F WORD FORGE POSTCARD \u00B7 ' + esc(pc.date) + '</p>' +
+      '<p class="pc-pc-word">' + esc(pc.word) + '</p>' +
+      (pc.definition ? '<p class="pc-pc-def">' + esc(pc.definition) + '</p>' : '') +
+      '<p class="pc-pc-meta">\uD83D\uDD25 Streak: <b>' + (pc.streak|0) + ' ' + days + '</b> \u00B7 Daily Board cleared</p>';
+  }
+  /* ---------- album / collection panel ---------- */
+  var panel=document.createElement('div');
+  panel.className='panel'; panel.id='postcardPanel'; panel.hidden=true;
+  panel.innerHTML='<h3>\u2709\uFE0F Definition Postcards</h3>' +
+    '<p>One postcard for every Daily Board you clear \u2014 kept only on this device, never uploaded.</p>' +
+    '<div id="postcardAlbumBody"></div>' +
+    '<button type="button" class="btn" id="postcardClose" style="margin-top:12px;">Close</button>';
+  document.body.appendChild(panel);
+  function renderAlbum(){
+    var body=document.getElementById('postcardAlbumBody');
+    if (!body) return;
+    var all=load().slice().sort(function(a,b){ return a.date<b.date ? 1 : (a.date>b.date ? -1 : 0); });
+    if (!all.length){
+      body.innerHTML='<p>No postcards yet \u2014 clear today\u2019s Daily Board to earn your first.</p>';
+      return;
+    }
+    body.innerHTML=all.map(function(pc){ return '<div class="pc-album-item">' + postcardHtml(pc) + '</div>'; }).join('');
+  }
+  document.getElementById('postcardClose').addEventListener('click', function(){ panel.hidden=true; });
+  function openAlbum(){
+    var pm=document.getElementById('pauseMenu'); if (pm) pm.hidden=true;
+    renderAlbum();
+    panel.hidden=false;
+    panel.scrollIntoView({ behavior:'smooth', block:'start' });
+  }
+  var menuCard=document.querySelector('#pauseMenu .menu-card');
+  if (menuCard){
+    var mb=document.createElement('button');
+    mb.type='button'; mb.className='mbtn'; mb.id='menuPostcardsBtn'; mb.textContent='\u2709\uFE0F Postcard Album';
+    mb.addEventListener('click', openAlbum);
+    menuCard.appendChild(mb);
+  }
+  /* ---------- earn on daily clear: watch the end-of-board overlay ---------- */
+  function addPostcard(){
+    var ov=document.getElementById('overlay'); var card=document.getElementById('overlayCard');
+    if (!ov || !card || ov.hidden || !card.children.length) return;
+    if (card.querySelector('.pc-postcard')) return;
+    if (!/Daily Board cleared/i.test(card.textContent||'')) return;
+    var pc=collect();
+    if (!pc) return;
+    var div=document.createElement('div');
+    div.className='pc-postcard';
+    div.innerHTML=postcardHtml(pc) + '<p class="pc-pc-meta">Saved to your \u2709\uFE0F Postcard Album (in the \u23F8 pause menu).</p>';
+    card.appendChild(div);
+  }
+  var oc=document.getElementById('overlayCard');
+  if (oc) new MutationObserver(addPostcard).observe(oc,{childList:true,subtree:true});
+  var ovEl=document.getElementById('overlay');
+  if (ovEl) new MutationObserver(addPostcard).observe(ovEl,{attributes:true,attributeFilter:['hidden']});
+  window.__pcWordstones={ KEY:KEY, load:load, collect:collect, renderAlbum:renderAlbum, openAlbum:openAlbum, definitionFor:definitionFor, postcardHtml:postcardHtml };
+}catch(e){}})();
+</script>
+
 </body>
 </html>

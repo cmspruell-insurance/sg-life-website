@@ -170,6 +170,18 @@ footer .legal{font-size:.8rem;color:#B4A3CE;margin-top:10px}
 .augrow.paused{opacity:.55}
 .augrow .pflag{font-size:.8rem;font-weight:900;color:var(--rose)}
 .countline{margin-top:12px;font-weight:900;color:var(--deep);background:var(--green-soft);border-radius:14px;padding:12px 16px;font-size:.98rem}
+/* approve strip (one intent) + readability check preview */
+.approvestrip{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:var(--deep);color:#fff;border-radius:18px;padding:16px 20px;margin:0 0 18px;box-shadow:var(--shadow-lg)}
+.approvestrip .astxt{flex:1;min-width:200px;font-weight:800}
+.approvestrip .astxt small{display:block;font-weight:700;color:#D9CDEA;font-size:.85rem;margin-top:2px}
+.approvestrip .asbtn{flex:none;font:inherit;font-weight:900;border:none;background:var(--gold);color:#3D2703;border-radius:999px;padding:12px 24px;cursor:pointer;min-height:48px}
+.aflag{font-size:.8rem;font-weight:900;color:var(--green);background:var(--green-soft);border-radius:999px;padding:3px 10px;white-space:nowrap}
+.readbtn{font:inherit;font-weight:900;color:var(--deep2);background:var(--paper);border:1.5px solid var(--deep2);border-radius:999px;padding:10px 18px;cursor:pointer;min-height:44px}
+.readpreview{margin-top:12px;background:#fff;border:2.5px solid #16161f;border-radius:18px;padding:24px;color:#000}
+.readpreview .rsubj{font-weight:900;font-size:1.7rem;line-height:1.3;color:#000;margin-bottom:12px}
+.readpreview .rbody{font-size:1.45rem;line-height:1.65;color:#000;white-space:pre-wrap}
+.readpreview .rgift,.readpreview .rvoice,.readpreview .rcall{margin-top:16px;font-size:1.2rem;font-weight:800;color:#000;background:#FFF3D6;border:2px solid #16161f;border-radius:12px;padding:10px 14px}
+.readpreview .rfoot{margin-top:18px;padding-top:12px;border-top:2px solid #16161f;font-size:1.05rem;color:#000}
 /* gift card link + picker + preview gift line */
 .giftchips{display:flex;gap:8px;flex-wrap:wrap}
 .giftchips button{font:inherit;font-weight:800;border:1.5px solid var(--line);background:var(--paper);color:var(--deep);border-radius:999px;padding:10px 16px;cursor:pointer;min-height:44px}
@@ -425,6 +437,11 @@ summary::-webkit-details-marker{display:none}
         <div style="font-size:.82rem;color:#9788A5;margin-top:5px">Part of this card only, for this person only — the voice note rides inside your greeting, exactly like a gift card does.</div>
       </div>
       <div class="preview" id="dPreview" aria-live="polite"></div>
+      <div class="field" style="margin-top:12px">
+        <button type="button" class="readbtn" id="readToggle" aria-pressed="false">Readability check — see it big</button>
+        <div style="font-size:.82rem;color:#9788A5;margin-top:5px">Your eyes only: the same card, shown large and high-contrast, so you can check an older reader can read it easily. Preview only — it doesn&rsquo;t change the card that sends, and nothing about the recipient is collected.</div>
+      </div>
+      <div class="readpreview" id="dReadPreview" hidden aria-live="polite"></div>
       <div style="margin-top:12px;color:#9788A5;font-size:.85rem">Sample card from a sample sender (&ldquo;Sam&rdquo;). Yours go out in your name, with your words — and your own photos on Plus.</div>
     </div>
 
@@ -1033,6 +1050,8 @@ if (window.FORM_URL) {
   var selP = document.getElementById("dPerson");
   var selO = document.getElementById("dOccasion");
   var prev = document.getElementById("dPreview");
+  var readPrev = document.getElementById("dReadPreview");
+  var readOn = false;
   var bE = document.getElementById("chEmail");
   var bT = document.getElementById("chText");
   function fill(tpl, name) { return tpl.split("{n}").join(name); }
@@ -1060,11 +1079,32 @@ if (window.FORM_URL) {
     }
     var pv = document.getElementById("pvCall");
     if (pv) { pv.addEventListener("click", function () { document.getElementById("pvCallNote").hidden = false; }); }
+    /* Readability check: a sender-side large-type, high-contrast rendering of the
+       exact same composed card. Preview only — render() never writes back to the
+       card state, so what sends is unchanged unless the sender edits it. */
+    if (readOn && readPrev) {
+      var rGift = giftAmt > 0 ? '<div class="rgift">Attached: a $' + giftAmt + ' ' + giftBrand + ' — it arrives together with this greeting.</div>' : '';
+      var rVoice = (voiceOn && voiceRecorded) ? '<div class="rvoice">Voice note from Sam · 0:' + String(voiceSecs).padStart(2, "0") + '</div>' : '';
+      var rCall = callOn ? '<div class="rcall">[ This card also carries a &ldquo;Catch up live&rdquo; button ]</div>' : '';
+      if (channel === "email") {
+        readPrev.innerHTML = '<div class="rsubj">' + subj + '</div><div class="rbody">' + bodyE + '</div>' + rGift + rVoice + rCall + '<div class="rfoot">Sent with NeverMiss — never miss a day that matters.</div>';
+      } else {
+        readPrev.innerHTML = '<div class="rbody">' + bodyT + '</div>' + rGift + rVoice + rCall + '<div class="rfoot">Sent with NeverMiss — never miss a day that matters.</div>';
+      }
+    }
   }
   selP.addEventListener("change", render);
   selO.addEventListener("change", render);
   bE.addEventListener("click", function () { channel = "email"; render(); });
   bT.addEventListener("click", function () { channel = "text"; render(); });
+  var readToggle = document.getElementById("readToggle");
+  readToggle.addEventListener("click", function () {
+    readOn = !readOn;
+    readToggle.setAttribute("aria-pressed", readOn ? "true" : "false");
+    readToggle.textContent = readOn ? "Hide the readability check" : "Readability check — see it big";
+    readPrev.hidden = !readOn;
+    render();
+  });
   var dCall = document.getElementById("dCall");
   dCall.addEventListener("click", function () { callOn = !callOn; dCall.setAttribute("aria-checked", callOn ? "true" : "false"); render(); });
   var dVoice = document.getElementById("dVoice");
@@ -1164,6 +1204,27 @@ if (window.FORM_URL) {
   ];
   var list = document.getElementById("aug13List");
   var count = document.getElementById("aug13Count");
+  /* One intent: approve strip at the very top of the main view. It works on this
+     same folks queue — approving flips each queued send's own approved flag, and
+     draw() below is what shows it. In-memory only, like the rest of this queue. */
+  folks.forEach(function (f) { f.approved = false; });
+  var mainEl = document.querySelector(".duo-main");
+  var strip = document.createElement("div");
+  strip.className = "approvestrip";
+  strip.id = "approveStrip";
+  strip.hidden = true;
+  strip.innerHTML = '<span class="astxt"><span id="approveCount"></span><small>One tap marks every send queued in the day-before list below as approved. It doesn&rsquo;t send anything early — cards still go out on their day, exactly as you set them up.</small></span><button type="button" class="asbtn" id="approveAllBtn">Mark today&rsquo;s sends approved</button>';
+  if (mainEl) { mainEl.insertBefore(strip, mainEl.firstChild); }
+  function pendingCount() { var n = 0; folks.forEach(function (f) { if (f.on && !f.paused && !f.approved) n++; }); return n; }
+  function drawStrip() {
+    var n = pendingCount();
+    strip.hidden = n === 0;
+    if (n > 0) { document.getElementById("approveCount").textContent = n + (n === 1 ? " send waiting" : " sends waiting") + " for your OK"; }
+  }
+  document.getElementById("approveAllBtn").addEventListener("click", function () {
+    folks.forEach(function (f) { if (f.on && !f.paused) f.approved = true; });
+    draw();
+  });
   function draw() {
     list.innerHTML = "";
     var sending = 0;
@@ -1177,12 +1238,14 @@ if (window.FORM_URL) {
         (f.note ? '<span class="anote">' + f.note + '</span>' : '') +
         (f.gift ? '<span class="anote"><b>Gift card attached:</b> $' + f.gift.amt + ' ' + f.gift.brand + ' — paid when attached; delivered with the greeting.</span>' : '') +
         (f.paused ? '<span class="pflag">Paused — skipped everywhere</span>' : '') +
+        (f.approved && f.on && !f.paused ? '<span class="aflag">Approved ✓</span>' : '') +
         '<button type="button" class="giftlink small" data-giftfor="' + i + '"' + (f.paused ? ' disabled' : '') + '>' + (f.gift ? 'Change gift card' : 'Add a gift card') + '</button>' +
         '<button type="button" class="pausebtn" data-pause="' + i + '">' + (f.paused ? "Unpause" : "Pause") + '</button>' +
         '<button type="button" class="tgl" role="switch" aria-label="Send to ' + f.name + ' tomorrow" aria-checked="' + (f.on && !f.paused ? "true" : "false") + '" data-tgl="' + i + '"' + (f.paused ? " disabled" : "") + '></button>';
       list.appendChild(row);
     });
     count.textContent = "Sending to " + sending + " of " + folks.length + " tomorrow, August 13" + (sending < folks.length ? " — the rest are skipped, silently." : ".");
+    drawStrip();
     list.querySelectorAll("[data-tgl]").forEach(function (b) {
       b.addEventListener("click", function () { var f = folks[+b.getAttribute("data-tgl")]; f.on = !f.on; draw(); });
     });

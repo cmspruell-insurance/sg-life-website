@@ -1945,8 +1945,10 @@ function update(dt){
     if (vyBefore > 300){   /* landing squash scaled by fall speed + dust + sound */
       p.squashAmt = Math.min(1, Math.max(0.3, vyBefore / MAX_FALL));
       p.squashT = 0.10 + 0.08 * p.squashAmt;
-      burst(p.x + p.w / 2, p.y + p.h, 4 + Math.round(6 * p.squashAmt), '#d8c9a3', 110, 0.35, 3, 250);
-      burst(p.x + p.w / 2, p.y + p.h, Math.round(4 + 8 * p.squashAmt), '#efe3c2', 170, 0.42, 2.5, 200);   /* second dust ring, wider on hard falls */
+      if (!window.SL_CALM){   /* Calm Starfield (#29): no landing flash bursts */
+        burst(p.x + p.w / 2, p.y + p.h, 4 + Math.round(6 * p.squashAmt), '#d8c9a3', 110, 0.35, 3, 250);
+        burst(p.x + p.w / 2, p.y + p.h, Math.round(4 + 8 * p.squashAmt), '#efe3c2', 170, 0.42, 2.5, 200);   /* second dust ring, wider on hard falls */
+      }
       if (vyBefore > 380) SFX.land(Math.min(1, vyBefore / MAX_FALL));   /* land thud scaled by fall speed */
     }
   }
@@ -2401,6 +2403,7 @@ function buildLevelArt(idx){
   for (var i = 0; i < 42; i++) motes.push({ x:R3() * VIEW_W, y:R3() * VIEW_H, s:1 + R3() * 2.2, ph:R3() * 6.28, sp:4 + R3() * 10 });
 }
 function blitBg(c, f){
+  if (window.SL_CALM) f = 0;   /* Calm Starfield (#29): background layers hold still */
   var wdt = c.width;
   var off = -((cam.x * f) % wdt); if (off > 0) off -= wdt;
   var y = Math.round(-cam.y * f);   /* layers drift vertically at their own parallax rate too */
@@ -2408,13 +2411,14 @@ function blitBg(c, f){
 }
 function drawMotes(){
   if (!motes.length || !world) return;
+  var tM = window.SL_CALM ? 0 : timeNow;   /* Calm Starfield (#29): motes rest, twinkle stilled */
   var w = world.def.world || 0;
   var col = w === 0 ? '255,216,130' : (w === 1 ? '150,230,255' : '255,255,255');
   for (var i = 0; i < motes.length; i++){
     var m = motes[i], mx, my;
-    if (w === 1){ mx = m.x + Math.sin(timeNow * 0.5 + m.ph) * 12; my = ((m.y - timeNow * m.sp) % VIEW_H + VIEW_H) % VIEW_H; }
-    else { mx = ((m.x + timeNow * m.sp) % (VIEW_W + 30)) - 15; my = m.y + Math.sin(timeNow * 0.6 + m.ph) * 12; }
-    var tw = 0.25 + 0.55 * Math.abs(Math.sin(timeNow * 1.2 + m.ph));
+    if (w === 1){ mx = m.x + Math.sin(tM * 0.5 + m.ph) * 12; my = ((m.y - tM * m.sp) % VIEW_H + VIEW_H) % VIEW_H; }
+    else { mx = ((m.x + tM * m.sp) % (VIEW_W + 30)) - 15; my = m.y + Math.sin(tM * 0.6 + m.ph) * 12; }
+    var tw = 0.25 + 0.55 * Math.abs(Math.sin(tM * 1.2 + m.ph));
     ctx.fillStyle = 'rgba(' + col + ',' + (tw * 0.8).toFixed(3) + ')';
     ctx.beginPath(); ctx.arc(mx, my, m.s, 0, 7); ctx.fill();
     if (w === 0){ ctx.fillStyle = 'rgba(' + col + ',' + (tw * 0.16).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(mx, my, m.s * 3.2, 0, 7); ctx.fill(); }
@@ -2547,7 +2551,7 @@ function drawGate(){
   ctx.fillStyle = '#ffd166'; ctx.fillRect(gx + 3, bannerY + 26, 34, 4);
   drawStar(gx + 20, bannerY + 14, 8, '#ffe66d');
   /* finial star on top, gentle twinkle */
-  var tw = 1 + 0.12 * Math.sin(timeNow * 3);
+  var tw = window.SL_CALM ? 1 : 1 + 0.12 * Math.sin(timeNow * 3);   /* Calm Starfield (#29) */
   ctx.save(); ctx.translate(gx, 52); ctx.scale(tw, tw); drawStar(0, 0, 15, '#ffd166'); drawStar(0, 0, 7, '#fff7dd'); ctx.restore();
 }
 var NOVA_DRAW = 1.72;   /* SIZE PASS (render-only): Nova is DRAWN 1.72x her
@@ -2743,7 +2747,7 @@ function draw(){
     ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.ellipse(cx, cy, 9 * sq, 10, 0, 0, 7); ctx.fill();
     ctx.fillStyle = '#ffedb0'; ctx.beginPath(); ctx.ellipse(cx, cy, 5 * sq, 6, 0, 0, 7); ctx.fill();
     /* sparkle glint: a brief white cross twinkle, phased per coin */
-    if (Math.sin(timeNow * 4 + cn.bx * 0.04) > 0.86){
+    if (!window.SL_CALM && Math.sin(timeNow * 4 + cn.bx * 0.04) > 0.86){
       ctx.fillStyle = 'rgba(255,255,255,.9)';
       ctx.fillRect(cx - 0.8, cy - 7, 1.6, 14);
       ctx.fillRect(cx - 7, cy - 0.8, 14, 1.6);
@@ -2769,7 +2773,7 @@ function draw(){
     if (sh.taken) return;
     var sx3 = sh.x - cam.x; if (sx3 < -30 || sx3 > VIEW_W + 30) return;
     var bob = Math.sin(timeNow * 3 + sh.idx * 2) * 4;
-    if (tileSprites){ ctx.globalAlpha = 0.32 + 0.20 * Math.sin(timeNow * 3 + sh.idx * 2); ctx.drawImage(tileSprites.glow, sx3 - 30, sh.y + bob - 30, 60, 60); ctx.globalAlpha = 1; }
+    if (tileSprites){ ctx.globalAlpha = window.SL_CALM ? 0.42 : 0.32 + 0.20 * Math.sin(timeNow * 3 + sh.idx * 2); ctx.drawImage(tileSprites.glow, sx3 - 30, sh.y + bob - 30, 60, 60); ctx.globalAlpha = 1; }
     ctx.save(); ctx.translate(sx3, sh.y + bob); ctx.rotate(Math.sin(timeNow * 2 + sh.idx) * 0.25);
     drawStar(0, 0, 13, '#ffe66d'); drawStar(0, 0, 6, '#fff7dd'); ctx.restore();
   });
@@ -2827,7 +2831,7 @@ function draw(){
   /* graceful fade-in when entering a new world */
   var fa = 1 - (timeNow - fadeStartT) / 0.7;
   if (fa > 0){ ctx.fillStyle = 'rgba(6,6,16,' + Math.min(0.85, fa).toFixed(3) + ')'; ctx.fillRect(0, 0, VIEW_W, VIEW_H); }
-  if (flashT > 0){ ctx.fillStyle = 'rgba(255,255,255,' + Math.min(0.28, flashT * 4).toFixed(3) + ')'; ctx.fillRect(0, 0, VIEW_W, VIEW_H); }
+  if (flashT > 0 && !window.SL_CALM){ ctx.fillStyle = 'rgba(255,255,255,' + Math.min(0.28, flashT * 4).toFixed(3) + ')'; ctx.fillRect(0, 0, VIEW_W, VIEW_H); }
 }
 
 /* ============================================================================
@@ -3280,6 +3284,49 @@ window.FBKit=(function(){
   setTimeout(function(){mo.disconnect();},20000);
 }catch(e){}})();
 </script>
+<style id="sl-calm-style">
+/* ===== Calm Starfield (Item #29): stills the start-screen twinkle when on ===== */
+body.sl-calm #overlay::before{animation:none;opacity:.3}
+</style>
+<script id="sl-calm-script">
+/* starlightleap \u2014 Calm Starfield toggle (Item #29, presentation only):
+   pause-menu switch that stops parallax scrolling of the background
+   layers, stills the star/mote twinkle and removes landing flashes.
+   Level layout, physics and scoring are untouched \u2014 the game loop
+   only reads window.SL_CALM. Persisted in its own key; with no saved
+   choice, the OS prefers-reduced-motion setting decides, otherwise
+   the default is OFF (current presentation unchanged). */
+(function(){try{
+  var KEY='starlightleap.calm.v1';
+  function saved(){try{var v=localStorage.getItem(KEY);return (v==='on'||v==='off')?v:null;}catch(e){return null;}}
+  function osReduced(){try{return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);}catch(e){return false;}}
+  function isCalm(){var s=saved();return s?s==='on':osReduced();}
+  function apply(){var c=isCalm();window.SL_CALM=c;document.body.classList.toggle('sl-calm',c);}
+  function label(b){b.textContent='\u2728 Calm Starfield: '+(isCalm()?'On':'Off');}
+  apply();
+  window.__slCalm={key:KEY,isCalm:isCalm,apply:apply};
+  try{var mq=window.matchMedia('(prefers-reduced-motion: reduce)');
+    if(mq && mq.addEventListener) mq.addEventListener('change',function(){if(!saved()){apply();var b=document.getElementById('slCalmBtn');if(b)label(b);}});}catch(e){}
+  function wire(){
+    if(document.getElementById('slCalmBtn'))return;
+    var box=document.querySelector('#pcMenu .pc-sheet')||document.querySelector('#pcMenu');
+    if(!box){var oc=document.getElementById('overlayCard'); if(oc&&/Paused/.test(oc.textContent||'')) box=oc;}
+    if(!box)return;
+    var b=document.createElement('button');b.type='button';b.id='slCalmBtn';
+    b.className=('fb-inst-btn btn').trim();
+    label(b);
+    b.addEventListener('click',function(){
+      try{localStorage.setItem(KEY,isCalm()?'off':'on');}catch(e){}
+      apply();label(b);
+    });
+    box.appendChild(b);
+  }
+  wire();
+  var mo=new MutationObserver(function(){wire();});
+  mo.observe(document.documentElement,{childList:true,subtree:true});
+  setTimeout(function(){mo.disconnect();},20000);
+}catch(e){}})();
+</script>
 <script id="wa-script">
 /* WAVE A — pause-menu Store entry, results share card (F1), coin-chain combo display (display only; scoring untouched) */
 (function(){try{
@@ -3437,7 +3484,7 @@ function frame(now){
   /* G20 auto: full-height fall + clean landing */
   if(p && st==='play'){
     if(!p.onGround && fallStartY===null){ fallStartY=p.y; }
-    if(p.onGround && !wasGround && fallStartY!==null){ var fell=p.y-fallStartY; var clean=!(p.hurtT>0); if(fell>130 && clean) triggerEclipse(); fallStartY=null; }
+    if(p.onGround && !wasGround && fallStartY!==null){ var fell=p.y-fallStartY; var clean=!(p.hurtT>0); if(fell>130 && clean && !window.SL_CALM) triggerEclipse();   /* Calm Starfield (#29): no landing flash */ fallStartY=null; }
     if(p.onGround) fallStartY=null;
     wasGround=!!p.onGround; lastVy=p.vy||0;
     /* G23 auto near-miss */

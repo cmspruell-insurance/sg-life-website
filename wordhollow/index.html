@@ -323,6 +323,7 @@ body.mode-night #rack{background-image:var(--paper-noise), linear-gradient(165de
       <button type="button" class="btn" id="shareBtn">📤 Share</button>
       <button type="button" class="btn" id="soundBtn">🔊 Sound</button>
       <button type="button" class="btn" id="bloomBtn">🌸 Bloom Shelf</button>
+      <button type="button" class="btn" id="decodeBtn">🔐 Decode-a-Quote</button>
     </div>
 
     <p class="pitch">A turn-based word duel in the Hollow. Build words on the big board, cross the Keeper's words, light the stones — your Wonder never resets.</p>
@@ -346,6 +347,7 @@ t = Triple Letter · d = Double Letter
     <p><b>Match modes:</b> 🌙 <b>The Deep Hollow</b> and <b>Night Words</b> (a race to 150 against the Keeper at full strength) are the Full Game's deeper matches, in the Store. The standard Keeper picks from among its best plays; the deep Keepers barely hold back.</p>
     <p><b>☀️ Daily Match:</b> one seeded match a day — the same starter word and tiles for everyone. Finish it (win, lose or tie) to grow your daily streak. Miss a day? One missed day is always forgiven — the streak never punishes you.</p>
     <p><b>The stones:</b> a stone on the circle lights for every 50 points you score in a match.</p>
+    <p><b>🔐 Decode-a-Quote:</b> one hidden quote a week, the same for everyone. Log your symbol guesses in the notebook and submit the whole line — it is only ever marked right or wrong as a group, never letter by letter.</p>
     <p><b>Your data:</b> everything saves on this device only. Nothing is uploaded.</p>
     <button type="button" class="btn" id="helpClose" style="margin-top:12px;">Close</button>
   </div>
@@ -390,6 +392,24 @@ t = Triple Letter · d = Double Letter
       <button type="button" class="btn" id="bloomCurrentBtn" hidden>Current season →</button>
     </div>
     <button type="button" class="btn" id="bloomClose" style="margin-top:12px;">Close</button>
+  </div>
+
+  <div class="panel" id="decodePanel" hidden>
+    <h3>🔐 Decode-a-Quote — Weekly Set</h3>
+    <p id="dqWeek"></p>
+    <p>A short quote is hidden behind symbols — every letter wears the same symbol all week. Work it out in your <b>notebook</b>: write the letter you think each symbol stands for. Nothing is checked letter by letter — when your notebook is full, submit the <b>whole line</b>. If it is right, the quote is revealed. If not, the line is marked wrong as a group, and no single letter is given away. Deduction, not brute force.</p>
+    <div id="dqCipher" aria-label="This week's hidden quote"></div>
+    <h4 style="margin-top:12px;">📓 Your notebook</h4>
+    <div id="dqNotebook"></div>
+    <p id="dqMsg" aria-live="polite"></p>
+    <p id="dqAttempts" style="font-size:13.5px;color:var(--muted);"></p>
+    <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:6px;">
+      <button type="button" class="btn primary" id="dqSubmit">✓ Submit the whole line</button>
+      <button type="button" class="btn" id="dqClear">Clear notebook</button>
+    </div>
+    <div id="dqReveal" hidden></div>
+    <p style="margin-top:10px;font-size:13.5px;color:var(--muted);">Your notebook saves on this device only, under this week — a new week starts a fresh page.</p>
+    <button type="button" class="btn" id="decodeClose" style="margin-top:12px;">Close</button>
   </div>
 </div>
 
@@ -1854,7 +1874,7 @@ function plantBloomForWin(){
 }
 
 /* ---------- panels ---------- */
-var PANELS = ['helpPanel', 'boostPanel', 'modePanel', 'sharePanel', 'soundPanel', 'bloomPanel'];
+var PANELS = ['helpPanel', 'boostPanel', 'modePanel', 'sharePanel', 'soundPanel', 'bloomPanel', 'decodePanel'];
 function openPanel(id){
   PANELS.forEach(function(p){ $(p).hidden = (p !== id); });
   if (id === 'boostPanel') renderBoost();
@@ -2554,6 +2574,175 @@ body.bv-duel .btn.primary{background:var(--bv-you)!important;color:#1a1405}
    G12:{trigger:function(v){return setProgress(v!=null?v:0.7);},el:edge,set:setProgress}
  }};
  try{localStorage.setItem('wordhollow.bv.v1',JSON.stringify({g11:1}));}catch(e){}
+})();
+</script>
+
+<style id="dq-style">
+#dqCipher{display:flex;flex-wrap:wrap;gap:10px 14px;margin:12px 0 4px;}
+.dq-word{display:flex;gap:3px;}
+.dq-cell{width:30px;text-align:center;}
+.dq-sym{display:block;font-size:19px;line-height:1.25;min-height:24px;}
+.dq-let{display:block;font-size:17px;font-weight:800;min-height:22px;border-bottom:2px solid rgba(125,95,73,.45);}
+.dq-cell.dq-punct .dq-let{border-bottom:none;}
+#dqCipher.dq-shake{animation:dqShake .35s ease-in-out;}
+@keyframes dqShake{0%,100%{transform:translateX(0);}25%{transform:translateX(-4px);}75%{transform:translateX(4px);}}
+#dqNotebook{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:7px;margin:10px 0;}
+.dq-nb{display:flex;align-items:center;gap:5px;background:rgba(125,95,73,.08);border:1px solid rgba(125,95,73,.22);border-radius:9px;padding:5px 7px;}
+.dq-nb .dq-nsym{font-size:17px;}
+.dq-nb input{width:30px;font-family:inherit;font-size:16px;font-weight:800;text-transform:uppercase;text-align:center;padding:4px 0;border-radius:6px;border:1px solid rgba(125,95,73,.4);background:#fffdf6;color:inherit;}
+.dq-nb.dq-locked{opacity:.75;}
+.dq-nb.dq-locked input{background:transparent;border-color:transparent;}
+#dqMsg{min-height:24px;font-weight:700;margin:8px 0 2px;}
+#dqMsg.dq-err{color:#b3352b;}
+#dqReveal{margin-top:10px;padding:12px;border:1px solid rgba(125,95,73,.3);border-radius:12px;background:rgba(217,148,30,.10);}
+#dqReveal .dq-quote{font-size:19px;font-weight:800;}
+#dqReveal .dq-attr{margin-top:4px;color:var(--muted);font-size:14.5px;}
+body.mode-night .dq-nb input{background:#2c2847;}
+</style>
+<script id="dq-script">
+(function(){
+  'use strict';
+  /* Decode-a-Quote — Weekly Set. One cipher quote per week, the same for
+     everyone that week (seeded by the ISO week). The line is checked as a
+     WHOLE on submit: correct locks the quote open; wrong is marked only as
+     a group — no letter-by-letter reveals. Progress lives only under the
+     wordhollow.decode.v1 key, keyed by week. */
+  var DQ_KEY = 'wordhollow.decode.v1';
+  var DQ_QUOTES = [
+    { text: 'Knowledge is power', by: 'Francis Bacon' },
+    { text: 'Time is money', by: 'Benjamin Franklin' },
+    { text: 'I think, therefore I am', by: 'René Descartes' },
+    { text: 'The pen is mightier than the sword', by: 'Edward Bulwer-Lytton' },
+    { text: 'Hope springs eternal', by: 'Alexander Pope' },
+    { text: 'Well done is better than well said', by: 'Benjamin Franklin' },
+    { text: 'Fortune favors the bold', by: 'a Latin proverb' },
+    { text: 'Actions speak louder than words', by: 'a well-known proverb' }
+  ];
+  var DQ_SYMBOLS = ['★','☆','●','◆','▲','■','✚','♥','♠','♣','♦','♪','☀','☾','✿','❀','⚑','♞','♜','♝','♟','⬟','❖','✦','♛','♚','⚙','⬢'];
+  function dqHash(s){ var h = 2166136261; for (var i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function dqRng(a){ return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function dqWeekKey(d){
+    var date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    var dayNum = (date.getUTCDay() + 6) % 7;
+    date.setUTCDate(date.getUTCDate() - dayNum + 3);
+    var firstThu = new Date(Date.UTC(date.getUTCFullYear(), 0, 4));
+    var fDay = (firstThu.getUTCDay() + 6) % 7;
+    firstThu.setUTCDate(firstThu.getUTCDate() - fDay + 3);
+    var week = 1 + Math.round((date - firstThu) / (7 * 864e5));
+    return date.getUTCFullYear() + '-W' + (week < 10 ? '0' : '') + week;
+  }
+  var week = dqWeekKey(new Date());
+  var quote = DQ_QUOTES[dqHash('wordhollow.decode:' + week) % DQ_QUOTES.length];
+  /* letter -> symbol cipher for this week (seeded shuffle of the alphabet) */
+  var rng = dqRng(dqHash('wordhollow.decode.cipher:' + week));
+  var letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+  for (var i = letters.length - 1; i > 0; i--){ var j = Math.floor(rng() * (i + 1)); var tmp = letters[i]; letters[i] = letters[j]; letters[j] = tmp; }
+  var symFor = {}; letters.forEach(function(L, idx){ symFor[L] = DQ_SYMBOLS[idx]; });
+  var plain = quote.text.toUpperCase();
+  var distinct = [];
+  plain.split('').forEach(function(ch){ if (ch >= 'A' && ch <= 'Z' && distinct.indexOf(ch) === -1) distinct.push(ch); });
+  var distinctSyms = distinct.map(function(ch){ return symFor[ch]; });
+
+  function dqLoad(){
+    var fresh = { week: week, map: {}, solved: false, attempts: 0 };
+    try {
+      var raw = localStorage.getItem(DQ_KEY);
+      if (raw){ var d = JSON.parse(raw); if (d && d.week === week && typeof d.map === 'object' && d.map) { fresh.map = d.map; fresh.solved = !!d.solved; fresh.attempts = +d.attempts || 0; } }
+    } catch(e){}
+    return fresh;
+  }
+  var st = dqLoad();
+  function dqSave(){ try { localStorage.setItem(DQ_KEY, JSON.stringify(st)); } catch(e){} }
+  if (st.week !== week) dqSave();
+
+  function $(id){ return document.getElementById(id); }
+  function renderDecode(){
+    var wk = $('dqWeek'); if (wk) wk.textContent = 'Week ' + week.slice(5) + ' · ' + week.slice(0, 4) + ' — the same hidden quote for everyone this week. A new one arrives next week.';
+    var cipher = $('dqCipher'); if (!cipher) return;
+    cipher.innerHTML = '';
+    plain.split(' ').forEach(function(word){
+      var w = document.createElement('span'); w.className = 'dq-word';
+      word.split('').forEach(function(ch){
+        var cell = document.createElement('span'); cell.className = 'dq-cell';
+        if (ch >= 'A' && ch <= 'Z'){
+          var sym = symFor[ch];
+          cell.innerHTML = '<span class="dq-sym">' + sym + '</span><span class="dq-let">' + (st.map[sym] ? st.map[sym] : '·') + '</span>';
+        } else {
+          cell.className += ' dq-punct';
+          cell.innerHTML = '<span class="dq-sym"></span><span class="dq-let">' + ch + '</span>';
+        }
+        w.appendChild(cell);
+      });
+      cipher.appendChild(w);
+    });
+    var nb = $('dqNotebook'); nb.innerHTML = '';
+    distinctSyms.forEach(function(sym){
+      var row = document.createElement('label'); row.className = 'dq-nb' + (st.solved ? ' dq-locked' : '');
+      row.innerHTML = '<span class="dq-nsym">' + sym + '</span><span aria-hidden="true">→</span>';
+      var inp = document.createElement('input');
+      inp.type = 'text'; inp.maxLength = 1; inp.autocomplete = 'off'; inp.spellcheck = false;
+      inp.setAttribute('aria-label', 'Your letter for symbol ' + sym);
+      inp.dataset.sym = sym; inp.value = st.map[sym] || ''; inp.disabled = st.solved;
+      inp.addEventListener('input', function(){
+        var v = (inp.value || '').toUpperCase().replace(/[^A-Z]/g, '');
+        inp.value = v;
+        if (v){
+          /* one letter per symbol, one symbol per letter */
+          Object.keys(st.map).forEach(function(k){ if (st.map[k] === v && k !== sym) delete st.map[k]; });
+          st.map[sym] = v;
+        } else { delete st.map[sym]; }
+        dqSave(); renderDecode();
+        var next = document.querySelector('#dqNotebook input:not([disabled])');
+        if (v && next && next !== inp) { /* stay put: re-render replaced the node */ var again = document.querySelector('#dqNotebook input[data-sym="' + sym + '"]'); if (again) again.focus(); }
+      });
+      row.appendChild(inp); nb.appendChild(row);
+    });
+    var rev = $('dqReveal');
+    if (st.solved){
+      rev.hidden = false;
+      rev.innerHTML = '<div class="dq-quote">“' + quote.text + '”</div>' + (quote.by ? '<div class="dq-attr">— ' + quote.by + '</div>' : '');
+    } else { rev.hidden = true; rev.innerHTML = ''; }
+    var sub = $('dqSubmit'); if (sub) sub.disabled = st.solved;
+    var att = $('dqAttempts'); if (att) att.textContent = st.attempts ? ('Whole-line tries so far: ' + st.attempts) : '';
+  }
+  function dqSubmit(){
+    if (st.solved) return;
+    var missing = distinctSyms.filter(function(sym){ return !st.map[sym]; });
+    var msg = $('dqMsg');
+    if (missing.length){
+      msg.textContent = 'Fill in every symbol in your notebook first — the line is checked as a whole, all at once.';
+      msg.className = 'dq-err'; return;
+    }
+    var decoded = plain.split('').map(function(ch){
+      return (ch >= 'A' && ch <= 'Z') ? (st.map[symFor[ch]] || '') : ch;
+    }).join('');
+    if (decoded === plain){
+      st.solved = true; dqSave(); renderDecode();
+      msg.textContent = 'You decoded it — the whole line is right. 🎉';
+      msg.className = '';
+    } else {
+      st.attempts++; dqSave(); renderDecode();
+      var m2 = $('dqMsg');
+      m2.textContent = 'Not quite — the line as a whole is not right yet. No single letter is marked: rethink the pattern and try the full line again.';
+      m2.className = 'dq-err';
+      var c = $('dqCipher'); c.classList.remove('dq-shake'); void c.offsetWidth; c.classList.add('dq-shake');
+    }
+  }
+  var btn = $('decodeBtn'), close = $('decodeClose'), sub = $('dqSubmit'), clear = $('dqClear');
+  if (btn) btn.addEventListener('click', function(){
+    var p = $('decodePanel'); var willOpen = p.hidden;
+    document.querySelectorAll('.panel').forEach(function(el){ el.hidden = true; });
+    if (willOpen){ renderDecode(); p.hidden = false; }
+  });
+  if (close) close.addEventListener('click', function(){ $('decodePanel').hidden = true; });
+  if (sub) sub.addEventListener('click', dqSubmit);
+  if (clear) clear.addEventListener('click', function(){
+    if (st.solved) return;
+    st.map = {}; dqSave(); renderDecode();
+    var msg = $('dqMsg'); msg.textContent = 'Notebook cleared — a fresh page for this week’s quote.'; msg.className = '';
+  });
+  window.__wordDecode = { key: DQ_KEY, week: week, quotes: DQ_QUOTES, state: function(){ return st; }, symFor: symFor, render: renderDecode, submit: dqSubmit };
+  renderDecode();
 })();
 </script>
 

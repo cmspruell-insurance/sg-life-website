@@ -313,6 +313,7 @@ select{min-height:44px}
     <button type="button" class="btn" id="dailySpotBtn">☀️ Race today's Daily Spotlight</button>
     <button type="button" class="btn" id="progBtn">👑 Championship Series — map &amp; standings</button>
     <button type="button" class="btn" id="recordsBtn">🔥 Streaks &amp; Records</button>
+    <button type="button" class="btn" id="postcardBtn">🖼️ Track Postcards — garage album</button>
     <p id="progLine" style="text-align:left;font-size:13.5px"></p>
     <button type="button" class="btn primary start-big" id="bigStart">🏁 START RACE</button>
   </div>
@@ -421,6 +422,15 @@ select{min-height:44px}
     <h2>🔥 Streaks &amp; Records</h2>
     <div id="recordsCardBody"></div>
     <button type="button" class="btn primary" id="recordsClose">Close</button>
+  </div>
+</div>
+
+<div class="overlay" id="postcardOverlay" hidden>
+  <div class="card" style="max-width:520px">
+    <h2>🖼️ Track Postcard Album</h2>
+    <p style="text-align:left;font-size:13.5px">Finish the Daily Spotlight to earn a postcard for that day's track — its real colours and your medal and best lap from that run. One postcard per track per day; a better run the same day replaces it.</p>
+    <div id="postcardBody" style="text-align:left"></div>
+    <button type="button" class="btn primary" id="postcardClose">Close</button>
   </div>
 </div>
 
@@ -1512,6 +1522,44 @@ function renderDailySpot(){
   var ti=dailyTrackIdx(), D=save.meta.dailySpot, done=D.doneDay===dayKey(new Date());
   el.innerHTML='☀️ <b>Daily Spotlight:</b> '+TRACKS[ti].name+' — time trial'+(done?' · ✅ Done today!':' · the medal chase is today\'s morning run')+(D.streak>0?' · 🔥 '+D.streak+'-day streak (one missed day is always forgiven)':'');
 }
+/* TRACK POSTCARD ALBUM (Item #28, 2026-12-02): finishing the Daily
+   Spotlight earns a postcard for that track — its name, a palette strip
+   built from the track's own theme colours in TRACKS (ground/groundAlt/
+   road/roadAlt/lane/edge/edgeAlt), and the player's real result from
+   that run (medal tier + best lap, exactly as finishTrial records them).
+   Collection lives ONLY in the new key kartrush.postcards.v1, shaped
+   {cards:[{date,trackIdx,trackName,palette,medal,bestLap,ts}]}.
+   Dedupe: one postcard per track per day — a same-day re-run replaces
+   the card only when its result is better (higher medal tier, then a
+   faster best lap). No Bolts/Gold/economy fields are touched. */
+var POSTCARD_KEY='kartrush.postcards.v1';
+function postcardPalette(ti){ var d=TRACKS[ti]; if(!d) return []; return [d.ground,d.groundAlt,d.road,d.roadAlt,d.lane,d.edge,d.edgeAlt].filter(function(c){ return typeof c==='string' && c; }); }
+function postcardLoad(){ try{ var v=JSON.parse(localStorage.getItem(POSTCARD_KEY)); if(v && Array.isArray(v.cards)) return v.cards.filter(function(c){ return c && typeof c.trackName==='string'; }); }catch(e){} return []; }
+function postcardSaveAll(cards){ try{ localStorage.setItem(POSTCARD_KEY, JSON.stringify({cards:cards})); }catch(e){} }
+function postcardMedalRank(m){ return m==='gold'?3:(m==='silver'?2:(m==='bronze'?1:0)); }
+function postcardBetter(a,b){ var ra=postcardMedalRank(a.medal), rb=postcardMedalRank(b.medal); if(ra!==rb) return ra>rb; var ta=(a.bestLap>0)?a.bestLap:Infinity, tb=(b.bestLap>0)?b.bestLap:Infinity; return ta<tb; }
+function postcardEarn(ti, medal, bestLap){
+  var today=dayKey(new Date());
+  var card={ date:today, trackIdx:ti, trackName:TRACKS[ti].name, palette:postcardPalette(ti), medal:medal||null, bestLap:(bestLap>0)?Math.round(bestLap*1000)/1000:0, ts:Date.now() };
+  var cards=postcardLoad(), idx=-1;
+  for(var i=0;i<cards.length;i++){ if(cards[i].date===today && cards[i].trackIdx===ti){ idx=i; break; } }
+  if(idx>=0){ if(postcardBetter(card, cards[idx])){ cards[idx]=card; } else { card=cards[idx]; } }
+  else cards.push(card);
+  cards.sort(function(a,b){ return (a.date<b.date?-1:(a.date>b.date?1:(a.trackIdx-b.trackIdx))); });
+  postcardSaveAll(cards);
+  return card;
+}
+function postcardStripHTML(palette){ if(!palette||!palette.length) return ''; return '<span style="display:inline-flex;vertical-align:middle;margin-left:6px;border:1px solid rgba(0,0,0,.25);border-radius:4px;overflow:hidden">'+palette.map(function(c){ return '<span style="display:inline-block;width:14px;height:14px;background:'+c+'"></span>'; }).join('')+'</span>'; }
+function renderPostcards(){
+  var el=document.getElementById('postcardBody'); if(!el) return;
+  var cards=postcardLoad();
+  if(!cards.length){ el.innerHTML='<p>No postcards yet — finish today\'s Daily Spotlight to earn your first one.</p>'; return; }
+  el.innerHTML=cards.slice().reverse().map(function(c){
+    var res=c.medal?('🏅 '+String(c.medal).toUpperCase()+' medal'):'No medal';
+    if(c.bestLap>0) res+=' · Best lap '+fmtTime(c.bestLap);
+    return '<p style="margin:8px 0"><b>'+c.trackName+'</b>'+postcardStripHTML(c.palette)+'<br><span style="font-size:13px">'+c.date+' · '+res+'</span></p>';
+  }).join('');
+}
 /* ---------- input: keyboard + steering wheel + pedals ----------
    The wheel and pedals each own their screen zone with per-pointer
    capture: a pointer that starts on a control stays with that control
@@ -2295,11 +2343,13 @@ function ladderFinish(pos, pts){
    Best lap of the run is scored against per-track medal targets. */
 function finishTrial(){
   G.state='results';
-  var dailyDoneNow = (G.dailyRun && G.trackIdx===dailyTrackIdx()) ? dailyMarkDone() : false; G.dailyRun=false;
+  var wasDailySpot = !!(G.dailyRun && G.trackIdx===dailyTrackIdx());
+  var dailyDoneNow = wasDailySpot ? dailyMarkDone() : false; G.dailyRun=false;
   Snd.engineStop(); Snd.screech(false);
   var best=G.player.bestLap||0;
   var key=String(G.trackIdx), rec=save.meta.tt[key]||(save.meta.tt[key]={best:0,b:0,s:0,g:0});
   var medal=medalFor(G.trackIdx, best);
+  var postcardNow = wasDailySpot ? postcardEarn(G.trackIdx, medal, best) : null;
   var award=0, awardLine='';
   var tiers=[['g','gold',200],['s','silver',100],['b','bronze',50]];
   tiers.forEach(function(t){
@@ -2314,6 +2364,7 @@ function finishTrial(){
   var lapRows=G.ttLaps.map(function(t,i){ return '<tr><td>Lap '+(i+1)+'</td><td>'+fmtTime(t)+(t===best?' ⭐ best':'')+'</td></tr>'; }).join('');
   var html='<h2>⏱️ Time Challenge — '+TRACKS[G.trackIdx].name+'</h2>'+
     (dailyDoneNow?'<p>☀️ <b>Daily Spotlight complete!</b> Streak: 🔥 '+save.meta.dailySpot.streak+' day'+(save.meta.dailySpot.streak===1?'':'s')+' — one missed day is always forgiven.</p>':'')+
+    (postcardNow?'<p>🖼️ <b>Postcard earned: '+postcardNow.trackName+'</b>'+postcardStripHTML(postcardNow.palette)+' — '+(postcardNow.medal?('🏅 '+postcardNow.medal.toUpperCase()+' medal'):'No medal')+(postcardNow.bestLap>0?(' · Best lap '+fmtTime(postcardNow.bestLap)):'')+'. Find it in your Track Postcard Album on the menu.</p>':'')+
     '<p>Best lap: <b>'+(best?fmtTime(best):'—')+'</b>'+(newBest?' · NEW PERSONAL BEST!':'')+(medal?' · 🏅 '+medal.toUpperCase()+' medal!':'')+'</p>'+
     '<p>Targets — 🥇 Gold '+fmtTime(G.track.tt.gold)+' · 🥈 Silver '+fmtTime(G.track.tt.silver)+' · 🥉 Bronze '+fmtTime(G.track.tt.bronze)+'</p>'+
     (awardLine?'<p><b>Medal awards:'+awardLine+'</b></p>':'')+
@@ -3039,7 +3090,7 @@ window.__KR={ G:G, touch:touch, wheel:wheel, keys:keys, startRace:startRace, ste
   input:input, shapeSteer:shapeSteer, effVeh:effVeh, buyUpgrade:buyUpgrade, buyKit:buyKit, vehUpgLevel:vehUpgLevel, hitKart:hitKart,
   seekerThreat:seekerThreat, updateSeekers:updateSeekers, SEEKER_TURN:SEEKER_TURN,
   TRACKS:TRACKS, lapsForTrack:lapsForTrack, totalLaps:totalLaps, Feel:Feel, buzz:buzz, zoneOfKart:zoneOfKart, zonesCrossLevel:zonesCrossLevel, paintWheel:paintWheel, migrateSave:migrateSave, ladderSeriesTracks:ladderSeriesTracks, CUPS:CUPS,
-  beginLadderSeries:beginLadderSeries, medalFor:medalFor, trackAt:trackAt, requestPlayerItem:requestPlayerItem, stepItemBuffer:stepItemBuffer, dailyTrackIdx:dailyTrackIdx, dailyMarkDone:dailyMarkDone, dayKey:dayKey, useItem:useItem,
+  beginLadderSeries:beginLadderSeries, medalFor:medalFor, trackAt:trackAt, requestPlayerItem:requestPlayerItem, stepItemBuffer:stepItemBuffer, dailyTrackIdx:dailyTrackIdx, dailyMarkDone:dailyMarkDone, dayKey:dayKey, useItem:useItem, postcardEarn:postcardEarn, postcardLoad:postcardLoad, postcardPalette:postcardPalette, renderPostcards:renderPostcards, POSTCARD_KEY:POSTCARD_KEY,
   Ghost:Ghost, ghostForTrack:ghostForTrack, ghostSample:ghostSample, ghostCompleteLap:ghostCompleteLap, ghostPosAt:ghostPosAt, ghostSectorDelta:ghostSectorDelta, ghostResultLine:ghostResultLine, drawGhostKart:drawGhostKart, renderGhostRow:renderGhostRow,
   VEHICLES:VEHICLES, smartSteerOn:smartSteerOn, assistCompute:assistCompute, openVehSelect:openVehSelect, renderVehSel:renderVehSel, togglePause:togglePause, grantItem:grantItem,
   getSave:function(){ return save; },
@@ -3826,6 +3877,8 @@ document.getElementById('progBtn').addEventListener('click', function(){ renderP
 document.getElementById('recordsBtn').addEventListener('click', function(){ renderRecords(); document.getElementById('recordsOverlay').hidden=false; });
 document.getElementById('progClose').addEventListener('click', function(){ document.getElementById('progOverlay').hidden=true; });
 document.getElementById('recordsClose').addEventListener('click', function(){ document.getElementById('recordsOverlay').hidden=true; });
+document.getElementById('postcardBtn').addEventListener('click', function(){ renderPostcards(); document.getElementById('postcardOverlay').hidden=false; });
+document.getElementById('postcardClose').addEventListener('click', function(){ document.getElementById('postcardOverlay').hidden=true; });
 
 /* ---------- init: materialize the opening roster (5 series = 50 named tracks) ---------- */
 progEnsureTracks(50);

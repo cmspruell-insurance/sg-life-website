@@ -591,6 +591,16 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
     <a class="btn" id="shareX" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fwww.sglifeinsurance.com%2Fwonderstones%2F" target="_blank" rel="noopener" style="margin:4px 4px 4px 0;">X</a>
     <a class="btn" id="shareWa" href="https://wa.me/?text=https%3A%2F%2Fwww.sglifeinsurance.com%2Fwonderstones%2F" target="_blank" rel="noopener" style="margin:4px 0;">WhatsApp</a>
     <button type="button" class="btn" id="shareCopyBtn" style="margin:4px 0 4px 4px;">🔗 Copy link</button>
+    <hr style="margin:14px 0;border:none;border-top:1px solid var(--border, #ccc);">
+    <h4 style="margin:0 0 6px;">🗓️ Challenge Code — Today's Daily Board</h4>
+    <p>Share today's board with a friend: the code below deals them the <b>exact same stones</b>. Once you've finished today's board, your score rides inside the code too, so you can compare at the end. <b>No accounts, no server — your score travels only inside the code you share yourself.</b></p>
+    <button type="button" class="btn primary" id="ccShareBtn" style="margin:4px 4px 4px 0;">🗓️ Share today's board</button>
+    <p id="ccCodeOut" style="font-weight:800;letter-spacing:1px;font-size:20px;margin:8px 0 4px;" hidden></p>
+    <button type="button" class="btn" id="ccCopyBtn" style="margin:4px 0;" hidden>📋 Copy code</button>
+    <p style="margin-top:12px;"><label for="ccInput"><b>Got a code from a friend?</b> Paste it here to play their exact board:</label></p>
+    <input type="text" id="ccInput" maxlength="24" placeholder="e.g. WS1-XXXXXX-XX" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase;">
+    <button type="button" class="btn primary" id="ccLoadBtn" style="margin:4px 0 4px 4px;">🎯 Play this board</button>
+    <p id="ccError" role="alert" style="color:#c0392b;font-weight:700;margin:6px 0 0;"></p>
     <br>
     <button type="button" class="btn" id="shareClose" style="margin-top:12px;">Close</button>
   </div>
@@ -1180,6 +1190,54 @@ function dailyStreakNext(lastKey, streak, todayKey){
   var gap = Math.round((Date.parse(todayKey) - Date.parse(lastKey)) / 86400000);
   if (gap === 1 || gap === 2) return (streak|0) + 1;
   return 1;
+}
+function dailySeedForDate(dateKey){
+  return seedFromString(THEME.saveKey + ':daily:' + dateKey);
+}
+/* ================= Challenge Code for a Daily Board (item #22) =================
+   A short code a player can hand to a friend: WS1-<base36 payload>-<2-char
+   checksum>. The payload packs the board's DATE (days since the epoch —
+   the daily seed is derived from the date, so the date IS the seed) and,
+   once the sharer has finished, their score (stored as score+1 so "no
+   score yet" = 0 stays distinct from a finished score of 0). No accounts,
+   no server: the score travels only inside the code the players share
+   themselves. Decoding re-derives the exact daily seed for that date, so
+   a code from any day loads that day's identical board. */
+function ccChecksum(days, sField){
+  return seedFromString('WS1:' + days + ':' + sField) % 1296;
+}
+function ccB36(n, pad){
+  var s = n.toString(36).toUpperCase();
+  while (pad && s.length < pad) s = '0' + s;
+  return s;
+}
+function encodeChallengeCode(dateKey, score){
+  if (typeof dateKey !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return null;
+  var ms = Date.parse(dateKey);
+  if (isNaN(ms)) return null;
+  var days = Math.round(ms / 86400000);
+  var chk = new Date(days * 86400000);
+  if (chk.getUTCFullYear() !== +dateKey.slice(0, 4) || (chk.getUTCMonth() + 1) !== +dateKey.slice(5, 7) || chk.getUTCDate() !== +dateKey.slice(8, 10)) return null;
+  var sField = 0;
+  if (typeof score === 'number' && isFinite(score) && score >= 0) sField = Math.min(9999998, Math.floor(score)) + 1;
+  var payload = days * 10000000 + sField;
+  return 'WS1-' + ccB36(payload) + '-' + ccB36(ccChecksum(days, sField), 2);
+}
+function decodeChallengeCode(code){
+  if (typeof code !== 'string') return null;
+  var m = /^\s*WS1-([0-9A-Z]+)-([0-9A-Z]{2})\s*$/i.exec(code);
+  if (!m) return null;
+  var payload = parseInt(m[1], 36);
+  if (!isFinite(payload) || payload <= 0) return null;
+  if (ccB36(payload) !== m[1].toUpperCase()) return null;
+  var days = Math.floor(payload / 10000000);
+  var sField = payload % 10000000;
+  if (days < 15000 || days > 40000) return null;
+  if (ccB36(ccChecksum(days, sField), 2) !== m[2].toUpperCase()) return null;
+  var d = new Date(days * 86400000);
+  var mo = d.getUTCMonth() + 1, da = d.getUTCDate();
+  var dateKey = d.getUTCFullYear() + '-' + (mo < 10 ? '0' : '') + mo + '-' + (da < 10 ? '0' : '') + da;
+  return { dateKey: dateKey, seed: dailySeedForDate(dateKey), score: sField > 0 ? sField - 1 : null };
 }
 
 /* ================= Shop logic ================= */
@@ -2728,6 +2786,67 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     document.getElementById('sharePanel').hidden = true;
   });
 
+  /* ---- Challenge Code for Today's Board (item #22) ----
+     In-memory only: which date a code-loaded challenge board came from.
+     Nothing here touches the save or any existing localStorage key. */
+  var challengeDateKey = null;
+  var ccNextDateKey = null;
+  var ccCurrentCode = '';
+  function todaysChallengeScore(){
+    if (runMode === 'daily' && game && game.over) return game.score;
+    var dr = save.daily.results[dateKeyLocal(new Date())];
+    return dr ? (dr.score|0) : null;
+  }
+  function makeTodaysCode(){
+    var code = encodeChallengeCode(dateKeyLocal(new Date()), todaysChallengeScore());
+    var out = document.getElementById('ccCodeOut');
+    var cp = document.getElementById('ccCopyBtn');
+    if (!code){ out.hidden = true; cp.hidden = true; return null; }
+    ccCurrentCode = code;
+    out.textContent = code;
+    out.hidden = false; cp.hidden = false;
+    return code;
+  }
+  document.getElementById('ccShareBtn').addEventListener('click', function(){
+    var code = makeTodaysCode();
+    if (!code){ say('Sorry — a challenge code could not be made right now.'); return; }
+    var sc = todaysChallengeScore();
+    say(sc !== null
+      ? 'Your challenge code is ready — it carries today\'s board and your score of ' + sc + '. Copy it and send it to a friend!'
+      : 'Your challenge code is ready — it carries today\'s exact board. Finish today\'s board first if you want your score in the code too.');
+  });
+  document.getElementById('ccCopyBtn').addEventListener('click', function(){
+    if (!ccCurrentCode) makeTodaysCode();
+    if (!ccCurrentCode) return;
+    function done(){ say('Code copied! Send it to a friend — they paste it in Share to play your exact board.'); }
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(ccCurrentCode).then(done, function(){ legacyCopyText(ccCurrentCode); done(); });
+    } else { legacyCopyText(ccCurrentCode); done(); }
+  });
+  document.getElementById('ccLoadBtn').addEventListener('click', function(){
+    var errEl = document.getElementById('ccError');
+    var dec = decodeChallengeCode(document.getElementById('ccInput').value);
+    if (!dec){
+      errEl.textContent = 'That code doesn\'t look right — check it and try again.';
+      say('That code doesn\'t look right — check it and try again.');
+      return;
+    }
+    errEl.textContent = '';
+    ccNextDateKey = dec.dateKey;
+    document.getElementById('sharePanel').hidden = true;
+    if (!started){
+      started = true;
+      closeStartOverlay();
+      startRun('challenge', dec.seed, dec.score || 0);
+      startAmbientFx();
+    } else {
+      startRun('challenge', dec.seed, dec.score || 0);
+    }
+    say(dec.score !== null
+      ? 'Challenge board from ' + dec.dateKey + ' dealt — the exact stones your friend got. They scored ' + dec.score + ' — beat it!'
+      : 'Challenge board from ' + dec.dateKey + ' dealt — the exact stones your friend got. Good luck!');
+  });
+
   /* ---- runs: normal / challenge / daily ---- */
   var runMode = 'normal';
   var runSeed = 1;
@@ -2736,6 +2855,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function newSeed(){ return Math.floor(Math.random() * 2000000000) + 1; }
   function startRun(mode, seed, target){
     runMode = mode; runSeed = seed; challengeTarget = target || 0; runLines = 0;
+    if (mode !== 'challenge'){ challengeDateKey = null; ccNextDateKey = null; }
+    else if (ccNextDateKey){ challengeDateKey = ccNextDateKey; ccNextDateKey = null; }
     wwRunStart(mode);
     rngForRun = mulberry32(seed >>> 0);
     game = createGame(meta, rngForRun, mode === 'normal' ? chosenMode : 'classic', mode === 'normal' && (save.lvl || 1) <= 2);
@@ -2748,13 +2869,15 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     teachShow('spin', 'Tap a piece to spin it');
   }
   function startDailyRun(){
-    startRun('daily', seedFromString(THEME.saveKey + ':daily:' + dateKeyLocal(new Date())), 0);
+    startRun('daily', dailySeedForDate(dateKeyLocal(new Date())), 0);
   }
   function renderBanner(){
     var b = document.getElementById('runBanner');
     if (runMode === 'challenge'){
       b.hidden = false;
-      b.textContent = '🎯 Challenge! Your friend scored ' + challengeTarget + ' on this exact board — beat it!';
+      b.textContent = challengeDateKey
+        ? '🎯 Challenge! This is the Daily Board from ' + challengeDateKey + (challengeTarget > 0 ? ' — your friend scored ' + challengeTarget + ' on this exact board. Beat it!' : ' — the exact same stones your friend got. Good luck!')
+        : '🎯 Challenge! Your friend scored ' + challengeTarget + ' on this exact board — beat it!';
     } else if (runMode === 'daily'){
       b.hidden = false;
       b.textContent = '🗓️ Today\'s Daily board — the same stones for everyone today. Finish it to build your daily streak!';
@@ -3352,6 +3475,19 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       verdict = '<p>🗓️ <b>Daily board complete!</b> Lines cleared: ' + runLines + ' · Circle Level ' + li.level +
         '<br>Daily streak: <b>' + save.daily.streak + '</b> 🔥' + (dr && dr.score > game.score ? ' · Your best today: ' + dr.score : '') + '</p>';
     }
+    /* Side-by-side comparison for a code-loaded challenge board: your
+       score next to the score that travelled inside the friend's code. */
+    var ccCompare = '';
+    if (runMode === 'challenge' && challengeTarget > 0){
+      var ccDiff = game.score - challengeTarget;
+      ccCompare =
+        '<div style="display:flex;gap:10px;justify-content:center;align-items:stretch;margin:10px 0;">' +
+          '<div style="flex:1;max-width:130px;border:2px solid var(--accent);border-radius:12px;padding:8px 6px;"><small>YOU</small><br><b style="font-size:24px;">' + game.score + '</b></div>' +
+          '<div style="align-self:center;font-weight:800;">vs</div>' +
+          '<div style="flex:1;max-width:130px;border:2px solid var(--border, #999);border-radius:12px;padding:8px 6px;"><small>FRIEND (CODE' + (challengeDateKey ? ' · ' + challengeDateKey : '') + ')</small><br><b style="font-size:24px;">' + challengeTarget + '</b></div>' +
+        '</div>' +
+        '<p>' + (ccDiff > 0 ? '🏆 You win by <b>' + ccDiff + '</b>!' : ccDiff === 0 ? '🤝 <b>Dead tie!</b>' : 'Your friend wins by <b>' + (-ccDiff) + '</b> this time — Play Again deals the same board.') + '</p>';
+    }
     overlayCard.innerHTML =
       '<h2>Round over — your stones keep their ' + THEME.currency.toLowerCase() + '</h2>' +
       (runMode === 'normal' && game.score < lvlTarget(save.lvl || 1) ? '<p>🎯 Level ' + (save.lvl || 1) + ' goal was ' + lvlTarget(save.lvl || 1) + ' — just ' + (lvlTarget(save.lvl || 1) - game.score) + ' short. One more round!</p>' : '') +
@@ -3360,8 +3496,10 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       '<p>Best: ' + save.best + ' · This round earned ' + game.roundPoints + ' ' + THEME.currency + '</p>' +
       '<p>Bank: ' + meta.bank + ' ' + THEME.currency + ' · Circle Level ' + li.level + ' — nothing resets but the board.</p>' +
       verdict +
+      ccCompare +
       '<button type="button" class="btn primary" id="againBtn">▶ Play Again</button>' +
       '<button type="button" class="btn" id="ovShareBtn">📤 Share result</button>' +
+      (runMode === 'daily' ? '<button type="button" class="btn" id="ovCodeBtn">🗓️ Share today\'s board code</button>' : '') +
       '<button type="button" class="btn" id="ovPackBtn"></button>';
     overlayEl.hidden = false;
     document.getElementById('againBtn').addEventListener('click', function(){
@@ -3375,6 +3513,14 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     document.getElementById('ovShareBtn').addEventListener('click', function(){
       overlayEl.hidden = true;
       openSharePanel(shareScoreText(), challengeLink(game.score));
+    });
+    var ovCodeBtn = document.getElementById('ovCodeBtn');
+    if (ovCodeBtn) ovCodeBtn.addEventListener('click', function(){
+      overlayEl.hidden = true;
+      hidePanels('sharePanel');
+      document.getElementById('sharePanel').hidden = false;
+      makeTodaysCode();
+      say('Your challenge code carries today\'s board and your score of ' + game.score + ' — copy it and send it to a friend!');
     });
     document.getElementById('ovPackBtn').addEventListener('click', openPackPrompt);
   }
@@ -3564,6 +3710,7 @@ if (typeof module !== 'undefined' && module.exports){
     useReroll: useReroll, useUndo: useUndo, useSecondChance: useSecondChance, endRound: endRound,
     traySize: traySize, emptyBoard: emptyBoard,
     mulberry32: mulberry32, seedFromString: seedFromString, dateKeyLocal: dateKeyLocal, dailyStreakNext: dailyStreakNext,
+    dailySeedForDate: dailySeedForDate, encodeChallengeCode: encodeChallengeCode, decodeChallengeCode: decodeChallengeCode,
     loadSave: loadSave, starsForScore: starsForScore, totalStars: totalStars, STAR_RATIOS: STAR_RATIOS,
     persistSave: persistSave, serializeRun: serializeRun, deserializeRun: deserializeRun,
     rotateShape: rotateShape, dealTray: dealTray, findLinkGroups: findLinkGroups, nearWinInfo: nearWinInfo, PRISM_VAL: PRISM_VAL, PRISM_GLYPH: PRISM_GLYPH, PRISM_RATE: PRISM_RATE,

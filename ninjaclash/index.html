@@ -5636,5 +5636,242 @@ try { localStorage.setItem("ninjaclash.bv.v1", JSON.stringify({ installed: Date.
 }catch(e){}})();
 </script>
 
+<style id="rc-style">
+#rcCard{position:fixed;inset:0;z-index:12000;display:flex;align-items:center;justify-content:center;background:rgba(4,4,14,.88);padding:18px}
+#rcCard[hidden]{display:none}
+.rc-sheet{max-width:400px;width:100%;text-align:center;border-radius:20px;padding:24px 20px;background:linear-gradient(180deg,rgba(38,30,84,.97),rgba(16,12,40,.97));border:1px solid rgba(255,217,138,.5);color:#f2ead8;box-shadow:0 24px 60px rgba(0,0,0,.6)}
+.rc-kicker{font-size:12px;letter-spacing:2px;text-transform:uppercase;opacity:.8}
+.rc-title{font-size:24px;font-weight:900;margin:6px 0}
+.rc-note{font-size:13.5px;opacity:.9;margin:8px 0}
+#rcInput{width:100%;box-sizing:border-box;min-height:64px;border-radius:12px;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.35);color:#fff;padding:10px;font-size:14px;resize:vertical}
+#rcErr{color:#ff9d9d;font-size:13.5px;margin:8px 0 0;min-height:18px}
+#rcTarget{font-size:14.5px;margin:10px 0 2px;padding:9px 10px;border-radius:12px;background:rgba(255,217,138,.12)}
+.rc-btn{display:block;width:100%;min-height:48px;margin-top:10px}
+#rcEndBox{margin-top:12px;padding:12px;border-radius:14px;background:rgba(255,217,138,.10);border:1px solid rgba(255,217,138,.35);text-align:center}
+#rcEndBox[hidden]{display:none}
+#rcEndBox .rc-code-out{width:100%;box-sizing:border-box;border-radius:10px;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.35);color:#fff;padding:8px;font-size:13px;margin:8px 0}
+#rcCompare{font-size:14.5px;line-height:1.5}
+.rc-enter-btn{border-color:rgba(255,217,138,.7)!important}
+</style>
+<script id="rc-script">
+/* Item #26 (innovation #5) — Rematch Code for the Daily Trial.
+   After a Daily Trial bout ends, the end screen offers "Copy rematch code".
+   The code carries the trial's real setup and result, read from the game's
+   own state: the seed day (the date string the #26 opponent hash is seeded
+   from), the opponent's roster id, the ladder level the bout ran at, the
+   player's score (matchHonor — the "Honor earned" number on the end screen),
+   the tries used on that trial (counted in the NEW key below), the win flag
+   and the round score. A friend pastes the code at "Enter rematch code" by
+   the Daily Trial button, fights the SAME opponent at the SAME level, sees
+   the target first, and gets a score/tries comparison after their bout.
+   No accounts, no server — the code is the only thing that travels.
+   Existing save keys and their semantics are untouched: tries for the code
+   live only in the new key ninjaclash.rematch.v1; the active rematch target
+   is in-memory only. */
+(function(){try{
+  var KEY='ninjaclash.rematch.v1';
+  function hashStr(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+  function dateKey(d){d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+  function store(){try{return JSON.parse(localStorage.getItem(KEY)||'{}')||{};}catch(e){return{};}}
+  function saveStore(p){try{var d=store();for(var k in p)d[k]=p[k];localStorage.setItem(KEY,JSON.stringify(d));}catch(e){}}
+  function rosterIdx(id){ if(typeof ROSTER==='undefined') return -1; for(var i=0;i<ROSTER.length;i++) if(ROSTER[i].id===id) return i; return -1; }
+  function curLevel(){ try{ return (typeof level!=='undefined' && level>=1) ? level|0 : 1; }catch(e){ return 1; } }
+  function curScore(){ try{ return (typeof matchHonor!=='undefined') ? matchHonor|0 : 0; }catch(e){ return 0; } }
+  function curRounds(){ try{ if(typeof roundsWon!=='undefined' && roundsWon.length>=2) return (roundsWon[0]|0)+'-'+(roundsWon[1]|0); }catch(e){} return '0-0'; }
+
+  /* ---- codec: SC1.<base64url JSON>.<fnv1a hex> ---- */
+  function b64e(s){ return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+  function b64d(s){ s=s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4) s+='='; return atob(s); }
+  function checksum(b){ return ('0000000'+hashStr('ninjaclash-rc:'+b).toString(16)).slice(-8); }
+  function encodeCode(p){
+    if(!p || rosterIdx(p.opponentId)<0) return null;
+    var j=JSON.stringify({v:1,d:String(p.day||''),o:String(p.opponentId),l:p.level|0,s:p.score|0,t:p.tries|0,w:p.won?1:0,r:String(p.rounds||'0-0')});
+    var b=b64e(j);
+    return 'SC1.'+b+'.'+checksum(b);
+  }
+  function decodeCode(str){
+    if(typeof str!=='string') return null;
+    var m=str.trim().match(/^SC1\.([A-Za-z0-9_-]+)\.([0-9a-f]{8})$/);
+    if(!m) return null;
+    if(checksum(m[1])!==m[2]) return null;
+    var p=null;
+    try{ p=JSON.parse(b64d(m[1])); }catch(e){ return null; }
+    if(!p || p.v!==1) return null;
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(p.d||'') || isNaN(Date.parse(p.d))) return null;
+    if(rosterIdx(p.o)<0) return null;
+    if(!(p.l>=1 && p.l<=99) || !(p.s>=0 && p.s<=999999) || !(p.t>=1 && p.t<=999)) return null;
+    if(p.w!==0 && p.w!==1) return null;
+    if(!/^[0-2]-[0-2]$/.test(p.r||'')) return null;
+    var rp=p.r.split('-'), mx=Math.max(+rp[0],+rp[1]);
+    if(mx!==2) return null;
+    if((p.w===1) !== (+rp[0]===2)) return null;
+    return { day:p.d, opponentId:p.o, level:p.l|0, score:p.s|0, tries:p.t|0, won:p.w===1, rounds:p.r };
+  }
+  window.__rcCodec={encode:encodeCode,decode:decodeCode};
+
+  /* ---- bout tracking (in-memory) ---- */
+  var pendingDaily=null;   /* captured while the Daily Trial intro card is up */
+  var activeDaily=null;    /* the Daily Trial bout now being played */
+  var activeRematch=null;  /* decoded code target now being played */
+  var rematchTries=0;      /* bouts this player has used against activeRematch */
+  var lastPhase='', endCounted=false;
+
+  /* Keep the coded opponent in the ring for every round of a daily/rematch
+     bout: re-assert the game's own #26 hook before each build, then repair
+     the mirror-match case exactly like the Story Ladder wrap does. Inert
+     for every other mode (both flags null). */
+  try{
+    var _bf=buildFighters;
+    buildFighters=function(){
+      var want=-1;
+      if(activeRematch) want=rosterIdx(activeRematch.opponentId);
+      else if(activeDaily) want=rosterIdx(activeDaily.opponentId);
+      if(want<0) return _bf.apply(this,arguments);
+      window.__baDailyOpponent=want;
+      var out=_bf.apply(this,arguments);
+      if(typeof fighters!=='undefined' && fighters[1] && fighters[1].charIdx!==want){
+        var mods=powerModsFromIds([]); var cb=cpuBrandForLevel(level,ROSTER[want].element);
+        if(cb) mods=powerModsFromIds([BRAND_ITEM_OF[cb]]);
+        fighters[1]=makeFighter(want,1,true,ladderScale(level),mods);
+      }
+      return out;
+    };
+  }catch(e){}
+
+  /* ---- end-screen box: share a code / show the comparison ---- */
+  var sheet=document.querySelector('#endOv .sheet');
+  var endBox=document.createElement('div'); endBox.id='rcEndBox'; endBox.hidden=true;
+  if(sheet){ var nb=document.getElementById('nextBtn'); if(nb) sheet.insertBefore(endBox,nb); else sheet.appendChild(endBox); }
+  function showShareBox(daily){
+    var code=encodeCode(daily); if(!code){ endBox.hidden=true; return; }
+    var def=ROSTER[rosterIdx(daily.opponentId)];
+    endBox.innerHTML='<div><b>\uD83C\uDF05 Daily Trial \u2014 challenge a friend</b></div>'
+      +'<div class="rc-note">You scored <b>'+daily.score+' Honor</b> vs '+def.name+' in '+daily.tries+(daily.tries===1?' try':' tries')+' (rounds '+daily.rounds+'). Copy this code and send it to a friend \u2014 they fight the same opponent and try to beat your score. No accounts, no server \u2014 the code is the only thing that travels.</div>'
+      +'<input class="rc-code-out" id="rcCodeOut" readonly value="'+code+'">'
+      +'<button type="button" class="bigbtn" id="rcCopyBtn">\uD83D\uDCCB Copy rematch code</button>'
+      +'<div class="rc-note" id="rcCopyMsg"></div>';
+    endBox.hidden=false;
+    document.getElementById('rcCopyBtn').addEventListener('click',function(){
+      var inp=document.getElementById('rcCodeOut'), msg=document.getElementById('rcCopyMsg');
+      function done(ok){ if(msg) msg.textContent=ok?'\u2705 Copied \u2014 send it to a friend.':'Copy did not work here \u2014 select the code above and copy it by hand.'; }
+      try{ inp.select(); inp.setSelectionRange(0,inp.value.length); }catch(e){}
+      if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(inp.value).then(function(){done(true);},function(){ var ok=false; try{ ok=document.execCommand('copy'); }catch(e){} done(ok); }); }
+      else { var ok2=false; try{ ok2=document.execCommand('copy'); }catch(e){} done(ok2); }
+    });
+  }
+  function showCompareBox(mine){
+    var t=activeRematch; if(!t){ endBox.hidden=true; return; }
+    var def=ROSTER[rosterIdx(t.opponentId)];
+    var beat=mine.score>t.score;
+    var verdict=beat ? '\uD83C\uDFC6 You beat the code!'
+      : (rematchTries<t.tries ? 'Not yet \u2014 the code used '+t.tries+(t.tries===1?' try':' tries')+', so you still have tries left. Hit Rematch and go again.'
+                              : 'The code stands this time \u2014 its score wins. Grab a fresh code and trade challenges.');
+    endBox.innerHTML='<div id="rcCompare"><b>\u2694\uFE0F Rematch result \u2014 vs '+def.name+'</b><br>'
+      +'You: <b>'+mine.score+' Honor</b> \u00B7 '+rematchTries+(rematchTries===1?' try':' tries')+' \u00B7 rounds '+mine.rounds+'<br>'
+      +'Code: <b>'+t.score+' Honor</b> \u00B7 '+t.tries+(t.tries===1?' try':' tries')+' \u00B7 rounds '+t.rounds+'<br>'
+      +'<b>'+verdict+'</b></div>';
+    endBox.hidden=false;
+  }
+
+  /* ---- watchers: capture the trial, promote on versus, settle at end ---- */
+  setInterval(function(){
+    try{
+      /* capture: the #26 intro card is up and the hook names the opponent */
+      var intro=document.getElementById('baIntroCard');
+      if(intro && !intro.hidden && window.__baDailyOpponent!=null && typeof ROSTER!=='undefined' && ROSTER[window.__baDailyOpponent]){
+        pendingDaily={ day:dateKey(), opponentId:ROSTER[window.__baDailyOpponent].id };
+      }
+      var ph=(typeof phase!=='undefined')?phase:'';
+      if(ph==='versus' && lastPhase!=='versus'){
+        if(pendingDaily && !activeRematch){ activeDaily={ day:pendingDaily.day, opponentId:pendingDaily.opponentId, level:curLevel() }; }
+        else if(!activeRematch){ activeDaily=null; }
+        pendingDaily=null;
+      }
+      if(ph==='menu'){ activeDaily=null; activeRematch=null; rematchTries=0; }
+      /* a captured trial survives the card closing for "choose your ninja
+         first" (hook still set); it dies only when the player backs out to
+         the menu and another mode clears the hook */
+      if(pendingDaily && ph==='menu' && !(intro && !intro.hidden) && window.__baDailyOpponent==null) pendingDaily=null;
+      lastPhase=ph;
+      var ov=document.getElementById('endOv');
+      var open=!!(ov && ov.classList.contains('open'));
+      if(open && !endCounted){
+        endCounted=true;
+        if(activeRematch){
+          rematchTries++;
+          showCompareBox({ score:curScore(), rounds:curRounds() });
+        } else if(activeDaily){
+          var st=store(), tries=(st.day===activeDaily.day)?(st.tries||0)+1:1;
+          saveStore({day:activeDaily.day, tries:tries, lastOpponentId:activeDaily.opponentId});
+          showShareBox({ day:activeDaily.day, opponentId:activeDaily.opponentId, level:activeDaily.level,
+                         score:curScore(), tries:tries, won:curRounds().split('-')[0]==='2', rounds:curRounds() });
+        } else { endBox.hidden=true; }
+      }
+      if(!open) endCounted=false;
+    }catch(e){}
+  }, 400);
+
+  /* ---- enter-code card ---- */
+  var card=document.createElement('div'); card.id='rcCard'; card.hidden=true;
+  card.setAttribute('role','dialog'); card.setAttribute('aria-label','Enter rematch code');
+  card.innerHTML='<div class="rc-sheet">'
+    +'<div class="rc-kicker">\u2694\uFE0F Rematch Code</div>'
+    +'<div class="rc-title">Fight a friend\u2019s Daily Trial</div>'
+    +'<div class="rc-note">Paste a rematch code below. You fight the exact opponent they faced, at the same level, with their score as the target. No accounts, no server \u2014 the code is the only thing that travels.</div>'
+    +'<textarea id="rcInput" placeholder="Paste the code here \u2014 it starts with SC1."></textarea>'
+    +'<div id="rcErr"></div>'
+    +'<div id="rcTarget" hidden></div>'
+    +'<button type="button" class="bigbtn rc-btn" id="rcCheckBtn">Check the code</button>'
+    +'<button type="button" class="bigbtn rc-btn" id="rcStartBtn" hidden>\u2694\uFE0F Start the rematch</button>'
+    +'<button type="button" class="bigbtn ghost rc-btn" id="rcCancelBtn">Cancel</button>'
+    +'</div>';
+  document.body.appendChild(card);
+  var checkedTarget=null;
+  function rcErr(msg){ document.getElementById('rcErr').textContent=msg||''; }
+  function startRematch(t){
+    activeRematch=t; rematchTries=0; activeDaily=null; pendingDaily=null;
+    card.hidden=true;
+    try{ mode='cpu'; level=t.level||1; }catch(e){}
+    window.__baDailyOpponent=rosterIdx(t.opponentId);
+    try{ if(typeof openOv==='function') openOv(null); }catch(e){}
+    document.querySelectorAll('.overlay').forEach(function(o){o.classList.remove('open');});
+    try{ if(typeof startMatch==='function') startMatch(); }catch(e){}
+  }
+  document.getElementById('rcCheckBtn').addEventListener('click',function(){
+    var t=decodeCode(document.getElementById('rcInput').value);
+    var tgt=document.getElementById('rcTarget'), start=document.getElementById('rcStartBtn');
+    if(!t){ checkedTarget=null; tgt.hidden=true; start.hidden=true; rcErr('That code doesn\u2019t look right \u2014 check you pasted the whole thing, exactly as copied, and try again.'); return; }
+    checkedTarget=t; rcErr('');
+    var def=ROSTER[rosterIdx(t.opponentId)];
+    tgt.innerHTML='\uD83C\uDFAF Target: beat <b>'+t.score+' Honor</b> vs <b>'+def.name+'</b> ('+def.title+', level '+t.level+') \u2014 the code\u2019s player did it in <b>'+t.tries+(t.tries===1?' try':' tries')+'</b>, rounds '+t.rounds+'.';
+    tgt.hidden=false; start.hidden=false;
+  });
+  document.getElementById('rcStartBtn').addEventListener('click',function(){ if(checkedTarget) startRematch(checkedTarget); });
+  document.getElementById('rcCancelBtn').addEventListener('click',function(){ card.hidden=true; });
+  document.getElementById('rcInput').addEventListener('input',function(){ rcErr(''); });
+
+  /* ---- menu entry point, right by the Daily Trial button ---- */
+  function wireMenu(){
+    if(document.getElementById('rcEnterBtn')) return;
+    var daily=document.getElementById('baDailyTrialBtn'); if(!daily || !daily.parentNode) return;
+    var b=document.createElement('button'); b.type='button'; b.className='bigbtn ghost rc-enter-btn'; b.id='rcEnterBtn';
+    b.innerHTML='\u2694\uFE0F ENTER REMATCH CODE<span>A friend\u2019s code puts you against their Daily Trial opponent \u2014 beat their score in the same number of tries. No accounts, no server \u2014 the code is the only thing that travels.</span>';
+    b.addEventListener('click',function(){
+      checkedTarget=null; rcErr('');
+      document.getElementById('rcTarget').hidden=true; document.getElementById('rcStartBtn').hidden=true;
+      card.hidden=false;
+    });
+    daily.parentNode.insertBefore(b, daily.nextSibling);
+  }
+  wireMenu();
+  var mo=new MutationObserver(wireMenu);
+  mo.observe(document.documentElement,{childList:true,subtree:true});
+  setTimeout(function(){mo.disconnect();},20000);
+
+  window.__rcRematch={ start:startRematch, openCard:function(){ card.hidden=false; },
+    state:function(){ return { pendingDaily:pendingDaily, activeDaily:activeDaily, activeRematch:activeRematch, rematchTries:rematchTries }; } };
+}catch(e){}})();
+</script>
+
 </body>
 </html>

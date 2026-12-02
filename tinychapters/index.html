@@ -1263,5 +1263,108 @@ window.__wb={product:'tinychapters',features:{
 })();
 
 </script>
+
+<style id="tc-mood-style">
+/* ==== mood-2026 (item #13): optional mood chip per capture — tints reuse the app palette ==== */
+.tc-mood-row{margin-top:14px}
+.tc-mood-label{font-weight:800;display:block;margin-bottom:8px}
+.tc-mood-chips{display:flex;gap:8px;flex-wrap:wrap}
+.tc-mood-chip{font:inherit;font-weight:800;cursor:pointer;min-height:44px;padding:9px 16px;border-radius:999px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink-soft)}
+.tc-mood-chip:active{transform:scale(.97)}
+.tc-mood-chip[data-tc-mood="joyful"][aria-pressed="true"]{background:#FBEED3;border-color:#E9A820;color:#7A5410}
+.tc-mood-chip[data-tc-mood="calm"][aria-pressed="true"]{background:#DDF0EE;border-color:#17807F;color:#0E5F5E}
+.tc-mood-chip[data-tc-mood="grateful"][aria-pressed="true"]{background:#FDE3DA;border-color:#E4573D;color:#C2432B}
+.tc-mood-chip[data-tc-mood="tired"][aria-pressed="true"]{background:#E4F1F8;border-color:#8FC1DE;color:#3E6E8E}
+.tc-mood-chip[data-tc-mood="tough"][aria-pressed="true"]{background:#F3E2EE;border-color:#6B3A5B;color:#6B3A5B}
+.tc-mood-tag{display:inline-block;margin:4px 0 0 8px;padding:2px 10px;border-radius:999px;font-size:.78rem;font-weight:900;color:var(--ink);vertical-align:middle}
+</style>
+<script id="tc-mood-script">
+/* Mood chip per capture (item #13, innovation #4): ONE optional mood per saved line.
+   Storage approach: captures in tinychapters.entries.v1 are plain strings and every
+   existing reader treats them as strings, so an in-record field is impossible without
+   breaking them. Moods therefore live in a sidecar key, tinychapters.moods.v1, mapping
+   entry index -> {mood, date}. The sidecar is written ONLY when a mood is actually
+   chosen; captures without a mood load and render exactly as before. */
+(function(){
+"use strict";
+var ENTRIES_KEY="tinychapters.entries.v1", MOOD_KEY="tinychapters.moods.v1";
+var MOODS={
+  joyful:{label:"Joyful",emoji:"😊",tint:"#FBEED3",accent:"#E9A820"},
+  calm:{label:"Calm",emoji:"🌿",tint:"#DDF0EE",accent:"#17807F"},
+  grateful:{label:"Grateful",emoji:"💛",tint:"#FDE3DA",accent:"#E4573D"},
+  tired:{label:"Tired",emoji:"😴",tint:"#E4F1F8",accent:"#8FC1DE"},
+  tough:{label:"Tough day",emoji:"🌧️",tint:"#F3E2EE",accent:"#6B3A5B"}
+};
+var ORDER=["joyful","calm","grateful","tired","tough"];
+function readEntries(){try{var a=JSON.parse(localStorage.getItem(ENTRIES_KEY)||"[]");return Array.isArray(a)?a:[];}catch(e){return[];}}
+function readMoods(){try{var o=JSON.parse(localStorage.getItem(MOOD_KEY)||"{}");return (o&&typeof o==="object"&&!Array.isArray(o))?o:{};}catch(e){return{};}}
+function writeMoods(o){try{localStorage.setItem(MOOD_KEY,JSON.stringify(o));}catch(e){}}
+function todayStr(){return new Date().toISOString().slice(0,10);}
+var picked=null, lastLen=readEntries().length;
+/* --- chip row, injected into the weekly capture card beside the line input --- */
+var field=document.getElementById("tcLine"), saveBtn=document.getElementById("tcSaveLine");
+if(field&&field.parentNode&&field.parentNode.parentNode){
+  var row=document.createElement("div"); row.className="tc-mood-row"; row.id="tcMoodRow";
+  var lab=document.createElement("span"); lab.className="tc-mood-label"; lab.textContent="How did today feel? Add a mood if you like — totally optional:";
+  var chips=document.createElement("div"); chips.className="tc-mood-chips"; chips.setAttribute("role","group"); chips.setAttribute("aria-label","Optional mood for this capture");
+  ORDER.forEach(function(k){ var m=MOODS[k]; var b=document.createElement("button"); b.type="button"; b.className="tc-mood-chip"; b.setAttribute("data-tc-mood",k); b.setAttribute("aria-pressed","false"); b.textContent=m.emoji+" "+m.label;
+    b.addEventListener("click",function(){ picked=(picked===k)?null:k;
+      var cs=chips.querySelectorAll(".tc-mood-chip"); for(var i=0;i<cs.length;i++) cs[i].setAttribute("aria-pressed",cs[i].getAttribute("data-tc-mood")===picked?"true":"false");
+    });
+    chips.appendChild(b); });
+  row.appendChild(lab); row.appendChild(chips);
+  field.parentNode.parentNode.insertBefore(row, field.parentNode.nextSibling);
+}
+function clearPicked(){ picked=null; var cs=document.querySelectorAll(".tc-mood-chip"); for(var i=0;i<cs.length;i++) cs[i].setAttribute("aria-pressed","false"); }
+/* --- record the mood against the entry the save just added ---
+   The weekly-prompt save handler was registered before this one, so by the time
+   this runs a successful save has already appended the line. */
+if(saveBtn){ saveBtn.addEventListener("click",function(){
+  var list=readEntries();
+  if(picked&&list.length>lastLen){ var moods=readMoods(); var idx=list.length-1;
+    if(!moods[idx]){ moods[idx]={mood:picked,date:todayStr()}; writeMoods(moods); }
+    clearPicked(); decorate();
+  }
+  lastLen=list.length;
+});}
+/* --- decoration: saved-lines list, month grid, year dividers --- */
+function moodTag(m){ var s=document.createElement("span"); s.className="tc-mood-tag"; s.style.background=m.tint; s.style.boxShadow="inset 0 0 0 1.5px "+m.accent; s.textContent=m.emoji+" "+m.label; return s; }
+function decorateLines(){ var moods=readMoods(); var box=document.getElementById("tcSaved"); if(!box) return;
+  var rows=box.querySelectorAll("div");
+  for(var i=0;i<rows.length;i++){ var rec=moods[i]; if(!rec||!MOODS[rec.mood]) continue; var m=MOODS[rec.mood];
+    rows[i].style.background=m.tint; rows[i].style.borderRadius="10px"; rows[i].style.padding="4px 10px"; rows[i].setAttribute("data-tc-mood",rec.mood);
+    if(!rows[i].querySelector(".tc-mood-tag")) rows[i].appendChild(moodTag(m));
+  }
+}
+function tintMonth(){ var grid=document.getElementById("bvMonthGrid"); if(!grid) return;
+  var moods=readMoods(); var now=new Date(); var byDay={};
+  Object.keys(moods).forEach(function(k){ var rec=moods[k]; if(!rec||!rec.date||!MOODS[rec.mood]) return;
+    var d=new Date(rec.date+"T12:00:00"); if(d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth()) byDay[d.getDate()]=rec.mood; });
+  var cells=grid.querySelectorAll(".bv-day");
+  for(var i=0;i<cells.length;i++){ var mk=byDay[parseInt(cells[i].getAttribute("data-bv-day"),10)]; if(!mk) continue;
+    cells[i].style.background=MOODS[mk].tint; cells[i].style.boxShadow="inset 0 0 0 2px "+MOODS[mk].accent;
+    cells[i].setAttribute("data-tc-mood",mk); cells[i].title="Mood that day: "+MOODS[mk].label;
+  }
+}
+function tintYear(){ var box=document.getElementById("bvDividers"); if(!box) return;
+  var moods=readMoods(); var moodByMonth={};
+  Object.keys(moods).forEach(function(k){ var rec=moods[k]; if(rec&&rec.date&&MOODS[rec.mood]) moodByMonth[rec.date.slice(0,7)]=rec.mood; });
+  if(!Object.keys(moodByMonth).length) return;
+  /* distinct capture months, chronological — the same sources the book view counts */
+  var months={};
+  try{ var d=JSON.parse(localStorage.getItem("tinychapters.onthisday.v1")||"null"); if(d&&d.entries) d.entries.forEach(function(e){ if(e&&e.date) months[e.date.slice(0,7)]=1; }); }catch(e){}
+  if(readEntries().length) months[todayStr().slice(0,7)]=1;
+  var sorted=Object.keys(months).sort(); var divs=box.querySelectorAll(".bv-divider");
+  sorted.forEach(function(mk,i){ var mood=moodByMonth[mk]; var div=divs[i]; if(!mood||!div) return; var m=MOODS[mood];
+    div.style.background=m.tint; div.setAttribute("data-tc-mood",mood); div.title="This month felt: "+m.label;
+    if(!div.querySelector(".tc-mood-tag")){ div.appendChild(document.createElement("br")); div.appendChild(moodTag(m)); }
+  });
+}
+function decorate(){ decorateLines(); tintMonth(); tintYear(); }
+function watch(id,fn){ var el=document.getElementById(id); if(el&&window.MutationObserver){ new MutationObserver(function(){ fn(); }).observe(el,{childList:true}); } }
+decorate(); watch("bvMonthGrid",tintMonth); watch("bvDividers",tintYear);
+window.__tcMood={moods:MOODS,order:ORDER.slice(),list:readMoods,picked:function(){return picked;},decorate:decorate};
+})();
+</script>
 </body>
 </html>

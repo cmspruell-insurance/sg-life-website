@@ -1229,6 +1229,15 @@ if(clearBtn){clearBtn.addEventListener('click',function(){setTimeout(function(){
 #watchUl li.bv-parting{animation:bvPart .7s ease}@keyframes bvPart{0%{transform:translateY(-14px);opacity:0}100%{transform:none;opacity:1}}
 @media (prefers-reduced-motion: reduce){.bv-gap,#watchUl li.bv-parting{animation:none!important}}
 .bv-logbook{background:#F7F1E3;border:1px solid #D8C9A3;border-radius:12px;padding:12px}.bv-kept-row{display:flex;justify-content:space-between;padding:7px 4px;border-bottom:1px dashed #D8C9A3;color:#5A5346;font-size:.92rem}.bv-seal{color:#B07E1E;font-weight:900}.bv-month{font-weight:900;color:#0B4F4A;margin:10px 0 4px}.bv-footer{margin-top:10px;font-size:.88rem;color:#6B857F}
+.bv-rows{margin-top:12px;display:flex;flex-direction:column;gap:8px}
+.bv-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#fff;border:1.5px solid #EFE3D2;border-radius:12px;padding:8px 12px}
+.bv-row-main{font-size:.95rem;color:#33524D}.bv-row-main b{color:#0B4F4A}
+.bv-row-actions{display:flex;gap:8px;flex-wrap:wrap}
+.bv-act{font:inherit;font-weight:800;font-size:.88rem;border-radius:999px;padding:10px 16px;min-height:44px;cursor:pointer;border:1.5px solid #0B4F4A;background:#0B4F4A;color:#fff}
+.bv-act.bv-snooze-btn{background:#fff;color:#0B4F4A}
+.bv-act:active{transform:scale(.97)}
+.bv-row-done{opacity:.75}.bv-row-done .bv-row-main{text-decoration:line-through}
+.bv-done-tag{font-weight:800;color:#2E5B34;font-size:.9rem}
 </style>
 <script id="bv-script-duedate">
 (function(){"use strict";
@@ -1241,9 +1250,28 @@ var LEGAL=/tax|licen[cs]e|passport|insurance|court|legal|rent|mortgage|registrat
 function weight(it){var now=new Date();now.setHours(0,0,0,0);var d=it.dateISO?new Date(it.dateISO):null;var days=d?Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate())-now)/864e5):999;var legal=LEGAL.test(it.item||'');if(d&&days<0&&legal)return'missed';if(days<=7||(legal&&days<=90))return'gold';if(days<=30)return'sage';return'slate';}
 function applyWeights(){var ul=document.getElementById('watchUl');if(!ul)return;var data=items();ul.querySelectorAll('li:not(.empty)').forEach(function(li,i){var it=data[i]||{item:li.textContent};var w=weight(it);li.classList.remove('bv-w-gold','bv-w-sage','bv-w-slate','bv-w-missed');li.classList.add('bv-w-'+w);li.setAttribute('data-bv-weight',w);});}
 function todayItems(data){var t=new Date();return data.filter(function(it){if(!it.dateISO)return false;var d=new Date(it.dateISO);return d.getFullYear()===t.getFullYear()&&d.getMonth()===t.getMonth()&&d.getDate()===t.getDate();});}
+/* A21: one-tap morning brief actions — Done + Snooze to tomorrow, acting in place on the shared watchlist store */
+function writeItems(data){try{localStorage.setItem('duedate.demo.watchlist.v1',JSON.stringify(data));}catch(e){}}
+function monthName(d){return d.toLocaleString('en-US',{month:'long'});}
+function dateStrFor(d,hasYear){return hasYear?(d.getDate()>1?monthName(d)+' '+d.getDate()+', '+d.getFullYear():monthName(d)+' '+d.getFullYear()):monthName(d)+' '+d.getDate();}
+function headsStrFor(d,hasYear){var h=new Date(d.getTime());h.setDate(h.getDate()-90);return hasYear?monthName(h)+' '+h.getFullYear():monthName(h)+' '+h.getDate();}
+function snoozedCopy(it,toISO){var d=new Date(toISO);var out={};for(var k in it)out[k]=it[k];out.dateISO=toISO;out.dateStr=dateStrFor(d,it.hasYear);out.headsStr=headsStrFor(d,it.hasYear);return out;}
+function syncWatchLi(idx,it){var u=document.getElementById('watchUl');if(!u)return;var li=u.querySelectorAll('li:not(.empty)')[idx];if(!li)return;var span=li.querySelector('span');if(!span)return;var d=new Date(it.dateISO);var when=it.hasYear?monthName(d)+' '+d.getFullYear():monthName(d)+' '+d.getDate();if(it.leadDays&&it.leadDays.length){span.textContent=when+' · reminders: '+it.leadDays.map(function(n){var rd=new Date(d.getTime());rd.setDate(rd.getDate()-n);return monthName(rd)+' '+rd.getDate()+', '+rd.getFullYear();}).join(' · ');}else{span.textContent=when+' · first heads-up '+it.headsStr;}}
+function repairSnoozes(){var st=load();var g=st.snoozeGuard;if(!g)return;var data=items();var dirty=false,gDirty=false;Object.keys(g).forEach(function(name){var rec=g[name];for(var i=0;i<data.length;i++){if(data[i].item!==name)continue;if(data[i].dateISO===rec.from){data[i]=snoozedCopy(data[i],rec.to);syncWatchLi(i,data[i]);dirty=true;}else if(data[i].dateISO!==rec.to){delete g[name];gDirty=true;}break;}});if(dirty)writeItems(data);if(gDirty)save(st);}
+function briefData(){var data=items();var t=todayItems(data);var g=(load().snoozeGuard)||{};var extra=data.filter(function(it){return g[it.item]&&g[it.item].to===it.dateISO&&t.indexOf(it)<0;});var src=t.concat(extra);if(!src.length)src=data.slice(0,3);return src.map(function(it){return{it:it,idx:data.indexOf(it)};});}
+function renderRows(){var box=document.getElementById('bvRows');if(!box)return 0;var st=load();var rows=briefData();
+ if(!rows.length){box.innerHTML='<p class="bv-sub" style="margin:0">Nothing on today\u2019s brief yet \u2014 add a date above and it will show up here.</p>';return 0;}
+ box.innerHTML=rows.map(function(r){if(st.kept.indexOf(r.it.item)>-1)return '<div class="bv-row bv-row-done"><span class="bv-row-main"><b>'+esc(r.it.item)+'</b> · '+esc(r.it.dateStr)+'</span><span class="bv-done-tag">\u2713 Done</span></div>';
+ return '<div class="bv-row"><span class="bv-row-main"><b>'+esc(r.it.item)+'</b> · '+esc(r.it.dateStr)+'</span><span class="bv-row-actions"><button type="button" class="bv-act" data-bv-done="'+r.idx+'">Done</button><button type="button" class="bv-act bv-snooze-btn" data-bv-snooze="'+r.idx+'">Snooze to tomorrow</button></span></div>';}).join('');
+ box.querySelectorAll('[data-bv-done]').forEach(function(b){b.addEventListener('click',function(){doneDeadline(parseInt(b.getAttribute('data-bv-done'),10));});});
+ box.querySelectorAll('[data-bv-snooze]').forEach(function(b){b.addEventListener('click',function(){snoozeDeadline(parseInt(b.getAttribute('data-bv-snooze'),10));});});
+ return rows.length;}
+function renderBrief(){applyWeights();renderRibbon();renderRows();renderKept();}
+function doneDeadline(idx){var data=items();var it=data[idx];if(!it)return null;var s=load();if(s.kept.indexOf(it.item)<0)s.kept.push(it.item);save(s);renderBrief();scrub.textContent='\u2713 '+it.item+' marked done \u2014 sealed in your Kept-Dates Logbook below.';return it.item;}
+function snoozeDeadline(idx){var data=items();var it=data[idx];if(!it||!it.dateISO)return null;var d=new Date(it.dateISO);d.setDate(d.getDate()+1);var to=d.toISOString();var s=load();s.snoozeGuard=s.snoozeGuard||{};s.snoozeGuard[it.item]={from:it.dateISO,to:to};save(s);data[idx]=snoozedCopy(it,to);writeItems(data);syncWatchLi(idx,data[idx]);renderBrief();scrub.textContent=it.item+' snoozed to tomorrow \u2014 now due '+data[idx].dateStr+'.';return data[idx].dateStr;}
 var demo=document.getElementById('demo');if(!demo)return;
 var wrap=document.createElement('div');wrap.className='bv-wrap';wrap.id='bvWrap';wrap.setAttribute('data-bv','duedate');
-wrap.innerHTML='<h4>Morning Ribbon — today at a glance</h4><p class="bv-sub">Deadlines are knots on today\u2019s ribbon of light. All-day items (no time in their date) are placed by due order, spread evenly 8am\u20136pm. Drag the glow to scrub the day.</p><div class="bv-ribbon" id="bvRibbon" data-bv-feature="A17"><div class="bv-glow" id="bvGlow"></div></div><div class="bv-scrub" id="bvScrub">Now: drag the glow to scrub today.</div><div class="bv-legend"><span><span class="bv-dot" style="background:#D9A441"></span>Gold = must-act</span><span><span class="bv-dot" style="background:#8AA88A"></span>Sage = soon</span><span><span class="bv-dot" style="background:#7A8794"></span>Slate = parked</span><span><span class="bv-dot" style="background:#C0392B"></span>Red only: missed legal/financial</span></div><div class="bv-logbook" id="bvLogbook" data-bv-feature="A20" style="margin-top:16px"></div><div class="bv-footer" id="bvSeals"></div>';
+wrap.innerHTML='<h4>Morning Ribbon — today at a glance</h4><p class="bv-sub">Deadlines are knots on today\u2019s ribbon of light. All-day items (no time in their date) are placed by due order, spread evenly 8am\u20136pm. Drag the glow to scrub the day.</p><div class="bv-ribbon" id="bvRibbon" data-bv-feature="A17"><div class="bv-glow" id="bvGlow"></div></div><div class="bv-scrub" id="bvScrub">Now: drag the glow to scrub today.</div><div class="bv-legend"><span><span class="bv-dot" style="background:#D9A441"></span>Gold = must-act</span><span><span class="bv-dot" style="background:#8AA88A"></span>Sage = soon</span><span><span class="bv-dot" style="background:#7A8794"></span>Slate = parked</span><span><span class="bv-dot" style="background:#C0392B"></span>Red only: missed legal/financial</span></div><div class="bv-rows" id="bvRows" data-bv-feature="A21"></div><div class="bv-logbook" id="bvLogbook" data-bv-feature="A20" style="margin-top:16px"></div><div class="bv-footer" id="bvSeals"></div>';
 demo.appendChild(wrap);
 var ribbon=document.getElementById('bvRibbon'),glow=document.getElementById('bvGlow'),scrub=document.getElementById('bvScrub');
 var currentItems=[];
@@ -1258,9 +1286,9 @@ function renderKept(custom){var data=custom||items();var st=load();var now=new D
  var thisMonth=kept.filter(function(it){var d=new Date(it.dateISO);return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear();}).length;
  document.getElementById('bvSeals').textContent=thisMonth+' seal'+(thisMonth===1?'':'s')+' earned this month';return kept.length;}
 var ul=document.getElementById('watchUl');var lastCount=ul?ul.querySelectorAll('li:not(.empty)').length:0;
-if(ul){new MutationObserver(function(){var lis=ul.querySelectorAll('li:not(.empty)');if(lis.length>lastCount&&lis.length){var n=lis[lis.length-1];if(!RM)n.classList.add('bv-parting');}lastCount=lis.length;applyWeights();renderRibbon();renderKept();}).observe(ul,{childList:true});}
-applyWeights();renderRibbon();renderKept();
-window.__bv={product:'duedate',features:{morningRibbon:{render:function(c){return renderRibbon(c);},scrub:function(x){return scrubTo(x||ribbon.getBoundingClientRect().left+ribbon.offsetWidth/2);}},weight:{apply:applyWeights,derive:function(it){return weight(it);}},breathingGaps:{count:function(){return ribbon.querySelectorAll('.bv-gap').length;}},keptLogbook:{render:function(c){return renderKept(c);},markKept:function(name){var s=load();if(s.kept.indexOf(name)<0)s.kept.push(name);save(s);return renderKept();}}}};
+if(ul){new MutationObserver(function(){var lis=ul.querySelectorAll('li:not(.empty)');if(lis.length>lastCount&&lis.length){var n=lis[lis.length-1];if(!RM)n.classList.add('bv-parting');}lastCount=lis.length;repairSnoozes();renderBrief();}).observe(ul,{childList:true});}
+repairSnoozes();renderBrief();
+window.__bv={product:'duedate',features:{morningRibbon:{render:function(c){return renderRibbon(c);},scrub:function(x){return scrubTo(x||ribbon.getBoundingClientRect().left+ribbon.offsetWidth/2);}},weight:{apply:applyWeights,derive:function(it){return weight(it);}},breathingGaps:{count:function(){return ribbon.querySelectorAll('.bv-gap').length;}},keptLogbook:{render:function(c){return renderKept(c);},markKept:function(name){var s=load();if(s.kept.indexOf(name)<0)s.kept.push(name);save(s);return renderKept();}},morningBrief:{render:renderRows,done:doneDeadline,snooze:snoozeDeadline}}};
 })();
 </script>
 

@@ -152,6 +152,25 @@ footer{text-align:center;padding:18px 0 22px;color:#97919F;font-size:.85rem}
 .prob-card .answer b{font-size:1.25rem;color:#1D5C33}
 .prob-card.unsolved{border-style:dashed}
 .prob-card .launch-note{background:var(--amber-soft);border-radius:14px;padding:12px 16px;color:#5C430A;font-size:.98rem}
+.gf-panel{background:var(--sky-soft);border-radius:14px;padding:14px 16px;margin-bottom:12px}
+.gf-panel .gf-title{font-weight:900;color:var(--indigo-deep);margin-bottom:4px}
+.gf-panel .gf-intro{font-size:.92rem;color:#403C73;margin-bottom:10px}
+.gf-row{margin-bottom:10px}
+.gf-row .gf-q{display:block;font-size:.95rem;font-weight:700;color:var(--ink);margin-bottom:6px}
+.gf-choices{display:flex;flex-wrap:wrap;gap:8px}
+.gf-choice{font:inherit;font-size:.95rem;font-weight:700;min-height:44px;padding:8px 16px;border-radius:999px;border:1.5px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+.gf-choice.gf-selected{border-color:var(--indigo-deep);background:var(--indigo-deep);color:#fff}
+.gf-choice[disabled],.gf-input[disabled]{opacity:.75;cursor:default}
+.gf-input{width:100%;font:inherit;font-size:.95rem;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+.gf-feedback{font-size:.92rem;font-weight:700;margin-top:6px}
+.gf-feedback.gf-right{color:#1D5C33}
+.gf-feedback.gf-wrong{color:#8A4B0F}
+.gf-feedback.gf-neutral{color:#403C73}
+.gf-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.gf-check{font:inherit;font-weight:800;min-height:44px;padding:10px 18px;border-radius:999px;border:0;background:var(--indigo-deep);color:#fff;cursor:pointer}
+.gf-skip{font:inherit;font-weight:700;min-height:44px;padding:10px 18px;border-radius:999px;border:1.5px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+.gf-summary{font-size:.95rem;font-weight:800;color:var(--indigo-deep);margin-top:8px}
+.prob-card[data-gf-pending] + .bv-ribbon{display:none}
 </style>
 
 <style id="ux-usability">
@@ -1148,12 +1167,115 @@ window.HHSolver = (function () {
     var used = usageCount();
     if (used > 0) el.textContent += " Free worksheets used this week: " + used + " of " + FREE_WEEKLY + ".";
   }
+  /* Guess-First Steps (item #15): per step, a short guess before the worked
+     answer unfolds. Choice guesses are only offered where a step ends in a
+     plain number we can really check; every other step takes a free-text
+     guess that is shown back as the student's own thinking, never scored.
+     All guesses on a card are checked together, then the worked steps
+     reveal — or the student skips straight to them. In-memory only: no
+     save key, and guessing never touches the worksheet counter. */
+  function gfGcd(a, b) { a = Math.abs(a); b = Math.abs(b); while (b) { var t = a % b; a = b; b = t; } return a || 1; }
+  function gfFmtFrac(n, d) {
+    if (d < 0) { n = -n; d = -d; }
+    var g = gfGcd(n, d); n = n / g; d = d / g;
+    return d === 1 ? String(n) : n + "/" + d;
+  }
+  function gfFmtNum(v) { return String(Math.round(v * 10000) / 10000); }
+  function gfTarget(step) {
+    var s = String(step).replace(/−/g, "-"), idx = s.lastIndexOf("=");
+    if (idx < 0) return null;
+    var m = s.slice(idx + 1).trim().match(/^(-?\d+(?:\.\d+)?(?:\/\d+)?)(%?)/);
+    if (!m) return null;
+    var tok = m[1], pct = m[2] || "", correct, alts;
+    if (tok.indexOf("/") >= 0) {
+      var parts = tok.split("/"), n = parseInt(parts[0], 10), d = parseInt(parts[1], 10);
+      if (!d) return null;
+      correct = gfFmtFrac(n, d);
+      alts = [gfFmtFrac(n + d, d), gfFmtFrac(n - d, d)];
+    } else {
+      var v = parseFloat(tok);
+      if (!isFinite(v)) return null;
+      correct = gfFmtNum(v);
+      alts = [gfFmtNum(v + 1), gfFmtNum(v - 1)];
+    }
+    if (alts.indexOf(correct) >= 0 || alts[0] === alts[1]) return null;
+    var choices = alts.slice();
+    choices.splice((tok.length + correct.length) % 3, 0, correct);
+    return { answer: correct + pct, choices: choices.map(function (c) { return c + pct; }) };
+  }
+  function gfPanelHTML(r) {
+    var rows = (r.steps || []).map(function (s, i) {
+      var t = gfTarget(s);
+      if (t) {
+        var btns = t.choices.map(function (c) { return '<button type="button" class="gf-choice" data-gf-val="' + esc(c) + '">' + esc(c) + '</button>'; }).join("");
+        return '<div class="gf-row" data-gf-kind="choice" data-gf-answer="' + esc(t.answer) + '"><span class="gf-q">Step ' + (i + 1) + ' — tap what you think this step works out to:</span>' +
+          '<div class="gf-choices">' + btns + '</div><div class="gf-feedback" hidden></div></div>';
+      }
+      return '<div class="gf-row" data-gf-kind="text"><span class="gf-q">Step ' + (i + 1) + ' — in a few words, what do you think happens in this step?</span>' +
+        '<input class="gf-input" type="text" maxlength="90" placeholder="Your guess — a few words" aria-label="Your guess for step ' + (i + 1) + '"><div class="gf-feedback" hidden></div></div>';
+    }).join("");
+    return '<div class="gf-panel" data-gf-panel><div class="gf-title">Guess first — before the worked answer shows</div>' +
+      '<p class="gf-intro">Take a quick guess for each step, then check them all together and the worked steps unfold. Tapped number guesses are really checked; written guesses are just your thinking and are never scored. Guessing never uses another worksheet — and you can skip it entirely.</p>' +
+      rows +
+      '<div class="gf-actions"><button type="button" class="gf-check">Check my guesses &amp; show the worked steps</button>' +
+      '<button type="button" class="gf-skip">Skip guessing — show the worked answer</button></div>' +
+      '<div class="gf-summary" hidden></div></div>';
+  }
+  function gfReveal(panel, summaryText) {
+    var card = panel.closest(".prob-card");
+    var worked = card ? card.querySelector(".gf-worked") : null;
+    if (worked) worked.hidden = false;
+    if (card) card.removeAttribute("data-gf-pending");
+    panel.querySelectorAll(".gf-choice,.gf-input").forEach(function (el) { el.disabled = true; });
+    var actions = panel.querySelector(".gf-actions");
+    if (actions) actions.hidden = true;
+    var sum = panel.querySelector(".gf-summary");
+    if (sum) { sum.textContent = summaryText; sum.hidden = false; }
+  }
+  document.addEventListener("click", function (e) {
+    var choice = e.target.closest ? e.target.closest(".gf-choice") : null;
+    if (choice && !choice.disabled) {
+      var row = choice.closest(".gf-row");
+      row.querySelectorAll(".gf-choice").forEach(function (b) { b.classList.remove("gf-selected"); });
+      choice.classList.add("gf-selected");
+      return;
+    }
+    var check = e.target.closest ? e.target.closest(".gf-check") : null;
+    if (check) {
+      var panel = check.closest("[data-gf-panel]"), scored = 0, right = 0;
+      panel.querySelectorAll(".gf-row").forEach(function (rrow) {
+        var fb = rrow.querySelector(".gf-feedback");
+        if (rrow.getAttribute("data-gf-kind") === "choice") {
+          scored++;
+          var sel = rrow.querySelector(".gf-choice.gf-selected");
+          if (!sel) { fb.textContent = "No guess tapped here — compare with the worked step below."; fb.className = "gf-feedback gf-neutral"; }
+          else if (sel.getAttribute("data-gf-val") === rrow.getAttribute("data-gf-answer")) { right++; fb.textContent = "✓ On the right track."; fb.className = "gf-feedback gf-right"; }
+          else { fb.textContent = "Not quite — you tapped " + sel.getAttribute("data-gf-val") + ". Compare it with the worked step below."; fb.className = "gf-feedback gf-wrong"; }
+        } else {
+          var inp = rrow.querySelector(".gf-input"), said = inp ? inp.value.trim() : "";
+          fb.textContent = said ? "Your thinking: \u201C" + said + "\u201D — not scored. Compare it with the worked step below." : "No guess written here — not scored. The worked step is below.";
+          fb.className = "gf-feedback gf-neutral";
+        }
+        fb.hidden = false;
+      });
+      gfReveal(panel, scored ? "Checked together: " + right + " of " + scored + (scored === 1 ? " tapped guess was" : " tapped guesses were") + " on the right track. The worked steps are below." : "Checked together — the written guesses above are your thinking, not a score. The worked steps are below.");
+      return;
+    }
+    var skip = e.target.closest ? e.target.closest(".gf-skip") : null;
+    if (skip) gfReveal(skip.closest("[data-gf-panel]"), "Guessing skipped — here is the worked answer, same as always.");
+  });
   function cardHTML(r) {
     if (r.solved) {
       var steps = (r.steps || []).map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("");
+      if (steps) {
+        return '<article class="prob-card" data-gf-pending="1"><div class="p-src">Finished · ' + esc(KIND_LABEL[r.kind] || "Math") + '</div>' +
+          '<div class="p-text">' + esc(r.problem) + '</div>' +
+          gfPanelHTML(r) +
+          '<div class="gf-worked" hidden><ol class="steps">' + steps + '</ol>' +
+          '<div class="answer">Answer: <b>' + esc(r.answer) + '</b></div></div></article>';
+      }
       return '<article class="prob-card"><div class="p-src">Finished · ' + esc(KIND_LABEL[r.kind] || "Math") + '</div>' +
         '<div class="p-text">' + esc(r.problem) + '</div>' +
-        (steps ? '<ol class="steps">' + steps + '</ol>' : "") +
         '<div class="answer">Answer: <b>' + esc(r.answer) + '</b></div></article>';
     }
     return '<article class="prob-card unsolved"><div class="p-src">Read from your photo</div>' +

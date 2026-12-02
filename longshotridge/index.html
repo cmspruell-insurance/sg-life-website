@@ -2461,6 +2461,112 @@ window.__baLongshot={daily:daily, savePostcard:savePostcard, album:load, dailySt
 render();
 })();
 </script>
+<!-- Item #30 Wind-Reading Notebook (additive, wr- prefixed) -->
+<style id="wr-style">
+#wr-notebook{flex-basis:100%;border-top:1px solid rgba(255,209,102,.25);padding-top:8px;margin-top:2px;font-size:.92rem}
+#wr-notebook select,#wr-notebook input{min-height:40px;border-radius:8px;padding:6px 8px;max-width:100%}
+#wr-notebook button{min-height:40px;padding:8px 14px;border-radius:10px;cursor:pointer}
+#wr-result{margin-top:6px;color:#ffe9a8}
+#wr-tally{margin-top:2px;opacity:.9}
+#wr-help{font-size:.82rem;opacity:.85;margin-top:4px}
+</style>
+<script id="wr-script">
+(function(){
+"use strict";
+/* WIND-READING NOTEBOOK (Item #30): for the Daily Target, BEFORE the first
+   shot of a match the player may log a wind read — a signed wind value in
+   the game's own units (the HUD scale: negative blows left, positive right,
+   gusts included in the effective wind) plus an optional one-line note.
+   AFTER that first shot, the entry shows guess vs the ACTUAL effective wind
+   the shot was resolved with — effWind() captured in the same instant
+   fire() runs, i.e. base wind + gust exactly as the drift math used it —
+   and whether the read was close. Close is honest: same direction AND
+   strength within one wind step (a calm actual is only matched by a calm
+   guess). One read per day; the tally (attempts / close reads) accumulates
+   over days. Guessing is optional: with no pending read, fire() is a pure
+   pass-through and the Daily Target plays exactly as before.
+   STORAGE: a NEW key, longshotridge.reads.v1. The existing logbook key
+   (longshotridge.logbook.v1) is chapter-keyed ({chapters,badges,
+   firstShotHits}, written only on story completion); daily wind reads have
+   a different shape and lifecycle, so they do not go in it and no existing
+   key or entry changes meaning. */
+var WR_KEY='longshotridge.reads.v1';
+function wrDayStr(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function wrLoad(){ try{ var v=JSON.parse(localStorage.getItem(WR_KEY)||'null'); if(v&&typeof v==='object'){ if(!Array.isArray(v.entries)) v.entries=[]; if(typeof v.attempts!=='number') v.attempts=v.entries.length; if(typeof v.close!=='number') v.close=v.entries.filter(function(e){return e.close;}).length; if(!('pending' in v)) v.pending=null; return v; } }catch(e){} return {v:1,attempts:0,close:0,entries:[],pending:null}; }
+function wrSave(d){ try{ localStorage.setItem(WR_KEY, JSON.stringify(d)); return true; }catch(e){ return false; } }
+function wrIsClose(guess, actual){ if(actual===0) return guess===0; return Math.sign(guess)===Math.sign(actual) && Math.abs(guess-actual)<=1; }
+function wrFmt(w){ if(w===0) return 'Calm 0'; return (w>0?'\u2192 ':'\u2190 ')+Math.abs(w); }
+function wrLog(guess, note){
+  var d=wrLoad(); var today=wrDayStr();
+  if(d.entries.some(function(e){ return e.date===today; })) return false; /* one resolved read per day */
+  d.pending={date:today, guess:guess|0, note:String(note||'').slice(0,60), at:new Date().toISOString()};
+  wrSave(d); wrRender(); return true;
+}
+function wrResolve(actual, baseWind, gustWind){
+  var d=wrLoad(); if(!d.pending) return null;
+  if(d.pending.date!==wrDayStr()){ d.pending=null; wrSave(d); wrRender(); return null; } /* a stale read expires uncounted — attempts are resolved reads only */
+  var entry={date:d.pending.date, guess:d.pending.guess, note:d.pending.note||'', actual:actual, baseWind:baseWind, gust:gustWind||0, close:wrIsClose(d.pending.guess, actual), dist:(window.__baLongshot&&__baLongshot.daily)?__baLongshot.daily.dist:0, at:new Date().toISOString()};
+  d.entries.push(entry); while(d.entries.length>30) d.entries.shift();
+  d.attempts++; if(entry.close) d.close++;
+  d.pending=null; wrSave(d); wrRender(); return entry;
+}
+function wrRender(){
+  var box=document.getElementById('wr-notebook'); if(!box) return;
+  var d=wrLoad(); var today=wrDayStr();
+  var form=document.getElementById('wr-form'), pend=document.getElementById('wr-pending'), res=document.getElementById('wr-result'), tal=document.getElementById('wr-tally');
+  var todays=d.entries.filter(function(e){ return e.date===today; })[0]||null;
+  if(tal) tal.textContent='📓 Reads so far: '+d.attempts+' attempt'+(d.attempts===1?'':'s')+' · '+d.close+' close read'+(d.close===1?'':'s')+'.';
+  if(todays){
+    if(form) form.hidden=true; if(pend) pend.hidden=true; if(res){ res.hidden=false;
+      res.textContent='Today\u2019s read — your guess: '+wrFmt(todays.guess)+(todays.note?' (\u201C'+todays.note+'\u201D)':'')+' · actual wind on your first shot: '+wrFmt(todays.actual)+' (base '+todays.baseWind+(todays.gust?' + gust '+todays.gust:'')+') · '+(todays.close?'\u2705 Close read — same direction, within one step.':'Not close — direction or strength was off by more than one step.');
+    }
+    return;
+  }
+  if(res) res.hidden=true;
+  if(d.pending && d.pending.date===today){
+    if(form) form.hidden=true; if(pend){ pend.hidden=false; pend.textContent='📓 Read logged for today: '+wrFmt(d.pending.guess)+(d.pending.note?' — \u201C'+d.pending.note+'\u201D':'')+'. It scores against the wind on your first shot of a match.'; }
+  } else {
+    if(d.pending){ d.pending=null; wrSave(d); }
+    if(pend) pend.hidden=true; if(form) form.hidden=false;
+  }
+}
+var bar=document.getElementById('ba-long-bar'); if(!bar) return;
+var box=document.createElement('div'); box.id='wr-notebook';
+var title=document.createElement('div'); title.innerHTML='<b>📓 Wind-Reading Notebook</b> — Daily Target'; box.appendChild(title);
+var form=document.createElement('div'); form.id='wr-form'; form.style.marginTop='6px'; form.style.display='flex'; form.style.gap='6px'; form.style.flexWrap='wrap'; form.style.alignItems='center';
+var sel=document.createElement('select'); sel.id='wr-guess'; sel.setAttribute('aria-label','Your wind guess');
+for(var gv=-9; gv<=9; gv++){ var op=document.createElement('option'); op.value=String(gv); op.textContent=wrFmt(gv); if(gv===0) op.selected=true; sel.appendChild(op); }
+var noteIn=document.createElement('input'); noteIn.id='wr-note'; noteIn.type='text'; noteIn.maxLength=60; noteIn.placeholder='one-line note (optional)'; noteIn.setAttribute('aria-label','One-line conditions note');
+var logBtn=document.createElement('button'); logBtn.type='button'; logBtn.id='wr-log'; logBtn.textContent='Log my read';
+form.appendChild(sel); form.appendChild(noteIn); form.appendChild(logBtn); box.appendChild(form);
+var pend=document.createElement('div'); pend.id='wr-pending'; pend.hidden=true; pend.style.marginTop='6px'; box.appendChild(pend);
+var res=document.createElement('div'); res.id='wr-result'; res.hidden=true; box.appendChild(res);
+var tal=document.createElement('div'); tal.id='wr-tally'; box.appendChild(tal);
+var help=document.createElement('div'); help.id='wr-help'; help.textContent='Optional — skip it and the Daily Target plays exactly as today. Log a read before your first shot of a match: watch the flag, the grass and the dust, then pick the wind you think is blowing (same units as the HUD wind readout). After that first shot, your guess is scored against the effective wind the shot actually flew in — base wind plus any gust. Close = same direction and within one step.'; box.appendChild(help);
+bar.appendChild(box);
+logBtn.addEventListener('click', function(){ wrLog(parseInt(sel.value,10)||0, noteIn.value); });
+/* Score the pending read on the FIRST real shot of a match: wrap fire()
+   as a pure pass-through, capture effWind() in the same instant (the exact
+   value fire()'s drift math resolves with), and resolve only if a shot
+   actually fired (the shots counter moved) outside practice / the lesson. */
+if(typeof window.fire==='function'){
+  var wrOrigFire=window.fire;
+  window.fire=function(){
+    var shotsBefore=0, actual=null, base=0, gust=0;
+    try{ shotsBefore=window.shots|0; if(typeof window.effWind==='function'){ actual=window.effWind(); base=window.wind; gust=(window.gustActive>0)?window.gustWind:0; } }catch(e){}
+    var out=wrOrigFire.apply(window, arguments);
+    try{
+      if(actual!==null && (window.shots|0)>shotsBefore && !window.practiceActive && !window.teachActive){
+        var d=wrLoad(); if(d.pending && d.pending.date===wrDayStr()) wrResolve(actual, base, gust);
+      }
+    }catch(e){}
+    return out;
+  };
+}
+window.__reads={KEY:WR_KEY, load:wrLoad, save:wrSave, log:wrLog, resolve:wrResolve, isClose:wrIsClose, fmt:wrFmt, render:wrRender};
+wrRender();
+})();
+</script>
 
 <style id="bv-style-longshotridge">
 .bv-wrap{position:absolute;inset:0;pointer-events:none;z-index:40;overflow:hidden}

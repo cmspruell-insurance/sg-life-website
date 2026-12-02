@@ -1274,5 +1274,84 @@ render();
 window.__wb={product:"pawday",features:{care:{toggle:toggleCare,get:function(){return careState();},allDone:function(){var c=careState();return !!(c.fed&&c.walk&&c.play);},render:render},continueCard:{petName:petName,scrollToToday:scrollToToday,visible:function(){return !!$("wb-continue");}}},state:function(){return{key:KEY,pet:petName(),care:careState()};}};
 })();
 </script>
+<style id="ck-style-pawday">
+.ck-card{margin-top:14px}
+.ck-row{margin:0 0 12px}
+.ck-label{font-weight:800;margin:0 0 8px;font-size:.98rem}
+.ck-opts{display:flex;gap:8px;flex-wrap:wrap}
+.ck-opt{flex:1 1 100px;font:inherit;font-weight:700;font-size:.95rem;border:2px solid #EFE3D2;background:#FDFBF6;color:#5C4636;border-radius:14px;padding:10px 6px;cursor:pointer;min-height:48px;transition:background .25s ease,border-color .25s ease,transform .25s ease}
+.ck-opt .ck-emo{display:block;font-size:1.3rem;line-height:1.25}
+.ck-opt.ck-on{background:#FFF1E6;border-color:#E8622C;color:#8A3B12}
+.ck-opt.ck-pop{animation:wbPop .3s ease}
+.ck-weeklabel{font-weight:800;margin:14px 0 6px;font-size:.98rem}
+.ck-week{display:flex;gap:6px}
+.ck-day{flex:1;text-align:center;font-size:.72rem;font-weight:700;color:#8A7360}
+.ck-day .ck-dl{display:block}
+.ck-dot{display:block;width:16px;height:16px;border-radius:50%;margin:4px auto 0;border:2px solid #EFE3D2;background:transparent;box-sizing:border-box}
+.ck-dot.m-happy{background:#F2A93B;border-color:#F2A93B}
+.ck-dot.m-calm{background:#7FBF8A;border-color:#7FBF8A}
+.ck-dot.m-sleepy{background:#8FA8D8;border-color:#8FA8D8}
+.ck-dot.m-unwell{background:#D97B8F;border-color:#D97B8F}
+.ck-day.ck-today{color:#E8622C}
+.ck-day.ck-today .ck-dot{box-shadow:0 0 0 2px #F6CDB2}
+.ck-saved{margin:12px 0 0;font-size:.9rem;font-weight:700;color:#2E5B34;min-height:1.2em}
+@media (prefers-reduced-motion: reduce){.ck-opt{transition:none!important}.ck-opt.ck-pop{animation:none!important}}
+</style>
+<script id="ck-script-pawday">
+(function(){
+"use strict";
+var KEY="pawday.checkin.v1";
+var RM=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+function $(id){return document.getElementById(id);}
+function dayKey(d){d=d||new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&typeof o==="object")return o;}}catch(e){}return{};}
+function save(o){try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
+var MOODS=[{k:"happy",label:"Happy",emo:"\uD83D\uDE04"},{k:"calm",label:"Calm",emo:"\uD83D\uDE0C"},{k:"sleepy",label:"Sleepy",emo:"\uD83D\uDE34"},{k:"unwell",label:"Unwell",emo:"\uD83E\uDD12"}];
+var APPS=[{k:"well",label:"Ate well",emo:"\uD83D\uDE0B"},{k:"picky",label:"Picky",emo:"\uD83E\uDD63"},{k:"skipped",label:"Skipped",emo:"\uD83D\uDEAB"}];
+function petName(){try{if(window.__wb&&window.__wb.features.continueCard.petName)return window.__wb.features.continueCard.petName();}catch(e){}return "";}
+function todayEntry(){var all=load();return all[dayKey()]||{};}
+function weekDates(){var now=new Date();var dow=(now.getDay()+6)%7;var mon=new Date(now.getFullYear(),now.getMonth(),now.getDate()-dow);var out=[];for(var i=0;i<7;i++){out.push(new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+i));}return out;}
+var host=$("wb-pawday");
+if(!host){host=document.createElement("section");host.className="wb-wrap";var anchor=$("bvPawday")||$("baPawday")||$("pdHabit");if(anchor&&anchor.parentNode){anchor.parentNode.insertBefore(host,anchor);}else{document.body.appendChild(host);}}
+var name=petName();
+var card=document.createElement("div");card.className="wb-card ck-card";card.id="ck-card";
+function optsHTML(list,field){var s="";list.forEach(function(o){s+='<button type="button" class="ck-opt" data-ck-'+field+'="'+o.k+'" aria-pressed="false"><span class="ck-emo" aria-hidden="true">'+o.emo+'</span>'+o.label+'</button>';});return s;}
+var DL=["M","T","W","T","F","S","S"];
+var weekHTML="";weekDates().forEach(function(d,i){weekHTML+='<div class="ck-day" data-ck-day="'+dayKey(d)+'"><span class="ck-dl">'+DL[i]+'</span><span class="ck-dot" aria-hidden="true"></span></div>';});
+card.innerHTML='<h3>Today\u2019s check-in</h3><p class="wb-sub">One tap each \u2014 your own little note of how '+(name?name:"your pet")+' seemed today.</p>'
+ +'<div class="ck-row"><p class="ck-label" id="ck-mood-label">Mood today</p><div class="ck-opts" role="group" aria-labelledby="ck-mood-label">'+optsHTML(MOODS,"mood")+'</div></div>'
+ +'<div class="ck-row"><p class="ck-label" id="ck-app-label">Appetite today</p><div class="ck-opts" role="group" aria-labelledby="ck-app-label">'+optsHTML(APPS,"appetite")+'</div></div>'
+ +'<p class="ck-weeklabel">This week</p><div class="ck-week" id="ck-week">'+weekHTML+'</div>'
+ +'<p class="ck-saved" id="ck-saved"></p>';
+host.appendChild(card);
+function render(){
+  var e=todayEntry();var all=load();
+  card.querySelectorAll("[data-ck-mood]").forEach(function(b){var on=b.getAttribute("data-ck-mood")===e.mood;b.classList.toggle("ck-on",!!on);b.setAttribute("aria-pressed",on?"true":"false");});
+  card.querySelectorAll("[data-ck-appetite]").forEach(function(b){var on=b.getAttribute("data-ck-appetite")===e.appetite;b.classList.toggle("ck-on",!!on);b.setAttribute("aria-pressed",on?"true":"false");});
+  card.querySelectorAll("[data-ck-day]").forEach(function(cell){
+    var k=cell.getAttribute("data-ck-day");var de=all[k];var dot=cell.querySelector(".ck-dot");
+    dot.className="ck-dot"+(de&&de.mood?" m-"+de.mood:"");
+    cell.classList.toggle("ck-today",k===dayKey());
+    cell.title=de?("Checked in"+(de.mood?": "+de.mood:"")):"No check-in";
+  });
+  var saved=$("ck-saved");
+  if(saved){saved.textContent=(e.mood||e.appetite)?"Checked in for today \u2713 \u2014 tap again anytime to update it.":"Not checked in yet today.";}
+  return e;
+}
+function setField(field,val){
+  var valid=(field==="mood"?MOODS:APPS).some(function(o){return o.k===val;});
+  if(!valid)return todayEntry();
+  var all=load();var e=all[dayKey()]||{};e[field]=val;all[dayKey()]=e;save(all);
+  render();
+  var btn=card.querySelector('[data-ck-'+field+'="'+val+'"]');
+  if(btn&&!RM){btn.classList.remove("ck-pop");void btn.offsetWidth;btn.classList.add("ck-pop");}
+  return todayEntry();
+}
+card.querySelectorAll("[data-ck-mood]").forEach(function(b){b.addEventListener("click",function(){setField("mood",b.getAttribute("data-ck-mood"));});});
+card.querySelectorAll("[data-ck-appetite]").forEach(function(b){b.addEventListener("click",function(){setField("appetite",b.getAttribute("data-ck-appetite"));});});
+render();
+window.__ck={product:"pawday",features:{checkin:{set:setField,get:todayEntry,all:load,render:render}},state:function(){return{key:KEY,today:todayEntry()};}};
+})();
+</script>
 </body>
 </html>
