@@ -1364,6 +1364,11 @@ function voiceFailed() {
   var msg = !hasTopTier()
     ? "Aloud couldn't read — it only uses your phone's best voices (Siri, Premium or Enhanced), and none are downloaded on this phone yet. iPhone Settings → Accessibility → Spoken Content → Voices → English — download a Siri voice, then reopen Aloud and tap play."
     : "No voice came out — Aloud asked your phone to speak and it stayed silent. Check the volume and the side silent switch, then tap play once more. If it still won't read, open this page in Safari (www.sglifeinsurance.com/aloud) and tap play there — some in-app browsers block read-aloud voices.";
+  /* v13: the failure note IS the bug report — it carries the build
+     stamp and the full voice diagnostic (every voice's name AND
+     voiceURI), so one screenshot from the phone settles what the
+     browser actually exposed. */
+  msg += " [" + BUILD_STAMP + "] " + voiceDiagText();
   setStatus(msg);
   $("progress").textContent = msg;
 }
@@ -1551,9 +1556,10 @@ function waitForVoices(gen) {
   var tries = 0;
   var iv = setInterval(function () {
     tries++;
-    if (gen !== S.gen || !S.playing || S.paused) { clearInterval(iv); return; }
+    if (gen !== S.gen || !S.playing || S.paused) { clearInterval(iv); ENG.waitingVoices = false; return; }
     if (!topTierReady() && tries < 17) return;
     clearInterval(iv);
+    ENG.waitingVoices = false;
     if (gen !== S.gen || !S.playing || S.paused) return;
     resolveSessionVoice();
     stopTrack();
@@ -1563,6 +1569,22 @@ function waitForVoices(gen) {
     setStatus("🔊 Reading…");
     speakChunk();
   }, 150);
+}
+/* v13 gesture anchor: ONE silent primer utterance — empty text,
+   volume 0, no handlers, says nothing — created synchronously inside
+   the tap. WKWebView/iOS ties speech permission to the user gesture;
+   v12's wait-for-voices poll let the session's first real speak()
+   land seconds after the tap, outside the gesture, and the phone
+   stayed silent. The primer keeps the channel open from the tap
+   itself; the poll then upgrades the session to the real voice at
+   the first passage (see waitForVoices). */
+function primeSpeech() {
+  if (!synth) return;
+  try {
+    var pu = new SpeechSynthesisUtterance("");
+    pu.volume = 0; pu.rate = 1;
+    synth.speak(pu);
+  } catch (e) {}
 }
 function playReading(auto) {
   if (!S.book) { $("progress").textContent = "Pick a book from the shelf first — or scan a cover, scan pages, add a file, or paste your own text."; return; }
@@ -1603,13 +1625,19 @@ function playReading(auto) {
   setPlayIcon("⏸");
   S.gen++;
   if (!topTierReady()) {
-    /* v12: the voice list hasn't delivered a top-tier voice YET —
-       wait for it (see waitForVoices) instead of failing silent.
-       When voices are already there — the normal case — nothing
-       waits: the speak below is still synchronous inside the tap,
-       exactly as the v3 engine rules require. */
+    /* v13: the voice list hasn't delivered a top-tier voice YET.
+       v12 waited here in silence — and on Christopher's phone the
+       whole session stayed silent, because the first speak() landed
+       ~2.5 s after the tap, outside the iOS gesture anchor. v13
+       anchors the session in the tap itself (silent primer, says
+       nothing), then waitForVoices upgrades the session to the real
+       voice the moment the list lands. When voices are already
+       there — the normal case — nothing waits: the speak below is
+       still synchronous inside the tap. */
     setStatus("🔊 Getting the voices ready…");
+    primeSpeech();
     startNudge();
+    ENG.waitingVoices = true;
     waitForVoices(S.gen);
     return;
   }
@@ -1982,22 +2010,53 @@ function loadVoices() {
   sel.value = pick;
   S.voice = S.voicesList[pick];
   renderVoicePanel();
+  maybeUpgradeSessionVoices();
+}
+/* v13 mid-book voice upgrade: if a BETTER voice reaches the list
+   while a book is playing (the classic case: the session started on
+   an Enhanced voice, then the downloaded Siri voices finally check
+   in), re-resolve the session and continue at the current passage in
+   the better voice — an upgrade at a passage boundary beats reading
+   the whole book in the lesser voice. Fires only when the resolved
+   voices actually change; never while paused, never while the
+   wait-for-voices poll owns the start. */
+function maybeUpgradeSessionVoices() {
+  if (!S.playing || S.paused || ENG.waitingVoices) return;
+  var before = [ENG.sessionVoice, ENG.sessionVoiceF, ENG.sessionVoiceM].map(function (v) { return v ? (v.voiceURI || v.name || "") : ""; }).join("|");
+  resolveSessionVoice();
+  var after = [ENG.sessionVoice, ENG.sessionVoiceF, ENG.sessionVoiceM].map(function (v) { return v ? (v.voiceURI || v.name || "") : ""; }).join("|");
+  if (after === before || !after.replace(/\|/g, "")) return;
+  if (ENG.started) speakCurrent();
 }
 /* ================= Voice picker panel (v4) =================
    Every voice the device offers, English first, then the rest A–Z.
    Tap a name to read in that voice (remembered); tap ▶ Hear it to
    preview it through the same fireUtterance the reader uses. */
-/* v12 DIAGNOSTIC: the plain ground truth, in the panel — every voice
-   this browser is actually showing Aloud right now, names only, top
-   tier starred, Siri voices tagged. When a phone test goes wrong,
-   Christopher can read this list back verbatim and we know exactly
-   what the device offered instead of guessing. */
-function appendVoiceDiag(list) {
+/* v13 BUILD STAMP: shown in the Grown-ups screen and on the failure
+   note, so any phone report can be matched to the exact build that
+   produced it — the stale-cache ambiguity dies here. */
+var BUILD_STAMP = "Aloud build v13 · Dec 2, 2026";
+/* v13 DIAGNOSTIC: the plain ground truth — every voice this browser
+   is actually showing Aloud right now, each with its name AND its
+   voiceURI (on iOS the quality facts live in the URI, not the name),
+   top tier starred, Siri voices tagged. It sits at the TOP of the
+   Voices panel and inside the failure note itself, so one glance —
+   or one read-back — settles what the device offered. */
+function voiceDiagText() {
+  var vs = [];
+  try { if (synth) vs = synth.getVoices() || []; } catch (e) {}
+  if (!vs.length) return "Voices Aloud can see on this phone: 0 — the browser hasn't shared a voice list at all.";
+  var parts = vs.slice().sort(function (a, b) { return String(a.name || "").localeCompare(String(b.name || "")); }).map(function (v) {
+    return (v.name || "?") + " <" + (v.voiceURI || "?") + ">" + (isTopTier(v) ? " ⭐" : "") + (isSiriVoice(v) ? " (Siri)" : "");
+  });
+  return "Voices Aloud can see on this phone: " + vs.length + " — " + parts.join(" · ");
+}
+function buildVoiceDiag() {
   var vs = [];
   try { if (synth) vs = synth.getVoices() || []; } catch (e) {}
   var box = document.createElement("div");
   box.className = "v-diag"; box.id = "voiceDiag";
-  box.style.cssText = "margin-top:12px;border-top:1px dashed rgba(122,77,0,.35);padding-top:8px";
+  box.style.cssText = "margin-bottom:12px;border-bottom:1px dashed rgba(122,77,0,.35);padding-bottom:8px";
   var h = document.createElement("p");
   h.className = "v-lang"; h.style.padding = "2px";
   h.textContent = "📋 Voices Aloud can see on this phone (" + vs.length + "):";
@@ -2008,12 +2067,14 @@ function appendVoiceDiag(list) {
     p.textContent = "None yet — the list can take a few seconds to arrive. Tap 🔊 Test the voice, then look again.";
   } else {
     p.innerHTML = vs.slice().sort(function (a, b) { return String(a.name || "").localeCompare(String(b.name || "")); }).map(function (v) {
-      return esc(v.name || "?") + (isTopTier(v) ? " ⭐" : "") + (isSiriVoice(v) ? " · Siri" : "");
+      return esc(v.name || "?") + ' <span style="opacity:.65">&lt;' + esc(v.voiceURI || "?") + "&gt;</span>" + (isTopTier(v) ? " ⭐" : "") + (isSiriVoice(v) ? " · Siri" : "");
     }).join(" · ");
   }
   box.appendChild(p);
-  list.appendChild(box);
+  return box;
 }
+function appendVoiceDiag(list) { list.appendChild(buildVoiceDiag()); }
+function prependVoiceDiag(list) { list.insertBefore(buildVoiceDiag(), list.firstChild); }
 function renderVoicePanel() {
   var list = $("voiceList");
   if (!list) return;
@@ -2042,7 +2103,7 @@ function renderVoicePanel() {
       p.textContent = "Your phone hasn't shared its voice list yet — tap 🔊 Test the voice once, then open Voices again.";
       list.appendChild(p);
     }
-    appendVoiceDiag(list);
+    prependVoiceDiag(list);
     return;
   }
   /* v7: two curated groups — the 5 best women's and 5 best men's
@@ -2099,9 +2160,9 @@ function renderVoicePanel() {
   }
   var foot = document.createElement("p");
   foot.className = "v-lang"; foot.style.padding = "8px 2px 2px";
-  foot.textContent = "Story voices are on or off in ☰ Options → 🎭 Story voices. With them on, dialogue is read in the voice of the man or woman speaking; everything else uses the narration voice.";
+  foot.textContent = "Story voices are switched on or off with the 🎭 Story voices switch at the top of this panel. With them on, dialogue is read in the voice of the man or woman speaking; everything else uses the narration voice.";
   list.appendChild(foot);
-  appendVoiceDiag(list);
+  prependVoiceDiag(list);
 }
 function pickVoice(v) {
   S._voicePicked = true;
@@ -2842,16 +2903,16 @@ renderScanPanel();
    the cover scan uses — no address is guessed. Bands are approximations. */
 var KIDS_CATALOG = [
   { id: "kids-peter-rabbit", pg: 14838, cover: 14838, emoji: "🐰", title: "The Tale of Peter Rabbit", author: "Beatrix Potter", band: "About ages 4–7 · read-to-me", len: "One short story", note: "Peter squeezes under Mr. McGregor's gate — and barely squeezes home again." },
-  { id: "kids-velveteen", pg: 11757, cover: 11757, emoji: "🧸", title: "The Velveteen Rabbit", author: "Margery Williams Bianco", band: "About ages 4–7 · read-to-me", len: "One bedtime-length story", note: "A stuffed rabbit learns what it means to become Real through a child's love." },
-  { id: "kids-aesop", pg: 19994, cover: 19994, emoji: "🦊", title: "The Aesop for Children", author: "Aesop", band: "About ages 5–9", len: "Many tiny fables", note: "The tortoise, the hare, the fox and the grapes — each fable takes just a few minutes, so you can stop after any one." },
+  { id: "kids-velveteen", pg: 11757, cover: 11757, img: "https://covers.openlibrary.org/b/id/10516159-L.jpg", imgAlt: "https://covers.openlibrary.org/b/id/10516159-M.jpg", emoji: "🧸", title: "The Velveteen Rabbit", author: "Margery Williams Bianco", band: "About ages 4–7 · read-to-me", len: "One bedtime-length story", note: "A stuffed rabbit learns what it means to become Real through a child's love." },
+  { id: "kids-aesop", pg: 19994, cover: 19994, img: "https://covers.openlibrary.org/b/id/682409-L.jpg", imgAlt: "https://covers.openlibrary.org/b/id/682409-M.jpg", emoji: "🦊", title: "The Aesop for Children", author: "Aesop", band: "About ages 5–9", len: "Many tiny fables", note: "The tortoise, the hare, the fox and the grapes — each fable takes just a few minutes, so you can stop after any one." },
   { id: "kids-pooh", pg: 67098, cover: 67098, emoji: "🍯", title: "Winnie-the-Pooh", author: "A. A. Milne", band: "About ages 5–9 · read-to-me or read-alone", len: "A full chapter book", note: "Pooh, Piglet, Eeyore and Christopher Robin in the Hundred Acre Wood — the complete 1926 book, public domain in the USA." },
   { id: "kids-alice-kids", pg: null, cover: 11, emoji: "🐇", title: "Alice's Adventures in Wonderland", author: "Lewis Carroll", band: "About ages 6–9", len: "A full chapter book", note: "Down the rabbit-hole for the whole adventure — chapter I is also on the starter shelf above." },
-  { id: "kids-just-so", pg: 2781, cover: 2781, emoji: "🐆", title: "Just So Stories", author: "Rudyard Kipling", band: "About ages 6–9", len: "Twelve tall tales", note: "How the Whale got his throat and how the Leopard got his spots — stories that insist on being told just so." },
-  { id: "kids-pinocchio", pg: null, cover: 500, emoji: "🪵", title: "The Adventures of Pinocchio", author: "Carlo Collodi", band: "About ages 7–11", len: "A full chapter book", note: "The wooden puppet who wanted to be a real boy, and all the trouble on the way." },
+  { id: "kids-just-so", pg: 2781, cover: 2781, img: "https://covers.openlibrary.org/b/id/8244430-L.jpg", imgAlt: "https://covers.openlibrary.org/b/id/8244430-M.jpg", emoji: "🐆", title: "Just So Stories", author: "Rudyard Kipling", band: "About ages 6–9", len: "Twelve tall tales", note: "How the Whale got his throat and how the Leopard got his spots — stories that insist on being told just so." },
+  { id: "kids-pinocchio", pg: null, cover: 500, img: "https://covers.openlibrary.org/b/id/10884235-L.jpg", imgAlt: "https://covers.openlibrary.org/b/id/10884235-M.jpg", emoji: "🪵", title: "The Adventures of Pinocchio", author: "Carlo Collodi", band: "About ages 7–11", len: "A full chapter book", note: "The wooden puppet who wanted to be a real boy, and all the trouble on the way." },
   { id: "kids-oz", pg: 43936, cover: 43936, emoji: "🌪️", title: "The Wonderful Wizard of Oz", author: "L. Frank Baum", band: "About ages 8–12 · up to 6th grade", len: "A full chapter book", note: "Dorothy, the Scarecrow, the Tin Woodman and the Cowardly Lion follow the yellow brick road." },
   { id: "kids-jungle-book", pg: 236, cover: 236, emoji: "🐺", title: "The Jungle Book", author: "Rudyard Kipling", band: "About ages 8–12 · up to 6th grade", len: "A full story collection", note: "Mowgli, Baloo, Bagheera and Shere Khan — the jungle stories begin here." },
   { id: "kids-black-beauty", pg: null, cover: 271, emoji: "🐴", title: "Black Beauty", author: "Anna Sewell", band: "About ages 8–12 · up to 6th grade", len: "A full chapter book", note: "A horse tells his own life story, from kind homes to cruel ones — and what kindness means." },
-  { id: "kids-heidi", pg: null, cover: 1448, emoji: "🏔️", title: "Heidi", author: "Johanna Spyri", band: "About ages 8–12 · up to 6th grade", len: "A full chapter book", note: "A girl, her gruff grandfather, and the high Swiss Alps." },
+  { id: "kids-heidi", pg: null, cover: 1448, img: "https://covers.openlibrary.org/b/id/2668686-L.jpg", imgAlt: "https://covers.openlibrary.org/b/id/2668686-M.jpg", emoji: "🏔️", title: "Heidi", author: "Johanna Spyri", band: "About ages 8–12 · up to 6th grade", len: "A full chapter book", note: "A girl, her gruff grandfather, and the high Swiss Alps." },
   { id: "kids-anne", pg: null, cover: 45, emoji: "👒", title: "Anne of Green Gables", author: "L. M. Montgomery", band: "About ages 8–12 · up to 6th grade", len: "A full chapter book", note: "Anne Shirley arrives at Green Gables entirely by mistake — and changes everything." }
 ];
 var kidsStatusEl = document.createElement("div");
@@ -2867,9 +2928,16 @@ function setKidsStatus(t) { kidsStatusEl.textContent = t; }
    placeholder — a cover never renders as a broken image. */
 function coverUrl(id, host) { return "https://" + host + "/cache/epub/" + id + "/pg" + id + ".cover.medium.jpg"; }
 function coverImgHtml(def, cls) {
-  if (!def.cover) return '<div class="cover-ph ' + cls + '"><span class="cover-ph-e">' + def.emoji + '</span><span class="cover-ph-t">' + esc(def.title) + '</span></div>';
-  return '<img class="' + cls + '" src="' + coverUrl(def.cover, "gutenberg.pglaf.org") + '"' +
-    ' data-alt="' + coverUrl(def.cover, "www.gutenberg.org") + '"' +
+  if (!def.cover && !def.img) return '<div class="cover-ph ' + cls + '"><span class="cover-ph-e">' + def.emoji + '</span><span class="cover-ph-t">' + esc(def.title) + '</span></div>';
+  /* v13 COVER RULE: a few Gutenberg editions carry only Gutenberg's
+     auto-generated geometric cover (no real cover art). Those shelf
+     books carry a verified REAL cover from Open Library instead
+     (def.img, with its -M size as the fallback) — the generated
+     Gutenberg cover is not in their chain at all. */
+  var src = def.img ? def.img : coverUrl(def.cover, "gutenberg.pglaf.org");
+  var alt = def.img ? (def.imgAlt || "") : coverUrl(def.cover, "www.gutenberg.org");
+  return '<img class="' + cls + '" src="' + src + '"' +
+    (alt ? ' data-alt="' + alt + '"' : '') +
     ' data-emoji="' + def.emoji + '" data-title="' + esc(def.title) + '"' +
     ' alt="Cover of ' + esc(def.title) + ' by ' + esc(def.author) + '" loading="lazy" onerror="coverErr(this)">';
 }
@@ -3931,6 +3999,75 @@ window.__bv={product:"aloud",features:{readingLantern:{start:startLantern,stop:s
     for (var p = 0; p < pages.length; p++) if (i >= pages[p][0] && i < pages[p][1]) return p;
     return pages.length ? pages.length - 1 : -1;
   }
+  /* ==== v13 REAL PAGE FLIP ====
+     The page being left is lifted as a sheet (the #kdFlip clone of
+     the current page) and bends around the spine edge — rotateY with
+     the wrap's perspective plus a moving shade — over the page
+     already rendered beneath. Narration auto-turns and button turns
+     run this same flip (flipSwap); a finger drag drives it directly
+     (the touch handlers below). transform/opacity only. Without
+     WAAPI (test DOMs) flipSwap declines and the caller keeps the old
+     keyframe turn; prefers-reduced-motion keeps the plain swap. */
+  var flipEl = null, flipIn = null, flipShade = null;
+  function ensureFlip() {
+    if (flipEl) return flipEl;
+    flipEl = document.createElement("div"); flipEl.id = "kdFlip"; flipEl.hidden = true;
+    flipIn = document.createElement("div"); flipIn.className = "kd-flip-in";
+    flipShade = document.createElement("div"); flipShade.className = "kd-flip-shade";
+    flipEl.appendChild(flipIn); flipEl.appendChild(flipShade);
+    $("kdPageWrap").appendChild(flipEl);
+    return flipEl;
+  }
+  function flipSwap(dir, swapFn) {
+    if (!pages.length || mode !== "page") return false;
+    var el = ensureFlip();
+    if (!el.animate) return false;
+    flipIn.innerHTML = pageEl.innerHTML;
+    el.style.transformOrigin = dir > 0 ? "left center" : "right center";
+    el.style.transform = "rotateY(0deg)";
+    el.style.opacity = "";
+    flipShade.style.opacity = "0";
+    el.hidden = false;
+    swapFn();
+    var endAng = dir > 0 ? -102 : 102;
+    var anim = el.animate([
+      { transform: "rotateY(0deg)", opacity: 1 },
+      { transform: "rotateY(" + endAng + "deg)", opacity: .25 }
+    ], { duration: 340, easing: "cubic-bezier(.3,.6,.3,1)" });
+    var done = function () { el.hidden = true; el.style.transform = ""; el.style.opacity = ""; flipShade.style.opacity = "0"; };
+    if (anim && anim.finished && anim.finished.then) anim.finished.then(done, done); else setTimeout(done, 360);
+    if (flipShade.animate) flipShade.animate([{ opacity: 0 }, { opacity: .45, offset: .55 }, { opacity: 0 }], { duration: 340, easing: "ease" });
+    return true;
+  }
+  var fl = { on: false, dead: false, dir: 0, from: -1, to: -1, p: 0, startX: 0, startY: 0, startT: 0, lastX: 0, moved: false, suppress: false };
+  function flipShow(fromHtml, dir) {
+    var el = ensureFlip();
+    flipIn.innerHTML = fromHtml;
+    el.style.transformOrigin = dir > 0 ? "left center" : "right center";
+    el.style.transform = "rotateY(0deg)";
+    el.style.opacity = "";
+    flipShade.style.opacity = "0";
+    el.hidden = false;
+  }
+  function flipMove(p) {
+    if (!flipEl) return;
+    flipEl.style.transform = "rotateY(" + (p * 100).toFixed(1) + "deg)";
+    flipShade.style.opacity = String(Math.min(.5, Math.abs(p) * .55).toFixed(2));
+  }
+  function flipSettle(commit) {
+    var el = flipEl, from = fl.from;
+    var target = commit ? (fl.dir > 0 ? -104 : 104) : 0;
+    var finish = function () {
+      if (el) { el.hidden = true; el.style.transform = ""; el.style.opacity = ""; }
+      if (flipShade) flipShade.style.opacity = "0";
+      if (!commit && from >= 0 && from !== curPage) { curPage = from; renderPage(0); }
+      fl.on = false; fl.from = -1; fl.to = -1; fl.p = 0;
+    };
+    if (el && el.animate) {
+      var a = el.animate([{ transform: el.style.transform || "rotateY(0deg)", opacity: 1 }, { transform: "rotateY(" + target + "deg)", opacity: commit ? .3 : 1 }], { duration: commit ? 240 : 210, easing: "cubic-bezier(.3,.6,.3,1)" });
+      if (a && a.finished && a.finished.then) a.finished.then(finish, finish); else finish();
+    } else finish();
+  }
   function renderPage(dir) {
     if (curPage < 0 || !pages.length) { pageEl.innerHTML = ""; return; }
     var range = pages[curPage];
@@ -3946,7 +4083,8 @@ window.__bv={product:"aloud",features:{readingLantern:{start:startLantern,stop:s
       })(spans[k]);
       $("kdPageNo").textContent = "Page " + (curPage + 1) + " of " + pages.length;
     }
-    if (dir && !reduced) {
+    if (dir && !reduced && flipSwap(dir, swap)) { /* the sheet flip carries the turn */ }
+    else if (dir && !reduced) {
       pageEl.classList.remove("kd-turn-next", "kd-turn-prev");
       void pageEl.offsetWidth;
       pageEl.classList.add(dir > 0 ? "kd-turn-next" : "kd-turn-prev");
@@ -3997,11 +4135,23 @@ window.__bv={product:"aloud",features:{readingLantern:{start:startLantern,stop:s
       '<span class="kd-gen-t">' + escT(book.title).replace(/&/g,"&amp;").replace(/</g,"&lt;") + '</span>' +
       (book.author ? '<span class="kd-gen-a">' + escT(book.author).replace(/&/g,"&amp;").replace(/</g,"&lt;") + '</span>' : "") + '</div>';
   }
+  /* v13: shelf books whose Gutenberg edition has only a generated
+     cover carry a verified real cover (def.img) — cover mode uses it
+     too, so the reader never shows the generated one either. */
+  function coverOverrideFor(book) {
+    if (typeof window.KIDS_CATALOG !== "undefined" && window.KIDS_CATALOG) {
+      for (var i = 0; i < window.KIDS_CATALOG.length; i++) if (window.KIDS_CATALOG[i].id === book.id && window.KIDS_CATALOG[i].img) return window.KIDS_CATALOG[i];
+    }
+    return null;
+  }
   function renderCover() {
     if (!S.book) return;
     var cid = coverIdFor(S.book);
+    var ovr = coverOverrideFor(S.book);
     var art;
-    if (cid) {
+    if (ovr) {
+      art = '<img id="kdCoverImg" data-ovr="1" src="' + ovr.img + '" alt="Cover of ' + escT(S.book.title).replace(/"/g,"&quot;") + '">';
+    } else if (cid) {
       art = '<img id="kdCoverImg" src="https://gutenberg.pglaf.org/cache/epub/' + cid + '/pg' + cid + '.cover.medium.jpg" alt="Cover of ' + escT(S.book.title).replace(/"/g,"&quot;") + '">';
     } else {
       art = genCoverHtml(S.book);
@@ -4021,6 +4171,7 @@ window.__bv={product:"aloud",features:{readingLantern:{start:startLantern,stop:s
     if (img) img.addEventListener("error", function () {
       if (img.getAttribute("data-alt-tried")) { img.parentNode.innerHTML = genCoverHtml(S.book); return; }
       img.setAttribute("data-alt-tried", "1");
+      if (img.getAttribute("data-ovr") && ovr && ovr.imgAlt) { img.src = ovr.imgAlt; return; }
       img.src = "https://www.gutenberg.org/cache/epub/" + cid + "/pg" + cid + ".cover.medium.jpg";
     });
     $("kdCoverPage").addEventListener("click", function () { kdShowPage(); });
@@ -4129,16 +4280,60 @@ window.__bv={product:"aloud",features:{readingLantern:{start:startLantern,stop:s
     if (t === coverEl || t.id === "kdCoverImg" || (t.classList && (t.classList.contains("kd-coverbg") || t.classList.contains("kd-gen")))) toggleChrome();
     else showChromeVis();
   });
-  /* Swipe turns the page like paper — no scrolling inside the book. */
-  var swX = 0, swY = 0;
-  $("kdPageWrap").addEventListener("touchstart", function (e) {
-    if (e.touches && e.touches[0]) { swX = e.touches[0].clientX; swY = e.touches[0].clientY; }
+  /* v13: the finger-driven flip (replaces the old swipe detector).
+     Drag horizontally and the sheet follows the finger; release past
+     ~35% — or flick — and the turn completes onto the page already
+     rendered beneath; release short and it settles back and the page
+     is restored. Under 8px of movement is a TAP, never a drag, so
+     sentence taps and the chrome tap are untouched; a mostly-vertical
+     move is left to scrolling. The synthetic click a drag leaves
+     behind is swallowed (capture, below) so it can't toggle chrome
+     or jump a sentence. */
+  var pw = $("kdPageWrap");
+  pw.addEventListener("click", function (e) {
+    if (fl.suppress) { fl.suppress = false; e.stopPropagation(); e.preventDefault(); }
+  }, true);
+  pw.addEventListener("touchstart", function (e) {
+    var t = e.touches && e.touches[0]; if (!t) return;
+    fl.startX = fl.lastX = t.clientX; fl.startY = t.clientY; fl.startT = Date.now(); fl.moved = false; fl.dead = false;
   }, { passive: true });
-  $("kdPageWrap").addEventListener("touchend", function (e) {
-    if (!open || mode !== "page" || !e.changedTouches || !e.changedTouches[0]) return;
-    var dx = e.changedTouches[0].clientX - swX, dy = e.changedTouches[0].clientY - swY;
-    if (Math.abs(dx) > 48 && Math.abs(dy) < 60) { lastAct = Date.now(); if (dx < 0) $("kdNext").click(); else $("kdPrev").click(); }
+  pw.addEventListener("touchmove", function (e) {
+    if (!open || mode !== "page" || !pages.length) return;
+    var t = e.touches && e.touches[0]; if (!t) return;
+    var dx = t.clientX - fl.startX, dy = t.clientY - fl.startY;
+    fl.lastX = t.clientX;
+    if (Math.abs(dx) > 8 || Math.abs(dy) > 8) fl.moved = true;
+    if (!fl.on) {
+      if (fl.dead) return;
+      if (Math.abs(dx) <= 8) return;
+      if (Math.abs(dy) > Math.abs(dx)) { fl.dead = true; return; }
+      var dir = dx < 0 ? 1 : -1, to = curPage + dir;
+      if (to < 0 || to >= pages.length) { fl.dead = true; return; }
+      fl.on = true; fl.dir = dir; fl.from = curPage; fl.to = to;
+      var fromHtml = pageEl.innerHTML;
+      curPage = to; renderPage(0);
+      flipShow(fromHtml, dir);
+    }
+    if (e.cancelable) e.preventDefault();
+    var w = pw.clientWidth || 360;
+    fl.p = Math.max(-1, Math.min(1, dx / w));
+    flipMove(fl.p);
+    lastAct = Date.now();
+  }, { passive: false });
+  function flipEnd(commit) {
+    if (!fl.on) return;
+    fl.suppress = true;
+    flipSettle(commit);
+  }
+  pw.addEventListener("touchend", function () {
+    lastAct = Date.now();
+    if (!fl.on) return;
+    var dt = Math.max(1, Date.now() - fl.startT);
+    var dx = fl.lastX - fl.startX;
+    var vel = Math.abs(dx) / dt;
+    flipEnd(Math.abs(fl.p) > 0.35 || (Math.abs(dx) > 24 && vel > 0.35));
   }, { passive: true });
+  pw.addEventListener("touchcancel", function () { flipEnd(false); }, { passive: true });
 
   $("kdMin").addEventListener("click", kdClose);
   $("kdCoverBtn").addEventListener("click", function () { mode === "cover" ? kdShowPage() : kdShowCover(); });
@@ -4223,7 +4418,8 @@ window.__bv={product:"aloud",features:{readingLantern:{start:startLantern,stop:s
       return { open: open, mode: mode, page: curPage, pages: pages.length,
                pageStart: pages[curPage] ? pages[curPage][0] : -1,
                pageEnd: pages[curPage] ? pages[curPage][1] : -1, idx: S.idx,
-               chromeOff: chromeOff, pageH: lastPageH, idleMs: IDLE_MS };
+               chromeOff: chromeOff, pageH: lastPageH, idleMs: IDLE_MS,
+               flip: { on: fl.on, dir: fl.dir, from: fl.from, to: fl.to, p: fl.p, sheet: !!(flipEl && !flipEl.hidden) } };
     }
   };
 })();
@@ -5069,6 +5265,283 @@ details.v8-fold[open ] summary::after{content:"▾"}
       kidButtons: bar.querySelectorAll("button").length,
       grownScreens: screensRow.querySelectorAll("button").length,
       stripClosed: 150 /* contract: 4 border + 16 padding + 72 kid row + 6 gap + 52 grown-up row */
+    };
+  } };
+})();
+</script>
+
+<style id="v13-style">
+/* ==== v13 (Christopher's v12 verdict, 2026-12-02): ONE row of three
+   big buttons; every panel in-flow below it (a panel that pushes
+   content cannot overlap it); menus deduped to one home each; the
+   real finger page flip. ==== */
+/* the strip is one row: three equal buttons, nothing else */
+#v10Top #v9Bar>button{flex:1 1 0;min-width:0}
+#v10Top #v9Bar button{font-size:1rem;padding:6px 8px}
+#v9Bar #v12GrownBtn{border:none;background:transparent;box-shadow:none;color:var(--brown,#7A4D00);font-weight:900;border-radius:999px;height:64px;min-height:64px;cursor:pointer;font-size:1rem}
+#v9Bar #v12GrownBtn[aria-expanded="true"]{background:var(--amber,#FFB703);color:#3A2703;box-shadow:0 3px 10px rgba(90,55,0,.25)}
+/* the tray scrolls inside itself, so a tall panel can never push the
+   strip off the screen or cover the page */
+#v12Tray{max-height:calc(100vh - 130px);overflow-y:auto;-webkit-overflow-scrolling:touch}
+/* drop-downs live IN the tray now: full-width, in-flow, opaque */
+#v13ToolHost .v8-drop{position:static!important;top:auto!important;left:auto!important;right:auto!important;width:auto!important;max-width:none!important;max-height:none!important;transform:none!important;margin:8px 0 0;box-shadow:none}
+/* tool homes (the deduped single homes for Bring/Lantern/Bedtime/Share/Join) */
+.v13-home{margin-top:8px;border:2px solid rgba(122,77,0,.28);border-radius:16px;padding:10px 12px;background:#FFFDF8}
+.v13-home-h{display:flex;align-items:center;justify-content:space-between;font-weight:900;color:var(--brown,#7A4D00);margin-bottom:6px}
+.v13-home-x{border:2px solid rgba(122,77,0,.3);background:#fff;border-radius:999px;font:inherit;font-weight:800;font-size:.82rem;padding:5px 11px;cursor:pointer;color:var(--brown,#7A4D00)}
+.v13-stamp{text-align:center;font-size:.78rem;opacity:.6;padding:8px 0 2px}
+/* the page-flip sheet (Job 5) */
+#kdPageWrap{position:relative;perspective:1400px}
+#kdFlip{position:absolute;inset:0;z-index:5;background:#FFF9EC;border-radius:6px;overflow:hidden;pointer-events:none;transform-style:preserve-3d;will-change:transform;box-shadow:0 12px 34px rgba(43,28,16,.35)}
+#kdFlip .kd-flip-in{max-width:680px;margin:0 auto;padding:2px 4px;font-family:Georgia,serif;font-size:clamp(1.18rem,4.6vw,1.5rem);line-height:1.85;color:#2B1C10;height:100%;overflow:hidden}
+#kdFlip .kd-flip-shade{position:absolute;inset:0;background:#2B1C10;opacity:0;pointer-events:none}
+</style>
+<script id="v13-script">
+(function () {
+  "use strict";
+  var D = document, W = window;
+  function $(id) { return D.getElementById(id); }
+  if (!W.__v12 || !W.__v8) return;
+  var top = $("v10Top"), bar = $("v9Bar"), tray = $("v12Tray"), gBtn = $("v12GrownBtn"), growRow = $("v12GrownRow");
+  if (!top || !bar || !tray || !gBtn) return;
+
+  /* ===== JOB 2 — the strip becomes ONE row of exactly three big
+     buttons. The Grown-ups button moves INTO the bar row; its old
+     second row is removed. Panels render in-flow below (the tray),
+     so overlap is impossible by construction. ===== */
+  bar.appendChild(gBtn);
+  gBtn.textContent = "👨‍👩‍👧 Grown-ups";
+  if (growRow && growRow.parentNode) growRow.parentNode.removeChild(growRow);
+
+  /* the tool host: drops + homes live here, in-flow, inside the tray */
+  var host = D.createElement("div"); host.id = "v13ToolHost";
+  var actions = tray.querySelector(".v10-actions");
+  if (actions && actions.parentNode === tray) tray.insertBefore(host, actions.nextSibling); else tray.appendChild(host);
+  var dVoices = $("v8Drop-voices"), moreDrop = $("v10Drop-more");
+  if (dVoices) host.appendChild(dVoices);
+  if (moreDrop) host.appendChild(moreDrop);
+
+  /* ===== JOB 3 — one home per tool. The five drawers' contents move
+     into in-flow homes in the tray; the drawers, the backdrop, the
+     duplicate link-drops and the reader's stray Options tab are
+     removed. Every function survives — in exactly one place. ===== */
+  function makeHome(name, title) {
+    var h = D.createElement("div"); h.className = "v13-home"; h.id = "v13Home-" + name; h.hidden = true;
+    var hd = D.createElement("div"); hd.className = "v13-home-h";
+    var tt = D.createElement("span"); tt.textContent = title; hd.appendChild(tt);
+    var x = D.createElement("button"); x.type = "button"; x.className = "v13-home-x"; x.textContent = "✕ Close";
+    x.addEventListener("click", function () { hideHomes(); });
+    hd.appendChild(x); h.appendChild(hd);
+    host.appendChild(h);
+    return h;
+  }
+  function drawerBody(id) { var d = $(id); return d ? d.querySelector(".v8-drawer-b") : null; }
+  function moveChildren(from, to) { if (!from || !to) return; while (from.firstChild) to.appendChild(from.firstChild); }
+  var homes = {};
+  homes.bring = makeHome("bring", "📷 Bring a book");
+  moveChildren(drawerBody("v8Drawer-bring"), homes.bring);
+  homes.extras = makeHome("extras", "✨ Lantern & extras");
+  moveChildren(drawerBody("v8Drawer-extras"), homes.extras);
+  homes.bedtime = makeHome("bedtime", "🌙 Bedtime");
+  moveChildren(drawerBody("v8Drawer-bedtime"), homes.bedtime);
+  var bedbar = D.querySelector(".ba-bedbar"); if (bedbar) homes.bedtime.appendChild(bedbar);
+  var timerCtl = $("timerSel") ? $("timerSel").closest(".ctl") : null;
+  if (timerCtl) homes.bedtime.appendChild(timerCtl);
+  homes.share = makeHome("share", "💛 Share Aloud");
+  moveChildren(drawerBody("v8Drawer-share"), homes.share);
+  homes.join = makeHome("join", "✉️ Join Aloud — free");
+  moveChildren(drawerBody("v8Drawer-join"), homes.join);
+
+  ["v8Drawer-bring", "v8Drawer-extras", "v8Drawer-bedtime", "v8Drawer-share", "v8Drawer-join",
+   "v8Drop-bring", "v8Drop-extras", "v8Drop-share", "v8Drop-join", "v8Drop-bedtime"].forEach(function (id) {
+    var el = $(id); if (el && el.parentNode) el.parentNode.removeChild(el);
+  });
+  var backdrop = D.querySelector(".v8-backdrop");
+  if (backdrop && backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
+  var fsTab8 = $("v8FsTab");
+  if (fsTab8 && fsTab8.parentNode) fsTab8.parentNode.removeChild(fsTab8);
+
+  /* Voices drop: the two proxy rows (story-voices toggle, test-the-
+     voice) are deleted — the REAL controls move into the panel, so
+     the panel is the single home for all three. */
+  if (dVoices) [].slice.call(dVoices.querySelectorAll(".v8-drop-item")).forEach(function (r) {
+    if (r.parentNode === dVoices) r.parentNode.removeChild(r);
+  });
+  var vp = $("voicePanel");
+  function ctlOf(el) { return el && el.closest ? el.closest(".ctl") : null; }
+  if (vp) {
+    var closeBtn = $("voicePanelClose");
+    [ctlOf($("storyVoicesTgl")), ctlOf($("voiceTestBtn")), $("voiceTestNote")].forEach(function (el) {
+      if (el) vp.insertBefore(el, closeBtn);
+    });
+  }
+
+  /* ===== surface management: one surface open at a time ===== */
+  var cur = null;
+  var tabV = $("v10Tab-voices"), tabM = $("v10Tab-more"), tabB = $("v10Tab-bedtime");
+  var v8OpenDrop = W.__v8.openDrop, v8OpenDrawer = W.__v8.openDrawer,
+      v8CloseDrop = W.__v8.closeDrop, v8CloseDrawer = W.__v8.closeDrawer;
+  function hideHomes() {
+    Object.keys(homes).forEach(function (k) { homes[k].hidden = true; });
+    if (cur && homes[cur]) cur = null;
+    if (tabB) tabB.setAttribute("aria-expanded", "false");
+  }
+  function hideMore() {
+    if (moreDrop) { moreDrop.hidden = true; moreDrop.classList.remove("v8-show"); }
+    if (tabM) tabM.setAttribute("aria-expanded", "false");
+  }
+  function openHome(name) {
+    if (!homes[name]) return;
+    hideHomes(); hideMore(); v8CloseDrop();
+    homes[name].hidden = false; cur = name;
+    if (tabB) tabB.setAttribute("aria-expanded", name === "bedtime" ? "true" : "false");
+  }
+  function openPanel(name, scroll) {
+    if (tray.hidden && gBtn) gBtn.click();
+    if (name === "voices") { hideHomes(); hideMore(); if (dVoices && dVoices.hidden) v8OpenDrop("voices"); cur = "voices"; }
+    else if (name === "more") { hideHomes(); v8CloseDrop(); if (moreDrop && moreDrop.hidden && tabM) tabM.click(); cur = "more"; }
+    else openHome(name);
+    if (scroll && top.scrollIntoView) top.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  W.__v8.openDrop = function (name) {
+    if (name === "voices") { openPanel("voices", false); return; }
+    if (homes[name]) { openHome(name); return; }
+    v8OpenDrop(name);
+  };
+  W.__v8.openDrawer = function (name) {
+    if (homes[name]) { openHome(name); return; }
+    v8OpenDrawer(name);
+  };
+  W.__v8.closeDrawer = function () { hideHomes(); v8CloseDrawer(); };
+
+  /* the Bedtime tab opens the Bedtime HOME (its drop is gone) */
+  if (tabB) {
+    var tabB2 = tabB.cloneNode(true);
+    tabB.parentNode.replaceChild(tabB2, tabB);
+    tabB = tabB2;
+    tabB.addEventListener("click", function () {
+      if (cur === "bedtime" && !homes.bedtime.hidden) { hideHomes(); return; }
+      openHome("bedtime");
+    });
+  }
+  /* after any drop interaction settles, an open home yields */
+  D.addEventListener("click", function () {
+    if (cur && homes[cur] && ((dVoices && !dVoices.hidden) || (moreDrop && !moreDrop.hidden))) hideHomes();
+  });
+
+  /* ===== reader links route to the single homes ===== */
+  var kmv = $("kdMenuVoice");
+  if (kmv) {
+    var kmv2 = kmv.cloneNode(true);
+    kmv.parentNode.replaceChild(kmv2, kmv);
+    kmv2.addEventListener("click", function () {
+      var m = $("kdMenu"); if (m) m.hidden = true;
+      var mn = $("kdMin"); if (mn) mn.click();
+      if (W.loadVoices) W.loadVoices();
+      openPanel("voices", true);
+    });
+  }
+  var kmb = $("kdMenuBed");
+  if (kmb) {
+    var kmb2 = kmb.cloneNode(true);
+    kmb.parentNode.replaceChild(kmb2, kmb);
+    kmb2.addEventListener("click", function () {
+      var bb = $("ba-bedtime-btn");
+      if (bb) { bb.click(); kmb2.textContent = "🌙 " + bb.textContent.replace(/^🌙\s*/, ""); }
+    });
+  }
+  var vb = $("voicesBtn");
+  if (vb) {
+    var vb2 = vb.cloneNode(true);
+    vb.parentNode.replaceChild(vb2, vb);
+    vb2.addEventListener("click", function () { if (W.loadVoices) W.loadVoices(); openPanel("voices", true); });
+  }
+  /* signup anchors + the About band button → the Join home */
+  D.addEventListener("click", function (e) {
+    var a = e.target && e.target.closest && e.target.closest('a[href="#csSignup"], a[href="#signup"]');
+    if (a) { e.preventDefault(); e.stopPropagation(); openPanel("join", true); }
+  }, true);
+  var band = D.querySelector(".signup-band");
+  if (band) [].slice.call(band.querySelectorAll("button")).forEach(function (b) {
+    if (/join form/i.test(b.textContent || "")) {
+      var c = b.cloneNode(true);
+      b.parentNode.replaceChild(c, b);
+      c.addEventListener("click", function () { openPanel("join", true); });
+    }
+  });
+
+  /* ===== JOB 2 in the reader: the summoned strip carries the same
+     three buttons as the shell strip (Stories · Reader · Grown-ups) */
+  function relabelFs(id, label, fn) {
+    var b = $(id); if (!b || !b.parentNode) return;
+    var c = b.cloneNode(true);
+    c.textContent = label;
+    b.parentNode.replaceChild(c, b);
+    c.addEventListener("click", fn);
+  }
+  relabelFs("v10FsVoices", "🧒 Stories", function () {
+    var mn = $("kdMin"); if (mn) mn.click();
+    if (W.__v9) W.__v9.show("kids", true);
+  });
+  relabelFs("v10FsBedtime", "📖 Reader", function () {
+    var m = $("kdMenu"); if (m) m.hidden = true;
+    var st = W.__kd && W.__kd.state ? W.__kd.state() : null;
+    var cb = $("kdCoverBtn");
+    if (cb && st && st.mode === "cover") cb.click();
+  });
+  relabelFs("v10FsMore", "👨‍👩‍👧 Grown-ups", function () {
+    var mb = $("kdMenuBtn"); if (mb) mb.click();
+  });
+
+  /* ===== JOB 1(a) — build stamps: Grown-ups screen + tray ===== */
+  function stamp(id) {
+    var s = D.createElement("div");
+    s.className = "v13-stamp"; s.id = id;
+    s.textContent = W.BUILD_STAMP || "Aloud build v13 · Dec 2, 2026";
+    return s;
+  }
+  tray.appendChild(stamp("v13StampTray"));
+  var vGrown = $("v9View-grownups");
+  if (vGrown) vGrown.appendChild(stamp("v13StampGrown"));
+
+  /* ===== JOB 4 belt: a free-shelf cover that fails BOTH sources
+     removes its card — the generated placeholder never renders on
+     the free shelf. (Capture phase: runs before coverErr's swap-in;
+     the first failure still gets its fallback swap.) ===== */
+  D.addEventListener("error", function (e) {
+    var t = e.target;
+    if (!t || t.tagName !== "IMG") return;
+    var shelf = $("kidsShelf");
+    if (!shelf || !shelf.contains(t)) return;
+    if (t.getAttribute("data-alt")) return;
+    var card = t.closest ? t.closest(".kidcard") : null;
+    if (card && card.parentNode) card.parentNode.removeChild(card);
+  }, true);
+
+  /* ===== state: v12's contract superseded by v13's ===== */
+  W.__v12 = { state: function () {
+    var hero = D.querySelector(".hero"), vAbout = $("v9View-about");
+    return {
+      headerGone: !D.querySelector(".ux-nav") && !D.querySelector("header"),
+      heroInAbout: !!(hero && vAbout && hero.parentNode === vAbout),
+      trayOpen: !tray.hidden,
+      kidButtons: bar.querySelectorAll("button").length,
+      grownScreens: tray.querySelectorAll(".v12-screens button").length,
+      stripClosed: 92 /* v13 contract: 4 border + 16 padding + 72 single row */
+    };
+  } };
+  W.__v13 = { state: function () {
+    return {
+      strip: 92,
+      barButtons: bar.querySelectorAll("button").length,
+      current: cur,
+      openHomes: Object.keys(homes).filter(function (k) { return !homes[k].hidden; }),
+      drawersInDom: D.querySelectorAll(".v8-drawer").length,
+      backdropsInDom: D.querySelectorAll(".v8-backdrop").length,
+      linkDropsInDom: ["v8Drop-bring", "v8Drop-extras", "v8Drop-share", "v8Drop-join", "v8Drop-bedtime"].filter(function (id) { return !!$(id); }).length,
+      dropsInHost: host.querySelectorAll(".v8-drop").length,
+      homesInHost: host.querySelectorAll(".v13-home").length,
+      stamp: !!($("v13StampTray") && $("v13StampGrown"))
     };
   } };
 })();
