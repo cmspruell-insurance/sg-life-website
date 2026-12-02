@@ -465,13 +465,6 @@ select{min-height:44px}
     <div class="vehchips" id="vehChips"></div>
     <div id="vehSelAction"></div>
     <button type="button" class="btn" id="vehSelClose">Back</button>
-    <div id="vehStartPop" hidden>
-      <div style="text-align:center">
-        <div style="font-size:15px;font-weight:800;color:#fff;margin-bottom:12px">✅ <span id="vehPopName"></span> — you're in!</div>
-        <button type="button" class="btn primary" id="vehStartPopBtn">🏁 START RACE</button>
-        <div><button type="button" id="vehPopChange" style="background:none;border:none;color:#ffd166;font-weight:700;margin-top:14px;cursor:pointer;font-family:inherit;font-size:14px">← Change vehicle</button></div>
-      </div>
-    </div>
   </div>
 </div>
 
@@ -1273,16 +1266,16 @@ function drawSpeedFX(spdF){
   var p=G.player; if(!p) return;
   var boosting=(p.boostT>0||p.comet>0||p.star>0);
   var inten=Math.max(0,(spdF-0.42)/0.58); if(boosting) inten=Math.min(1, inten+0.38);
-  if(inten>0){ ctx.globalAlpha=inten*0.5; ctx.drawImage(gfxSprites().vig,0,0); ctx.globalAlpha=1; }
-  if(inten>0.15 && Math.random()<inten*0.9 && streaks.length<26){
+  if(inten>0){ ctx.globalAlpha=inten*0.5; ctx.drawImage(gfxSprites().vig,0,0,W,H); ctx.globalAlpha=1; } /* STRAY-LINE FIX (2026-12-02): draw the vignette STRETCHED to the live canvas size — it is baked once at the then-current W,H, and on phones the canvas resizes as browser chrome shows/hides; drawn at natural size its baked edge landed mid-screen as a straight line */
+  if(inten>0.34 && Math.random()<inten*0.45 && streaks.length<14){ /* STRAY-LINE FIX: speed streaks were the other "weird lines" — they spawned from ~52% speed (nearly always, under auto-accelerate) at up to 26 on screen. Now they only appear in the top third of the speed range or on boost, fewer and fainter — a speed cue, not weather */
     var ang=Math.random()*Math.PI*2, rad=Math.max(W,H)*(0.36+Math.random()*0.22);
-    streaks.push({x:W/2+Math.cos(ang)*rad, y:H/2+Math.sin(ang)*rad, a:ang, sp:900+Math.random()*700, len:26+inten*46, life:0.32});
+    streaks.push({x:W/2+Math.cos(ang)*rad, y:H/2+Math.sin(ang)*rad, a:ang, sp:900+Math.random()*700, len:20+inten*30, life:0.32});
   }
   if(!streaks.length) return;
   ctx.strokeStyle='rgba(255,255,255,.55)'; ctx.lineWidth=2; ctx.lineCap='round';
   for(var i=streaks.length-1;i>=0;i--){ var st=streaks[i]; st.life-=G.lastDt; if(st.life<=0){ streaks.splice(i,1); continue; }
     st.x+=Math.cos(st.a)*st.sp*G.lastDt; st.y+=Math.sin(st.a)*st.sp*G.lastDt;
-    ctx.globalAlpha=Math.min(0.6, st.life*2)*inten;
+    ctx.globalAlpha=Math.min(0.42, st.life*2)*inten;
     ctx.beginPath(); ctx.moveTo(st.x,st.y); ctx.lineTo(st.x-Math.cos(st.a)*st.len, st.y-Math.sin(st.a)*st.len); ctx.stroke(); }
   ctx.globalAlpha=1;
 }
@@ -1627,8 +1620,8 @@ function key(name){ return !!keys[name]; }
    hold and unwinding has no dead band. Grabbing the wheel never snaps:
    pointer deltas accumulate into wheel.ang (verified — a grab at any
    angle changes steer by exactly 0). */
-var STEER_DZ=0.045, STEER_EXP=1.1, steerSm=0;
-var WHEEL_LOCK=1.60; /* rad of wheel travel for full lock (was 2.04; GAME FEEL FIX 2026-12-02: ~92° of thumb roll reaches full lock instead of ~117°, so a phone drag actually gets there mid-corner) */
+var STEER_DZ=0.045, STEER_EXP=0.78, steerSm=0; /* STEERING FEEL PASS 2 (2026-12-02): exponent 1.1 -> 0.78 — the curve now FRONT-LOADS authority, so the mid-range a thumb actually holds (raw 0.4-0.7) delivers most of the turn instead of a fraction of it; full lock is unchanged at 1.0, so top-speed precision at deep lock is untouched */
+var WHEEL_LOCK=1.30; /* rad of wheel travel for full lock (was 2.04 originally, 1.60 in the GAME FEEL FIX; STEERING FEEL PASS 2: ~74° of thumb roll reaches full lock, so a phone drag gets there mid-corner without the thumb leaving the wheel) */
 function shapeSteer(x){
   var ax=Math.abs(x);
   if(ax<=STEER_DZ) return 0;
@@ -1658,15 +1651,15 @@ function input(dt){
      reaches 0.72 in ~0.13s and ~0.99 by ~0.48s, while a ~60ms tap
      still only gives ~0.43 lock, so taps stay nudges. */
   var dtt=(dt||0.016), tau;
-  if(target===0) tau=0.07;
-  else if(kbSteer*target<0) tau=0.055;
-  else tau=0.105;
+  if(target===0) tau=0.085; /* STEERING FEEL PASS 2: return eased 0.07 -> 0.085 — letting go of a button no longer snaps the kart straight mid-correction */
+  else if(kbSteer*target<0) tau=0.06;
+  else tau=0.09; /* STEERING FEEL PASS 2: attack 0.105 -> 0.09 — full authority a touch sooner; the front-loaded shapeSteer curve means the ramp's mid-values already turn hard, so taps stay progressive */
   kbSteer+=(target-kbSteer)*(1-Math.exp(-dtt/tau));
   if(Math.abs(kbSteer)<0.002) kbSteer=0;
   var steer;
   if(wheel.held || Math.abs(wheel.steer)>STEER_DZ){
     var shaped=shapeSteer(wheel.steer);
-    var blend=1-Math.exp(-(dt||0.016)/0.012); /* CONSISTENCY FIX: ~12ms time constant — under one frame of lag (was ~30ms); jitter is already low from the wheel's delta tracking */
+    var blend=1-Math.exp(-(dt||0.016)/0.018); /* STEERING FEEL PASS 2: wheel smoothing 12ms -> 18ms — the shorter WHEEL_LOCK makes the wheel more sensitive, so a touch more filtering keeps a held thumb steady without adding real lag (still ~1 frame) */
     steerSm+=(shaped-steerSm)*blend;
     steer=steerSm;
   } else {
@@ -1778,7 +1771,7 @@ function assistCompute(k){
   var aSteer=Math.max(-1, Math.min(1, diff*2.3));
   var curve=curvatureAhead(k, lookDist);
   var safe=Infinity, safeDrift=Infinity;
-  if(curve>0.05){ var R=lookDist/Math.max(0.05,curve); safe=2.6*R; safeDrift=4.6*R; } /* CORNERING REBUILD: budget 1.45 -> 1.75 rad/s — the lock boost + auto-drift raised what the kart can actually hold, so the cap bleeds far less speed. GAME FEEL FIX (2026-12-02): budgets raised again to match the new hardware — 2.6 non-drift (a held ~0.8 lock now turns ~2.25 rad/s) and 4.6 at the drift rate (~4.9 rad/s full lock) — the cap stops taxing corners the kart can genuinely hold and only bleeds speed it truly cannot carry. */
+  if(curve>0.05){ var R=lookDist/Math.max(0.05,curve); safe=2.5*R; safeDrift=4.4*R; } /* CORNERING REBUILD: budget 1.45 -> 1.75 rad/s — the lock boost + auto-drift raised what the kart can actually hold, so the cap bleeds far less speed. GAME FEEL FIX (2026-12-02): budgets raised again to match the new hardware — 2.6 non-drift (a held ~0.8 lock now turns ~2.25 rad/s) and 4.6 at the drift rate (~4.9 rad/s full lock) — the cap stops taxing corners the kart can genuinely hold and only bleeds speed it truly cannot carry. STEERING FEEL PASS 2 (2026-12-02): budgets trimmed to 2.5 / 4.4 — with the new speed-sensitive turn model (below) the kart arrives at hairpins a touch hotter than it can hold, and the slightly earlier bleed is what took the cornering check to 30/30 clean. NOTE: stronger assist variants were tried and REVERTED in this pass — line-pull gain 2.8, blend weight 0.95 and a near-window cap each made the scripted driver WORSE (25-27/30); the corner help that works is the physics model + this cap, with the assist at its proven 2.3 / 0.85 settings. */
   return { steer:aSteer, safe:safe, safeDrift:safeDrift, diff:diff };
 }
 function aiInput(k,dt){
@@ -1988,26 +1981,40 @@ function updateKart(k,dt,inp){
        the flat in-band rate is ~2.44 rad/s per unit steer — the
        normalisation across speed is unchanged, only the level rose.) */
     spdF=Math.max(-1,Math.min(1,k.vf/170));
-    maxTurn=2.75*(0.7+0.4*Math.min(1.15,gripF))/1.24; /* GAME FEEL FIX (2026-12-02): divisor 1.592 -> 1.24 — base authority ~1.90 -> ~2.44 rad/s per unit steer. Measured on the 1.592 build (assist off, vf 660): steer 0.6 gave R 618 and even full lock only R 261, while tracks 2-5 carry corners of R 177-320 — partial lock simply could not make them at speed. */
+    /* STEERING FEEL PASS 2 (2026-12-02, Christopher: "still very hard
+       to steer" — on the GAME FEEL FIX build): measured through the
+       real input path (assist off, starter kart), the old model gave
+       ONE turn rate per steer value at EVERY speed (1.08 rad/s at
+       steer 0.5, 1.70 at 0.7, 3.37 at full lock), so the turn RADIUS
+       grew in direct proportion to speed: at top speed a held 0.5
+       steer needed R ~500+ and 0.7 needed R ~390 — wider than the
+       racing line through most corners — while at paddock speed full
+       lock spun the kart at R ~100, far tighter than any corner.
+       Corners were therefore only makeable at near-full lock or in a
+       drift, exactly the reported feel. This pass replaces the flat
+       rate + lock boost with a SPEED-SENSITIVE model:
+       - base 3.05 rad/s at full lock (grip-normalised as before), so
+         full lock at top speed is CALMER than the old 3.37 (R ~216);
+       - speed authority 0.60 + 0.40*(|vf|/topW)^0.9 multiplies the
+         rate: ~0.72 at quarter speed, ~0.85 at 60%, ~0.89 at hairpin
+         cap speed (~460, where full lock now turns 2.71 rad/s, R ~170
+         — inside the tightest centreline radius on tracks 2-5) and
+         1.0 at top speed, so the turn radius grows much slower than
+         the speed and slow-speed steering stays deliberate;
+       - the front-loaded input curve (STEER_EXP 0.78) does the rest:
+         held 0.5 now turns ~1.7 rad/s at top speed (R ~390 on the
+         centreline, well inside the line the wide road allows) and
+         held 0.7 turns ~2.2 rad/s (R ~295).
+       Final numbers tuned by harness bisection (cornering check
+       25/30 -> 30/30 clean, 0 wall-stops): a weaker authority floor
+       starved the hairpins, a stronger assist fought the driver.
+       spdF's low-speed floor is unchanged, so a stationary kart still
+       cannot spin in place. AI karts keep the classic model above. */
+    maxTurn=3.05*(0.7+0.4*Math.min(1.15,gripF))/1.1;
+    var sFrac=Math.min(1, Math.abs(k.vf)/Math.max(1,topW));
+    maxTurn*=0.60+0.40*Math.pow(sFrac,0.9);
   }
-  if(k.isPlayer){
-    /* CORNERING REBUILD: LOCK BOOST — steering authority quickens at
-       deep lock (the arcade answer to speed-sensitive steering: gentle
-       inputs keep the normalised ~1.90 rad/s precision of the
-       CONSISTENCY FIX, full lock reaches ~2.47 rad/s, a 267-unit turn
-       radius at top speed — inside the standard track's corners on a
-       racing line; drifting reaches ~3.46 rad/s, ~191 units). The boost
-       is a function of steer only, never of speed, so a given input
-       still yields the same turn rate at any racing speed.
-       GAME FEEL FIX (2026-12-02): the boost now starts at |steer| 0.45
-       (was 0.62) and peaks at +38% (was +30%) on the higher 2.44 base:
-       full lock = ~3.37 rad/s (R 196 at top speed), steer 0.8 = ~2.25
-       rad/s (R 293), steer 0.6 = ~1.51 rad/s (R 437) — the partial
-       locks a thumb actually holds can now make real corners. */
-    var lk=Math.max(0,(Math.abs(steer)-0.45)/0.55);
-    maxTurn*=1+0.38*lk*lk;
-  }
-  if(k.drift) maxTurn*=(k.isPlayer?1.45:1.4); /* GAME FEEL FIX: player drift 1.4 -> 1.45 (full-lock drift ~4.9 rad/s, R ~135 at top speed — every tracks 1-5 corner is makeable flat-out in a drift); AI keeps 1.4, pack behaviour unchanged */
+  if(k.drift) maxTurn*=(k.isPlayer?1.45:1.4); /* GAME FEEL FIX: player drift 1.4 -> 1.45 (full-lock drift ~4.9 rad/s, R ~135 at top speed — every tracks 1-5 corner is makeable flat-out in a drift); AI keeps 1.4, pack behaviour unchanged · STEERING FEEL PASS 2: on the new base the player drift rate is ~4.4 rad/s at top speed, ~3.9 at hairpin cap speed (R ~118) — hairpins stay makeable flat-out in a drift */
   if(k.spin<=0 && k.stall<=0) k.heading+=steer*maxTurn*spdF*dt*(k.vf<0?-1:1);
   /* throttle / brake along the heading */
   if(k.stall<=0 && k.spin<=0){
@@ -2035,7 +2042,7 @@ function updateKart(k,dt,inp){
   /* compose velocity: forward speed along heading + lateral slide that grip bleeds off */
   var fx=Math.cos(k.heading), fy=Math.sin(k.heading);
   var vl=k.vx*(-fy)+k.vy*fx;
-  var align=k.drift? 1.7 : 6.8*gripF;
+  var align=k.drift? 2.6 : 9.0*gripF; /* STEERING FEEL PASS 2: lateral grip up (6.8 -> 9.0 cruising, 1.7 -> 2.6 drifting) — measured velocity lag behind the nose was 15-25° cruising and 38-51° in a drift, so the kart travelled visibly sideways of where it pointed and corners felt like sliding, not steering. The velocity now follows the heading much more faithfully; a drift still slides, just along a tighter, more controllable arc */
   vl*=Math.exp(-align*dt);
   k.slipVis=vl; /* FEEL PASS: real lateral slip (u/s) — drives screech level, body roll and scrub smoke */
   if(Math.abs(vl)>150 && Math.abs(k.vf)>220 && !offroad && Math.random()<dt*16){ /* FEEL PASS: tyre scrub puffs at high slip */
@@ -2072,7 +2079,7 @@ function updateKart(k,dt,inp){
     k.x-=nx2*sgn*corr; k.y-=ny2*sgn*corr;
     var vn=k.vx*nx2+k.vy*ny2;
     k.vx-=nx2*vn*1.0; k.vy-=ny2*vn*1.0; /* FUN PASS: slide along the wall — normal velocity removed, never bounced back (research §6.5) */
-    if(vn*sgn>60){ k.vf*=(vn*sgn>200?0.72:0.85); spawnKartParts(k,'#ffffff',3); if(k.isPlayer){ Snd.scrape(); buzz(vn*sgn>200?70:25); } } /* FUN PASS: wall hit scrubs speed (was a flat 38%) · GAME FEEL FIX (2026-12-02): tiered — a brush (normal velocity <=200) now scrubs only 15% and a solid hit 28%, so clipping a corner exit costs momentum, not the whole corner; the slide-along behaviour (never a bounce) is unchanged · FEEL PASS: buzz — small for a scrape, strong for a hard hit */
+    if(vn*sgn>60){ k.vf*=(vn*sgn>200?0.80:0.90); spawnKartParts(k,'#ffffff',3); if(k.isPlayer){ Snd.scrape(); buzz(vn*sgn>200?70:25); } } /* FUN PASS: wall hit scrubs speed (was a flat 38%) · GAME FEEL FIX (2026-12-02): tiered — a brush (normal velocity <=200) now scrubs only 15% and a solid hit 28%, so clipping a corner exit costs momentum, not the whole corner; the slide-along behaviour (never a bounce) is unchanged · FEEL PASS: buzz — small for a scrape, strong for a hard hit · STEERING FEEL PASS 2 (2026-12-02): scrub softened again (brush 0.85 -> 0.90, solid hit 0.72 -> 0.80) — a casual line that clips the wall keeps most of its momentum and slides along, never bounces */
     var loc2=locateKart(k); k.lat=loc2.lat; k.along=loc2.along;
   }
   /* sector gates + lap counting — a lap counts only with all gates in order */
@@ -2886,8 +2893,8 @@ function renderWorld(camX,camY,scale,fitAll){
   drawParts();
   ctx.restore();
   if(def.night){ ctx.fillStyle='rgba(10,10,40,.10)'; ctx.fillRect(0,0,W,H); }
-  /* GRAPHICS STANDARD 2026-11-30: gentle baked vignette over the play view */
-  ctx.drawImage(gfxSprites().vig,0,0);
+  /* GRAPHICS STANDARD 2026-11-30: gentle baked vignette over the play view · STRAY-LINE FIX (2026-12-02): stretched to the live canvas size (see drawSpeedFX) so a phone resize can never leave its baked edge showing as a line */
+  ctx.drawImage(gfxSprites().vig,0,0,W,H);
 }
 function render(){
   var mmEl=document.getElementById('minimap'); if(mmEl) mmEl.hidden=!(G.state==='race'||G.state==='countdown'||G.state==='results');
@@ -3099,7 +3106,8 @@ function beginFromMenu(){
     popup('🔒 Tracks 5–17 live in the Full Game (🛒 Store) — free race on Sunny Meadows instead!','#ffd166');
   }
   /* OVERHAUL: choosing any race first opens the VEHICLE SELECT screen;
-     the race itself starts from the big START pop-up after the pick. */
+     the race itself starts from the kart-select screen's own big
+     ▶ Start Race button after the pick (SELECTION-FLOW RULE). */
   openVehSelect(function(){ beginRaceFromMenu(mv); });
 }
 function beginRaceFromMenu(mv){
@@ -3317,11 +3325,17 @@ document.getElementById('kitBox').addEventListener('click',function(e){
    Speed / Accel / Grip / Boost / Size) and blurb; browse by ◀ ▶ or the
    chip grid. Owned = RACE IT; unowned shows its Bolts/Gold price or
    cup-win route and a Garage link — buying stays in the Garage.
-   SELECTION-FLOW RULE (Christopher 2026-11-30): the moment a vehicle
-   is chosen for a race, the START RACE button POPS UP big and centred
-   over the panel (#vehStartPop) — never a quiet button at the bottom.
-   In browse-only mode (Change vehicle on the start card) the pick
-   simply closes back to the start card, whose START is already big. */
+   SELECTION-FLOW RULE (Christopher 2026-11-30, REFINED 2026-12-02):
+   the kart-select screen's own action button IS the start button —
+   big (start-big), primary, labelled "▶ Start Race" right there under
+   the chosen kart, and ONE tap on it starts the race. (The 2026-11-30
+   version made the pick open a second pop-up carrying the START RACE
+   button; Christopher's 2026-12-02 direction supersedes it: the start
+   control must be unmissable ON the kart-select screen itself, one
+   obvious tap from kart choice into the race — no intermediate step.)
+   In browse-only mode (Change vehicle on the start card) the same
+   button reads "✓ Use this vehicle" and simply closes back to the
+   start card, whose START is already big. */
 var vehSelIdx=0, vehSelPending=null;
 function drawVehPreview(v){
   var c=document.getElementById('vehCanvas'); if(!c) return; var g=c.getContext('2d'); if(!g) return;
@@ -3346,7 +3360,7 @@ function renderVehSel(){
   VEHICLES.forEach(function(vv,i){ chips+='<button type="button" class="vehchip'+(i===vehSelIdx?' sel':'')+(vehicleOwned(save.meta,vv)?'':' lock')+'" data-vehchip="'+i+'">'+vv.emoji+' '+vv.name+'</button>'; });
   document.getElementById('vehChips').innerHTML=chips;
   var act=document.getElementById('vehSelAction');
-  if(ownV) act.innerHTML='<button type="button" class="btn primary start-big" id="vehRaceBtn">🏁 RACE IT</button>';
+  if(ownV) act.innerHTML='<button type="button" class="btn primary start-big" id="vehRaceBtn">'+(vehSelPending?'▶ Start Race':'✓ Use this vehicle')+'</button>'; /* SELECTION-FLOW RULE: in the race flow this button is the one obvious next step — big, primary, plainly labelled ▶ Start Race, directly under the kart it will start with */
   else act.innerHTML='<p style="margin-top:8px">Locked — <b>'+v.gold+' Gold</b> or <b>'+v.bolts.toLocaleString()+' Bolts</b> in the Garage'+(v.careerLabel?'<br>or free: '+v.careerLabel:'')+'</p><button type="button" class="btn" id="vehGarageBtn">🏎️ Open Garage</button>';
   var rb=document.getElementById('vehRaceBtn'); if(rb) rb.addEventListener('click',vehRaceIt);
   var gb=document.getElementById('vehGarageBtn'); if(gb) gb.addEventListener('click',function(){ document.getElementById('vehSelOverlay').hidden=true; openGarage(); });
@@ -3355,13 +3369,12 @@ function vehRaceIt(){
   var v=VEHICLES[vehSelIdx]; if(!v||!vehicleOwned(save.meta,v)) return;
   save.meta.vehicle=v.id; persist(); refreshChips(); renderCupSummary();
   Snd.init(); Snd.blip(880,0.12,'sine',0.2);
-  if(vehSelPending){ document.getElementById('vehPopName').textContent=v.name; document.getElementById('vehStartPop').hidden=false; var b=document.getElementById('vehStartPopBtn'); if(b) b.focus(); }
+  if(vehSelPending){ var p=vehSelPending; vehSelPending=null; document.getElementById('vehSelOverlay').hidden=true; p(); } /* one tap: pick confirmed AND race starts — no intermediate pop-up (see SELECTION-FLOW RULE above) */
   else document.getElementById('vehSelOverlay').hidden=true;
 }
 function openVehSelect(pending){
   vehSelPending=pending||null;
   vehSelIdx=Math.max(0, VEHICLES.indexOf(playerVeh()));
-  document.getElementById('vehStartPop').hidden=true;
   document.getElementById('startOverlay').hidden=true;
   document.getElementById('vehSelOverlay').hidden=false;
   renderVehSel();
@@ -3370,8 +3383,6 @@ document.getElementById('vehPrev').addEventListener('click',function(){ vehSelId
 document.getElementById('vehNext').addEventListener('click',function(){ vehSelIdx=(vehSelIdx+1)%VEHICLES.length; renderVehSel(); Snd.init(); Snd.ui('select'); });
 document.getElementById('vehChips').addEventListener('click',function(e){ var b=e.target.closest('[data-vehchip]'); if(!b) return; vehSelIdx=parseInt(b.getAttribute('data-vehchip'),10)||0; renderVehSel(); Snd.init(); Snd.ui('select'); });
 document.getElementById('vehSelClose').addEventListener('click',function(){ document.getElementById('vehSelOverlay').hidden=true; vehSelPending=null; if(G.state==='menu'||G.state==='results') document.getElementById('startOverlay').hidden=false; });
-document.getElementById('vehPopChange').addEventListener('click',function(){ document.getElementById('vehStartPop').hidden=true; });
-document.getElementById('vehStartPopBtn').addEventListener('click',function(){ var p=vehSelPending; vehSelPending=null; document.getElementById('vehStartPop').hidden=true; document.getElementById('vehSelOverlay').hidden=true; if(p) p(); });
 document.getElementById('changeVehBtn').addEventListener('click',function(){ openVehSelect(null); });
 
 /* ================= cup summary + sound settings ================= */
