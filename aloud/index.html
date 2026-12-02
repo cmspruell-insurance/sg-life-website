@@ -2100,40 +2100,91 @@ refreshResumeLabels();
    "Read to me" used to spin, give up, and hand the button back on
    phones no matter how good the connection was: the download could
    never succeed, so the book never opened and nothing ever spoke.
-   fetchBookText walks a chain: the source itself first (in case
-   Gutenberg ever opens up), then public CORS relays that fetch the
-   file server-side and hand it back with permission. The first copy
-   that actually looks like a book wins. */
-function looksLikeBookText(t) {
-  if (!t || t.length < 1200) return false;
-  return t.replace(/^\s+/, "").charAt(0) !== "<"; /* an HTML error page is not a book */
+   v4 walked the relays ONE AT A TIME — up to 15 s each, four source
+   files deep — so on a bad relay day the wait ran to minutes, the
+   reader never opened, and the tap looked completely dead (Christopher's
+   iPhone report, 2026-12-01 night: "the books don't load and nobody
+   reads anything"). v5 RACES every route at once and takes the first
+   copy that actually looks like a book; an overall deadline guarantees
+   an answer either way, and loadKidsBook opens the reader immediately
+   (see below), so a slow or failed download can never again look like
+   nothing happened. */
+function cleanBookText(t) {
+  if (!t) return null;
+  /* r.jina.ai can prefix metadata lines (Title: / URL Source: /
+     Published Time:) ahead of the text, and a "Markdown Content:"
+     divider when its target misbehaves — the book starts after those,
+     never before, and they must never be read aloud. (textToBook also
+     slices at the Gutenberg START marker; this is the belt to that
+     suspenders for copies without one.) */
+  t = t.replace(/^((Title|URL Source|Published Time|Publisher|Markdown Content):[^\n]*\n\s*)+/, "");
+  var mc = t.indexOf("Markdown Content:");
+  if (mc >= 0 && mc < 600) t = t.slice(mc + "Markdown Content:".length).replace(/^\s+/, "");
+  if (t.length < 1200) return null;
+  var head = t.slice(0, 800);
+  if (/Target URL returned error|Down for Maintenance|temporarily unavailable/i.test(head)) return null;
+  if (t.replace(/^\s+/, "").charAt(0) === "<") return null; /* an HTML error page is not a book */
+  return t;
 }
-function fetchRoute(url, ms) {
+function fetchRoute(url, ms, signal) {
   var ctl = window.AbortController ? new AbortController() : null;
   var to = ctl ? setTimeout(function () { ctl.abort(); }, ms) : null;
-  return fetch(url, ctl ? { signal: ctl.signal } : {}).then(function (r) {
+  var sig = ctl ? ctl.signal : undefined;
+  if (signal && ctl) {
+    if (signal.aborted) { if (to) clearTimeout(to); return Promise.reject(new Error("aborted")); }
+    try { signal.addEventListener("abort", function () { ctl.abort(); }); } catch (e) {}
+  }
+  return fetch(url, sig ? { signal: sig } : {}).then(function (r) {
     if (to) clearTimeout(to);
     if (!r.ok) throw new Error("http " + r.status);
     return r.text();
   }, function (e) { if (to) clearTimeout(to); throw e; });
 }
-async function fetchBookText(url) {
+/* Every route to one source file, best first: r.jina.ai (fetches
+   server-side, answers with CORS permission — verified live), then
+   codetabs, then allorigins, then the source itself in case Gutenberg
+   ever opens up. jina rate-limits rapid bursts per IP, so callers
+   racing many source files ask for it only on the first couple
+   (withJina) — the other routes carry the rest. */
+function routesFor(url, withJina) {
   var routes = [
-    url,
+    "https://api.codetabs.com/v1/proxy?quest=" + url,
     "https://api.allorigins.win/raw?url=" + encodeURIComponent(url),
-    "https://api.codetabs.com/v1/proxy?quest=" + url
+    url
   ];
-  for (var i = 0; i < routes.length; i++) {
-    try { var t = await fetchRoute(routes[i], 15000); if (looksLikeBookText(t)) return t; }
-    catch (e) { /* try the next route */ }
-  }
-  return null;
+  if (withJina !== false) routes.unshift("https://r.jina.ai/" + url);
+  return routes;
+}
+function raceBookCandidates(cands) {
+  return new Promise(function (resolve) {
+    var done = false, left = cands.length;
+    var master = window.AbortController ? new AbortController() : null;
+    var deadline = setTimeout(function () { finish(null); }, 20000);
+    function finish(t) {
+      if (done) return; done = true; clearTimeout(deadline);
+      if (master) { try { master.abort(); } catch (e) {} }
+      resolve(t);
+    }
+    if (!left) { finish(null); return; }
+    cands.forEach(function (u) {
+      fetchRoute(u, 12000, master ? master.signal : null).then(function (raw) {
+        var t = cleanBookText(raw);
+        if (t) finish(t);
+        else if (--left <= 0) finish(null);
+      }, function () { if (--left <= 0) finish(null); });
+    });
+  });
+}
+async function fetchBookText(url) {
+  return raceBookCandidates(routesFor(url));
 }
 async function fetchKidsText(def) {
   var urls = [];
   if (def.pg) {
-    urls.push("https://www.gutenberg.org/cache/epub/" + def.pg + "/pg" + def.pg + ".txt");
+    /* pglaf mirror first: it serves the same file even on days
+       gutenberg.org itself is down or rate-limiting (verified live). */
     urls.push("https://gutenberg.pglaf.org/cache/epub/" + def.pg + "/pg" + def.pg + ".txt");
+    urls.push("https://www.gutenberg.org/cache/epub/" + def.pg + "/pg" + def.pg + ".txt");
     urls.push("https://www.gutenberg.org/files/" + def.pg + "/" + def.pg + "-0.txt");
     urls.push("https://www.gutenberg.org/files/" + def.pg + "/" + def.pg + ".txt");
   } else {
@@ -2149,15 +2200,33 @@ async function fetchKidsText(def) {
     if (!found) throw new Error("notfound");
     urls.push(found);
     var m = String(found).match(/cache\/epub\/(\d+)\/pg\d+\.txt/);
-    if (m) urls.push("https://www.gutenberg.org/files/" + m[1] + "/" + m[1] + "-0.txt");
+    if (m) {
+      urls.push("https://gutenberg.pglaf.org/cache/epub/" + m[1] + "/pg" + m[1] + ".txt");
+      urls.push("https://www.gutenberg.org/files/" + m[1] + "/" + m[1] + "-0.txt");
+    }
   }
-  for (var i = 0; i < urls.length; i++) {
-    var t = await fetchBookText(urls[i]);
-    if (t) return t;
-  }
+  /* Race every route to every source file at once — first real book wins. */
+  var cands = [];
+  urls.forEach(function (u, ui) { routesFor(u, ui < 2).forEach(function (c) { if (cands.indexOf(c) === -1) cands.push(c); }); });
+  var t = await raceBookCandidates(cands);
+  if (t) return t;
   throw new Error("fetch");
 }
+/* A download that fails on every route must still END somewhere
+   visible: the reader itself, with plain words and a Try again button
+   \u2014 never a silent hand-back of the shelf button (his report: "no
+   book pops up\u2026 the books don't load and nobody reads anything"). */
+function showBookLoadFailure(def) {
+  openBook({ id: def.id, title: def.title, author: def.author, sections: [{ heading: "Hmm \u2014 that one didn't arrive", paras: ["\u201C" + def.title + "\u201D wouldn't download just now. The free library service didn't answer \u2014 it happens sometimes. Check your connection, then tap Try again below. The Kids Shelf stories near the top of the page are already here and always work."] }] });
+  var b = document.createElement("button");
+  b.type = "button"; b.className = "btn readto-btn book-retry"; b.textContent = "\u21BB Try again";
+  b.addEventListener("click", function () { loadKidsBook(def, null); });
+  $("pages").appendChild(b);
+  $("progress").textContent = "That book wouldn't download \u2014 tap Try again in the reader, or pick a Kids Shelf story above.";
+}
+var kidsLoadSeq = 0;
 async function loadKidsBook(def, btn) {
+  var mySeq = ++kidsLoadSeq;
   var old = btn ? btn.textContent : "";
   /* Downloaded before? openOwnBook saved the words on this device, so
      the whole book is already in memory: open it and start reading
@@ -2171,24 +2240,32 @@ async function loadKidsBook(def, btn) {
     playReading();
     return;
   }
-  if (btn) { btn.textContent = "Loading the whole book…"; btn.style.pointerEvents = "none"; }
-  setKidsStatus("Fetching " + def.title + " from Project Gutenberg — the full book, free and legal…");
+  /* Open the reader RIGHT NOW, inside this tap, with a loading page \u2014
+     the tap visibly does something even while the relays race, and
+     wherever the download ends up (book or failure), it ends up in
+     front of his eyes in the reader, not back at the shelf. */
+  openBook({ id: def.id, title: def.title, author: def.author, sections: [{ heading: "One moment\u2026", paras: ["Fetching the whole book \u2014 the first time can take a few seconds. It saves on this device, so after today it opens instantly."] }] });
+  if (btn) { btn.textContent = "Loading the whole book\u2026"; btn.style.pointerEvents = "none"; }
+  setKidsStatus("Fetching " + def.title + " from Project Gutenberg \u2014 the full book, free and legal\u2026");
   try {
     var text = await fetchKidsText(def);
+    if (mySeq !== kidsLoadSeq) return; /* a newer tap chose a different book \u2014 let it win */
     var book = textToBook(def.title, def.author, text, def.id);
-    setKidsStatus(def.title + " is open in the reader — it should start reading on its own; if it doesn't, tap 🔊 Read to me in the reader.");
+    setKidsStatus(def.title + " is open in the reader \u2014 it should start reading on its own; if it doesn't, tap \uD83D\uDD0A Read to me in the reader.");
     openOwnBook(book, text);
     refreshResumeLabels();
     /* The download finished in the wake of his tap: try to start
        reading right away, chunks already prepared by buildModel.
        If the phone has let go of the tap by now, this fails quietly
-       (autoStartFailed) and the big 🔊 Read to me button is one tap
-       away — never a scary message before he has even pressed play. */
+       (autoStartFailed) and the big \uD83D\uDD0A Read to me button is one tap
+       away \u2014 never a scary message before he has even pressed play. */
     playReading(true);
   } catch (e) {
-    setKidsStatus("That book wouldn't download just now — check your connection and tap Read to me again. The Kids Shelf above works right away.");
+    if (mySeq !== kidsLoadSeq) return;
+    showBookLoadFailure(def);
+    setKidsStatus("That book wouldn't download just now \u2014 it's open in the reader below with a Try again button. The Kids Shelf above works right away.");
   }
-  if (btn) { btn.textContent = old || "🧒 Read to me"; btn.style.pointerEvents = ""; }
+  if (btn) { btn.textContent = old || "\uD83E\uDDD2 Read to me"; btn.style.pointerEvents = ""; }
 }
 
 /* ================= Big Kids Library (lazy-loaded catalog) =================
@@ -2439,9 +2516,16 @@ function libDefFromRow(row) {
   var ctx=null,master=null;
   function ac(){ if(!ctx){ try{ var AC=window.AudioContext||window.webkitAudioContext; if(!AC) return null; ctx=new AC(); master=ctx.createGain(); master.gain.value=.5; master.connect(ctx.destination); }catch(e){ return null; } } if(ctx.state==="suspended"){ ctx.resume(); } return ctx; }
   function tone(f,delay,dur,type,vol,slide){ if(!ac())return; var t=ctx.currentTime+delay; var o=ctx.createOscillator(),g=ctx.createGain(); o.type=type||"sine"; o.frequency.setValueAtTime(f,t); if(slide){ o.frequency.exponentialRampToValueAtTime(slide,t+dur); } g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vol,t+.012); g.gain.exponentialRampToValueAtTime(.0008,t+dur); o.connect(g); g.connect(master); o.start(t); o.stop(t+dur+.05); }
-  function swish(dur,vol){ if(!ac())return; var t=ctx.currentTime; var len=Math.floor(ctx.sampleRate*dur); var buf=ctx.createBuffer(1,len,ctx.sampleRate); var d=buf.getChannelData(0); for(var i=0;i<len;i++){ d[i]=(Math.random()*2-1)*(1-i/len); } var src=ctx.createBufferSource(); src.buffer=buf; var f=ctx.createBiquadFilter(); f.type="bandpass"; f.frequency.setValueAtTime(900,t); f.frequency.exponentialRampToValueAtTime(2600,t+dur); f.Q.value=.8; var g=ctx.createGain(); g.gain.value=vol; src.connect(f); f.connect(g); g.connect(master); src.start(t); }
+  /* Was filtered white noise — on a phone speaker that is a scratchy,
+     staticky burst, and it fired on nearly every tap (Christopher's
+     report, 2026-12-01 night: "an odd sound like a scratchy click\u2026
+     it should be a pleasant sound"). Noise is gone entirely: the page
+     sound is now one soft sine sigh, low and brief, and functional
+     taps (books, reader, search) are silent \u2014 see the exclusion in
+     the pointerdown handler below. */
+  function swish(dur,vol){ tone(240,0,dur,"sine",Math.min(vol,.05)*.55,430); }
   function vary(f){ return f*(0.97+Math.random()*0.06); }
-  function tick(){ if(muted)return; if(FLAVOR==="pageturn"){ swish(.14,.10); return; } tone(vary(660),0,.07,"sine",.05); }
+  function tick(){ if(muted)return; tone(vary(620),0,.09,"sine",.028); }
   function flavorSound(){ if(muted||!ac())return;
     if(FLAVOR==="jingle"){ tone(523.25,0,.16,"triangle",.10); tone(659.25,.09,.16,"triangle",.10); tone(783.99,.18,.22,"triangle",.11); tone(1046.5,.27,.30,"sine",.09); }
     else if(FLAVOR==="sparkle"){ tone(1318.5,0,.14,"sine",.07); tone(1567.98,.06,.14,"sine",.07); tone(2093,.12,.20,"sine",.07); tone(2637,.18,.26,"sine",.05); }
@@ -2451,7 +2535,7 @@ function libDefFromRow(row) {
     else { tone(659.25,0,.18,"sine",.07); tone(880,.1,.28,"sine",.06); }
   }
   window.AppSfx={ tick:tick, success:flavorSound, flavor:flavorSound };
-  document.addEventListener("pointerdown",function(e){ var t=e.target; if(!t||!t.closest)return; if(t.closest("#appsfx-toggle"))return; if(t.closest(".controls,.readto-btn"))return; var demo=t.closest("#demo,.demo,[class*=demo],[id*=demo]"); var hit=t.closest("button,a,input,select,textarea,[role=button]"); if(!hit)return; if(demo){ flavorSound(); } else { tick(); } },{capture:true,passive:true});
+  document.addEventListener("pointerdown",function(e){ var t=e.target; if(!t||!t.closest)return; if(t.closest("#appsfx-toggle"))return; if(t.closest(".controls,.readto-btn,#kids,#library,#reader,#coverStrip,.bookcard"))return; var demo=t.closest("#demo,.demo,[class*=demo],[id*=demo]"); var hit=t.closest("button,a,input,select,textarea,[role=button]"); if(!hit)return; if(demo){ flavorSound(); } else { tick(); } },{capture:true,passive:true});
   document.addEventListener("submit",function(){ flavorSound(); },true);
   var btn=document.createElement("button"); btn.id="appsfx-toggle"; btn.type="button"; btn.setAttribute("aria-label","Toggle page sounds"); btn.title="Page sounds on/off"; btn.textContent=muted?"\uD83D\uDD07":"\uD83D\uDD0A";
   btn.addEventListener("click",function(){ muted=!muted; try{localStorage.setItem("appsfx.muted",muted?"1":"0");}catch(e){} btn.textContent=muted?"\uD83D\uDD07":"\uD83D\uDD0A"; if(!muted){ tick(); } });
