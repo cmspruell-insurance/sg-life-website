@@ -1628,7 +1628,7 @@ function key(name){ return !!keys[name]; }
    pointer deltas accumulate into wheel.ang (verified — a grab at any
    angle changes steer by exactly 0). */
 var STEER_DZ=0.045, STEER_EXP=1.1, steerSm=0;
-var WHEEL_LOCK=2.04; /* rad of wheel travel for full lock (was 2.4) */
+var WHEEL_LOCK=1.60; /* rad of wheel travel for full lock (was 2.04; GAME FEEL FIX 2026-12-02: ~92° of thumb roll reaches full lock instead of ~117°, so a phone drag actually gets there mid-corner) */
 function shapeSteer(x){
   var ax=Math.abs(x);
   if(ax<=STEER_DZ) return 0;
@@ -1644,17 +1644,23 @@ function input(dt){
      BINARY, so the steer VALUE must supply the analogue feel. Modelled on
      the modern controller-steering filters (BeamNG Advanced Steering /
      Forza-style): independent attack, return and countersteer speeds
-     via an exponential approach. Attack tau 0.17s — a ~60ms tap gives
-     ~0.30 lock (a nudge), a 300ms hold ~0.83, full lock by ~0.5s, so a
-     tap corrects and a hold commits. Return tau 0.07s — the wheel
+     via an exponential approach. Return tau 0.07s — the wheel
      recentres fast. Countersteer tau 0.055s while the value is still
      crossing zero against the held direction — corrections never feel
      like wading. The old linear ramp hit full lock in ~91ms, so every
-     tap was a full-lock yank at 1.9 rad/s: the corner sawtooth. */
+     tap was a full-lock yank at 1.9 rad/s: the corner sawtooth.
+     GAME FEEL FIX (2026-12-02, Christopher: "still very difficult to
+     steer around corners"): attack tau 0.17 -> 0.105s. Measured on the
+     0.17 build, the steer value needed 0.23s to reach the 0.72
+     auto-drift threshold and 0.80s to reach full lock — stacked on a
+     human's ~0.25s reaction time, full authority arrived ~1s (660
+     units at top speed) after the corner appeared. At 0.105 the value
+     reaches 0.72 in ~0.13s and ~0.99 by ~0.48s, while a ~60ms tap
+     still only gives ~0.43 lock, so taps stay nudges. */
   var dtt=(dt||0.016), tau;
   if(target===0) tau=0.07;
   else if(kbSteer*target<0) tau=0.055;
-  else tau=0.17;
+  else tau=0.105;
   kbSteer+=(target-kbSteer)*(1-Math.exp(-dtt/tau));
   if(Math.abs(kbSteer)<0.002) kbSteer=0;
   var steer;
@@ -1772,7 +1778,7 @@ function assistCompute(k){
   var aSteer=Math.max(-1, Math.min(1, diff*2.3));
   var curve=curvatureAhead(k, lookDist);
   var safe=Infinity, safeDrift=Infinity;
-  if(curve>0.05){ var R=lookDist/Math.max(0.05,curve); safe=1.75*R; safeDrift=3.3*R; } /* CORNERING REBUILD: budget 1.45 -> 1.75 rad/s — the lock boost + auto-drift raised what the kart can actually hold, so the cap bleeds far less speed. safeDrift is the same corner priced at the drift turn rate (~3.3 rad/s at full lock): the speed an AUTO-drift can actually hold around it */
+  if(curve>0.05){ var R=lookDist/Math.max(0.05,curve); safe=2.6*R; safeDrift=4.6*R; } /* CORNERING REBUILD: budget 1.45 -> 1.75 rad/s — the lock boost + auto-drift raised what the kart can actually hold, so the cap bleeds far less speed. GAME FEEL FIX (2026-12-02): budgets raised again to match the new hardware — 2.6 non-drift (a held ~0.8 lock now turns ~2.25 rad/s) and 4.6 at the drift rate (~4.9 rad/s full lock) — the cap stops taxing corners the kart can genuinely hold and only bleeds speed it truly cannot carry. */
   return { steer:aSteer, safe:safe, safeDrift:safeDrift, diff:diff };
 }
 function aiInput(k,dt){
@@ -1930,15 +1936,16 @@ function updateKart(k,dt,inp){
   /* drift: brake (or drift key) + hard steer at speed */
   /* CORNERING REBUILD — AUTO-DRIFT (Mario Kart Tour model: "after
      steering for a while, the kart starts auto-drifting"): holding a
-     hard steer at speed for 0.22s starts the drift on its own, so a
+     hard steer at speed for a short hold (0.15s past |steer| 0.55
+     since the GAME FEEL FIX) starts the drift on its own, so a
      one-thumb player on the buttons or wheel gets the drift turn rate
      and the mini-turbo without a second finger on BRAKE. Only while
      Smart Steering is ON — its pause toggle stays the master assist
-     switch. Easing the steer under 0.5 releases the drift (and fires
+     switch. Easing the steer under 0.42 releases the drift (and fires
      any charged turbo) exactly like letting go of the brake did.
      Manual drift is untouched. */
-  if(k.isPlayer && smartSteerOn() && !brake && !inp.drift && Math.abs(steer)>0.72 && k.vf>topW*0.5 && k.spin<=0) k.autoHold=(k.autoHold||0)+dt; else k.autoHold=0;
-  var autoDrift=(k.autoHold>=0.22) || (k.drift && k._autoD && Math.abs(steer)>0.5 && k.vf>topW*0.4 && k.spin<=0);
+  if(k.isPlayer && smartSteerOn() && !brake && !inp.drift && Math.abs(steer)>0.55 && k.vf>topW*0.42 && k.spin<=0) k.autoHold=(k.autoHold||0)+dt; else k.autoHold=0; /* GAME FEEL FIX (2026-12-02): trigger eased — steer 0.72 -> 0.55, speed gate topW*0.5 -> *0.42, hold 0.22s -> 0.15s below — a casual hold now drifts early in the corner instead of after it */
+  var autoDrift=(k.autoHold>=0.15) || (k.drift && k._autoD && Math.abs(steer)>0.42 && k.vf>topW*0.4 && k.spin<=0);
   var wantDrift=((inp.drift||brake) && Math.abs(steer)>0.38 && k.vf>topW*0.45 && k.spin<=0) || autoDrift;
   if(wantDrift){
     if(!k.drift){ k.drift=true; k.driftCharge=0; k.driftDir=steer>0?1:-1; k._armBuzz=false; k._armBuzz2=false; k._autoD=autoDrift; }
@@ -1976,9 +1983,12 @@ function updateKart(k,dt,inp){
        angle yields ~1.90 rad/s per unit steer (starter kart) at ANY
        racing speed. Some speed feel remains below vf 170 (paddock
        speeds); in the band the response is flat by construction.
-       AI karts keep the classic model — pack behaviour unchanged. */
+       AI karts keep the classic model — pack behaviour unchanged.
+       (GAME FEEL FIX 2026-12-02: the constant divisor is now 1.24, so
+       the flat in-band rate is ~2.44 rad/s per unit steer — the
+       normalisation across speed is unchanged, only the level rose.) */
     spdF=Math.max(-1,Math.min(1,k.vf/170));
-    maxTurn=2.75*(0.7+0.4*Math.min(1.15,gripF))/1.592;
+    maxTurn=2.75*(0.7+0.4*Math.min(1.15,gripF))/1.24; /* GAME FEEL FIX (2026-12-02): divisor 1.592 -> 1.24 — base authority ~1.90 -> ~2.44 rad/s per unit steer. Measured on the 1.592 build (assist off, vf 660): steer 0.6 gave R 618 and even full lock only R 261, while tracks 2-5 carry corners of R 177-320 — partial lock simply could not make them at speed. */
   }
   if(k.isPlayer){
     /* CORNERING REBUILD: LOCK BOOST — steering authority quickens at
@@ -1988,11 +1998,16 @@ function updateKart(k,dt,inp){
        radius at top speed — inside the standard track's corners on a
        racing line; drifting reaches ~3.46 rad/s, ~191 units). The boost
        is a function of steer only, never of speed, so a given input
-       still yields the same turn rate at any racing speed. */
-    var lk=Math.max(0,(Math.abs(steer)-0.62)/0.38);
-    maxTurn*=1+0.30*lk*lk;
+       still yields the same turn rate at any racing speed.
+       GAME FEEL FIX (2026-12-02): the boost now starts at |steer| 0.45
+       (was 0.62) and peaks at +38% (was +30%) on the higher 2.44 base:
+       full lock = ~3.37 rad/s (R 196 at top speed), steer 0.8 = ~2.25
+       rad/s (R 293), steer 0.6 = ~1.51 rad/s (R 437) — the partial
+       locks a thumb actually holds can now make real corners. */
+    var lk=Math.max(0,(Math.abs(steer)-0.45)/0.55);
+    maxTurn*=1+0.38*lk*lk;
   }
-  if(k.drift) maxTurn*=1.4;
+  if(k.drift) maxTurn*=(k.isPlayer?1.45:1.4); /* GAME FEEL FIX: player drift 1.4 -> 1.45 (full-lock drift ~4.9 rad/s, R ~135 at top speed — every tracks 1-5 corner is makeable flat-out in a drift); AI keeps 1.4, pack behaviour unchanged */
   if(k.spin<=0 && k.stall<=0) k.heading+=steer*maxTurn*spdF*dt*(k.vf<0?-1:1);
   /* throttle / brake along the heading */
   if(k.stall<=0 && k.spin<=0){
@@ -2057,7 +2072,7 @@ function updateKart(k,dt,inp){
     k.x-=nx2*sgn*corr; k.y-=ny2*sgn*corr;
     var vn=k.vx*nx2+k.vy*ny2;
     k.vx-=nx2*vn*1.0; k.vy-=ny2*vn*1.0; /* FUN PASS: slide along the wall — normal velocity removed, never bounced back (research §6.5) */
-    if(vn*sgn>60){ k.vf*=0.62; spawnKartParts(k,'#ffffff',3); if(k.isPlayer){ Snd.scrape(); buzz(vn*sgn>200?70:25); } } /* FUN PASS: wall hit scrubs 38% of speed (spec 30–50%) · FEEL PASS: buzz — small for a scrape, strong for a hard hit */
+    if(vn*sgn>60){ k.vf*=(vn*sgn>200?0.72:0.85); spawnKartParts(k,'#ffffff',3); if(k.isPlayer){ Snd.scrape(); buzz(vn*sgn>200?70:25); } } /* FUN PASS: wall hit scrubs speed (was a flat 38%) · GAME FEEL FIX (2026-12-02): tiered — a brush (normal velocity <=200) now scrubs only 15% and a solid hit 28%, so clipping a corner exit costs momentum, not the whole corner; the slide-along behaviour (never a bounce) is unchanged · FEEL PASS: buzz — small for a scrape, strong for a hard hit */
     var loc2=locateKart(k); k.lat=loc2.lat; k.along=loc2.along;
   }
   /* sector gates + lap counting — a lap counts only with all gates in order */
