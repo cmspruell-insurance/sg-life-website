@@ -181,6 +181,7 @@ body{min-height:100dvh}
     <div class="logo">⭐ Starlight <span>Leap</span></div>
     <div class="hud">
       <div class="stat"><small>Score</small><span id="hudScore">0</span></div>
+      <div class="stat"><small>Best</small><span id="hudBest">0</span></div>
       <div class="stat"><small>Coins</small><span id="hudCoins">0</span></div>
       <div class="stat"><small>Lives</small><span id="hudLives">3</span></div>
       <div class="stat"><small>Time</small><span id="hudTime">0:00</span></div>
@@ -1405,7 +1406,21 @@ function moveEntity(e, dt, isPlayer){
 }
 
 /* ---------- scoring / economy hooks ---------- */
-function addScore(n, x, y){ run.score += n; if (x !== undefined) popup(x, y, '+' + n); }
+function addScore(n, x, y){
+  var was = run.score;
+  run.score += n;
+  /* FUN PASS — the moment a run passes the personal best used to be silent
+     (save.best only updated quietly at level clear / game over, and the HUD
+     never showed it). Celebrate the crossing ONCE per run, through the same
+     popup / particle / SFX systems every other reward uses, so the player
+     hears and sees the one-more-try moment as it happens. */
+  if (!run.bestBeatDone && save.best > 0 && was < save.best && run.score >= save.best){
+    run.bestBeatDone = true;
+    if (x !== undefined){ popup(x, y - 34, '⭐ NEW BEST!', '#ffe66d'); burst(x, y, 14, '#ffe66d', 220, 0.6, 3.5, 200); }
+    SFX.shard();
+  }
+  if (x !== undefined) popup(x, y, '+' + n);
+}
 /* coin chain (feel only — pays nothing extra): quick successive coins
    climb a pitch ladder and show a chain counter from x3 up */
 var coinChain = 0, coinChainT = 0;
@@ -3074,6 +3089,12 @@ var hudCache = {};
 function setHud(id, v){ if (hudCache[id] !== v){ hudCache[id] = v; document.getElementById(id).textContent = v; } }
 function updateHUD(){
   setHud('hudScore', run ? run.score : 0);
+  /* FUN PASS — personal best always visible during play, with the live
+     distance to it while a run is still chasing it ('120 to go'); once the
+     run is at/past the best it shows the live score with a star. */
+  setHud('hudBest', (run && save.best > 0 && run.score < save.best)
+    ? save.best + ' · ' + (save.best - run.score) + ' to go'
+    : (run && save.best > 0 ? run.score + ' ⭐' : Math.max(save.best, run ? run.score : 0)));
   setHud('hudCoins', run ? run.coins : 0);
   setHud('hudLives', run ? run.lives : (owned('heart') ? 4 : 3));
   setHud('hudTime', fmtTime(elapsed));
@@ -3242,6 +3263,7 @@ window.FBKit=(function(){
   function wire(){
     if(document.getElementById('fbInstBtn'))return;
     var box=document.querySelector('#pcMenu .pc-sheet')||document.querySelector('#pcMenu');
+    if(!box){var oc=document.getElementById('overlayCard'); if(oc&&/Paused/.test(oc.textContent||'')) box=oc;}
     if(!box)return;
     var b=document.createElement('button');b.type='button';b.id='fbInstBtn';
     b.className=('fb-inst-btn btn').trim();

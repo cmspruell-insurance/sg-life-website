@@ -1112,6 +1112,13 @@ var powerTimer = 16;       /* seconds until the next spawn opportunity */
 var lastPowerType = '';
 var fx = { freeze: 0, speed: 0, double: 0, shield: false, grace: 0 };
 var deathTimer = 0, clearTimer = 0, readyTimer = 0, dotStreak = 0;
+/* FUN PASS: the READY! gate was a flat 2s freeze on every start, respawn,
+   Second Wind and level change (update() returns until it drains, before
+   the player, ghosts or any timer move) — stacked on the 0.9s death and
+   1.2s level-clear timers that was ~3s of dead time per retry. 0.6s keeps
+   the READY! beat and the buffered steer (player.want survives the gate)
+   while play answers almost immediately. */
+var READY_TIME = 0.6;
 var shake = 0; /* tiered juice: only death / big chains set this */
 var lastElroyStage = 0; /* SFX/visual tell latch for Cruise Elroy stage changes */
 var gameMode = 'normal'; /* normal | frenzy */
@@ -1234,7 +1241,7 @@ function startGame(mode){
   applyLayoutForLevel(); buildMaze(); resetPositions();
   modeIdx = 0; modeTimer = 0;
   berrySpawned = [false, false, false];
-  state = 'playing'; readyTimer = 2;
+  state = 'playing'; readyTimer = READY_TIME;
   hideOverlay(); refreshHud();
   say(gameMode === 'frenzy' ? '🔥 FRENZY! Endless maze, rising speed — beat your best of ' + save.frenzyBest + '!' : gameMode === 'daily' ? '☀️ Daily Maze! Grab today\'s bonus ' + dailyMazeSpec(todayStr()).fruit.name + ' or clear the maze to keep your streak.' : 'Go! Munch every dot — watch out for the Gloomies!');
 }
@@ -1245,7 +1252,7 @@ function nextLevel(){
   applyLayoutForLevel(); buildMaze(); resetPositions();
   levelDeaths = 0;
   modeIdx = 0; modeTimer = 0; berrySpawned = [false, false, false];
-  state = 'playing'; readyTimer = 2; refreshHud();
+  state = 'playing'; readyTimer = READY_TIME; refreshHud();
   say('Level ' + level + ' — faster Gloomies, shorter fright. Go!');
 }
 function die(){
@@ -1259,7 +1266,7 @@ function afterDeath(){
   if (lives <= 0 && owned('secondWind') && !secondWindUsed){
     secondWindUsed = true; lives = 1;
     resetPositions(); modeIdx = 0; modeTimer = 0;
-    state = 'playing'; readyTimer = 2; refreshHud();
+    state = 'playing'; readyTimer = READY_TIME; refreshHud();
     flashMsg('💨 SECOND WIND!');
     say('💨 Second Wind! One more life — make it count!');
     return;
@@ -1276,7 +1283,7 @@ function afterDeath(){
     say('Game over — final score ' + score + '.');
   } else {
     resetPositions(); modeIdx = 0; modeTimer = 0;
-    state = 'playing'; readyTimer = 2;
+    state = 'playing'; readyTimer = READY_TIME;
     say('Ouch! ' + lives + (lives === 1 ? ' life' : ' lives') + ' left.');
   }
 }
@@ -2287,12 +2294,12 @@ function draw(){
     ctx.fillStyle = 'rgba(5,6,18,' + (0.55 * (1 - Math.max(0, clearTimer) / 1.2)).toFixed(3) + ')';
     ctx.fillRect(0, 0, cv.width, cv.height);
   }
-  if (!mmReduced && state === 'playing' && readyTimer > 1.45){
-    ctx.fillStyle = 'rgba(5,6,18,' + (0.55 * (readyTimer - 1.45) / 0.55).toFixed(3) + ')';
+  if (!mmReduced && state === 'playing' && readyTimer > READY_TIME * 0.725){
+    ctx.fillStyle = 'rgba(5,6,18,' + (0.55 * (readyTimer - READY_TIME * 0.725) / (READY_TIME * 0.275)).toFixed(3) + ')';
     ctx.fillRect(0, 0, cv.width, cv.height);
   }
   if (state === 'playing' && readyTimer > 0){
-    ctx.globalAlpha = mmReduced ? 1 : Math.min(1, (2 - readyTimer) / 0.25, Math.max(0, readyTimer / 0.45));
+    ctx.globalAlpha = mmReduced ? 1 : Math.min(1, (READY_TIME - readyTimer) / 0.15, Math.max(0, readyTimer / (READY_TIME * 0.75)));
     ctx.fillStyle = '#ffd166'; ctx.font = '900 26px ' + UI_FONT; ctx.textAlign = 'center';
     try { ctx.letterSpacing = '3px'; } catch (e) {}
     ctx.fillText('READY!', cv.width / 2, (PLAYER_START.y - 1) * T);

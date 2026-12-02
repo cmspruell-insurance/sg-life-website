@@ -1522,7 +1522,35 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       playBtn.textContent = 'PLAY · ' + ev.total;
       say(ev.words.map(function(w){ return w.word + ' ' + w.score; }).join(' + ') + (ev.bingo ? ' + BINGO 35' : '') + ' = ' + ev.total + ' pts');
     } else {
+      /* Fun pass — live forge feedback: a partial play used to get NO reply
+         at all here (button reset, stale message) until PLAY was pressed and
+         the board shook. Now every placement is answered at once: the word
+         taking shape, its tile points so far (same VALUES + DL/TL premiums
+         the real scorer uses), and the one next step that would finish it. */
       playBtn.textContent = 'PLAY';
+      var ordered = st.pending.slice();
+      var sameRow = ordered.every(function(p){ return p.r === ordered[0].r; });
+      var sameCol = ordered.every(function(p){ return p.c === ordered[0].c; });
+      if (sameRow) ordered.sort(function(a, b){ return a.c - b.c; });
+      else if (sameCol) ordered.sort(function(a, b){ return a.r - b.r; });
+      var forming = ordered.map(function(p){ return p.letter; }).join('');
+      var tilePts = 0;
+      st.pending.forEach(function(p){
+        var v = p.blank ? 0 : (VALUES[p.letter] || 0);
+        var pr = premiumAt(p.r, p.c);
+        if (pr === 'DL') v *= 2; else if (pr === 'TL') v *= 3;
+        tilePts += v;
+      });
+      var next =
+        ev.reason === 'line' ? 'keep your tiles in one row or one column' :
+        ev.reason === 'gap' ? 'fill the gap — one unbroken run' :
+        ev.reason === 'connect' ? 'touch a letter already on the board' :
+        ev.reason === 'badword' ? '\u201C' + ev.bad + '\u201D isn\u2019t a word yet — change a tile' :
+        'build off a board letter to make a word';
+      say('\uD83D\uDD25 Forging ' + forming + '\u2026 · ' + st.pending.length + (st.pending.length === 1 ? ' tile' : ' tiles') + ' · ' + tilePts + ' tile pts — ' + next);
+      msgEl.dataset.forgeForming = forming;
+      msgEl.dataset.forgeTilePts = String(tilePts);
+      msgEl.dataset.forgeReason = ev.reason || '';
     }
   }
   function renderLevelMap(){

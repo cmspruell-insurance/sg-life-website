@@ -715,7 +715,7 @@ var state='menu', paused=false, round=0, timeLeft=60, score=0, combo=0, shots=0;
 var ammo=5, boltT=0, reloadT=0, breath=100, exhausted=false, holdingBreath=false;
 /* WWII conversion state: DUCK + steadiness + enemy fire. breath IS the
    steadiness meter now (the breath button is gone; holding still settles it). */
-var ducked=false, duckAmt=0, duckHoldT=0, duckHintAt=0, exposureT=0, wounds=0, woundFlashT=0, shakenT=0, stillT=0, lastAimPX=0.5, lastAimPY=0.5, firstShotWide=false, breatherUsed=false, efTracers=[];
+var ducked=false, duckAmt=0, duckHoldT=0, duckHintAt=0, boltHintAt=0, exposureT=0, wounds=0, woundFlashT=0, shakenT=0, stillT=0, lastAimPX=0.5, lastAimPY=0.5, firstShotWide=false, breatherUsed=false, efTracers=[];
 function steadyBreak(){ breath=Math.min(breath,35); stillT=0; }
 var aimX=0.5, aimY=0.5, zoom=2, wind=0, windTimer=0, spawnT=0, lastT=0;
 var targets=[], particles=[], popups=[], tracer=null, impacts=[];
@@ -1097,7 +1097,10 @@ function reload(){ if(curMode()==='satellite') return; if(reloadT>0||ammo>=magOf
 function fire(now){
   if(state!=='play'||paused) return;
   if(curMode()==='satellite' && !storyActive){ designateStrike(aimX,aimY,now/1000); return; }
-  if(boltT>0||reloadT>0) return;
+  if(boltT>0||reloadT>0){ /* FUN PASS (lever 1+6): a FIRE tap during the bolt cycle / reload used to vanish with zero feedback — the tap now gets ANSWERED through the game's existing voices: a dry mechanical click (Snd.click, the bolt's own sound family) on every tap, plus a throttled popup in the same idiom as the duck hint below, so the player hears/sees the rifle working instead of wondering if the tap registered. Ballistics, bolt timing and ammo untouched. */
+    Snd.click(reloadT>0?900:1500,0,0.04,0.3);
+    var nwB=performance.now()/1000; if(nwB-boltHintAt>1.2){ boltHintAt=nwB; popup(reloadT>0?'RELOADING…':'BOLT — cycling…', W/2, H*0.3, '#ffd166', 18); }
+    return; }
   if(duckAmt>0.5){ var nwD=performance.now()/1000; if(nwD-duckHintAt>2.5){ duckHintAt=nwD; popup('Behind cover — release DUCK to shoot', W/2, H*0.3, '#ffd166', 18); } return; }
   if(ammo<=0){ reload(); return; }
   if(!practiceActive) ammo--; shots++; var rf=curRifle(); boltT = rf.bolt * (owned('fastBolt')?0.65/0.9:1) * (window.__rd?__rd.boltMult():1); /* bolt SOUND rides inside Snd.shot now - it cycles after the bang, not with it */

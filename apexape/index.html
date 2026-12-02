@@ -1109,6 +1109,17 @@ function buildStage(idx){
   for (var ti = 0; ti < st.girders.length; ti++){
     if (ti !== st.bruno.girder && ti !== st.rosie.girder) st.topClimbGirder = ti;
   }
+  /* CLIMB MILESTONES: distinct girder-row heights, bottom first (split rows
+     on a stage share one level). bestRank lives on the stage object, so a
+     respawn in the same stage never re-pays a row already reached. */
+  var rowYs = [];
+  for (var ri = 0; ri < st.girders.length; ri++) rowYs.push((st.girders[ri].y1 + st.girders[ri].y2) / 2);
+  rowYs.sort(function(a, b){ return b - a; });
+  st.rowLevels = [];
+  for (var rj = 0; rj < rowYs.length; rj++){
+    if (!st.rowLevels.length || st.rowLevels[st.rowLevels.length - 1] - rowYs[rj] > 30) st.rowLevels.push(rowYs[rj]);
+  }
+  st.bestRank = 0;
   return st;
 }
 function newFoe(gi, x){
@@ -1580,6 +1591,30 @@ function collectPickup(pk, x, y){
 }
 
 /* ---------------- stage flow ---------------- */
+/* CLIMB MILESTONE (fun pass): reaching a girder row Sal has never reached
+   this stage answers him at once — +50 a row, popup, sparkle, rivet chime,
+   all through the existing score / popup / burst / SFX systems. */
+function climbRank(){
+  if (!player || !stage || !stage.rowLevels) return 0;
+  var r = 0;
+  for (var i = 0; i < stage.rowLevels.length; i++){
+    if (player.y <= stage.rowLevels[i] + 12) r = i;
+  }
+  return r;
+}
+function climbMilestoneTick(){
+  if (!player || player.mode !== 'ground' || !stage) return;
+  var r = climbRank();
+  if (r <= (stage.bestRank || 0)) return;
+  var gained = r - stage.bestRank;
+  stage.bestRank = r;
+  var pts = 50 * gained;
+  score += pts;
+  popup(player.x, player.y - 72, '⬆ HIGHER! +' + pts, '#ffd166');
+  burst(player.x, player.y - 30, 8 + gained * 3, ['#ffd166', '#f2ead8'], 130);
+  SFX.rivet();
+  hudDirty = true;
+}
 function checkGoal(){
   if (state !== 'playing') return;
   if (player.mode === 'ground' && girderIndexOf(player.girder) === stage.rosie.girder){
@@ -1743,6 +1778,7 @@ function update(dt){
   updateCrane(dt);
   updatePlayer(dt);
   if (state !== 'playing'){ draw(); return; }   /* died by falling */
+  climbMilestoneTick();
   /* Bruno presence: chest-beat / roar tremble + dust off his platform */
   if ((ambientT < brunoBeatUntil || ambientT < brunoRoarUntil) && !REDUCED){
     shakeT = Math.max(shakeT, 0.06);
@@ -2753,6 +2789,8 @@ window.AA = {
   get daily(){ return S.daily; },
   get paused(){ return paused; },
   get dailyMode(){ return dailyMode; },
+  get bestRank(){ return stage ? (stage.bestRank || 0) : 0; },
+  get rowLevels(){ return stage ? stage.rowLevels : null; },
   get brunoTaunt(){ return brunoTaunt; },
   get palette(){ return palette(); },
   get fullUnlocked(){ return fullUnlocked(); },

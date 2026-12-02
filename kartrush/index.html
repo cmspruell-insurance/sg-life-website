@@ -2187,11 +2187,23 @@ function finishRace(){
   var bolts=finishBolts(pos); G.raceBolts+=bolts;
   Snd.engineStop(); Snd.screech(false); if(pos<=3) Snd.fanfare(); else { Snd.blip(523,0.16,'triangle',0.16); setTimeout(function(){ Snd.blip(659,0.16,'triangle',0.14); },120); setTimeout(function(){ Snd.blip(784,0.22,'triangle',0.14); },240); }
   showBanner('🏁 FINISH!', ordinal(pos)+' place', pos<=3); burstConfetti(); Snd.crowdSwell(1.8); /* GFX PASS 2: the finish is a moment — banner, confetti, crowd */
+  var prevStars=(save.meta.stars&&save.meta.stars[String(G.trackIdx)])|0; /* FUN PASS (lever 3): per-track personal best BEFORE this race, read from the existing stars save */
   var rec=recordStar(save.meta, G.trackIdx, pos);
   var bonusLine='';
   if(rec.earned>0) bonusLine+='⭐ '+'★'.repeat(rec.earned)+' on '+TRACKS[G.trackIdx].name+' (best '+'★'.repeat(rec.stars)+')';
   if(rec.bonus){ save.meta.bank+=rec.bonus; save.meta.lifetime+=rec.bonus; G.raceBolts+=rec.bonus; bonusLine+=' · +'+rec.bonus+' 🔩 first 3★ bonus!'; }
   G.cupStarsRun+=rec.earned;
+  /* FUN PASS (lever 3): distance-to-best, always on the results card.
+     Built only from the existing per-track stars (3★=1st, 2★=2nd, 1★=3rd):
+     a new best is celebrated, a miss says exactly how many places short. */
+  var bestLine='';
+  var bestPosBefore=prevStars===3?1:(prevStars===2?2:(prevStars===1?3:0));
+  var bestPosNow=rec.stars===3?1:(rec.stars===2?2:(rec.stars===1?3:0));
+  if(rec.improved && bestPosBefore){ bestLine='🏅 NEW PERSONAL BEST on '+TRACKS[G.trackIdx].name+' — '+ordinal(pos)+' beats your old best of '+ordinal(bestPosBefore)+'!'; }
+  else if(rec.improved){ bestLine='🏅 PERSONAL BEST SET on '+TRACKS[G.trackIdx].name+' — '+ordinal(pos)+' place ('+'★'.repeat(rec.stars)+') is your mark to beat!'; }
+  else if(bestPosNow && pos>bestPosNow){ bestLine='🏅 Your best on '+TRACKS[G.trackIdx].name+': '+ordinal(bestPosNow)+' place ('+'★'.repeat(rec.stars)+') — you finished '+(pos-bestPosNow)+' place'+((pos-bestPosNow)===1?'':'s')+' short. One more try?'; }
+  else if(bestPosNow && pos===bestPosNow){ bestLine='🏅 Matched your personal best on '+TRACKS[G.trackIdx].name+' ('+ordinal(pos)+' · '+'★'.repeat(rec.stars)+') — one place better beats it!'; }
+  else { bestLine='🏅 No track best yet on '+TRACKS[G.trackIdx].name+' — finish top 3 to set one (you were '+(pos-3)+' place'+((pos-3)===1?'':'s')+' off the podium).'; }
   if(pos===1){ var pv2=playerVeh(); var firstVehWin=!save.meta.vehicleWins[pv2.id]; save.meta.vehicleWins[pv2.id]=true; save.meta.classWins[pv2.cls]=(save.meta.classWins[pv2.cls]|0)+1;
     if(!save.meta.classWinPaid[pv2.cls]){ save.meta.classWinPaid[pv2.cls]=true; save.meta.bank+=300; save.meta.lifetime+=300; G.raceBolts+=300; bonusLine+=' · +300 🔩 first win in the '+CLASS_NAMES[pv2.cls]+' class!'; }
     if(firstVehWin){ var wonCount=VEHICLES.filter(function(v){ return save.meta.vehicleWins[v.id]; }).length; if(wonCount>=VEHICLES.length && !save.meta.masteryPaid){ save.meta.masteryPaid=true; save.meta.bank+=2000; save.meta.lifetime+=2000; G.raceBolts+=2000; bonusLine+=' · +2,000 🔩 VEHICLE MASTERY — a win in all '+VEHICLES.length+' vehicles!'; } }
@@ -2202,7 +2214,7 @@ function finishRace(){
   var posArr=positions();
   var rows=st.map(function(k){ return '<tr'+(k.isPlayer?' style="color:#ffd166;font-weight:800"':'')+'><td>'+posArr[k.idx]+'</td><td>'+k.name+'</td><td>'+(k.isPlayer?('+'+pts+' pts · +'+bolts+' 🔩'):'+'+championshipPoints(posArr[k.idx])+' pts')+'</td></tr>'; }).join('');
   var html='<div class="checker"></div><h2>'+(pos===1?'🏆 You win!': pos<=3?'🏁 '+ordinal(pos)+' place!':'🏁 Finished '+ordinal(pos))+'</h2>'+
-    '<p>'+TRACKS[G.trackIdx].name+' · Best lap '+(G.player.bestLap?fmtTime(G.player.bestLap):'—')+' · Bolts this race: <b>'+G.raceBolts+'</b> (incl. +'+bolts+' finish)</p>'+(bonusLine?'<p>'+bonusLine+'</p>':'')+
+    '<p>'+TRACKS[G.trackIdx].name+' · Best lap '+(G.player.bestLap?fmtTime(G.player.bestLap):'—')+' · Bolts this race: <b>'+G.raceBolts+'</b> (incl. +'+bolts+' finish)</p>'+(bonusLine?'<p>'+bonusLine+'</p>':'')+(bestLine?'<p>'+bestLine+'</p>':'')+
     '<table class="stand"><tr><th>#</th><th>Racer</th><th>Points</th></tr>'+rows+'</table>';
   var isChampRace = G.mode==='champ';
   var lastRace = isChampRace && G.champRace>=(G.cupTracks.length-1);
@@ -2222,7 +2234,7 @@ function finishRace(){
     var crows=G.karts.map(function(k){ return {k:k,p:G.champPoints[k.idx]}; }).sort(function(a,b){return b.p-a.p;}).map(function(r){ return '<tr'+(r.k.isPlayer?' style="color:#ffd166;font-weight:800"':'')+'><td>'+r.k.name+'</td><td>'+r.p+' pts</td></tr>'; }).join('');
     html+='<h3 style="margin-top:12px">'+(champ===0?'👑 YOU ARE THE CHAMPION!':'👑 Champion: '+NAMES[champ])+'</h3><table class="stand"><tr><th>Racer</th><th>Total</th></tr>'+crows+'</table>';
   }
-  html+='<button type="button" class="btn" id="againBtn">Race again</button><button type="button" class="btn" id="menuBtn">Back to menu</button>';
+  html+='<button type="button" class="btn primary start-big" id="againBtn">↻ Race again — beat your best!</button><button type="button" class="btn" id="menuBtn">Back to menu</button>'; /* FUN PASS (lever 3): the one-more-try restart is now the BIG primary button (start-big = 70px target), one tap straight back into startRace via the existing againBtn handler below */
   if(typeof progOnRaceFinish==='function'){ html=progOnRaceFinish(pos, html); }
   document.getElementById('resultCard').innerHTML=html;
   document.getElementById('resultOverlay').hidden=false;

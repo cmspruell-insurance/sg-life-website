@@ -2112,6 +2112,21 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     boardEl.classList.remove('fx-thock'); void boardEl.offsetWidth; boardEl.classList.add('fx-thock');
     setTimeout(function(){ boardEl.classList.remove('fx-thock'); }, 150);
   }
+  /* FUN PASS (2026-12-02): every placement answers visibly. A non-clear
+     placement already earned score (1 per stone) + Glow (place() returns
+     scoreGain/pointsGain), but attemptPlace blanked the message line and
+     no float ever showed it — long dry spells between line clears felt
+     unrewarded. Float the REAL gains through the existing fxFloat system,
+     at the placed piece's centroid. Clears/bombs keep their own floats
+     and messages, so this fires only for plain placements. */
+  function fxPlacementReward(res){
+    if (!res || res.bomb || res.lines > 0 || !res.placed || !res.placed.length) return false;
+    var g = fxGeom(), sx = 0, sy = 0;
+    res.placed.forEach(function(cell){ var xy = fxCellXY(g, cell[0], cell[1]); sx += xy.x; sy += xy.y; });
+    fxFloat('+' + res.scoreGain + ' · +' + res.pointsGain + ' ' + THEME.currency,
+            sx / res.placed.length, sy / res.placed.length - g.cw * 0.5, '');
+    return true;
+  }
   function fxBombBlast(r, c){
     var g = fxGeom(), xy = fxCellXY(g, r, c), by = g.oy + g.bh - 6;
     fxBurst(xy.x, xy.y, ['#212529', '#fb8500', '#ffb703', '#6c757d', '#e8eef7'], 30, { speed: 250, up: 150, size: 8, by: by, life: 820 });
@@ -2577,12 +2592,12 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       comboSfx(res);
       maybeSurprise(res);
       setTimeout(function(){ renderAll(null, null, fallsMap); }, fxLvl >= 2 ? FUN.CLEAR_BIG_MS : FUN.CLEAR_MS);
-    } else { renderAll(); popPlacedCells(entry, r, c); if (res.bomb) fxBombBlast(r, c); else fxPlacementFx(res.placed); }
+    } else { renderAll(); popPlacedCells(entry, r, c); if (res.bomb) fxBombBlast(r, c); else { fxPlacementFx(res.placed); fxPlacementReward(res); } }
     if (res.bomb) say('💣 Boom! ' + res.removed + ' stones blasted (+' + res.pointsGain + ' ' + THEME.currency + ')');
     else if (res.chains > 0) say('🪨 Tumble chain ×' + (res.chains + 1) + '! ' + res.lines + ' lines — +' + res.pointsGain + ' ' + THEME.currency);
     else if (res.lines > 1) say('Combo ×' + res.lines + '! +' + res.pointsGain + ' ' + THEME.currency);
     else if (res.lines === 1) say('Line clear! +' + res.pointsGain + ' ' + THEME.currency);
-    else say('');
+    else say('+' + res.scoreGain + ' score · +' + res.pointsGain + ' ' + THEME.currency + ' banked');
     if (game.pendingSecond) showSecondChance();
     else if (game.over) showGameOver();
   }
@@ -2611,6 +2626,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     say(res.swappedIn ? 'Swapped — the held piece is back in your tray.' : 'Stashed in HOLD — place a piece before you can swap again.');
   }
   window.__holdTap = onHoldTap;
+  window.__funpassPlace = attemptPlace;   /* test hook, same idiom as __holdTap */
+  window.__funpassReward = fxPlacementReward;
 
   /* ---- piece selection + drag ---- */
   function onPiecePointerDown(ev, idx, el){

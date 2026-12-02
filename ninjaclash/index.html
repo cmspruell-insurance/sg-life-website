@@ -1779,6 +1779,7 @@ window.addEventListener("keydown", e=>{
   if(e.repeat) return;
   if(m1){ if(PRESS_KEYS.includes(m1)) pressed1[m1]=true; else in1[m1]=true; }
   if(m2){ if(PRESS_KEYS.includes(m2)) pressed2[m2]=true; else in2[m2]=true; }
+  if((m1 || m2) && typeof skipToFight==="function") skipToFight(); /* FUN PASS: any fight key skips versus/intro dead air */
   if(e.code==="KeyP" || e.code==="Escape"){ if(phase==="fight"||phase==="intro") togglePause(); }
 });
 window.addEventListener("keyup", e=>{
@@ -1866,6 +1867,7 @@ function makeStick(root, inp, prs, myIdx){
   }
   root.addEventListener("pointerdown", e=>{
     if(pid !== null) return;
+    if(typeof skipToFight==="function") skipToFight(); /* FUN PASS: stick touch skips versus/intro */
     pid = e.pointerId;
     try{ root.setPointerCapture(pid); }catch(err){}
     ac(); root.classList.add("on");
@@ -1882,6 +1884,7 @@ function makeAtkBtn(btn, prs){
   const k = btn.dataset.k; if(!k) return;
   btn.addEventListener("pointerdown", e=>{
     e.preventDefault(); ac();
+    if(typeof skipToFight==="function") skipToFight(); /* FUN PASS: attack tap skips versus/intro — and stays buffered as the first attack */
     try{ btn.setPointerCapture(e.pointerId); }catch(err){}
     if(!btn.dataset.held){ prs[k] = true; prs[k+"At"] = performance.now(); btn.dataset.held = "1"; }
     btn.classList.add("on");
@@ -1923,6 +1926,7 @@ let sweepWardHolds = null;   /* SC-FIX: set by the arena-hold IIFE below; called
   };
   document.addEventListener("visibilitychange", ()=>{ if(document.hidden){ livePointers.clear(); sweepWardHolds(true); } });
   cv.addEventListener("pointerdown", e=>{
+    if(typeof skipToFight==="function") skipToFight(); /* FUN PASS: arena tap skips versus/intro */
     try{ cv.setPointerCapture(e.pointerId); }catch(err){}
     const r = cv.getBoundingClientRect();
     const h = { x:e.clientX, y:e.clientY, t:performance.now(), ward:false, dead:false, wasWard:false,
@@ -2736,9 +2740,28 @@ function beginRound(){
   fightT1 = 0; p1Jumped = false; hideFightHint();
   syncStickLabel();
   SFX.announceRound();
-  announce = { text:"ROUND " + round, sub: activeArena().name + (mode==="cpu" ? " · Level " + level : "") + (save.timerOff ? " · No time limit" : ""), t:0, ttl:1300, color:"#ffd98a" };
+  announce = { text:"ROUND " + round, sub: activeArena().name + (mode==="cpu" ? " · Level " + level : "") + (save.timerOff ? " · No time limit" : "") + " · Tap any attack to fight now", t:0, ttl:1300, color:"#ffd98a" };
   setTimeout(()=>{ if(phase==="intro" && !paused){ announce = { text:"FIGHT!", t:0, ttl:700, color:"#7dff8a" }; SFX.announceFight(); phase = "fight"; } }, 1350);
 }
+/* FUN PASS — skip the dead air: versus (1600ms) + intro (1350ms) locked out ALL
+   input before every match, and the intro repeated between rounds. Any real
+   fight input (keyboard, stick, attack button, arena tap) now fast-forwards
+   straight to FIGHT! through the game's own announce/SFX path — the pending
+   beginRound timeout is inert once phase leaves "intro". The tap that skips
+   also stays buffered, so it lands as the player's first attack. */
+function skipToFight(){
+  if(paused) return false;
+  if(phase==="versus"){
+    if(mode==="training"){ phase = "training"; announce = { text:"TRAIN!", sub:"Clear the Dojo Trials", t:0, ttl:900, color:"#7dff8a" }; return true; }
+    beginRound();
+  }
+  if(phase==="intro"){
+    announce = { text:"FIGHT!", t:0, ttl:700, color:"#7dff8a" }; SFX.announceFight(); phase = "fight";
+    return true;
+  }
+  return false;
+}
+window.__ninjaSkipToFight = skipToFight;
 function setupRound(){ buildFighters(); beginRound(); }
 function endRound(winnerSide){
   if(mode==="training") return;
@@ -4160,6 +4183,8 @@ function drawVersus(t){
   ctx.fillStyle = "#f4a93b"; ctx.beginPath(); ctx.arc(0, 0, 52, 0, 7); ctx.fill();
   ctx.fillStyle = "#22140a"; ctx.font = "900 44px system-ui"; ctx.textAlign = "center"; ctx.fillText("VS", 0, 16);
   ctx.restore();
+  ctx.fillStyle = "#ffd98a"; ctx.font = "800 18px system-ui"; ctx.textAlign = "center";
+  ctx.fillText("Tap PUNCH · SWORD · KICK to fight now →", W/2, H - 52);
   ctx.fillStyle = "#f2ecdf"; ctx.font = "700 17px system-ui"; ctx.textAlign = "center";
   ctx.fillText(mode==="cpu" ? "LADDER LEVEL " + level + " · " + activeArena().name : mode==="training" ? "TRAINING DOJO" : "LOCAL VERSUS", W/2, H - 26);
 }

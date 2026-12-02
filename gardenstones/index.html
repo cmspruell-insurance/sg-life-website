@@ -2675,7 +2675,12 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     }
   }
   function showHint(){
-    if (!gameStarted || helpOpen || busy || round.over) return;
+    if (!gameStarted || helpOpen || round.over) return;
+    if (busy){ /* FUN PASS (breathing hint): a cascade is settling — check again shortly instead of letting the hint die */
+      if (hintTimer) clearTimeout(hintTimer);
+      hintTimer = setTimeout(showHint, 1000);
+      return;
+    }
     var mv = findHintMove(round.board);
     if (!mv) return;
     hideHint();
@@ -2685,6 +2690,16 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       var el = boardEl.children[cell[0] * BOARD_SIZE + cell[1]];
       if (el && el.classList) el.classList.add('hintPulse');
     });
+    /* FUN PASS (breathing hint): the pulse animation runs only twice (~2.3s),
+       so re-pulse gently while the player is still idle — the garden keeps
+       answering instead of going silent after one hint. The whole loop rides
+       the single hintTimer chain, so any tap (noteActivity / hideHint paths
+       that clear hintTimer) still stops/resets it exactly as before. */
+    if (hintTimer) clearTimeout(hintTimer);
+    hintTimer = setTimeout(function(){
+      hideHint();
+      hintTimer = setTimeout(showHint, 450); /* brief rest, then pulse again */
+    }, 2600);
   }
   function noteActivity(){
     if (hintTimer) clearTimeout(hintTimer);

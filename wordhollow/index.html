@@ -87,6 +87,8 @@
   .cell.shake{animation:cellShake .3s ease-in-out;}
   @keyframes cellShake{0%,100%{transform:translateX(0);}25%{transform:translateX(-2.5px);}75%{transform:translateX(2.5px);}}
   #keeperLine{min-height:24px;text-align:center;font-size:15px;font-weight:700;color:#8a5a18;margin-top:8px;}
+  #keeperLine.thinking{animation:keeperThinkPulse .66s ease-in-out infinite;}
+  @keyframes keeperThinkPulse{0%,100%{opacity:.62;transform:scale(.985);}50%{opacity:1;transform:scale(1);}}
   body.mode-night #keeperLine{color:#ffd98a;}
   #msg{min-height:26px;text-align:center;font-size:16px;font-weight:600;margin-top:2px;}
   #msg.err{color:#b3352b;}
@@ -1379,6 +1381,7 @@ function sfx(name){
   else if (name === 'play'){ blip(523, 0.1, 'triangle', 0.08); setTimeout(function(){ blip(784, 0.14, 'triangle', 0.08); }, 80); }
   else if (name === 'bad') blip(160, 0.16, 'sawtooth', 0.05);
   else if (name === 'keeper'){ blip(392, 0.1, 'sine', 0.06); setTimeout(function(){ blip(330, 0.13, 'sine', 0.06); }, 90); }
+  else if (name === 'think'){ blip(330, 0.07, 'sine', 0.035); setTimeout(function(){ blip(392, 0.07, 'sine', 0.03); }, 110); }
   else if (name === 'win'){ [523, 659, 784, 1047].forEach(function(f, i){ setTimeout(function(){ blip(f, 0.16, 'triangle', 0.08); }, i * 110); }); }
 }
 
@@ -1711,8 +1714,23 @@ function afterYourTurn(){
   if (match.over){ endFlow(); return; }
   if (match.turn !== 'keeper') return;
   keeperBusy = true; renderHud();
+  /* Fun pass: the Keeper's turn must ANSWER the player while it thinks —
+     the keeper line breathes (pulse + cycling dots, via the .thinking class)
+     and the existing sfx plays a soft think-tick, instead of a frozen
+     850ms stare at a static line with every control dead. */
+  var thinkDots = 0;
+  keeperLineEl.classList.add('thinking');
   keeperLineEl.textContent = '🪨 The Hollow Keeper is thinking…';
+  sfx('think');
+  var thinkTimer = setInterval(function(){
+    thinkDots = (thinkDots + 1) % 4;
+    keeperLineEl.textContent = '🪨 The Hollow Keeper is thinking' + '....'.slice(0, thinkDots + 1);
+    if (thinkDots % 2 === 0) sfx('think');
+  }, 220);
+  window.__whThinkTimer = thinkTimer;
   setTimeout(function(){
+    clearInterval(thinkTimer); window.__whThinkTimer = null;
+    keeperLineEl.classList.remove('thinking');
     if (!dictReady){ keeperLineEl.textContent = '🪨 The Keeper waits for the word list…'; keeperBusy = false; renderHud(); return; }
     var mv = keeperChoose(match, dict, match.rngState || Math.random);
     keeperCells = [];

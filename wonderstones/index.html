@@ -1428,6 +1428,53 @@ function findLinkGroups(board, seeds){
   });
   return out;
 }
+/* ---- NEAR-WIN (fun pass): a placement that clears nothing used to be
+   silent (pointsGain 1, say('')) even when it built a 5-of-6 Wonder Link
+   or a 7-of-8 line. nearWinInfo reports that progress so the UI can
+   answer the player through the existing say/sfx/hint-pulse systems.
+   Link: largest same-colour component touching a placed cell (prism
+   counts wild, as in findLinkGroups), reported at size 4 or 5.
+   Line: a touched row/column with exactly one gap left. ---- */
+function nearWinInfo(board, placedCells){
+  if (!placedCells || !placedCells.length) return null;
+  var N = board.length, link = null, line = null, seenComp = {};
+  placedCells.forEach(function(pc){
+    var v = board[pc[0]][pc[1]];
+    if (!v) return;
+    var colours = [];
+    if (v === PRISM_VAL){
+      [[1,0],[-1,0],[0,1],[0,-1]].forEach(function(d){
+        var ar = pc[0]+d[0], ac = pc[1]+d[1];
+        if (ar>=0 && ar<N && ac>=0 && ac<N){ var av = board[ar][ac]; if (av && av !== PRISM_VAL && colours.indexOf(av) < 0) colours.push(av); }
+      });
+    } else colours.push(v);
+    colours.forEach(function(col){
+      var stack = [pc], seen = {}, cells = [];
+      seen[pc[0]+','+pc[1]] = true;
+      while (stack.length){
+        var cur = stack.pop(); cells.push(cur);
+        [[1,0],[-1,0],[0,1],[0,-1]].forEach(function(d){
+          var nr = cur[0]+d[0], nc = cur[1]+d[1], k = nr+','+nc;
+          if (nr<0 || nr>=N || nc<0 || nc>=N || seen[k]) return;
+          var nv = board[nr][nc];
+          if (nv === col || nv === PRISM_VAL){ seen[k] = true; stack.push([nr,nc]); }
+        });
+      }
+      var key = col + ':' + cells.map(function(cl){ return cl[0]+','+cl[1]; }).sort().join('|');
+      if (seenComp[key]) return; seenComp[key] = true;
+      if (cells.length >= 4 && cells.length < 6 && (!link || cells.length > link.size))
+        link = { color: col, size: cells.length, need: 6 - cells.length, cells: cells };
+    });
+    if (!line){
+      var rf = 0, gapR = null, cf = 0, gapC = null, i;
+      for (i = 0; i < N; i++){ if (board[pc[0]][i]) rf++; else gapR = [pc[0], i]; if (board[i][pc[1]]) cf++; else gapC = [i, pc[1]]; }
+      if (rf === N - 1) line = { kind:'row', index: pc[0], filled: rf, gap: gapR };
+      else if (cf === N - 1) line = { kind:'column', index: pc[1], filled: cf, gap: gapC };
+    }
+  });
+  if (!link && !line) return null;
+  return { link: link, line: line };
+}
 /* Settle after an initial clear/melt: drop the stones, then re-check the
    WHOLE board — a fall can finish a line or form a brand-new Wonder Link,
    and both clear again (Wonder's chain). Points are tallied here and paid
@@ -1537,6 +1584,7 @@ function place(game, meta, slot, r, c, rng){
     meltGroups = meltGroups.concat(st.meltGroups);
     falls = st.falls;
   }
+  var nearWin = (totalLines === 0 && linkStones === 0) ? nearWinInfo(game.board, placedCells) : null;
   if (game.boardMode === 'grand') pointsGain *= 2;   /* Grand Board pays double Wonder */
   game.score += scoreGain;
   awardPoints(game, meta, pointsGain);
@@ -1544,7 +1592,7 @@ function place(game, meta, slot, r, c, rng){
   game.lastMove = { slot: slot, cells: placedCells, hadClear: (totalLines > 0 || linkStones > 0), dealId: game.dealId };
   if (game.tray.every(function(t){ return t.used; })) dealTray(game, meta, rng);
   afterMove(game);
-  return { ok:true, bomb:false, placed:placedCells, clearedCells:clearedCells,
+  return { ok:true, bomb:false, placed:placedCells, clearedCells:clearedCells, nearWin:nearWin,
            lines:totalLines, chains:chains, falls:falls, linkStones:linkStones, linkGroups:linkGroups, meltGroups:meltGroups, scoreGain:scoreGain, pointsGain:pointsGain };
 }
 function useReroll(game, meta, rng){
@@ -1759,6 +1807,14 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     sfx('invalid');
     var b = trayEl.children[slot];
     if (b){ b.classList.remove('nope'); void b.offsetWidth; b.classList.add('nope'); setTimeout(function(){ b.classList.remove('nope'); }, FUN.INVALID_MS + 60); }
+  }
+  function pulseNear(cells){
+    var els = [];
+    (cells || []).forEach(function(cell){
+      var el = boardEl.children[cell[0] * boardN() + cell[1]];
+      if (el){ el.classList.add('hint-pulse'); els.push(el); }
+    });
+    if (els.length) setTimeout(function(){ els.forEach(function(el){ el.classList.remove('hint-pulse'); }); }, 1600);
   }
   function trayReshuffleFx(){
     trayEl.classList.remove('reshuffled'); void trayEl.offsetWidth; trayEl.classList.add('reshuffled');
@@ -2235,6 +2291,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     else if (res.linkStones > 0) say('🔗 Wonder Link! ' + res.linkStones + ' stones melted — +' + res.pointsGain + ' ' + THEME.currency);
     else if (res.lines > 1) say('Combo ×' + res.lines + '! +' + res.pointsGain + ' ' + THEME.currency);
     else if (res.lines === 1) say('Line clear! +' + res.pointsGain + ' ' + THEME.currency);
+    else if (res.nearWin && res.nearWin.link && res.nearWin.link.need === 1){ pulseNear(res.nearWin.link.cells); sfx('hint'); say('\uD83D\uDD17 So close \u2014 one more ' + GLYPHS[res.nearWin.link.color - 1] + ' stone touching that link melts all 6!'); }
+    else if (res.nearWin && res.nearWin.link){ pulseNear(res.nearWin.link.cells); sfx('hint'); say('\uD83D\uDD17 Link building \u2014 ' + res.nearWin.link.size + ' ' + GLYPHS[res.nearWin.link.color - 1] + ' stones linked, ' + res.nearWin.link.need + ' more to melt!'); }
+    else if (res.nearWin && res.nearWin.line){ var nwCells = []; for (var nwi = 0; nwi < boardN(); nwi++) nwCells.push(res.nearWin.line.kind === 'row' ? [res.nearWin.line.index, nwi] : [nwi, res.nearWin.line.index]); pulseNear(nwCells); sfx('hint'); say('Almost \u2014 one stone left to finish that ' + res.nearWin.line.kind + ' and melt it clear!'); }
     else say('');
     if (res.lines >= 3){ /* SUBSTANCE (rescue pass 2026-11-30): Triple Melt bonus — a 3+ line melt grants a free Undo token. */
       meta.undoTokens = (meta.undoTokens|0) + 1; persist(); renderHud();
@@ -3507,7 +3566,7 @@ if (typeof module !== 'undefined' && module.exports){
     mulberry32: mulberry32, seedFromString: seedFromString, dateKeyLocal: dateKeyLocal, dailyStreakNext: dailyStreakNext,
     loadSave: loadSave, starsForScore: starsForScore, totalStars: totalStars, STAR_RATIOS: STAR_RATIOS,
     persistSave: persistSave, serializeRun: serializeRun, deserializeRun: deserializeRun,
-    rotateShape: rotateShape, dealTray: dealTray, findLinkGroups: findLinkGroups, PRISM_VAL: PRISM_VAL, PRISM_GLYPH: PRISM_GLYPH, PRISM_RATE: PRISM_RATE,
+    rotateShape: rotateShape, dealTray: dealTray, findLinkGroups: findLinkGroups, nearWinInfo: nearWinInfo, PRISM_VAL: PRISM_VAL, PRISM_GLYPH: PRISM_GLYPH, PRISM_RATE: PRISM_RATE,
     loadProfile: loadProfile, storeProfile: storeProfile, PROFILE_KEY: PROFILE_KEY,
     loadSound: loadSound, storeSound: storeSound, SOUND_KEY: SOUND_KEY, THEME: THEME
   };
