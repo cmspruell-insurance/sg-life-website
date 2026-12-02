@@ -220,14 +220,14 @@ summary::-webkit-details-marker{display:none}
 </head>
 <body>
 
-<div class="ux-nav"><span class="ux-brand">📖 Aloud</span><span class="ux-links"><a href="#listen">Stories</a><a href="#kids">Kids Shelf</a><a href="#library">Big Library</a><a href="#ux-price">For grown-ups</a><a href="#signup">Get Aloud</a></span></div>
-
-<header>
-  <div class="wrap nav">
-    <div class="logo"><span class="mark">📖</span> Aloud</div>
-    <a class="cta" href="#kids">🧒 Read to me</a>
-  </div>
-</header>
+<!-- v12 (Christopher, 2026-12-01 ~23:53 PT): "Remove the top header
+     from aloud." The site nav bar (.ux-nav) and the page <header> are
+     GONE — Aloud stands alone, no cross-site nav on /aloud/. The
+     app's own strip (inside #listen) is the only top element. Every
+     link those bars carried is still reachable: Stories/Kids Shelf/
+     Library via the strip, pricing via ⋯ More → See Plus pricing,
+     Get Aloud via ⋯ More → Join. The ba frosted-nav script below is
+     null-guarded and simply finds no nav now. -->
 
 <div class="hero">
   <div class="wrap">
@@ -1240,8 +1240,8 @@ function buildLadder(vsIn) {
   };
   var pe = rest.filter(function (v) { return !isSiriVoice(v); });
   pe.sort(function (a, b) {
-    var ta = /premium/i.test(a.name) ? 0 : 1, tb = /premium/i.test(b.name) ? 0 : 1;
-    return ta - tb || rankOf(a) - rankOf(b) || a.name.localeCompare(b.name);
+    /* v12: quality from the name+URI haystack (iOS keeps it in the URI) */
+    return voiceQuality(b) - voiceQuality(a) || rankOf(a) - rankOf(b) || a.name.localeCompare(b.name);
   });
   if (pe.length) push(pe[0]); else if (rest.length) push(rest[0]);
   return out.slice(0, 3);
@@ -1272,16 +1272,23 @@ function fireUtterance(text, gen, hooks) {
      utterance exists — the compact system default is never a
      fallback, not even by omission (an utterance with no voice set
      IS the system default). */
-  if (!ENG.previewURI) {
-    if (!ENG.sessionResolved) resolveSessionVoice();
-    ENG.ladderLen = buildLadder().length;
-    if (!ENG.ladderLen) { hooks.onFail && hooks.onFail("no-top-tier-voice"); return; }
-  } else {
-    ENG.ladderLen = 3; /* a Hear-it preview retries its own voice, like the old ladder's depth */
-  }
-  var u = new SpeechSynthesisUtterance(text);
+  /* v12: the gate, the utterance construction and the voice lookup
+     run inside a try — an exception anywhere in the speak path must
+     surface as onFail (the on-screen failure note), never propagate
+     into the tap handler and die as silent nothing. */
+  var u, v;
+  try {
+    if (!ENG.previewURI) {
+      if (!ENG.sessionResolved) resolveSessionVoice();
+      ENG.ladderLen = buildLadder().length;
+      if (!ENG.ladderLen) { hooks.onFail && hooks.onFail("no-top-tier-voice"); return; }
+    } else {
+      ENG.ladderLen = 3; /* a Hear-it preview retries its own voice, like the old ladder's depth */
+    }
+    u = new SpeechSynthesisUtterance(text);
+    v = voiceForAttempt(ENG.attempt);
+  } catch (e) { hooks.onFail && hooks.onFail("throw"); return; }
   u.lang = "en-US"; u.rate = S.rate; u.pitch = 1; u.volume = 1;
-  var v = voiceForAttempt(ENG.attempt);
   if (!v) { hooks.onFail && hooks.onFail("no-voice"); return; }
   try { u.voice = v; if (v.lang) u.lang = v.lang; } catch (e) {}
   var voiceLabel = v ? v.name + " (" + (v.lang || "en-US") + ")" : "device default voice";
@@ -1428,6 +1435,12 @@ function loadPassages() {
 }
 function speakChunk() {
   if (!synth || !S.playing) return;
+  /* v12: an empty passage list under a real, loaded book means the
+     passage build hiccuped — rebuild ONCE instead of "finishing"
+     the book in silence. */
+  if ((!ENG.chunks || !ENG.chunks.length) && S.sents && S.sents.length) {
+    try { buildPassages(); loadPassages(); } catch (e) {}
+  }
   var chunk = ENG.chunks[ENG.ci];
   if (chunk == null) { advance(); return; }
   /* v11: chunks are PASSAGES ({ t, r, first, last, marks }) — one
@@ -1516,6 +1529,41 @@ function advance() {
   try { localStorage.removeItem(posKey(S.book.id)); } catch (e) {}
   refreshResumeLabels();
 }
+/* v12: is a top-tier voice visible RIGHT NOW? iOS — and WKWebView
+   in-app browsers most of all — often hand back an EMPTY voice list
+   on the first getVoices() calls and fill it in a moment later, or
+   in stages (built-ins first, downloads after). v11 read the list
+   once, instantly concluded "no top-tier voice", and the gate
+   failed the book into silence. */
+function topTierReady() {
+  if (!synth) return false;
+  var vs = [];
+  try { vs = synth.getVoices() || []; } catch (e) {}
+  return topVoices(vs).length > 0;
+}
+/* Play was pressed while the voice list was still empty or still
+   filling in: poll briefly (150 ms × 17 ≈ 2.5 s), then run the exact
+   fresh-start tail playReading runs when voices are already there.
+   If the list never delivers a top-tier voice, speakChunk's gate
+   ends it with the honest downloads note, as designed — and the
+   Voices panel's diagnostic shows what the phone actually offered. */
+function waitForVoices(gen) {
+  var tries = 0;
+  var iv = setInterval(function () {
+    tries++;
+    if (gen !== S.gen || !S.playing || S.paused) { clearInterval(iv); return; }
+    if (!topTierReady() && tries < 17) return;
+    clearInterval(iv);
+    if (gen !== S.gen || !S.playing || S.paused) return;
+    resolveSessionVoice();
+    stopTrack();
+    loadPassages();
+    ENG.attempt = ENG.workingAttempt || 0; ENG.started = false;
+    markHL(true); updateProgress(); savePos();
+    setStatus("🔊 Reading…");
+    speakChunk();
+  }, 150);
+}
 function playReading(auto) {
   if (!S.book) { $("progress").textContent = "Pick a book from the shelf first — or scan a cover, scan pages, add a file, or paste your own text."; return; }
   /* v6 HARD GATE: placeholder pages ("One moment… fetching") and
@@ -1552,9 +1600,20 @@ function playReading(auto) {
      resume in front of speak(). That is the one pattern iOS always
      honours; everything above this line is cheap bookkeeping. */
   S.playing = true; ENG.userPaused = false; ENG.autoStart = !!auto;
-  resolveSessionVoice(); /* v6: pick the ONE calm human voice for this whole book, now */
   setPlayIcon("⏸");
   S.gen++;
+  if (!topTierReady()) {
+    /* v12: the voice list hasn't delivered a top-tier voice YET —
+       wait for it (see waitForVoices) instead of failing silent.
+       When voices are already there — the normal case — nothing
+       waits: the speak below is still synchronous inside the tap,
+       exactly as the v3 engine rules require. */
+    setStatus("🔊 Getting the voices ready…");
+    startNudge();
+    waitForVoices(S.gen);
+    return;
+  }
+  resolveSessionVoice(); /* v6: pick the ONE calm human voice for this whole book, now */
   stopTrack();
   loadPassages();
   ENG.attempt = ENG.workingAttempt || 0; ENG.started = false;
@@ -1660,9 +1719,15 @@ function humanVoices(vs) {
        Enhanced/Neural, then network (Google-class) voices. The old
        weights let the compact system copy win just for being flagged
        "default", which is one reason the reading sounded robotic:
-       iOS flags its THINNEST Samantha as the default. */
-    var score = (/siri/i.test(v.name) ? 7 : 0) + (/premium/i.test(v.name) ? 6 : 0) +
-                (/enhanced|neural/i.test(v.name) ? 5 : 0) + (/google/i.test(v.name) ? 3 : 0) +
+       iOS flags its THINNEST Samantha as the default.
+       v12: the score reads the same name+URI haystack as the tier
+       tests — on iOS the quality word is in the voiceURI, so the
+       name-only weights scored a Premium copy exactly like its
+       compact twin and the fold could keep the ROBOT copy and throw
+       the good one away. */
+    var score = (isSiriVoice(v) ? 40 : 0) +
+                (voiceQuality(v) === 3 ? 30 : voiceQuality(v) === 2 ? 20 : voiceQuality(v) < 0 ? 5 : 0) +
+                (/google/i.test(voiceHay(v)) ? 3 : 0) +
                 (v.default ? 1 : 0) + (v.localService ? 1 : 0);
     if (!byKey[key]) { byKey[key] = { v: v, score: score }; order.push(key); }
     else if (score > byKey[key].score) byKey[key] = { v: v, score: score };
@@ -1710,8 +1775,45 @@ var STORY_ON = storyVoicesOn();
    in Settings → Accessibility → Spoken Content: the Siri voices
    themselves. So Aloud runs on two of them: Her (narration + women's
    dialogue) and Him (men's dialogue). */
-function isSiriVoice(v) { return !!v && /siri/i.test(v.name || ""); }
-function isTopTier(v) { return !!v && (isSiriVoice(v) || /premium/i.test(v.name || "") || /enhanced/i.test(v.name || "")); }
+/* v12 ROOT-CAUSE FIX — the third silence (Christopher's phone test of
+   v11: "the books are now not reading out loud again"). v11 tested
+   the NAME field for "siri" / "premium" / "enhanced" — but on a real
+   iPhone those facts live in the voiceURI, not the name. The Siri
+   voices a listener downloads in Spoken Content arrive wearing
+   PERSON names: the en-US Siri female is "Nicky", the male is
+   "Aaron", with identifiers like
+   com.apple.ttsbundle.siri_female_en-US_premium and
+   com.apple.ttsbundle.siri_male_en-US_compact. A Premium Samantha is
+   plain "Samantha" — only her URI (…Samantha-premium) says so, and
+   the modern namespace (com.apple.voice.enhanced.en-GB.Daniel) works
+   the same way. So after Christopher did the downloads, v11 still
+   saw NO top-tier voice: topVoices() came back empty, buildLadder()
+   returned [], and the fireUtterance gate failed every utterance
+   into silence — while the harness stayed green because its mocks
+   put the quality words in the name. Detection now reads name +
+   voiceURI together (one haystack), quality is parsed from that
+   haystack, and Siri gender comes from the URI's own female/male
+   marker first — it is printed right there — then the verified
+   "Siri Voice N" number map. */
+function voiceHay(v) { return String((v && v.name) || "") + " " + String((v && v.voiceURI) || ""); }
+function isSiriVoice(v) { return !!v && /siri/i.test(voiceHay(v)); }
+function voiceQuality(v) {
+  var h = voiceHay(v).toLowerCase();
+  if (/premium/.test(h)) return 3;
+  if (/enhanced|neural/.test(h)) return 2;
+  if (/compact/.test(h)) return 0;
+  return -1;
+}
+function isTopTier(v) { return !!v && (isSiriVoice(v) || voiceQuality(v) >= 2); }
+function siriGenderOf(v) {
+  var u = String((v && v.voiceURI) || "").toLowerCase();
+  if (/female/.test(u)) return "F";
+  if (/male/.test(u)) return "M";
+  var n = String((v && v.name) || "");
+  if (/\(\s*female\s*\)/i.test(n)) return "F";
+  if (/\(\s*male\s*\)/i.test(n)) return "M";
+  return SIRI_GENDER[siriNum(v)] || null;
+}
 function topVoices(vs) { return humanVoices(vs).filter(isTopTier); }
 function hasTopTier() {
   if (!synth) return false;
@@ -1745,13 +1847,16 @@ function curatedGroups(vs) {
   function siriSort(pref) {
     return function (a, b) {
       var pa = pref.indexOf(siriNum(a)), pb = pref.indexOf(siriNum(b));
-      return localeRank(a) - localeRank(b) || (pa < 0 ? 9 : pa) - (pb < 0 ? 9 : pb) || a.name.localeCompare(b.name);
+      return localeRank(a) - localeRank(b) || (pa < 0 ? 9 : pa) - (pb < 0 ? 9 : pb) || voiceQuality(b) - voiceQuality(a) || a.name.localeCompare(b.name);
     };
   }
   var siriF = [], siriM = [], siriU = [];
   tops.forEach(function (v) {
     if (!isSiriVoice(v)) return;
-    var g = SIRI_GENDER[siriNum(v)];
+    /* v12: gender from the voiceURI's female/male marker when the
+       voice carries one (the downloaded Siri voices do), else the
+       verified number map for "Siri Voice N" names. */
+    var g = siriGenderOf(v);
     if (g === "F") siriF.push(v); else if (g === "M") siriM.push(v); else siriU.push(v);
   });
   siriF.sort(siriSort(SIRI_PREF_F)); siriM.sort(siriSort(SIRI_PREF_M));
@@ -1856,7 +1961,7 @@ function loadVoices() {
   S.voicesList.forEach(function (v, i) {
     var o = document.createElement("option");
     o.value = i;
-    o.textContent = v.name + (/siri|premium|enhanced/i.test(v.name) ? " ⭐" : "") + " (" + v.lang + ")";
+    o.textContent = v.name + (isTopTier(v) ? " ⭐" : "") + " (" + v.lang + ")";
     sel.appendChild(o);
   });
   var pick = -1;
@@ -1882,6 +1987,33 @@ function loadVoices() {
    Every voice the device offers, English first, then the rest A–Z.
    Tap a name to read in that voice (remembered); tap ▶ Hear it to
    preview it through the same fireUtterance the reader uses. */
+/* v12 DIAGNOSTIC: the plain ground truth, in the panel — every voice
+   this browser is actually showing Aloud right now, names only, top
+   tier starred, Siri voices tagged. When a phone test goes wrong,
+   Christopher can read this list back verbatim and we know exactly
+   what the device offered instead of guessing. */
+function appendVoiceDiag(list) {
+  var vs = [];
+  try { if (synth) vs = synth.getVoices() || []; } catch (e) {}
+  var box = document.createElement("div");
+  box.className = "v-diag"; box.id = "voiceDiag";
+  box.style.cssText = "margin-top:12px;border-top:1px dashed rgba(122,77,0,.35);padding-top:8px";
+  var h = document.createElement("p");
+  h.className = "v-lang"; h.style.padding = "2px";
+  h.textContent = "📋 Voices Aloud can see on this phone (" + vs.length + "):";
+  box.appendChild(h);
+  var p = document.createElement("p");
+  p.className = "v-lang"; p.style.padding = "2px"; p.style.lineHeight = "1.7";
+  if (!vs.length) {
+    p.textContent = "None yet — the list can take a few seconds to arrive. Tap 🔊 Test the voice, then look again.";
+  } else {
+    p.innerHTML = vs.slice().sort(function (a, b) { return String(a.name || "").localeCompare(String(b.name || "")); }).map(function (v) {
+      return esc(v.name || "?") + (isTopTier(v) ? " ⭐" : "") + (isSiriVoice(v) ? " · Siri" : "");
+    }).join(" · ");
+  }
+  box.appendChild(p);
+  list.appendChild(box);
+}
 function renderVoicePanel() {
   var list = $("voiceList");
   if (!list) return;
@@ -1910,6 +2042,7 @@ function renderVoicePanel() {
       p.textContent = "Your phone hasn't shared its voice list yet — tap 🔊 Test the voice once, then open Voices again.";
       list.appendChild(p);
     }
+    appendVoiceDiag(list);
     return;
   }
   /* v7: two curated groups — the 5 best women's and 5 best men's
@@ -1968,6 +2101,7 @@ function renderVoicePanel() {
   foot.className = "v-lang"; foot.style.padding = "8px 2px 2px";
   foot.textContent = "Story voices are on or off in ☰ Options → 🎭 Story voices. With them on, dialogue is read in the voice of the man or woman speaking; everything else uses the narration voice.";
   list.appendChild(foot);
+  appendVoiceDiag(list);
 }
 function pickVoice(v) {
   S._voicePicked = true;
@@ -1997,6 +2131,21 @@ function previewVoice(v) {
 if (synth) {
   loadVoices();
   try { synth.addEventListener("voiceschanged", loadVoices); } catch (e) { synth.onvoiceschanged = loadVoices; }
+}
+/* v12: the list also arrives in STAGES on iOS (empty → built-ins →
+   downloads) and voiceschanged is not guaranteed to fire for every
+   stage in a WKWebView — re-render whenever the count changes
+   during the first few seconds, so the picker and the diagnostic
+   show the phone's real voices, not the empty first answer. */
+if (synth) {
+  var v12LastCount = -1, v12Polls = 0;
+  var v12Poll = setInterval(function () {
+    v12Polls++;
+    var c = 0;
+    try { c = (synth.getVoices() || []).length; } catch (e) {}
+    if (c !== v12LastCount) { v12LastCount = c; loadVoices(); }
+    if (v12Polls >= 12) clearInterval(v12Poll);
+  }, 300);
 }
 /* iOS frequently returns an empty voice list until the first user touch —
    warm it up on the first tap anywhere so voices are ready by Play time.
@@ -4705,7 +4854,8 @@ details.v8-fold[open ] summary::after{content:"▾"}
    The fix makes overlap structurally impossible: one sticky stack
    with explicit heights in the shell, and in the reader the tabs
    move INSIDE the top bar as an in-flow second row. ==== */
-.ux-nav{position:static}
+/* v12: the .ux-nav demotion rule that stood here is gone with the
+   nav itself — Christopher ordered the header off the page. */
 .v10-top{top:0;box-sizing:border-box}
 .v10-top #v9Bar{height:48px;align-items:center;box-sizing:border-box}
 .v10-top #v9Bar button{height:40px;min-height:40px;padding-top:0;padding-bottom:0}
@@ -4776,11 +4926,149 @@ details.v8-fold[open ] summary::after{content:"▾"}
 
   W.__v11 = { state: function () {
     return {
-      stripHeight: 126, /* contract: 4 border + 16 padding + 48 row + 6 gap + 52 row */
+      stripHeight: 126, /* v11 shell contract — SUPERSEDED by v12's kid-first strip (see __v12.state().stripClosed) */
       fsTabsInTopBar: !!(strip && topBar && strip.parentNode === topBar),
       capsule: !!nav, prog: !!fill,
       passages: S.passages ? S.passages.length : 0,
       boundary: (W.ENG && W.ENG.track) ? !!W.ENG.track.boundary : null
+    };
+  } };
+})();
+</script>
+
+<style id="v12-style">
+/* ==== v12 (Christopher, 2026-12-01 ~23:53 PT): "Remove the top
+   header from aloud" + "we still need more creativity with the app
+   and how it's displayed — think of it like a child is using it:
+   straightforward, polished, intuitive."
+   Patterns borrowed (patterns only, never assets): Khan Academy
+   Kids — icon-first navigation, huge targets, ONE obvious next
+   action, a guide's plain words; Epic! — a cover-forward shelf the
+   child browses by pictures; Apple Books kids shelves — cover +
+   big title, almost no other words; Libby — one primary action
+   per screen, everything else behind a clearly-labelled door.
+   The header markup is gone (see the note at <body>); the hero
+   moved into About; the shell opens as the story shelf itself. ====
+/* The strip, tray closed, is a contract again: 4 border + 16 padding
+   + 72 kid row + 6 gap + 52 grown-up row = 150px. Every row is in
+   flow, so overlap stays structurally impossible; opening the tray
+   grows the strip downward, pushing content, never covering it. */
+.v10-top #v9Bar{height:72px}
+.v10-top #v9Bar button{height:64px;min-height:64px;font-size:1.08rem;padding:6px 14px}
+.v12-grownrow{height:52px;display:flex;align-items:center;box-sizing:border-box}
+.v12-grownbtn{flex:1;height:44px;min-height:44px;border:2px solid rgba(122,77,0,.35);border-radius:999px;background:#fff;font:inherit;font-weight:900;font-size:.95rem;color:var(--brown,#7A4D00);cursor:pointer}
+.v12-grownbtn[aria-expanded="true"]{background:var(--amber,#FFB703);color:#3A2703}
+.v12-tray{display:flex;flex-direction:column;gap:6px;padding-top:2px}
+.v12-tray[hidden]{display:none}
+.v12-tray-label{font-size:.8rem;font-weight:900;letter-spacing:.04em;color:#8A6D3B;padding:2px 6px 0}
+.v12-tray .v12-screens{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.v12-tray .v12-screens::-webkit-scrollbar{display:none}
+.v12-tray .v12-screens button{flex:1 1 0;min-height:52px;border:2px solid rgba(122,77,0,.3);background:#fff;border-radius:999px;font:inherit;font-weight:900;font-size:.95rem;color:var(--brown,#7A4D00);cursor:pointer;padding:8px 10px;white-space:nowrap}
+.v12-tray .v12-screens button.on{background:var(--brown,#7A4D00);color:#FFF6E3;border-color:var(--brown,#7A4D00)}
+.v12-tray .v10-actions{height:52px}
+/* The shelf a five-year-old can drive: ONE row of very large covers,
+   big friendly titles under them, one giant button per book. */
+#kidsShelf{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:18px;padding:8px 4px 16px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+#kidsShelf .kidcard{flex:0 0 200px;scroll-snap-align:start;padding:14px;border-radius:24px;cursor:pointer;box-shadow:0 10px 24px -10px rgba(90,55,0,.35)}
+#kidsShelf .kidcard .b-title{font-size:1.32rem;line-height:1.2}
+#kidsShelf .kidcard .b-author,#kidsShelf .kidcard .b-note{display:none}
+#kidsShelf .kidcard .btn{min-height:72px;font-size:1.28rem;border-radius:20px;display:flex;align-items:center;justify-content:center;text-align:center}
+.kids-wrap h3{font-size:1.7rem}
+@media (prefers-reduced-motion: no-preference){#kidsShelf .kidcard{transition:transform .15s ease}#kidsShelf .kidcard:active{transform:scale(.98)}}
+/* The reader's ONE giant action, sized for small hands. */
+#reader .readbtn{min-height:76px;font-size:1.35rem}
+#reader .playbtn{width:84px;height:84px;font-size:34px}
+#reader .cbtn{width:60px;height:60px;font-size:22px}
+</style>
+<script id="v12-script">
+(function(){
+  "use strict";
+  var D = document, W = window;
+  function $(id){ return D.getElementById(id); }
+  if (!W.__v9 || !W.__v10) return;
+  var top = $("v10Top"), bar = $("v9Bar");
+  if (!top || !bar) return;
+
+  /* ---- The hero leaves the child's front door. It is marketing,
+     so it moves into the About screen — present, word for word,
+     one Grown-ups tap away; the app now opens ON the shelf. ---- */
+  var vAbout = $("v9View-about");
+  var hero = D.querySelector(".hero"), art = D.querySelector("figure.art-scene");
+  if (vAbout && hero) {
+    vAbout.insertBefore(hero, vAbout.firstChild);
+    if (art) hero.parentNode.insertBefore(art, hero.nextSibling);
+  }
+
+  /* ---- The strip shrinks to what a child uses: two BIG buttons
+     (Stories · Reader). The grown-up screens (Library · Grown-ups ·
+     About) and the grown-up tools (Voices · Bedtime · More) move
+     behind ONE clearly-labelled Grown-ups button. Every element is
+     MOVED, never rebuilt — ids, handlers and saved keys ride along,
+     and v9's screen switch keeps working on the moved buttons. ---- */
+  var kidsBtn = null, readerBtn = null, grownBtns = [];
+  [].slice.call(bar.children).forEach(function (b, i) {
+    if (i === 0) kidsBtn = b; else if (i === 2) readerBtn = b; else grownBtns.push(b);
+  });
+  if (kidsBtn) kidsBtn.textContent = "🧒 Stories";
+  var tray = D.createElement("div");
+  tray.className = "v12-tray"; tray.id = "v12Tray"; tray.hidden = true;
+  var lab1 = D.createElement("div"); lab1.className = "v12-tray-label"; lab1.textContent = "Grown-up screens";
+  var screensRow = D.createElement("div"); screensRow.className = "v12-screens";
+  grownBtns.forEach(function (b) { screensRow.appendChild(b); });
+  var lab2 = D.createElement("div"); lab2.className = "v12-tray-label"; lab2.textContent = "Grown-up tools";
+  var actions = top.querySelector(".v10-actions");
+  tray.appendChild(lab1); tray.appendChild(screensRow); tray.appendChild(lab2);
+  if (actions) tray.appendChild(actions);
+  var growRow = D.createElement("div");
+  growRow.className = "v12-grownrow"; growRow.id = "v12GrownRow";
+  var gBtn = D.createElement("button");
+  gBtn.type = "button"; gBtn.className = "v12-grownbtn"; gBtn.id = "v12GrownBtn";
+  gBtn.textContent = "👨‍👩‍👧 Grown-ups ▾"; gBtn.setAttribute("aria-expanded", "false");
+  gBtn.addEventListener("click", function () {
+    tray.hidden = !tray.hidden;
+    gBtn.setAttribute("aria-expanded", tray.hidden ? "false" : "true");
+    gBtn.textContent = tray.hidden ? "👨‍👩‍👧 Grown-ups ▾" : "👨‍👩‍👧 Grown-ups ▴";
+  });
+  growRow.appendChild(gBtn);
+  top.appendChild(growRow);
+  top.appendChild(tray);
+
+  /* ---- The child path is at most two taps: tap a cover (the whole
+     card is the button) → the book opens on the Reader screen,
+     where the giant Read to me waits (and the auto-start usually
+     beats the child to it). No drop-downs anywhere in this path. ---- */
+  var shelf = $("kidsShelf");
+  if (shelf) {
+    [].slice.call(shelf.querySelectorAll(".kidcard")).forEach(function (card) {
+      card.addEventListener("click", function (e) {
+        var b = card.querySelector(".readto-btn");
+        if (b && e.target !== b && !b.contains(e.target)) b.click();
+      });
+    });
+  }
+  D.addEventListener("click", function (e) {
+    var t = e.target && e.target.closest && e.target.closest(".readto-btn");
+    if (t && W.__v9) W.__v9.show("reader", false);
+  }, true);
+
+  /* ---- Shelf words shrink to a child's vocabulary. The two long
+     notes are addressed to grown-ups, so they move — word for word —
+     to the Grown-ups screen. ---- */
+  var h3 = D.querySelector(".kids-wrap h3");
+  if (h3) h3.textContent = "📚 Pick a story!";
+  var sub = D.querySelector(".kids-wrap .kids-sub");
+  if (sub) sub.textContent = "Tap a book — I'll read it to you. 🔊";
+  var vGrown = $("v9View-grownups");
+  if (vGrown) [].slice.call(D.querySelectorAll(".kids-wrap .kids-note")).forEach(function (n) { vGrown.appendChild(n); });
+
+  W.__v12 = { state: function () {
+    return {
+      headerGone: !D.querySelector(".ux-nav") && !D.querySelector("header"),
+      heroInAbout: !!(hero && vAbout && hero.parentNode === vAbout),
+      trayOpen: !tray.hidden,
+      kidButtons: bar.querySelectorAll("button").length,
+      grownScreens: screensRow.querySelectorAll("button").length,
+      stripClosed: 150 /* contract: 4 border + 16 padding + 72 kid row + 6 gap + 52 grown-up row */
     };
   } };
 })();
