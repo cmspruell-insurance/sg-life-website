@@ -507,7 +507,11 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
   <div id="board" aria-label="Game board"></div>
   <div id="msg" aria-live="polite"></div>
   <style>#teachToast{position:fixed;left:50%;bottom:132px;transform:translateX(-50%);z-index:90;background:var(--accent);color:var(--on-accent);font-weight:800;font-size:17px;padding:12px 20px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.45);pointer-events:none;text-align:center;max-width:88vw;}#teachToast[hidden]{display:none;}</style>
-  <div id="teachToast" hidden></div>
+  <style id="prism-style">.prism-sheen{background:conic-gradient(from 0deg,#ff5d8f,#ffb703,#2ec4b6,#4361ee,#8338ec,#ff5d8f)!important;animation:prismSheen 2.8s linear infinite;}
+@keyframes prismSheen{from{filter:hue-rotate(0deg) brightness(1.06);}to{filter:hue-rotate(360deg) brightness(1.06);}}
+.cell.filled[data-col="9"]::after{content:'\2756';}
+@media (prefers-reduced-motion: reduce){.prism-sheen{animation:none!important;}}</style>
+<div id="teachToast" hidden></div>
   <div id="tray" aria-label="Your pieces"></div>
 </main>
 
@@ -987,6 +991,21 @@ var SHAPES = SHAPE_DEFS.map(function(def){
   return { cells: cells, h: def.length, w: def[0].length };
 });
 var BOMB_PIECE = { cells: [[0,0]], h: 1, w: 1, bomb: true };
+/* PRISM STONE (borrowed star-gem/colour-bomb family, adapted to a linking
+   game): a rare WILD stone. Board value PRISM_VAL marks a prism stone on
+   the board; on a tray piece, piece.prismCell = [r,c] (shape coords) marks
+   which single stone of the piece is the prism. A prism counts as ANY
+   colour for Wonder Links: at group-counting time it joins the largest
+   adjacent colour group only (bridging same-colour groups), melts with
+   that group, and never melts two colours at once. Deal rate ~1 in 45. */
+var PRISM_VAL = 9;
+var PRISM_GLYPH = '\u2756';
+var PRISM_RATE = 1 / 45;
+function isPrismCell(piece, r, c){ return !!(piece && piece.prismCell && piece.prismCell[0] === r && piece.prismCell[1] === c); }
+function linkGroupColor(board, cells){
+  for (var i = 0; i < cells.length; i++){ var v = board[cells[i][0]][cells[i][1]]; if (v && v !== PRISM_VAL) return v; }
+  return 0;
+}
 
 /* ================= FUN PASS tuning (2026-11-30 research spec) ================= */
 var FUN = { CLEAR_MS: 280, CLEAR_BIG_MS: 340, HINT_IDLE_MS: 4000, INVALID_MS: 120 };
@@ -1193,7 +1212,12 @@ function randomPiece(rng, meta, grand, gentle){
     return { shape: BOMB_PIECE, color: 0, bomb: true };
   var shape = SHAPES[Math.floor(rng() * SHAPES.length)];
   var color = 1 + Math.floor(rng() * THEME.palette.length);
-  return { shape: shape, color: color, bomb: false };
+  var piece = { shape: shape, color: color, bomb: false };
+  if (rng() < PRISM_RATE){
+    var pc = shape.cells[Math.floor(rng() * shape.cells.length)];
+    piece.prismCell = [pc[0], pc[1]];
+  }
+  return piece;
 }
 function traySize(meta, grand){ return (meta.owned.tray || grand) ? 4 : 3; }
 function trayHasMove(game){
@@ -1338,10 +1362,10 @@ function collectFalls(track){
    seed cell count (the first pass after a placement). Melt pays +3 Wonder
    and +2 score per stone. ---- */
 function findLinkGroups(board, seeds){
-  var N = board.length, seen = {}, groups = [], r, c;
+  var N = board.length, seen = {}, comps = [], compOf = {}, r, c;
   for (r = 0; r < N; r++) for (c = 0; c < N; c++){
     var v = board[r][c];
-    if (!v || seen[r + ',' + c]) continue;
+    if (!v || v === PRISM_VAL || seen[r + ',' + c]) continue;
     var stack = [[r, c]], cells = [];
     seen[r + ',' + c] = true;
     while (stack.length){
@@ -1352,12 +1376,57 @@ function findLinkGroups(board, seeds){
         if (nr >= 0 && nr < N && nc >= 0 && nc < N && board[nr][nc] === v && !seen[nr + ',' + nc]){ seen[nr + ',' + nc] = true; stack.push([nr, nc]); }
       }
     }
-    if (cells.length >= 6){
-      if (!seeds) groups.push(cells);
-      else if (cells.some(function(cell){ return seeds.some(function(s){ return s[0] === cell[0] && s[1] === cell[1]; }); })) groups.push(cells);
+    var ci = comps.length;
+    comps.push({ color: v, cells: cells });
+    cells.forEach(function(cell){ compOf[cell[0] + ',' + cell[1]] = ci; });
+  }
+  var groups = [], groupOf = {};
+  function addToGroup(gi, cell){ var g = groups[gi]; var k = cell[0] + ',' + cell[1]; if (!g.keys[k]){ g.keys[k] = true; g.cells.push(cell); groupOf[k] = gi; } }
+  function newGroup(color){ groups.push({ color: color, cells: [], keys: {} }); return groups.length - 1; }
+  comps.forEach(function(comp){
+    if (comp.cells.length >= 6){
+      var gi = newGroup(comp.color);
+      comp.cells.forEach(function(cell){ addToGroup(gi, cell); });
+    }
+  });
+  /* Prism stones: each prism joins the LARGEST adjacent colour result
+     (union of every adjacent component of that colour, plus any adjacent
+     already-formed group of that colour, plus itself). It melts only with
+     that one colour; if the largest result is under 6 it does not melt. */
+  for (r = 0; r < N; r++) for (c = 0; c < N; c++){
+    if (board[r][c] !== PRISM_VAL) continue;
+    var cand = {}, dirs2 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (var d2 = 0; d2 < 4; d2++){
+      var ar = r + dirs2[d2][0], ac = c + dirs2[d2][1];
+      if (ar < 0 || ar >= N || ac < 0 || ac >= N) continue;
+      var av = board[ar][ac], ak = ar + ',' + ac;
+      if (av && av !== PRISM_VAL){
+        var col = av;
+        if (!cand[col]) cand[col] = { keys: {}, group: -1 };
+        if (groupOf[ak] != null && groups[groupOf[ak]].color === col){ cand[col].group = groupOf[ak]; groups[groupOf[ak]].cells.forEach(function(cell){ cand[col].keys[cell[0] + ',' + cell[1]] = cell; }); }
+        else if (compOf[ak] != null){ comps[compOf[ak]].cells.forEach(function(cell){ cand[col].keys[cell[0] + ',' + cell[1]] = cell; }); }
+      } else if (av === PRISM_VAL && groupOf[ak] != null){
+        var gcol = groups[groupOf[ak]].color;
+        if (!cand[gcol]) cand[gcol] = { keys: {}, group: -1 };
+        cand[gcol].group = groupOf[ak];
+        groups[groupOf[ak]].cells.forEach(function(cell){ cand[gcol].keys[cell[0] + ',' + cell[1]] = cell; });
+      }
+    }
+    var bestCol = 0, bestSize = 0, bestCand = null;
+    for (var colK in cand){ var sz = Object.keys(cand[colK].keys).length + 1; if (sz > bestSize){ bestSize = sz; bestCol = +colK; bestCand = cand[colK]; } }
+    if (bestCand && bestSize >= 6){
+      var gi2 = (bestCand.group >= 0) ? bestCand.group : newGroup(bestCol);
+      for (var kk in bestCand.keys) addToGroup(gi2, bestCand.keys[kk]);
+      addToGroup(gi2, [r, c]);
     }
   }
-  return groups;
+  var out = [];
+  groups.forEach(function(g){
+    if (g.cells.length < 6) return;
+    if (!seeds) out.push(g.cells);
+    else if (g.cells.some(function(cell){ return seeds.some(function(sd){ return sd[0] === cell[0] && sd[1] === cell[1]; }); })) out.push(g.cells);
+  });
+  return out;
 }
 /* Settle after an initial clear/melt: drop the stones, then re-check the
    WHOLE board — a fall can finish a line or form a brand-new Wonder Link,
@@ -1365,7 +1434,7 @@ function findLinkGroups(board, seeds){
    by the caller; Second Chance calls this and pays nothing. */
 function settleWonder(game, meta){
   var track = makeIdGrid(game.board);
-  var out = { clearedCells: [], lines: 0, chains: 0, linePoints: 0, scoreGain: 0, linkStones: 0, linkGroups: 0, falls: [] };
+  var out = { clearedCells: [], lines: 0, chains: 0, linePoints: 0, scoreGain: 0, linkStones: 0, linkGroups: 0, falls: [], meltGroups: [] };
   gravityStep(game, track.ids);
   var guard = 0;
   while (guard++ < 12){
@@ -1384,9 +1453,9 @@ function settleWonder(game, meta){
       out.linePoints += lp;
     }
     groups.forEach(function(g){
-      var melted = 0;
-      g.forEach(function(cell){ if (game.board[cell[0]][cell[1]] !== 0){ game.board[cell[0]][cell[1]] = 0; track.ids[cell[0]][cell[1]] = 0; out.clearedCells.push(cell); melted++; } });
-      if (melted){ out.linkGroups++; out.linkStones += melted; out.linePoints += 3 * melted; out.scoreGain += 2 * melted; }
+      var melted = 0, mCells = [], mColor = linkGroupColor(game.board, g);
+      g.forEach(function(cell){ if (game.board[cell[0]][cell[1]] !== 0){ game.board[cell[0]][cell[1]] = 0; track.ids[cell[0]][cell[1]] = 0; out.clearedCells.push(cell); mCells.push(cell); melted++; } });
+      if (melted){ out.linkGroups++; out.linkStones += melted; out.linePoints += 3 * melted; out.scoreGain += 2 * melted; out.meltGroups.push({ cells: mCells, color: mColor }); }
     });
     gravityStep(game, track.ids);
   }
@@ -1425,19 +1494,19 @@ function place(game, meta, slot, r, c, rng){
     game.lastMove = null;
     if (game.tray.every(function(t){ return t.used; })) dealTray(game, meta, rng);
     afterMove(game);
-    return { ok:true, bomb:true, removed:removed, clearedCells:bombCleared, lines:bst.lines, chains:bst.chains, falls:bst.falls, linkStones:bst.linkStones, linkGroups:bst.linkGroups, scoreGain:bombScore, pointsGain:bombPts };
+    return { ok:true, bomb:true, removed:removed, clearedCells:bombCleared, lines:bst.lines, chains:bst.chains, falls:bst.falls, linkStones:bst.linkStones, linkGroups:bst.linkGroups, meltGroups:bst.meltGroups, scoreGain:bombScore, pointsGain:bombPts };
   }
 
   for (i = 0; i < piece.shape.cells.length; i++){
     rr = r + piece.shape.cells[i][0]; cc = c + piece.shape.cells[i][1];
-    game.board[rr][cc] = piece.color; placedCells.push([rr, cc]);
+    game.board[rr][cc] = isPrismCell(piece, piece.shape.cells[i][0], piece.shape.cells[i][1]) ? PRISM_VAL : piece.color; placedCells.push([rr, cc]);
   }
   var scoreGain = piece.shape.cells.length;
   var pointsGain = 1; /* 1 per piece placed */
   var lines = findLines(game.board);
   var linkGroupsNow = findLinkGroups(game.board, placedCells);
   var clearedCells = [];
-  var falls = [], totalLines = 0, chains = 0, linkStones = 0, linkGroups = 0;
+  var falls = [], totalLines = 0, chains = 0, linkStones = 0, linkGroups = 0, meltGroups = [];
   if (lines.count > 0 || linkGroupsNow.length){
     if (lines.count > 0){
       var lineCells = clearLineCells(game, lines);
@@ -1451,9 +1520,9 @@ function place(game, meta, slot, r, c, rng){
     /* WONDER LINKS: a connected 6+ group of one colour touching the placed
        piece melts away entirely (+3 Wonder, +2 score per stone). */
     linkGroupsNow.forEach(function(g){
-      var melted = 0;
-      g.forEach(function(cell){ if (game.board[cell[0]][cell[1]] !== 0){ game.board[cell[0]][cell[1]] = 0; clearedCells.push(cell); melted++; } });
-      if (melted){ linkGroups++; linkStones += melted; pointsGain += 3 * melted; scoreGain += 2 * melted; }
+      var melted = 0, mCells = [], mColor = linkGroupColor(game.board, g);
+      g.forEach(function(cell){ if (game.board[cell[0]][cell[1]] !== 0){ game.board[cell[0]][cell[1]] = 0; clearedCells.push(cell); mCells.push(cell); melted++; } });
+      if (melted){ linkGroups++; linkStones += melted; pointsGain += 3 * melted; scoreGain += 2 * melted; meltGroups.push({ cells: mCells, color: mColor }); }
     });
     /* The stones above drop down — and a fall can finish a line or form a
        brand-new Wonder Link, which melts too (Wonder's chain). */
@@ -1465,6 +1534,7 @@ function place(game, meta, slot, r, c, rng){
     pointsGain += st.linePoints;
     linkStones += st.linkStones;
     linkGroups += st.linkGroups;
+    meltGroups = meltGroups.concat(st.meltGroups);
     falls = st.falls;
   }
   if (game.boardMode === 'grand') pointsGain *= 2;   /* Grand Board pays double Wonder */
@@ -1475,7 +1545,7 @@ function place(game, meta, slot, r, c, rng){
   if (game.tray.every(function(t){ return t.used; })) dealTray(game, meta, rng);
   afterMove(game);
   return { ok:true, bomb:false, placed:placedCells, clearedCells:clearedCells,
-           lines:totalLines, chains:chains, falls:falls, linkStones:linkStones, linkGroups:linkGroups, scoreGain:scoreGain, pointsGain:pointsGain };
+           lines:totalLines, chains:chains, falls:falls, linkStones:linkStones, linkGroups:linkGroups, meltGroups:meltGroups, scoreGain:scoreGain, pointsGain:pointsGain };
 }
 function useReroll(game, meta, rng){
   rng = rng || Math.random;
@@ -1532,6 +1602,7 @@ function serializeRun(game, ctx){
     board: game.board.map(function(row){ return row.slice(); }),
     tray: game.tray.map(function(t){
       return { used: !!t.used, piece: { color: t.piece.color|0, bomb: !!t.piece.bomb,
+        prismCell: t.piece.prismCell ? [t.piece.prismCell[0]|0, t.piece.prismCell[1]|0] : null,
         shape: { cells: t.piece.shape.cells.map(function(cl){ return [cl[0]|0, cl[1]|0]; }),
                  h: t.piece.shape.h|0, w: t.piece.shape.w|0 } } };
     }),
@@ -1558,7 +1629,7 @@ function deserializeRun(data){
       var row = [];
       for (var c = 0; c < N; c++){
         var v = data.board[r][c]|0;
-        if (v < 0 || v > THEME.palette.length) return null;
+        if (v < 0 || v > PRISM_VAL) return null;
         row.push(v);
       }
       board.push(row);
@@ -1574,7 +1645,10 @@ function deserializeRun(data){
         if (!Array.isArray(cl)) return null;
         cells.push([cl[0]|0, cl[1]|0]);
       }
-      tray.push({ used: !!t.used, piece: { color: t.piece.color|0, bomb: !!t.piece.bomb,
+      var prismCell = null;
+      if (Array.isArray(t.piece.prismCell) && t.piece.prismCell.length === 2)
+        prismCell = [t.piece.prismCell[0]|0, t.piece.prismCell[1]|0];
+      tray.push({ used: !!t.used, piece: { color: t.piece.color|0, bomb: !!t.piece.bomb, prismCell: prismCell,
         shape: { cells: cells, h: t.piece.shape.h|0, w: t.piece.shape.w|0 } } });
     }
     var lm = null;
@@ -1724,7 +1798,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   var fxCanvas = document.createElement('canvas'); fxCanvas.id = 'fxCanvas';
   fxLayer.appendChild(fxCanvas); stageEl.appendChild(fxLayer);
   var fxCtx = fxCanvas.getContext('2d');
-  var fxParts = [], fxRings = [], fxSweeps = [], fxRunning = false;
+  var fxParts = [], fxRings = [], fxSweeps = [], fxRipples = [], fxRunning = false;
   function fxGeom(){
     var lr = fxLayer.getBoundingClientRect(), br = boardEl.getBoundingClientRect();
     var cw = (br.width - 16 - 3 * (boardN() - 1)) / boardN();
@@ -1758,7 +1832,17 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function fxTick(now){
     var dt = Math.min(0.05, fxLast ? (now - fxLast) / 1000 : 0.016); fxLast = now;
     fxCtx.clearRect(0, 0, fxLayer.clientWidth, fxLayer.clientHeight);
-    fx3DrawBg(now); fx3DrawFx(now, fxGeom());
+    fx3DrawBg(now);
+    /* Melt ripples (Tetris Effect-style): soft expanding ring from each
+       Wonder Link melt centroid, ~450ms ease-out fade, colour-matched,
+       drawn UNDER the bursts/rings/particles that follow. */
+    fxRipples = fxRipples.filter(function(rp){ return now - rp.start < rp.dur; });
+    fxRipples.forEach(function(rp){
+      var p = (now - rp.start) / rp.dur, e = 1 - Math.pow(1 - p, 3);
+      fxCtx.save(); fxCtx.globalAlpha = 0.5 * (1 - p); fxCtx.strokeStyle = rp.color; fxCtx.lineWidth = 11 * (1 - p) + 1.5;
+      fxCtx.beginPath(); fxCtx.arc(rp.x, rp.y, 8 + rp.maxR * e, 0, Math.PI * 2); fxCtx.stroke(); fxCtx.restore();
+    });
+    fx3DrawFx(now, fxGeom());
     fxRings = fxRings.filter(function(rg){ return now - rg.start < rg.dur; });
     fxRings.forEach(function(rg){
       var p = (now - rg.start) / rg.dur;
@@ -1780,7 +1864,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       else { fxCtx.beginPath(); fxCtx.arc(0, 0, s * (0.7 + age), 0, Math.PI * 2); fxCtx.fill(); }
       fxCtx.restore();
     });
-    if (fxParts.length || fxRings.length || fxHalftones.length || fxPops.length || fxRainbow) requestAnimationFrame(fxTick);
+    if (fxParts.length || fxRings.length || fxRipples.length || fxHalftones.length || fxPops.length || fxRainbow) requestAnimationFrame(fxTick);
     else { fxRunning = false; fxLast = 0; fxCtx.clearRect(0, 0, fxLayer.clientWidth, fxLayer.clientHeight); }
   }
   function fxFloat(text, x, y, cls){
@@ -1924,6 +2008,13 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (lines >= 2) fxFloat('COMBO \u00d7' + lines + '!', cx, cy - g.cw * 0.4, 'big');
     if (lines >= 3){ fx3RainbowSweep(g); fxFloat('COMBO \u00d7' + lines + '!', cx, cy - g.cw * 1.15, 'mega'); }
   }
+  function wfxMeltRipple(cells, colorVal){
+    if (REDUCED_MOTION || !cells || !cells.length) return;
+    var g = fxGeom(), sx = 0, sy = 0;
+    cells.forEach(function(cell){ var xy = fxCellXY(g, cell[0], cell[1]); sx += xy.x; sy += xy.y; });
+    fxRipples.push({ x: sx / cells.length, y: sy / cells.length, color: (colorVal && THEME.palette[colorVal - 1]) || '#ffffff', maxR: g.bw * 0.62, start: performance.now(), dur: 450 });
+    fxRun();
+  }
   function wfxPlace(placed){
     if (!placed || !placed.length) return;
     var g = fxGeom(), sx = 0, sy = 0;
@@ -1975,7 +2066,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
         }
         if (fx && fx >= 2){ var rg = document.createElement('span'); rg.className = 'ring'; d.appendChild(rg); }
       }
-      else if (v !== 0){ d.classList.add('filled'); d.dataset.col = v; d.style.background = THEME.palette[v - 1]; var gsF = gsFaceBg(v); if (gsF){ d.style.backgroundImage = gsF; d.style.backgroundSize = 'cover'; } }
+      else if (v !== 0){ d.classList.add('filled'); d.dataset.col = v; if (v === PRISM_VAL){ d.classList.add('prism', 'prism-sheen'); } else { d.style.background = THEME.palette[v - 1]; var gsF = gsFaceBg(v); if (gsF){ d.style.backgroundImage = gsF; d.style.backgroundSize = 'cover'; } } }
       if (fallsMap && fallsMap[key] && v !== 0){ d.classList.add('falling'); d.style.transform = 'translateY(calc(' + (-fallsMap[key]) + ' * (100% + 3px)))'; fallEls.push(d); }
       boardEl.appendChild(d);
     }
@@ -2012,10 +2103,11 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var html = '';
     for (var r = 0; r < piece.shape.h; r++) for (var c = 0; c < piece.shape.w; c++){
       var on = piece.shape.cells.some(function(cell){ return cell[0] === r && cell[1] === c; });
+      var prism = on && isPrismCell(piece, r, c);
       var style = 'width:' + cellPx + 'px;height:' + cellPx + 'px;';
-      if (on){ style += 'background:' + (piece.bomb ? THEME.bombColor : THEME.palette[piece.color - 1]) + ';'; if (!piece.bomb){ var gsPF = gsFaceBg(piece.color); if (gsPF) style += 'background-image:' + gsPF + ';background-size:cover;'; } }
-      html += '<div class="pcell ' + (on ? 'on' : 'off') + '" style="' + style + '">' +
-              (piece.bomb && on ? '<span style="font-size:' + (cellPx - 3) + 'px;line-height:1;">💣</span>' : (on ? '<span class="pgl">' + GLYPHS[(piece.color - 1 + GLYPHS.length) % GLYPHS.length] + '</span>' : '')) + '</div>';
+      if (on && !prism){ style += 'background:' + (piece.bomb ? THEME.bombColor : THEME.palette[piece.color - 1]) + ';'; if (!piece.bomb){ var gsPF = gsFaceBg(piece.color); if (gsPF) style += 'background-image:' + gsPF + ';background-size:cover;'; } }
+      html += '<div class="pcell ' + (on ? 'on' : 'off') + (prism ? ' prism prism-sheen' : '') + '" style="' + style + '">' +
+              (piece.bomb && on ? '<span style="font-size:' + (cellPx - 3) + 'px;line-height:1;">💣</span>' : (prism ? '<span class="pgl">' + PRISM_GLYPH + '</span>' : (on ? '<span class="pgl">' + GLYPHS[(piece.color - 1 + GLYPHS.length) % GLYPHS.length] + '</span>' : ''))) + '</div>';
     }
     return html;
   }
@@ -2027,17 +2119,18 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       b.className = 'piece' + (entry.used ? ' used' : '') + (selected === idx ? ' selected' : '');
       b.style.gridTemplateColumns = 'repeat(' + entry.piece.shape.w + ', 17px)';
       b.innerHTML = pieceGridHTML(entry.piece, 17);
-      b.setAttribute('aria-label', entry.piece.bomb ? 'Bomb stone — blasts a 3 by 3 area clear' : 'Piece ' + (idx + 1));
+      b.setAttribute('aria-label', entry.piece.bomb ? 'Bomb stone — blasts a 3 by 3 area clear' : (entry.piece.prismCell ? 'Piece ' + (idx + 1) + ' with a Prism stone — it counts as any colour for a Wonder Link' : 'Piece ' + (idx + 1)));
       b.addEventListener('pointerdown', function(ev){ onPiecePointerDown(ev, idx, b); });
       trayEl.appendChild(b);
     });
     /* Best-in-class special-piece clarity (2026-11-30 audit): a special is
        only "instantly clear" if its first appearance teaches what it does,
        in play, at the moment it lands in the tray — one-shot teach toast.
-       (Wonder Stones' only special is the bomb; there is no golden stone.) */
+       (Wonder Stones' specials are the bomb and the prism; there is no golden stone.) */
     game.tray.forEach(function(entry){
       if (entry.used) return;
       if (entry.piece.bomb) teachShow('bomb', '💣 Bomb stone! Drop it on the board — it blasts a 3×3 area clear.');
+      if (entry.piece.prismCell) teachShow('prism', '\u2756 Prism stone! It counts as ANY colour for a Wonder Link.');
     });
   }
   function fallsMapOf(falls){ var m = {}; (falls || []).forEach(function(f){ m[f.to[0] + ',' + f.to[1]] = f.to[0] - f.from[0]; }); return m; }
@@ -2125,12 +2218,13 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       var fallsMap = fallsMapOf(res.falls);
       var settledBoard = game.board;
       var phaseA = preColors.map(function(row){ return row.slice(); });
-      if (res.placed) res.placed.forEach(function(cell){ if (!flashMap[cell[0] + ',' + cell[1]]) phaseA[cell[0]][cell[1]] = entry.piece.color; });
+      if (res.placed) res.placed.forEach(function(cell){ if (!flashMap[cell[0] + ',' + cell[1]]) phaseA[cell[0]][cell[1]] = settledBoard[cell[0]][cell[1]] || entry.piece.color; });
       game.board = phaseA;
       renderHud(); renderBoard(flashMap, fxLvl); renderTray(); renderShop();
       game.board = settledBoard;
     if (fxLvl >= 2) jewelSparkleBurst();
       wfxOnClear(res, color);
+      (res.meltGroups || []).forEach(function(mg){ wfxMeltRipple(mg.cells, mg.color); });
       popPlacedCells(entry, r, c);
       comboSfx(res);
       maybeSurprise(res);
@@ -2238,7 +2332,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var entry = game.tray[idx];
     if (!entry || entry.used) return;
     if (entry.piece.bomb){ say('The bomb stone is round — no need to spin it.'); return; }
-    entry.piece = { shape: rotateShape(entry.piece.shape), color: entry.piece.color, bomb: false };
+    var spunPrism = entry.piece.prismCell ? [entry.piece.prismCell[1], entry.piece.shape.h - 1 - entry.piece.prismCell[0]] : null;
+    entry.piece = { shape: rotateShape(entry.piece.shape), color: entry.piece.color, bomb: false, prismCell: spunPrism };
     selected = idx;
     teachHide('spin'); teachShow('drag', 'Drag a piece onto the board');
     sfx('spin');
@@ -3412,7 +3507,7 @@ if (typeof module !== 'undefined' && module.exports){
     mulberry32: mulberry32, seedFromString: seedFromString, dateKeyLocal: dateKeyLocal, dailyStreakNext: dailyStreakNext,
     loadSave: loadSave, starsForScore: starsForScore, totalStars: totalStars, STAR_RATIOS: STAR_RATIOS,
     persistSave: persistSave, serializeRun: serializeRun, deserializeRun: deserializeRun,
-    rotateShape: rotateShape, dealTray: dealTray,
+    rotateShape: rotateShape, dealTray: dealTray, findLinkGroups: findLinkGroups, PRISM_VAL: PRISM_VAL, PRISM_GLYPH: PRISM_GLYPH, PRISM_RATE: PRISM_RATE,
     loadProfile: loadProfile, storeProfile: storeProfile, PROFILE_KEY: PROFILE_KEY,
     loadSound: loadSound, storeSound: storeSound, SOUND_KEY: SOUND_KEY, THEME: THEME
   };

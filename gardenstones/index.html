@@ -510,6 +510,12 @@ body{min-height:100dvh}
   </div>
 
   <div id="board" aria-label="Game board"></div>
+  <div id="gardenBorder" aria-label="Your garden border">
+    <div class="gb-title"><span>🌼 Garden Border</span><b id="gbMeta">a quiet frame for your board</b></div>
+    <div id="gbSlots" role="group" aria-label="Border spots"></div>
+    <div id="gbTray" aria-label="Your decoration collection"></div>
+    <p id="gbStatus" aria-live="polite">Decorations you earn while playing can be planted here — one each day, and they grow a little each day you visit.</p>
+  </div>
   <div id="msg" aria-live="polite"></div>
   <div id="teachToast" hidden></div>
 </main>
@@ -539,6 +545,7 @@ body{min-height:100dvh}
     <p><b>The Garden Shop</b> sells real help with Petals: the Extra Moves Charm, Bloom Bombs that clear a whole color, Reroll tokens that reshuffle the board, and Undo tokens that take back your last swap.</p>
     <p><b>Challenge a friend:</b> share your score and they play the <i>exact same board</i> you started from. The 🗓️ <b>Daily</b> board is one seeded garden per day, the same for everyone — finish it whenever you visit to grow your streak — it never resets, and a missed day costs nothing.</p>
     <p><b>After 6 PM</b> your garden slips into dusk — the light warms and the fireflies come out.</p>
+    <p>🌼 <b>Your Garden Border:</b> playing earns little decorations — clear a level for a bloom, meet the daily goal for a golden leaf, reach a ×4 cascade for a pebble. Each day you can plant one in the border under the board, and it grows a stage each new day you visit. No rush and nothing ever wilts — it simply waits, growing whenever you come back.</p>
   </div>
 
   <div class="panel" id="shopPanel" hidden>
@@ -2424,6 +2431,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var m = findMatches(round.board);
     if (m.count === 0){ finishResolution(); return; }
     chain++;
+    if (chain === 4 && typeof window !== 'undefined' && window.GardenBorder) window.GardenBorder.earn('pebble');
     var golden = rngForRun() < RARE_BLOOM_CHANCE;
     var set = {};
     m.cells.forEach(function(cell){ set[cell[0] + ',' + cell[1]] = true; });
@@ -2846,7 +2854,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     setTimeout(function(){ boardEl.classList.remove('rebuilding'); }, 720);
   }
   function showGameOver(){
+    if (typeof window !== 'undefined' && window.GardenBorder) window.GardenBorder.earn('sprout');
     if (runMode === 'normal' && round.score >= lvlTarget(save.lvl || 1)){
+      if (typeof window !== 'undefined' && window.GardenBorder) window.GardenBorder.earn('bloom');
       var beaten = save.lvl || 1;
       save.lvl = beaten + 1; persist(); sfx('levelcomplete');
       crumbleBoard(function(){
@@ -2874,7 +2884,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function showGameOverCard(){
 
     persist();
-    if (runMode === 'daily') recordDaily();
+    if (runMode === 'daily'){ recordDaily(); if (typeof window !== 'undefined' && window.GardenBorder) window.GardenBorder.earn('leaf'); }
     sfx('end');
     var li = levelInfo(meta.lifetime);
     var verdict = '';
@@ -3299,6 +3309,182 @@ body.large-text #gardenDailyLine{font-size:17px !important;}
   function apply(){ document.body.classList.toggle('large-text', on()); if(btn) btn.textContent = on() ? '🔠 Larger text: On' : '🔠 Larger text: Off'; }
   if(btn) btn.addEventListener('click', function(){ try{ localStorage.setItem(KEY, on()?'0':'1'); }catch(e){} apply(); });
   apply();
+})();
+</script>
+
+<style id="gb-style">
+#gardenBorder{max-width:440px;margin:8px auto 2px;padding:10px 12px;background:var(--panel);border-radius:16px;border:1px solid rgba(244,185,66,.35);}
+#gardenBorder .gb-title{font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;display:flex;justify-content:space-between;gap:8px;}
+#gardenBorder .gb-title b{color:var(--accent);text-transform:none;letter-spacing:0;text-align:right;}
+#gbSlots{display:flex;gap:4px;margin-top:8px;}
+.gb-slot{flex:1 1 0;min-width:0;min-height:48px;border-radius:12px;border:2px dashed rgba(160,170,140,.45);background:rgba(255,255,255,.05);display:flex;align-items:center;justify-content:center;font-size:22px;cursor:pointer;padding:2px;color:var(--ink);}
+.gb-slot.filled{border-style:solid;border-color:rgba(244,185,66,.4);cursor:default;}
+.gb-slot.armed{border-color:var(--accent);background:rgba(244,185,66,.12);}
+.gb-slot .gb-ic{display:inline-block;line-height:1;transition:opacity .6s ease;}
+.gb-slot[data-stage="1"] .gb-ic{transform:scale(.62);opacity:.85;}
+.gb-slot[data-stage="2"] .gb-ic{transform:scale(.88);}
+.gb-slot[data-stage="3"] .gb-ic{transform:scale(1.12);}
+.gb-slot.mature .gb-ic{filter:drop-shadow(0 0 5px rgba(244,185,66,.75));}
+.gb-slot.grew .gb-ic{animation:gbFade 1.2s ease both;}
+@keyframes gbFade{from{opacity:.15;}to{opacity:1;}}
+@media (prefers-reduced-motion: reduce){ .gb-slot.grew .gb-ic{animation:none;} .gb-slot .gb-ic{transition:none;} }
+#gbTray{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;min-height:6px;}
+.gb-chip{min-height:44px;padding:6px 12px;border-radius:999px;border:2px solid rgba(244,185,66,.45);background:rgba(255,255,255,.06);color:var(--ink);font-size:15px;cursor:pointer;}
+.gb-chip[aria-pressed="true"]{border-color:var(--accent);background:rgba(244,185,66,.2);font-weight:700;}
+.gb-chip:disabled{opacity:.55;cursor:default;}
+.gb-empty{font-size:13.5px;color:var(--muted);align-self:center;}
+#gbStatus{font-size:14px;color:var(--ink);margin:8px 0 0;line-height:1.45;}
+@media (max-width:380px){ .gb-slot{font-size:19px;min-height:46px;} }
+</style>
+<script id="gb-script">
+/* ===== Garden Border (Wave 2) — plant today, grows tomorrow.
+   Decorations are earned only from play events that already exist; one may be
+   planted per calendar day; each planted piece grows ONE stage on the next
+   calendar day the game is opened (never per missed day). Nothing wilts,
+   nothing is lost, no timers, no cost. Additive key: gardenstones.border.v1 */
+(function(){
+  'use strict';
+  var KEY = 'gardenstones.border.v1';
+  var SLOTS = 10;
+  var ITEMS = {
+    bloom:     { name:'Bloom',        stages:['🌱','🌷','🌸'], earn:'Clear a level' },
+    leaf:      { name:'Golden Leaf',  stages:['🍃','🍂','🍁'], earn:'Meet the daily goal' },
+    pebble:    { name:'Pebble',       stages:['⚪','🪨','🪨'], earn:'Reach a ×4 cascade' },
+    sprout:    { name:'Sprout',       stages:['🌱','🌿','🪴'], earn:'Finish a round' },
+    lantern:   { name:'Lantern',      stages:['🕯️','🏮','🏮'], earn:'Plant on 3 different days' },
+    birdhouse: { name:'Birdhouse',    stages:['🪺','🐦','🏡'], earn:'Plant on 7 different days' }
+  };
+  function todayKey(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  function blank(){ return { placed:[], collection:[], lastPlacedDay:'', tendedDays:[] }; }
+  function load(){
+    try{ var d = JSON.parse(localStorage.getItem(KEY)||'null'); if (d && Array.isArray(d.placed) && Array.isArray(d.collection)) return { placed:d.placed, collection:d.collection, lastPlacedDay:d.lastPlacedDay||'', tendedDays:Array.isArray(d.tendedDays)?d.tendedDays:[] }; }catch(e){}
+    return blank();
+  }
+  function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
+  var state = load();
+  var selected = null;
+  var grewToday = false;
+
+  /* --- growth on open: one stage per open-day after the planting day --- */
+  (function growOnOpen(){
+    var t = todayKey(), changed = false;
+    state.placed.forEach(function(p){
+      if (p.growthStage < 3 && p.plantedDay !== t && p.lastGrowthDay !== t){ p.growthStage++; p.lastGrowthDay = t; changed = true; }
+    });
+    if (changed){ grewToday = true; save(); }
+  })();
+
+  /* --- daily goal via the existing Today's-plays ring (3 rounds) --- */
+  function checkPlayGoal(){
+    try{
+      var d = JSON.parse(localStorage.getItem('gardenstones.fbkit.v1')||'{}');
+      if (d && d.day === todayKey() && (d.plays||0) >= 3) earn('leaf', true);
+    }catch(e){}
+  }
+
+  function earn(id, silent){
+    if (!ITEMS[id]) return false;
+    if (state.collection.indexOf(id) !== -1) return false;
+    state.collection.push(id); save(); render();
+    if (!silent) setStatus('You earned a ' + ITEMS[id].name + ' ' + ITEMS[id].stages[2] + ' for your border — plant it from the tray under the board whenever you like.');
+    return true;
+  }
+  function milestoneEarns(){
+    if (state.tendedDays.length >= 3 && state.collection.indexOf('lantern') === -1 && !state.placed.some(function(p){return p.item==='lantern';})){
+      if (earn('lantern', true)) setStatus('🏮 A Lantern joins your collection — thank you for tending your border on 3 different days.');
+    }
+    if (state.tendedDays.length >= 7 && state.collection.indexOf('birdhouse') === -1 && !state.placed.some(function(p){return p.item==='birdhouse';})){
+      if (earn('birdhouse', true)) setStatus('🐦 A Birdhouse joins your collection — 7 days of gentle tending. Plant it whenever you like.');
+    }
+  }
+
+  function setStatus(t){ var el = document.getElementById('gbStatus'); if (el) el.textContent = t; }
+  function placedAt(slot){ for (var i=0;i<state.placed.length;i++) if (state.placed[i].slot===slot) return state.placed[i]; return null; }
+  function canPlaceToday(){ return state.lastPlacedDay !== todayKey(); }
+
+  function render(){
+    var slotsEl = document.getElementById('gbSlots'); if (!slotsEl) return;
+    var trayEl = document.getElementById('gbTray');
+    var metaEl = document.getElementById('gbMeta');
+    slotsEl.innerHTML = '';
+    for (var s=0; s<SLOTS; s++){
+      (function(slot){
+        var p = placedAt(slot);
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'gb-slot' + (p ? ' filled' : '') + (p && p.growthStage>=3 ? ' mature' : '');
+        if (p){
+          b.dataset.stage = String(p.growthStage);
+          if (grewToday && p.lastGrowthDay === todayKey() && p.plantedDay !== todayKey()) b.classList.add('grew');
+          b.setAttribute('aria-label', ITEMS[p.item].name + ', growth stage ' + p.growthStage + ' of 3');
+          b.innerHTML = '<span class="gb-ic">' + ITEMS[p.item].stages[p.growthStage-1] + '</span>';
+        } else {
+          b.setAttribute('aria-label', 'Empty border spot');
+          b.textContent = '·';
+          if (selected && canPlaceToday()) b.classList.add('armed');
+        }
+        b.addEventListener('click', function(){ onSlot(slot); });
+        slotsEl.appendChild(b);
+      })(s);
+    }
+    if (metaEl) metaEl.textContent = state.placed.length ? state.placed.length + (state.placed.length===1 ? ' decoration' : ' decorations') + ' in your border' : 'a quiet frame for your board';
+    if (trayEl){
+      trayEl.innerHTML = '';
+      if (!state.collection.length){
+        var hint = document.createElement('span'); hint.className = 'gb-empty';
+        hint.textContent = state.placed.length ? 'Your collection is planted — more decorations are earned as you play.' : 'Your collection is empty for now — decorations are earned as you play.';
+        trayEl.appendChild(hint);
+      } else {
+        state.collection.forEach(function(id){
+          var c = document.createElement('button');
+          c.type = 'button'; c.className = 'gb-chip';
+          c.setAttribute('aria-pressed', selected===id ? 'true' : 'false');
+          c.textContent = ITEMS[id].stages[2] + ' ' + ITEMS[id].name;
+          if (!canPlaceToday()) c.disabled = true;
+          c.addEventListener('click', function(){
+            selected = (selected===id) ? null : id;
+            render();
+            if (selected) setStatus('You picked the ' + ITEMS[id].name + '. Now tap an empty spot in the border to plant it.');
+          });
+          trayEl.appendChild(c);
+        });
+      }
+    }
+  }
+
+  function refreshStatus(){
+    if (grewToday){ setStatus('Your border kept growing while you were away 🌼'); return; }
+    if (!canPlaceToday()){ setStatus("Today's decoration is planted — it will grow tomorrow. 🌼"); return; }
+    if (state.collection.length) setStatus('You have a decoration ready — tap it above, then tap an empty border spot to plant today\u2019s one.');
+  }
+
+  function onSlot(slot){
+    var p = placedAt(slot);
+    if (p){
+      setStatus(ITEMS[p.item].name + ' — growth stage ' + p.growthStage + ' of 3. It grows a stage on the next day you visit.');
+      return;
+    }
+    if (!canPlaceToday()){ setStatus("Today's decoration is planted — it will grow tomorrow. 🌼"); return; }
+    if (!selected){ setStatus('Pick a decoration from your collection first, then tap an empty spot to plant it.'); return; }
+    var t = todayKey();
+    state.placed.push({ item:selected, slot:slot, plantedDay:t, growthStage:1, lastGrowthDay:t });
+    state.collection.splice(state.collection.indexOf(selected), 1);
+    state.lastPlacedDay = t;
+    if (state.tendedDays.indexOf(t) === -1) state.tendedDays.push(t);
+    var plantedName = ITEMS[selected].name;
+    selected = null;
+    save(); render();
+    setStatus("Today's decoration is planted — it will grow tomorrow. 🌼");
+    milestoneEarns(); render();
+  }
+
+  window.GardenBorder = { earn:earn, state:function(){ return state; }, ITEMS:ITEMS };
+
+  function init(){
+    render(); refreshStatus(); checkPlayGoal();
+    var hero = document.getElementById('startBtn');
+    if (hero) hero.addEventListener('click', function(){ setTimeout(checkPlayGoal, 350); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
 </script>
 </body>

@@ -765,6 +765,7 @@ var SFX = {
   hurt:   function(){ tone(760, 240, 0.13, 'square', 0.16); tone(320, 70, 0.34, 'sawtooth', 0.22, 0.03); },
   shield: function(){ tone(700, 240, 0.2, 'square', 0.2); noiseBurst(0.1, 0.15); },
   taunt:  function(){ tone(130, 95, 0.13, 'square', 0.2); tone(115, 85, 0.15, 'square', 0.2, 0.17); },
+  tauntChime: function(){ tone(1318, 1318, 0.12, 'sine', 0.11); tone(1760, 1760, 0.18, 'sine', 0.09, 0.09); },   /* TAUNT-WINDOW CUE: one soft pleasant chime when Bruno's taunt window opens */
   throwB: function(){ tone(220, 160, 0.08, 'square', 0.07); },
   clear:  function(){ var n = [523, 659, 784, 1046]; for (var i = 0; i < n.length; i++) tone(n[i], n[i], 0.16, 'square', 0.16, i * 0.11); },
   over:   function(){ var n = [392, 330, 262, 196]; for (var i = 0; i < n.length; i++) tone(n[i], n[i], 0.2, 'triangle', 0.18, i * 0.15); },
@@ -1043,6 +1044,18 @@ function flash(text, color){
 }
 function msg(text){ $('msg').textContent = text || ''; }
 function popup(x, y, text, color){ popups.push({ x:x, y:y, text:text, color:color || '#ffd166', t:0 }); }
+var dawnBannerShown = false;   /* DAWN REWARD: toast fires once per run, at loop-5 start */
+function showDawnBanner(){
+  var el = $('teachToast');
+  if (el){
+    el.textContent = '🌅 DAWN BREAKS — Loop 5. The sky lightens for those who climb.';
+    el.hidden = false;
+    clearTimeout(showDawnBanner._t);
+    showDawnBanner._t = setTimeout(function(){ if (typeof teachKey === 'undefined' || !teachKey) el.hidden = true; }, 3600);
+  } else {
+    flash('🌅 DAWN BREAKS — Loop 5. The sky lightens for those who climb.', '#ffd166');
+  }
+}
 function burst(x, y, n, colors, spd){
   for (var i = 0; i < n; i++){
     var a = Math.random() * Math.PI * 2, v = (0.3 + Math.random() * 0.7) * (spd || 160);
@@ -1121,7 +1134,7 @@ function girderIndexOf(g){
 
 function startRun(daily){
   dailyMode = !!daily;
-  score = 0; lives = 3; cycle = 1; stageIdx = 0; runClears = 0; lastWindAt = -1;
+  score = 0; lives = 3; cycle = 1; stageIdx = 0; runClears = 0; lastWindAt = -1; dawnBannerShown = false;
   rng = dailyMode ? mulberry32(dailySeed()) : Math.random;
   if (dailyMode) S.daily.last = dayStr();
   loadStage(0);
@@ -1148,6 +1161,7 @@ function loadStage(idx){
     lastWindAt = runClears; lives++;
     setTimeout(function(){ if (state === 'playing' || state === 'ready'){ popup(player.x, player.y - 80, '+1 LIFE — Second Wind', '#37d67a'); SFX.oneUp(); } }, 400);
   }
+  if (cycle >= 5 && !dawnBannerShown){ dawnBannerShown = true; showDawnBanner(); }
   $('levelRow').innerHTML = '<b>' + stage.def.sub + ' — ' + stage.def.name + '</b> · Loop ' + cycle + (dailyMode ? ' · ☀️ Daily Climb' : '');
   hudDirty = true;
 }
@@ -1761,6 +1775,7 @@ function update(dt){
       tauntT = 15 + rng() * 9;
       brunoTaunt = 1.6;
       SFX.taunt();
+      SFX.tauntChime();   /* TAUNT-WINDOW CUE: chime exactly at taunt start; the NOW! cue + golden glow in drawBruno are keyed to brunoTaunt > 0, so they vanish when the taunt ends */
     }
   }
   brunoThrow = Math.max(0, brunoThrow - dt);
@@ -1794,11 +1809,17 @@ var PALETTES = [
   { sky:['#2b1b4d', '#7a2d5a', '#e2603f', '#ffb347'], orb:'#ffd98a', orbY:392, orbR:34, far:'#3a2358', mid:'#2a1745', star:0 },
   { sky:['#1d1440', '#4b2560', '#a03a5e', '#ff8c5a'], orb:'#ffbe78', orbY:446, orbR:30, far:'#2c1a4a', mid:'#201236', star:0.35 },
   { sky:['#0d1030', '#232155', '#4a3a6e', '#8a5a7a'], orb:'#f5eeda', orbY:104, orbR:24, far:'#181238', mid:'#120c2a', star:0.7 },
-  { sky:['#070a24', '#141a44', '#2c2a5e', '#4a4478'], orb:'#eef2ff', orbY:88, orbR:21, far:'#0f0c26', mid:'#0a0820', star:1 }
+  { sky:['#070a24', '#141a44', '#2c2a5e', '#4a4478'], orb:'#eef2ff', orbY:88, orbR:21, far:'#0f0c26', mid:'#0a0820', star:1 },
+  /* DAWN REWARD (loop 5+ only, selected explicitly in palette() — never by the
+     progression index): pale gold at the top warming to a soft rose-gold
+     horizon, low rising sun, no stars. Only sky/far/mid/orb change; Sal,
+     Bruno, barrels and girders keep their own colours untouched. */
+  { sky:['#f6d9a3', '#f0b98a', '#e88f6d', '#d96a5e'], orb:'#fff0b8', orbY:398, orbR:32, far:'#7a5258', mid:'#54383f', star:0, dawn:true }
 ];
 function palette(){
+  if (cycle >= 5) return PALETTES[4];   /* DAWN REWARD: loop 5+ */
   var idx = (cycle - 1) * 3 + stageIdx;
-  return PALETTES[Math.min(idx, PALETTES.length - 1)];
+  return PALETTES[Math.min(idx, 3)];
 }
 var skyCache = {};
 function skyLayers(idx, pal){
@@ -1875,8 +1896,8 @@ function drawSky(pal){
   ctx.globalAlpha = 0.5; ctx.fillStyle = og; ctx.fillRect(790 - pal.orbR * 3.2, pal.orbY - pal.orbR * 3.2, pal.orbR * 6.4, pal.orbR * 6.4);
   ctx.globalAlpha = 1; ctx.fillStyle = pal.orb;
   ctx.beginPath(); ctx.arc(790, pal.orbY, pal.orbR, 0, Math.PI * 2); ctx.fill();
-  var idx = (cycle - 1) * 3 + stageIdx;
-  var layers = skyLayers(Math.min(idx, 3), pal);
+  var idx = cycle >= 5 ? 4 : (cycle - 1) * 3 + stageIdx;   /* DAWN REWARD: dawn gets its own skyline-layer cache slot (4) */
+  var layers = skyLayers(Math.min(idx, 4), pal);
   var drift = REDUCED ? 0 : Math.sin(ambientT * 0.11) * 5;
   ctx.drawImage(layers.far, drift - 5, 0);
   /* clouds drift between the skyline layers */
@@ -2126,6 +2147,14 @@ function drawBruno(){
   ctx.translate(bx + lift * 0.18, by + bob - lift);
   ctx.scale(BRUNO_W_S, BRUNO_H_S);
   if (!REDUCED) ctx.rotate(Math.sin(ambientT * 1.6) * 0.018);
+  /* TAUNT-WINDOW CUE: subtle golden outline/glow for the taunt's duration only */
+  if (taunt){
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,209,102,.85)'; ctx.lineWidth = 2.5;
+    ctx.shadowColor = 'rgba(255,209,102,.9)'; ctx.shadowBlur = 14;
+    ctx.beginPath(); ctx.ellipse(0, -62, 52, 68, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
   if (beat && !REDUCED){
     var sq = Math.abs(Math.sin(ambientT * 9));
     ctx.scale(1 + sq * 0.03, 1 - sq * 0.035);
@@ -2263,6 +2292,24 @@ function drawBruno(){
     ellipse(wx - 13, wy - 5, 3.6, 3); ellipse(wx - 15, wy + 2, 3.6, 3); ellipse(wx - 12, wy + 9, 3.6, 3);
   }
   if (taunt) bubble(bx + 118, by - 240, 'OO-OO-AAH!');
+  /* TAUNT-WINDOW CUE: floating golden NOW! pill above Bruno — drawn only while
+     brunoTaunt > 0, so it appears at taunt start and disappears at taunt end */
+  if (taunt){
+    ctx.save();
+    var cueY = by - 258 + (REDUCED ? 0 : Math.sin(ambientT * 6) * 3);
+    ctx.font = '900 17px system-ui, sans-serif';
+    var cueW = ctx.measureText('NOW! ▲').width + 22;
+    ctx.fillStyle = '#ffd166';
+    ctx.shadowColor = 'rgba(255,209,102,.8)'; ctx.shadowBlur = 12;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(bx - cueW / 2, cueY - 15, cueW, 30, 10); else ctx.rect(bx - cueW / 2, cueY - 15, cueW, 30);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#26203a';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('NOW! ▲', bx, cueY + 1);
+    ctx.restore();
+  }
   if (roar && state === 'playing') bubble(bx + 124, by - 246, 'ROAR!!');
 }
 function drawBarrelAt(x, y, s){
@@ -2706,6 +2753,8 @@ window.AA = {
   get daily(){ return S.daily; },
   get paused(){ return paused; },
   get dailyMode(){ return dailyMode; },
+  get brunoTaunt(){ return brunoTaunt; },
+  get palette(){ return palette(); },
   get fullUnlocked(){ return fullUnlocked(); },
   advanceStage: advanceStage,
   start: startRun,

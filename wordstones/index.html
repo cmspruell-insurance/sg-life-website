@@ -119,6 +119,20 @@
   .gate-card p{margin:10px 0;font-size:16.5px;}
   .gate-start{display:block;width:100%;background:var(--accent);color:var(--on-accent);border:none;border-radius:999px;padding:17px;font-size:20px;font-weight:800;cursor:pointer;font-family:inherit;margin-top:14px;min-height:60px;}
   .gate-start:active{transform:scale(.98);}
+  /* level map strip + star ratings (additive, honour only) */
+  #levelMapWrap{margin:14px 0 4px;text-align:left;}
+  #levelMapStrip{display:flex;gap:7px;overflow-x:auto;padding:6px 2px 8px;-webkit-overflow-scrolling:touch;}
+  .lm-node{flex:none;width:52px;background:var(--board);border:2px solid rgba(255,255,255,.10);border-radius:12px;padding:7px 2px 5px;text-align:center;}
+  .lm-node .lm-num{display:block;font-size:16px;font-weight:800;line-height:1.1;}
+  .lm-node .lm-stars{display:block;font-size:10px;line-height:1.3;color:var(--accent);min-height:14px;letter-spacing:1px;}
+  .lm-node.current{border-color:var(--accent);box-shadow:0 0 0 2px rgba(244,185,66,.25);}
+  .lm-node.future{opacity:.42;}
+  #levelMapSummary{font-size:13.5px;font-weight:700;color:var(--accent);text-align:center;}
+  .star-rating{font-size:36px;line-height:1.15;letter-spacing:5px;margin:4px 0 2px!important;}
+  .ws-star{display:inline-block;color:var(--accent);animation:starPop .45s cubic-bezier(.2,.9,.25,1.35) both;text-shadow:0 2px 8px rgba(244,185,66,.45);}
+  .ws-star.empty{color:var(--muted);opacity:.4;animation:none;text-shadow:none;}
+  @keyframes starPop{0%{transform:scale(0) rotate(-24deg);opacity:0}70%{transform:scale(1.35) rotate(6deg);opacity:1}100%{transform:scale(1) rotate(0);opacity:1}}
+  @media (prefers-reduced-motion: reduce){.ws-star{animation:none;}}
 </style>
 <style>
 /* ===== GRAPHICS STANDARD 2026-11-30 — presentation only =====
@@ -335,6 +349,7 @@ body{min-height:100dvh}
   <p><b>Bingo:</b> use all 7 rack tiles in one play for a <b>+35</b> bonus.</p>
   <p><b>Buttons:</b> ↩ <b>Recall</b> picks your tiles back up (free). 🔀 <b>Shuffle</b> stirs your rack (free). 🔁 <b>Swap</b> trades tiles with the bag — it costs one of your plays. 💡 <b>Hint</b> spends a Hint Stone and finds a real word you can play right now.</p>
   <p><b>Levels:</b> each board is a level. Reach the target score within <b>12 plays</b> (14 with Extra Plays) to clear it — the board crumbles and the next one rises with a new starter word and a higher target. Miss the target and you simply retry the level.</p>
+  <p><b>Stars:</b> boards earn up to <b>★★★</b> by score — ★ for clearing, ★★ at 1.4× the target, ★★★ at 1.9× the target — and your best stars for each level are kept.</p>
   <p><b>📅 Daily Board:</b> one seeded board a day — same starter word and tiles for everyone. Clear it to grow your streak. Miss a day and your first miss is forgiven free; a Streak Shield covers the next one.</p>
   <p><b>Runes:</b> clearing a board pays <b>20 Runes + 1 per 5 points</b> scored (Daily Board: <b>40 + 1 per 5</b>). Hard Boards pay double. Your bank <b>never resets</b>, and your Circle Level keeps rising.</p>
   <p><b>Your record:</b> <span id="statsLine">0 boards played · 0 cleared</span></p>
@@ -456,6 +471,10 @@ body{min-height:100dvh}
   <div class="gate-card">
     <h2>🔤 Word<span>Stones</span></h2>
     <p id="gateLine">Build words on the big stone board. Free to play.</p>
+    <div id="levelMapWrap" aria-label="Level map">
+      <div id="levelMapStrip"></div>
+      <div id="levelMapSummary">★ 0 total</div>
+    </div>
     <button type="button" class="gate-start" id="startBtn">▶ Start playing</button>
     <button type="button" class="mbtn" id="gateShelfBtn" style="margin-top:10px;">🏆 Best Words Shelf</button>
   </div>
@@ -898,6 +917,55 @@ function clearPayout(st){
   return runes;
 }
 
+/* ---------------- star ratings (honour only, additive key) ---------------- */
+var STARS_KEY = 'wordstones.stars.v1';
+function starsForScore(score, target){
+  if (!target || !(score >= target)) return 0;
+  if (score >= Math.round(1.9 * target)) return 3;
+  if (score >= Math.round(1.4 * target)) return 2;
+  return 1;
+}
+function starsString(n){
+  var s = '';
+  for (var i = 0; i < (n|0); i++) s += '★';
+  return s;
+}
+function loadStarsMap(){
+  var out = {};
+  try {
+    if (typeof localStorage === 'undefined') return out;
+    var raw = localStorage.getItem(STARS_KEY);
+    if (!raw) return out;
+    var data = JSON.parse(raw);
+    if (!data || typeof data !== 'object') return out;
+    Object.keys(data).forEach(function(k){
+      var lvl = parseInt(k, 10), v = data[k]|0;
+      if (lvl >= 1 && v >= 1 && v <= 3) out[lvl] = v;
+    });
+  } catch(e){}
+  return out;
+}
+function saveStarsMap(map){
+  try { if (typeof localStorage !== 'undefined') localStorage.setItem(STARS_KEY, JSON.stringify(map)); } catch(e){}
+}
+function totalStars(map){
+  var m = map || loadStarsMap(), t = 0;
+  Object.keys(m).forEach(function(k){ t += m[k]|0; });
+  return t;
+}
+function recordStars(level, score, target){
+  var earned = starsForScore(score, target);
+  var map = loadStarsMap();
+  var prev = (level >= 1 && map[level]) ? map[level]|0 : 0;
+  if (!earned || !(level >= 1)) return { earned: earned, best: prev, total: totalStars(map), wrote: false };
+  if (earned > prev){
+    map[level] = earned;
+    saveStarsMap(map);
+    return { earned: earned, best: earned, total: totalStars(map), wrote: true };
+  }
+  return { earned: earned, best: prev, total: totalStars(map), wrote: false };
+}
+
 /* ---------------- save ---------------- */
 function newSave(){
   return { meta: newMeta(), lvl: { n:1, solves:0 }, stats: { played:0, won:0 },
@@ -1210,6 +1278,7 @@ if (typeof module !== 'undefined' && module.exports){
     isWord: isWord, setDictionary: setDictionary,
     newMeta: newMeta, SHOP: SHOP, buyUpgrade: buyUpgrade, awardRunes: awardRunes,
     levelCum: levelCum, levelInfo: levelInfo, playsFor: playsFor, targetFor: targetFor, clearPayout: clearPayout,
+    STARS_KEY: STARS_KEY, starsForScore: starsForScore, starsString: starsString, loadStarsMap: loadStarsMap, saveStarsMap: saveStarsMap, totalStars: totalStars, recordStars: recordStars,
     newSave: newSave, loadSave: loadSave, settleStreak: settleStreak, applyDailyClear: applyDailyClear,
     newBoard: newBoard, evaluatePlay: evaluatePlay, findHintPlay: findHintPlay,
     dateKeyLocal: dateKeyLocal, todayKey: todayKey, addDaysKey: addDaysKey, keyDiffDays: keyDiffDays, hashStr: hashStr
@@ -1456,8 +1525,31 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       playBtn.textContent = 'PLAY';
     }
   }
+  function renderLevelMap(){
+    var strip = $('levelMapStrip');
+    if (!strip) return;
+    var map = loadStarsMap();
+    var summary = $('levelMapSummary');
+    if (summary) summary.textContent = '★ ' + totalStars(map) + ' total';
+    var cur = Math.max(1, save.boardLevel|0);
+    var maxNode = cur + 3;
+    strip.innerHTML = '';
+    for (var lvl = 1; lvl <= maxNode; lvl++){
+      var node = document.createElement('div');
+      var best = map[lvl]|0;
+      node.className = 'lm-node' + (lvl === cur ? ' current' : '') + (lvl > cur ? ' future' : '') + (best ? ' cleared' : '');
+      node.setAttribute('aria-label', 'Level ' + lvl + (best ? ', best ' + best + ' stars' : '') + (lvl === cur ? ', current level' : ''));
+      var num = document.createElement('span'); num.className = 'lm-num'; num.textContent = lvl;
+      var stars = document.createElement('span'); stars.className = 'lm-stars'; stars.textContent = best ? starsString(best) : '';
+      node.appendChild(num); node.appendChild(stars);
+      strip.appendChild(node);
+    }
+    var gate = $('startGate');
+    var curEl = strip.children[cur - 1];
+    if (curEl && gate && !gate.hidden && strip.scrollTo) { try { strip.scrollLeft = Math.max(0, curEl.offsetLeft - strip.clientWidth / 2 + curEl.clientWidth / 2); } catch(e){} }
+  }
   function renderAll(popCell){
-    renderHud(); renderGoal(); renderBoard(popCell); renderRack(); livePreview();
+    renderHud(); renderGoal(); renderBoard(popCell); renderRack(); livePreview(); renderLevelMap();
     $('statsLine').textContent = save.stats.played + ' boards played · ' + save.stats.won + ' cleared';
   }
 
@@ -1632,6 +1724,11 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       if (won) save.stats.won++;
       recordFinishedGame(st);
     }
+    if (won && st.mode === 'levels'){
+      var starRec = recordStars(st.level, st.score, targetFor(st));
+      st._earnedStars = starRec.earned;
+      st._bestStars = starRec.best;
+    }
     var payout = 0;
     if (won && !st.paidOut && !st.freeReplay){
       st.paidOut = true;
@@ -1661,7 +1758,19 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var card = $('overlayCard');
     var tgt = targetFor(st);
     if (won){
+      var starHtml = '';
+      if (st.mode === 'levels' && st._earnedStars){
+        var earned = st._earnedStars|0, best = Math.max(earned, st._bestStars|0);
+        starHtml = '<p class="star-rating" role="img" aria-label="Earned ' + earned + ' of 3 stars">';
+        for (var si = 1; si <= 3; si++){
+          starHtml += si <= earned
+            ? '<span class="ws-star" style="animation-delay:' + ((si - 1) * 0.18) + 's">★</span>'
+            : '<span class="ws-star empty">☆</span>';
+        }
+        starHtml += '</p><p>Level ' + st.level + ' — best: <b>' + starsString(best) + '</b></p>';
+      }
       card.innerHTML = '<h2>' + (st.mode === 'daily' ? '📅 Daily Board cleared!' : '🎉 Board cleared!') + '</h2>' +
+        starHtml +
         '<p>You scored <b>' + st.score + '</b> of ' + tgt + ' in ' + st.playsMade + ' plays.</p>' +
         (payout ? '<p><b>+' + payout + ' Runes</b> banked — your bank never resets.</p>' : '<p>Free replay — no Runes this time, just the fun.</p>') +
         (st.mode === 'daily'
@@ -2086,7 +2195,12 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     loadRecords: loadRecords,
     wordCardText: wordCardText,
     renderShelf: renderShelf,
-    renderWordCard: renderWordCard
+    renderWordCard: renderWordCard,
+    renderLevelMap: renderLevelMap,
+    starsForScore: starsForScore,
+    recordStars: recordStars,
+    loadStarsMap: loadStarsMap,
+    totalStars: totalStars
   };
 }
 </script>

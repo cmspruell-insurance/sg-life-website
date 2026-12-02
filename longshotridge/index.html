@@ -200,8 +200,18 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
     <button id="btnStory" type="button" style="width:100%;margin-top:12px">📖 Story Mode — The Long Way Home</button>
     <p style="font-size:.85rem;opacity:.85;margin-top:6px">A six-chapter WWII campaign: you're Pvt. Tommy Reed, a lone rifleman behind the lines in Normandy. Hit only the men the briefing names — medics, surrendering men and civilians are no-shoot. They shoot back.</p>
     <button id="btnMovie" type="button" style="width:100%;margin-top:8px">🎬 Watch the story</button>
+    <button id="btnLogbook" type="button" style="width:100%;margin-top:8px">📖 The Marksman's Logbook</button>
+    <p style="font-size:.85rem;opacity:.85;margin-top:6px">Your stamped service record: grouping, best distance and shots for every cleared chapter, plus earned badges. Saved on this device only.</p>
     <button id="btnMatch" type="button" style="width:100%;margin-top:8px">🎯 Start Range Match (scored rounds)</button>
     <button class="primary" id="btnModesClose" type="button" style="margin-top:12px">Close</button>
+  </div>
+</div>
+<div class="modal" id="logbookModal" hidden>
+  <div class="card" style="background:#e9dec3;color:#2b2416;border:2px solid #8a7648;box-shadow:inset 0 0 0 4px rgba(138,118,72,.25);text-align:left">
+    <h2 style="text-align:center;letter-spacing:.08em">📖 THE MARKSMAN'S LOGBOOK</h2>
+    <p style="text-align:center;font-size:.82rem;letter-spacing:.14em;opacity:.8">SERVICE RECORD · PVT. T. REED · NORMANDY 1944</p>
+    <div id="logbookBody" style="margin:12px 0"></div>
+    <button class="primary" id="btnLogbookClose" type="button" style="width:100%">Close</button>
   </div>
 </div>
 <div class="modal" id="howModal" hidden>
@@ -1136,7 +1146,7 @@ function fire(now){
   for(var i=0;i<10;i++) addParticle({x:cx,y:cy,vx:(Math.random()-0.5)*3,vy:-Math.random()*2-0.5,life:0.5,c:'#d8c9a0',r:2+Math.random()*3});
   for(var f=0;f<6;f++) addParticle({x:W/2+(Math.random()-0.5)*30,y:H-4,vx:(Math.random()-0.5)*2,vy:-Math.random()*3-1,life:0.25,c:'#ffb347',r:2+Math.random()*2}); /* muzzle flash */
   impacts.push({x:wx,y:wy,life:IMPACT_LIFE_S,label:hit?hit.type:'miss'}); if(impacts.length>20) impacts.shift();
-  if(!hit){ var brokeStreak=combo; combo=0;
+  if(!hit){ if(storyActive && shots===1) storyLog.firstShotHit=false; var brokeStreak=combo; combo=0;
     if(nearT && nearNorm<=1.8){ if(storyActive && nearT.type==='bad') nearT.duck=1.4; else if(nearT.type!=='bad' && nearT.type!=='civ') nearT.wob=1; } /* near miss: story men duck, plates wobble */
     if(nearT && nearT.general && !nearT.exposed && nearNorm<=1.2){ Snd.clang(700,0.25); popup('CLANG — he is behind the staff car. Wait for him to step out.', cx, cy-58, '#ffd166', 19); }
     if(nearNorm<=1.8){ Snd.whoosh(); var dir=Math.abs(nearDx)>=Math.abs(nearDy) ? (nearDx<0?'LEFT':'RIGHT') : (nearDy<0?'HIGH':'LOW'); popup('MISS \u2014 '+dir+' \u00b7 CLOSE!',cx,cy-30,'#ffd166',20); }
@@ -1146,7 +1156,8 @@ function fire(now){
   if(hit.type==='bad'||hit.type==='civ'||hit.type==='dummy'){
     /* ===== HIT-ZONE RESOLUTION: the game SHOWS where the shot landed ===== */
     var phW=hit.r*1.05*(hit.duck>0?0.76:1);
-    zoneFx.push({x:hit.x*W, y:hit.y*H, ix:wx, iy:wy, zone:hitZone, ph:phW, tr:hit.r*devicePixelRatio, color:hitZone==='head'?'#ffd166':hitZone==='legs'?'#ffb347':'#7CFC98', life:0.8}); /* ring flash ON the figure at the hit zone + dot at the exact impact point (wx,wy are world coords) */
+    zoneFx.push({x:hit.x*W, y:hit.y*H, ix:wx, iy:wy, zone:hitZone, ph:phW, tr:hit.r*devicePixelRatio, color:hitZone==='head'?'#ffd166':hitZone==='legs'?'#ffb347':'#7CFC98', life:0.8});
+    if(storyActive && hit.type==='bad'){ storyLog.zones.push(hitZone); storyLog.hits++; if((hit.dist||0)>storyLog.bestDist) storyLog.bestDist=hit.dist||0; if(shots===1) storyLog.firstShotHit=true; } /* ring flash ON the figure at the hit zone + dot at the exact impact point (wx,wy are world coords) */
     for(var zp=0;zp<10;zp++) addParticle({x:hitIx,y:cy,vx:(Math.random()-0.5)*5,vy:(Math.random()-0.5)*5,life:0.45,c:hitZone==='head'?'#ffd166':'#e8dcc0',r:1.6+Math.random()*2}); /* impact burst at the exact screen impact point */
     Snd.yelp(hitZone); /* his voice reacts - cut short (head), a grunt (chest), a cry + stumble (legs) */
     if(hit.type==='dummy'){ practiceDummyHit(hit, hitZone, hitSx, hitSy); return; }
@@ -1206,6 +1217,79 @@ function fire(now){
 function toggleZoom(){ Snd.zoomSnd(); var zs=curRifle().zooms; var ix=zs.indexOf(zoom); zoom=zs[(ix+1)%zs.length]; if(ix<0) zoom=zs[0]; document.getElementById('zoomLbl').textContent = zoom<=2 ? 'Scene view — Z / wheel opens the scope lens' : 'Scope lens '+zoom+'× ('+curRifle().name+') — Z / wheel to change'; }
 function setPause(p){ if(state!=='play') return; paused=p; if(paused) popup('PAUSED',W/2,H/2,'#fff',36); }
 
+
+/* ===== UPGRADE A: ENVIRONMENTAL WIND TELLS (visual only) =====
+   While the scope lens is open, fine dust/leaf flecks drift ACROSS the lens:
+   direction = sign of effWind(), speed + streak length scale with |effWind|.
+   Grass tufts at the bottom edge of the lens bend/sway with the wind.
+   Ballistics, wind values, steadiness and drop are NOT touched here.
+   Cheap: <=36 tiny canvas streaks, no shadowBlur. Reduced motion: no
+   drifting particles, tufts drawn static (fixed bend, no time sway). */
+var windTellParts=[], windTellLastT=0;
+function windTellReduced(){ try{ return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }catch(e){ return false; } }
+function windTellActive(){ return !!(typeof lensAmt!=='undefined' && lensAmt>0.01 && typeof state!=='undefined' && state==='play' && !(typeof curMode!=='undefined' && curMode()==='satellite' && !storyActive)); }
+function drawWindTells(cx,cy,R,t){
+  if(!windTellActive()){ windTellParts.length=0; return; }
+  var ew=(typeof effWind==='function')?effWind():wind, aw=Math.abs(ew), dir=ew<0?-1:1, dpr=(window.devicePixelRatio||1);
+  var reduced=windTellReduced();
+  ctx.save(); ctx.beginPath(); ctx.arc(cx,cy,R,0,7); ctx.clip();
+  if(!reduced){
+    var dt=windTellLastT?Math.min(0.05,Math.max(0,t-windTellLastT)):0.016; windTellLastT=t;
+    var speed=(14+aw*22)*dpr; /* px/s across the lens */
+    if(windTellParts.length<36 && aw>0) windTellParts.push({x:cx-dir*R*(0.7+Math.random()*0.3), y:cy+(Math.random()-0.5)*R*1.5, ph:Math.random()*7, s:0.7+Math.random()*0.6});
+    ctx.strokeStyle=curMode()==='warzone'?'rgba(255,233,184,0.5)':'rgba(255,251,232,0.45)'; ctx.lineWidth=Math.max(1,1.1*dpr);
+    for(var i=windTellParts.length-1;i>=0;i--){ var m=windTellParts[i]; m.x+=dir*speed*m.s*dt; m.y+=Math.sin(t*1.7+m.ph)*4*dpr*dt;
+      if((dir>0&&m.x>cx+R)||(dir<0&&m.x<cx-R)||m.y<cy-R||m.y>cy+R){ windTellParts.splice(i,1); continue; }
+      var streak=(3+aw*2.2)*m.s*dpr; ctx.globalAlpha=0.16+0.10*Math.sin(t*2+m.ph)*0.5+0.05;
+      ctx.beginPath(); ctx.moveTo(m.x-dir*streak,m.y); ctx.lineTo(m.x,m.y); ctx.stroke(); }
+    ctx.globalAlpha=1;
+  } else { windTellParts.length=0; windTellLastT=t; }
+  /* grass tufts at the bottom edge of the lens view */
+  var bend=reduced ? (dir*aw/9)*R*0.07 : (dir*aw/9)*R*0.09;
+  var tuftXs=[-0.58,-0.08,0.48];
+  ctx.strokeStyle='rgba(52,74,32,.85)'; ctx.lineCap='round';
+  for(var ti=0;ti<tuftXs.length;ti++){ var bx=cx+tuftXs[ti]*R, by=cy+R*0.96, bh=R*(0.10+ti*0.015);
+    for(var b=0;b<5;b++){ var off=(b-2)*R*0.016, sway=reduced?0:Math.sin(t*(1.2+aw*0.45)+ti*1.7+b)*R*0.008*(0.4+aw/9);
+      ctx.lineWidth=Math.max(1,1.4*dpr); ctx.beginPath(); ctx.moveTo(bx+off,by); ctx.quadraticCurveTo(bx+off+bend*0.4,by-bh*0.6,bx+off+bend+sway,by-bh); ctx.stroke(); } }
+  ctx.restore();
+}
+window.__windTells={parts:windTellParts, active:windTellActive, reduced:windTellReduced, draw:drawWindTells};
+/* ===== UPGRADE B: THE MARKSMAN'S LOGBOOK =====
+   Additive key only: longshotridge.logbook.v1. Written ONLY on chapter
+   completion (storyComplete). CHOICE: a FAILED chapter writes NO entry. */
+var LOGBOOK_KEY='longshotridge.logbook.v1';
+function logbookZoneScore(zone){ return zone==='head'?100:zone==='chest'?75:zone==='legs'?40:0; }
+function logbookMeanScore(zones){ if(!zones||!zones.length) return 0; var s=0; for(var i=0;i<zones.length;i++) s+=logbookZoneScore(zones[i]); return Math.round(s/zones.length); }
+function logbookLoad(){ try{ var v=JSON.parse(localStorage.getItem(LOGBOOK_KEY)); if(v&&typeof v==='object'){ if(!v.chapters)v.chapters={}; if(!v.badges)v.badges={}; if(!v.firstShotHits)v.firstShotHits={}; return v; } }catch(e){} return {v:1,chapters:{},badges:{},firstShotHits:{}}; }
+function logbookSave(d){ try{ localStorage.setItem(LOGBOOK_KEY, JSON.stringify(d)); }catch(e){} }
+/* Pure badge math (unit-testable): entry={zones,firstShotHit}; returns badge ids earned overall. */
+function logbookEvaluateBadges(chapters, firstShotHits){
+  var out={}; var chKeys=Object.keys(chapters||{});
+  for(var i=0;i<chKeys.length;i++){ var z=(chapters[chKeys[i]]&&chapters[chKeys[i]].zones)||[]; var c=0; for(var j=0;j<z.length;j++) if(logbookZoneScore(z[j])>=75) c++; if(c>=5) out.steadyGrouping=true; }
+  if(Object.keys(firstShotHits||{}).filter(function(k){return firstShotHits[k];}).length>=3) out.coldBore=true;
+  return out;
+}
+var storyLog={zones:[],hits:0,bestDist:0,firstShotHit:false};
+function logbookRecordChapter(chIdx, stats){
+  var d=logbookLoad(); var title=(typeof STORY_CHAPTERS!=='undefined'&&STORY_CHAPTERS[chIdx])?STORY_CHAPTERS[chIdx].title:('Chapter '+(chIdx+1));
+  var entry={chapter:chIdx, title:title, grouping:logbookMeanScore(stats.zones), zones:(stats.zones||[]).slice(), bestDist:stats.bestDist||0, shots:stats.shots|0, hits:stats.hits|0, firstShotHit:!!stats.firstShotHit, date:new Date().toISOString()};
+  d.chapters[chIdx]=entry; /* append on first clear, refresh on replay */
+  if(entry.firstShotHit) d.firstShotHits[chIdx]=true;
+  var earned=logbookEvaluateBadges(d.chapters, d.firstShotHits);
+  Object.keys(earned).forEach(function(k){ if(!d.badges[k]) d.badges[k]={earned:true, date:entry.date}; });
+  logbookSave(d); return d;
+}
+function renderLogbook(){
+  var el=document.getElementById('logbookBody'); if(!el) return; var d=logbookLoad(); var keys=Object.keys(d.chapters).sort(function(a,b){return a-b;});
+  if(!keys.length){ el.innerHTML='<p style="font-size:.92rem">No chapters recorded yet. Clear a Story chapter and its record is stamped in here — grouping, best distance, shots fired and hit.</p>'; }
+  else { el.innerHTML=keys.map(function(k){ var e=d.chapters[k]; return '<div style="border-top:1px dashed #8a7648;padding:8px 0"><b>'+e.title+'</b><br><span style="font-size:.9rem">Grouping: <b>'+e.grouping+'</b> / 100 · Best distance hit: <b>'+e.bestDist+'m</b> · Shots: <b>'+e.shots+'</b> fired / <b>'+e.hits+'</b> hit</span></div>'; }).join(''); }
+  var stamps='';
+  if(d.badges.steadyGrouping) stamps+='<span style="display:inline-block;transform:rotate(-6deg);border:3px double #7a2d12;color:#7a2d12;font-weight:800;letter-spacing:.08em;padding:6px 10px;margin:6px 6px 0 0;border-radius:6px">★ STEADY GROUPING</span>';
+  if(d.badges.coldBore) stamps+='<span style="display:inline-block;transform:rotate(5deg);border:3px double #274472;color:#274472;font-weight:800;letter-spacing:.08em;padding:6px 10px;margin:6px 6px 0 0;border-radius:6px">★ COLD BORE</span>';
+  el.innerHTML+='<div style="margin-top:10px"><b style="letter-spacing:.1em">BADGES</b><br>'+(stamps||'<span style="font-size:.9rem;opacity:.8">None yet — Steady Grouping: 5 chest-or-better shots in one chapter. Cold Bore: a first-shot hit in 3 different chapters.</span>')+'</div>';
+}
+function openLogbook(){ renderLogbook(); var m=document.getElementById('logbookModal'); if(m) m.hidden=false; var mm=document.getElementById('modesModal'); if(mm) mm.hidden=true; }
+window.__logbook={KEY:LOGBOOK_KEY, load:logbookLoad, save:logbookSave, record:logbookRecordChapter, zoneScore:logbookZoneScore, meanScore:logbookMeanScore, evaluateBadges:logbookEvaluateBadges, render:renderLogbook};
 function drawSatellite(now){
   var t=now/1000; satDrift=Math.sin(t*0.05)*8;
   ctx.fillStyle='#20291f'; ctx.fillRect(0,0,W,H);
@@ -1431,6 +1515,7 @@ function draw(now){
     if(owned('windReader')){ var driftDots=wind*(2.5); ctx.fillStyle='#e33'; ctx.beginPath(); ctx.arc(rx - driftDots*R*0.09/3, ry-14,4,0,7); ctx.fill(); ctx.font='12px sans-serif'; ctx.textAlign='center'; ctx.fillText('drift',rx - driftDots*R*0.09/3, ry-22); }
     ctx.fillStyle='#111'; ctx.beginPath(); ctx.arc(rx,ry,2.5,0,7); ctx.fill();
     ctx.restore();
+    drawWindTells(cx,cy,R,t);
     drawRifleSilhouette(cx,cy,R);
     if(mode==='night'){ ctx.fillStyle='rgba(140,255,160,.75)'; ctx.font='bold '+(11*devicePixelRatio)+'px monospace'; ctx.textAlign='left'; ctx.fillText('FLARE-LIT · ×1.25', cx-R*0.92, cy-R*0.82); }
     if(mode==='warzone' && gustActive>0){ ctx.fillStyle='#7a2d12'; ctx.font='bold '+(13*devicePixelRatio)+'px sans-serif'; ctx.textAlign='center'; ctx.fillText('💨 SQUALL!', cx, cy-R*0.8); }
@@ -1975,6 +2060,7 @@ function startStoryChapter(i){
   save=loadSave(); exitPractice(); Snd.init();
   var ch=STORY_CHAPTERS[i];
   storyActive=true; storyChapter=i; storyDown=0; storyEnded=false; storyBonusMarks=0;
+  storyLog={zones:[],hits:0,bestDist:0,firstShotHit:false};
   zoom=2; scCur=1; lensAmt=0; /* every chapter opens on the ridge in the scene view - zoom in when you need the lens */
   shooterShowT=performance.now()/1000; /* the shooter frame opens the chapter too */
   teach=false; teachActive=false;
@@ -2015,6 +2101,7 @@ function storyComplete(){
   var gold=(first&&ch.gold)?ch.gold:0;
   save.meta.bank+=marks; save.meta.lifetime+=marks; if(gold) save.meta.gold=(save.meta.gold|0)+gold;
   persist();
+  logbookRecordChapter(storyChapter, {zones:storyLog.zones, bestDist:storyLog.bestDist, shots:shots, hits:storyLog.hits, firstShotHit:storyLog.firstShotHit}); /* LOGBOOK: success only — storyFail() writes no entry */
   state='over'; storyActive=false; hideStoryUI();
   document.getElementById('storyEndTitle').textContent='✅ '+ch.title+' — Cleared';
   document.getElementById('storyEndText').textContent=ch.outro;
@@ -2048,6 +2135,8 @@ function storyFail(reason){
 if (!SG_FULL){ var bs=document.getElementById('btnStory'); if (bs) bs.textContent += ' — 🔒 Full Game'; }
 if (SG_FULL){ var fn2=document.getElementById('freeNote'); if (fn2) fn2.hidden=true; }
 document.getElementById('btnStory').addEventListener('click',openStory);
+document.getElementById('btnLogbook').addEventListener('click',openLogbook);
+document.getElementById('btnLogbookClose').addEventListener('click',function(){ document.getElementById('logbookModal').hidden=true; document.getElementById('modesModal').hidden=false; });
 document.getElementById('btnStoryClose').addEventListener('click',function(){ document.getElementById('storyModal').hidden=true; document.getElementById('startModal').hidden=false; });
 document.getElementById('btnStoryBack').addEventListener('click',function(){ document.getElementById('storyBriefModal').hidden=true; renderStoryList(); document.getElementById('storyModal').hidden=false; });
 document.getElementById('btnStoryBegin').addEventListener('click',function(){ if(storyPending>=0) startStoryChapter(storyPending); });

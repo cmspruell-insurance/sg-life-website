@@ -287,7 +287,7 @@ body{min-height:100dvh}
     <p class="example">⭐ <b>Worked example:</b> eat a glowing power pellet, then chase the blue Gloomie before it flashes back — blue Gloomies are worth 200, then 400, 800, 1600 in a row!</p>
     <p>😱 <b>Daring bonus:</b> slip past a hunting Gloomie within about a tile — without touching it — for +25. Each Gloomie only pays out once every few seconds, so keep moving!</p>
     <p>🔥 <b>Frenzy mode</b> (⭐ part of the Full Game unlock — everything else in Maze Muncher is free): one endless maze that swaps every 90 seconds while the speed keeps rising — chase your own Frenzy best. Watch <b>Ditto</b>: he flips between chasing you and chasing your mirror image, and pulses just before he switches.</p>
-    <p>🍓 A <b>prize</b> pops up mid-maze after 70, 120 and 170 munches — grab it fast for bonus points. It grows with your level: Star Berries early on, then a 💎 Gem, 👑 Crown, 🏆 Trophy and 🌟 Star Crown worth up to 5,000. Every point you score is also <b>Munch</b> in your bank, and your bank <b>never resets</b>.</p>
+    <p>🍓 A <b>prize</b> slips in through a side tunnel after 70, 120 and 170 munches and wanders the maze — catch it before it slips out the other tunnel for bonus points. It grows with your level: Star Berries early on, then a 💎 Gem, 👑 Crown, 🏆 Trophy and 🌟 Star Crown worth up to 5,000. Every point you score is also <b>Munch</b> in your bank, and your bank <b>never resets</b>.</p>
     <p>☀️ <b>Daily Maze:</b> one seeded maze per day — the same maze and bonus fruit target for everyone. Grab the day's bonus fruit (or clear the maze) to finish it and grow your streak; one missed day is always forgiven, and the streak never takes anything away.</p>
     <p>🌀 <b>Maze Weeks:</b> one rotating rule every week, the same for everyone — 🍓 <b>Fruit Week</b> doubles prize values, ⚡ <b>Speed Week</b> makes the Gloomies 10% faster but pays +25% on every point, and 🌟 <b>Glow Week</b> lights the maze neon and stretches every power-up by 2 seconds. Clear any level while a flag is live to earn its badge forever — see the 🌀 Weeks panel.</p>
     <p>🎁 <b>Power-ups</b> appear on the same tile every so often — grab one before it fades: ❄ <b>Freeze</b> holds every Gloomy perfectly still for 3.5 seconds (your fright time waits, too — frozen seconds never eat it), ⚡ <b>Speed</b> makes you 30% faster for 6 seconds, 🛡 <b>Shield</b> sends the next Gloomy that touches you home as eyes instead of costing a life, 💣 <b>Bomb</b> sends every Gloomy within 4 tiles home for +200 each, and ✖2 <b>Double</b> doubles every point you score for 10 seconds. Power-ups are free in-game events — never bought, never sold.</p>
@@ -1563,6 +1563,85 @@ function eatAt(tx, ty){
     state = 'levelclear'; clearTimer = 1.2; awardWeekBadge(); if (window.SFX){ if (SFX.ambientOff) SFX.ambientOff(); if (SFX.levelClear) SFX.levelClear(); else SFX.jingle(); } flashMsg(pb ? '⭐ PERFECT LEVEL!' : 'LEVEL CLEAR!');
   }
 }
+/* ---------- WANDERING BONUS PRIZE (borrowed from Ms. Pac-Man, 1982) ----------
+   In the original Pac-Man the level prize sits static in the centre; in
+   Ms. Pac-Man the fruit ENTERS the maze from a side tunnel, wanders the
+   corridors, and LEAVES through the opposite tunnel if not collected.
+   Here the prize spawns at a tunnel mouth on row 9 (the maze's real warp
+   row — walkable() and advance() already wrap it), travels with simple
+   ghost-like tile-centre decisions (never reverses unless dead-ended,
+   mostly greedy toward the far tunnel with a dash of random wandering),
+   and despawns on reaching the opposite tunnel mouth — or when its
+   ~14s window runs out — with a soft sparkle fade and no penalty.
+   It does not eat dots, ghosts ignore it, and it cannot be eaten by
+   ghosts. Power-ups keep spawning static on the prize tile as before.
+   The Daily Maze bonus uses this same spawnBerry() path, so it wanders
+   too; its seeded spawn timing (dailyMazeSpec bonusAt) is unchanged and
+   its breadcrumb trail overlay re-aims at the moving fruit. */
+var BERRY_WANDER_T = 14; /* seconds on the maze before it gets away */
+function berryWanderSpeed(){
+  /* ~0.55x the player's own speed (without the player's temporary
+     power-up / fright boosts, so the prize pace stays steady) */
+  var s = 7.4 + (level - 1) * 0.3 + (gameMode === 'frenzy' ? frenzyRamp * 0.9 : 0);
+  if (owned('speedBoots')) s *= 1.08;
+  return s * 0.55;
+}
+/* BFS distance field TO the exit tunnel mouth over player-walkable
+   tiles (tunnel row wraps, as in mazeReachable). Built once per spawn;
+   descending it can never orbit a loop the way straight-line greedy
+   can, so the prize reliably traverses the maze and leaves — its
+   random detours just make the route a wander instead of a beeline. */
+function berryDistField(exitX){
+  var dist = {}, q = [[exitX, 9]];
+  dist[exitX + ',9'] = 0;
+  while (q.length){
+    var cur = q.shift(), x = cur[0], y = cur[1], cd = dist[x + ',' + y];
+    for (var i = 0; i < DIR_LIST.length; i++){
+      var nx = x + DIR_LIST[i].x, ny = y + DIR_LIST[i].y;
+      if (nx < 0 || nx >= MW) continue; /* no tunnel wrap: the prize must
+        cross the maze interior, never shortcut through its entry tunnel */
+      var k = nx + ',' + ny;
+      if (dist[k] === undefined && walkable(nx, ny, false)){ dist[k] = cd + 1; q.push([nx, ny]); }
+    }
+  }
+  return dist;
+}
+function berryDecide(b, tx, ty){
+  /* exit reached: the far tunnel mouth tile on row 9 */
+  if (ty === 9 && ((b.exitX === 0 && tx <= 0) || (b.exitX === MW - 1 && tx >= MW - 1))){
+    b.gone = true; b.halted = true; return;
+  }
+  /* advance() can call the decide callback twice at the same centre in
+     one frame (on arrival, then again before moving off) — a decision
+     is sticky for its tile, so the second call can never undo the turn
+     the first one just made. */
+  var dkey = tx + ',' + ty;
+  if (b.decideKey === dkey) return;
+  b.decideKey = dkey;
+  var opts = [];
+  for (var i = 0; i < DIR_LIST.length; i++){
+    var d = DIR_LIST[i];
+    if (d.x === -b.dir.x && d.y === -b.dir.y) continue; /* never reverse… */
+    if (tx + d.x < 0 || tx + d.x >= MW) continue; /* …and never leave the
+       maze sideways: the only way out is the exit tile check above */
+    if (walkable(tx + d.x, ty + d.y, false)) opts.push(d);
+  }
+  if (!opts.length){ b.dir = { x: -b.dir.x, y: -b.dir.y }; return; } /* …unless dead end */
+  var pick = null;
+  if (Math.random() < 0.22){
+    pick = opts[Math.floor(Math.random() * opts.length)]; /* wander a little */
+  } else {
+    var bestD = Infinity;
+    for (var j = 0; j < opts.length; j++){
+      var nx = tx + opts[j].x, ny = ty + opts[j].y;
+      var dd = b.dist && b.dist[nx + ',' + ny] !== undefined ? b.dist[nx + ',' + ny]
+        : (nx - b.exitX) * (nx - b.exitX) + (ny - 9) * (ny - 9);
+      if (dd < bestD){ bestD = dd; pick = opts[j]; }
+    }
+    if (!pick) pick = opts[0];
+  }
+  b.dir = { x: pick.x, y: pick.y };
+}
 function spawnBerry(){
   var lv = gameMode === 'frenzy' ? frenzySwap + 1 : level;
   var basePrize = prizeForLevel(lv);
@@ -1570,7 +1649,14 @@ function spawnBerry(){
      only — dots and every other score stay base), so the popup, the
      collected points and the score funnel all see the one doubled value. */
   var prize = { name: basePrize.name, icon: basePrize.icon, color: basePrize.color, points: weekPrizePoints(basePrize.points, weekFlagId()), grand: basePrize.grand };
-  berry = { x: BERRY_TILE.x + 0.5, y: BERRY_TILE.y + 0.5, t: 9.5, prize: prize };
+  /* Ms. Pac-Man wandering prize: enter from a random side tunnel on
+     row 9, exit through the opposite one. */
+  var fromLeft = Math.random() < 0.5;
+  berry = { x: (fromLeft ? 0 : MW - 1) + 0.5, y: 9.5, t: BERRY_WANDER_T, prize: prize,
+    wandering: true, moving: true, age: 0, gone: false, halted: false, decided: -1, decideKey: '',
+    dir: fromLeft ? { x: 1, y: 0 } : { x: -1, y: 0 }, exitX: fromLeft ? MW - 1 : 0,
+    dist: berryDistField(fromLeft ? MW - 1 : 0),
+    speed: berryWanderSpeed() };
   if (window.SFX && SFX.spawn) SFX.spawn();
   if (prize.grand) popup(berry.x, berry.y - 0.6, prize.icon + ' ' + prize.name.toUpperCase() + '! +' + prize.points, prize.color);
   else popup(berry.x, berry.y - 0.6, fruitForLevel(lv).name.toUpperCase() + '!', fruitForLevel(lv).color);
@@ -1733,13 +1819,40 @@ function update(dt){
   eatAt(pt.tx, pt.ty);
   magnetEat();
 
-  /* berry */
+  /* berry — the wandering prize. This block lives in the playing branch
+     (after the readyTimer return), so pause / dying / level-clear / ready
+     grace all hold it exactly like everything else. While the ❄ Freeze
+     effect holds the maze, the prize holds too: no movement and its
+     getaway clock does not run down (same rule as the fright timer). */
   if (berry){
-    berry.t -= dt;
-    if (Math.random() < dt * 4) spawnParticles(berry.x, berry.y, berry.prize ? berry.prize.color : '#ff5d8f', 1, 1.1); /* prize sparkle trail */
-    if (berry.t <= 0) berry = null;
-    else {
-      if (owned('berryMagnet')){
+    if (fx.freeze <= 0){
+      berry.t -= dt;
+      berry.age = (berry.age || 0) + dt;
+      if (berry.wandering){
+        berry.speed = berryWanderSpeed();
+        /* exit-mouth check, run BEFORE and AFTER the move: standing on
+           the exit tunnel tile counts as out. It must run before too —
+           advance()'s tunnel wrap (x > MW - 0.6) fires just short of the
+           right mouth's centre, so a centre-only check can be skipped
+           over by the wrap in the same step. */
+        if (Math.floor(berry.y) === 9 &&
+            ((berry.exitX === 0 && berry.x < 1) || (berry.exitX === MW - 1 && berry.x > MW - 1))) berry.gone = true;
+        if (!berry.gone) advance(berry, dt, berryDecide, false);
+        if (!berry.gone && Math.floor(berry.y) === 9 &&
+            ((berry.exitX === 0 && berry.x < 1) || (berry.exitX === MW - 1 && berry.x > MW - 1))) berry.gone = true;
+        if (berry.gone){ /* reached the far tunnel — it got away, cheerfully */
+          spawnParticles(berry.x, berry.y, berry.prize ? berry.prize.color : '#ff5d8f', 12, 2.2);
+          berry = null;
+        }
+      }
+    }
+    if (berry && Math.random() < dt * 4) spawnParticles(berry.x, berry.y, berry.prize ? berry.prize.color : '#ff5d8f', 1, 1.1); /* prize sparkle trail */
+    if (berry && berry.t <= 0){ /* window ran out mid-maze: soft sparkle despawn, no penalty */
+      spawnParticles(berry.x, berry.y, berry.prize ? berry.prize.color : '#ff5d8f', 12, 2.2);
+      berry = null;
+    }
+    else if (berry) {
+      if (!berry.wandering && owned('berryMagnet')){
         var bx = Math.floor(berry.x), by = Math.floor(berry.y);
         var dx = player.x - berry.x, dy = player.y - berry.y;
         var stepB = 0.85 * dt;
@@ -2060,6 +2173,13 @@ function draw(){
   ctx.globalAlpha = 1;
   /* berry — a little star berry, code-drawn, now with glow + floor shadow */
   if (berry){
+    ctx.save();
+    /* wandering prize fades in at the tunnel mouth and sparkles out in
+       its last fraction of a second on the maze */
+    var bFade = 1;
+    if (berry.age !== undefined && berry.age < 0.4) bFade = Math.min(bFade, Math.max(0, berry.age / 0.4));
+    if (berry.t < 0.6) bFade = Math.min(bFade, Math.max(0, berry.t / 0.6));
+    if (bFade < 1) ctx.globalAlpha = bFade;
     var bx = berry.x * T, by = berry.y * T + Math.sin(now * 4) * 2;
     var fruitCol = fruitForLevel(gameMode === 'frenzy' ? frenzySwap + 1 : level).color;
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
@@ -2071,7 +2191,7 @@ function draw(){
     ctx.globalAlpha = 0.55 * (1 - bpulse);
     ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(bx, by, 8 + bpulse * 9, 0, 6.283); ctx.stroke();
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = bFade;
     if (berry.prize && berry.prize.grand){
       /* grand prizes (levels 6+) draw as their trophy icon, big and glowing */
       ctx.drawImage(haloSprite(berry.prize.color), bx - 24, by - 24, 48, 48);
@@ -2094,6 +2214,7 @@ function draw(){
     ctx.strokeStyle = '#37d67a'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(bx, by - 7); ctx.quadraticCurveTo(bx + 3, by - 11, bx + 6, by - 10); ctx.stroke();
     }
+    ctx.restore();
   }
   /* power-up — a glowing icon on the prize tile: pulse ring, dark disc,
      the icon itself, and a claim-timer arc that drains over its 9s */
@@ -3159,7 +3280,7 @@ if(!cv||!stage) return;
 var ov=document.createElement('canvas'); ov.id='ba-maze-canvas'; ov.setAttribute('aria-hidden','true'); stage.appendChild(ov);
 var ox=ov.getContext('2d');
 var T=24, IW=456, IH=504;
-var spawnAt=0, lastBerry=null, lastT=-1, dots=[], pathTiles=0;
+var spawnAt=0, lastBerry=null, lastT=-1, dots=[], pathTiles=0, lastBx=-1, lastBy=-1;
 function walkable(x,y){
   try{
     if(y<0||y>=21) return false;
@@ -3199,7 +3320,11 @@ function frame(){
   var b=null; try{ b=window.berry; }catch(e){}
   if(b && (!lastBerry || b.t>lastT+0.01)){ spawnAt=performance.now(); computeDots();
     try{ var s=JSON.parse(localStorage.getItem(KEY)||'{}'); s.trailsSeen=(s.trailsSeen||0)+1; localStorage.setItem(KEY,JSON.stringify(s)); }catch(e){} }
-  if(!b) spawnAt=0;
+  /* wandering prize: the fruit now moves (Ms. Pac-Man style), so re-aim
+     the breadcrumb trail whenever the fruit changes tile */
+  if(b){ var cbx=Math.floor(b.x), cby=Math.floor(b.y);
+    if(spawnAt && (cbx!==lastBx || cby!==lastBy)){ lastBx=cbx; lastBy=cby; spawnAt=performance.now(); computeDots(); } }
+  if(!b){ spawnAt=0; lastBx=-1; lastBy=-1; }
   lastBerry=b; lastT=b?b.t:-1;
   var r=cv.getBoundingClientRect(), sr=stage.getBoundingClientRect();
   var w=Math.max(1,Math.round(r.width)), h=Math.max(1,Math.round(r.height));

@@ -53,6 +53,9 @@
   .overlay-card p{color:var(--muted);margin-bottom:8px;}
   .overlay-card p b{color:var(--ink);}
   .lvl-grid{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0;}
+  .restore-strip{display:block;width:100%;max-width:480px;height:72px;margin:6px auto 2px;border:1px solid var(--line);border-radius:10px;background:#101736;}
+  .restore-cap{text-align:center;font-size:13px;color:var(--muted);margin:0 0 8px;}
+  .restore-cap b{color:var(--ink);}
   .tally{margin:10px auto;text-align:left;max-width:300px;font-size:16px;}
   .tally div{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed var(--line);}
   .tally div:last-child{border-bottom:none;font-weight:800;color:var(--accent);}
@@ -672,6 +675,117 @@ function hasAllShards(){ return totalShards() >= 36; }
 function worldShardsComplete(w){
   for (var i = w * 4; i < w * 4 + 4; i++) if (((save.progress.shards[i]|0)) !== 7) return false;
   return true;
+}
+/* ---------- WORLD RESTORATION (Ideas Wave 2) ----------
+   Presentation only: progress is derived PURELY from save.progress.shards
+   (the existing shard bitmasks). No new save fields, no new localStorage
+   keys, no currency, no gating changes. Places adapt the village / bridge /
+   grove restoration types to this game's real worlds:
+   Meadow -> Dawn Village, Crystal Cavern -> Crystal Bridge,
+   Starlight Summit -> Starlight Grove. */
+var RESTORE_PLACES = [
+  { name:'Dawn Village', kind:'village' },
+  { name:'Crystal Bridge', kind:'bridge' },
+  { name:'Starlight Grove', kind:'grove' }
+];
+function worldShardCount(w){
+  var n = 0; if (!save.progress || !save.progress.shards) return 0;
+  for (var i = w * 4; i < w * 4 + 4 && i < LEVELS.length; i++) n += shardCountOf(save.progress.shards[i]|0);
+  return n;
+}
+function worldShardTotal(w){
+  var n = 0;
+  for (var i = w * 4; i < w * 4 + 4 && i < LEVELS.length; i++) n += (LEVELS[i].shards || []).length;
+  return n;
+}
+/* Stage thresholds, interpolated across the world's real total (12 here):
+   0 -> 0 silhouette; 1-4 -> 1 scaffold; 5-8 -> 2 coloured, unlit;
+   9-11 -> 3 coloured, some windows lit; 12 -> 4 fully built, all lit. */
+function restorationStageFor(count, total){
+  if (!total || total <= 0 || !count || count <= 0) return 0;
+  if (count >= total) return 4;
+  var f = count / total;
+  if (f <= 1/3) return 1;
+  if (f <= 2/3) return 2;
+  return 3;
+}
+function restoreReducedMotion(){
+  try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch(e){ return false; }
+}
+function drawRestorationStrip(cv, w){
+  if (!cv || !cv.getContext) return;
+  var g = cv.getContext('2d'); if (!g) return;
+  var W = cv.width || 480, H = cv.height || 72, groundY = H - 14;
+  var place = RESTORE_PLACES[w] || RESTORE_PLACES[0];
+  var count = worldShardCount(w), total = worldShardTotal(w) || 12;
+  var stage = restorationStageFor(count, total);
+  var skies = [['#79c4f2','#d8f3ff'], ['#131a33','#2c4a7c'], ['#0b1030','#26336e']][w] || ['#79c4f2','#d8f3ff'];
+  var grad = g.createLinearGradient(0, 0, 0, H); grad.addColorStop(0, skies[0]); grad.addColorStop(1, skies[1]);
+  g.fillStyle = stage === 0 ? '#23263c' : grad; g.fillRect(0, 0, W, H);
+  g.fillStyle = stage === 0 ? '#3a3e55' : (w === 1 ? '#2c3550' : (w === 2 ? '#2a2140' : '#4d7c3a'));
+  g.fillRect(0, groundY, W, H - groundY);
+  var grey = '#74788f', greyD = '#565a70';
+  var coloured = stage >= 2;
+  var wall = coloured ? ['#e8b06a','#b9c6de','#cbb8e8'][w] : grey;
+  var roof = coloured ? ['#b5533c','#7ee0ff','#37d67a'][w] : greyD;
+  var litTotal = 0, litOn = 0;
+  function win(x, y){
+    litTotal++;
+    var lit = stage === 4 || (stage === 3 && litTotal % 2 === 1);
+    if (lit) litOn++;
+    g.fillStyle = lit ? '#ffe66d' : (coloured ? '#26304d' : greyD);
+    g.fillRect(x, y, 7, 9);
+    if (lit){ g.fillStyle = 'rgba(255,230,109,.35)'; g.fillRect(x - 2, y - 2, 11, 13); g.fillStyle = '#ffe66d'; g.fillRect(x, y, 7, 9); }
+  }
+  function scaffold(){
+    g.strokeStyle = '#c9a06a'; g.lineWidth = 2;
+    [0.18, 0.5, 0.82].forEach(function(fx){
+      var x = W * fx; g.beginPath(); g.moveTo(x, groundY); g.lineTo(x, 10); g.stroke();
+    });
+    g.beginPath(); g.moveTo(W * 0.1, 14); g.lineTo(W * 0.9, 14); g.moveTo(W * 0.1, 34); g.lineTo(W * 0.9, 34); g.stroke();
+    g.lineWidth = 1; g.beginPath(); g.moveTo(W * 0.18, 34); g.lineTo(W * 0.5, 14); g.moveTo(W * 0.5, 34); g.lineTo(W * 0.82, 14); g.stroke();
+  }
+  var cx = [0.22, 0.5, 0.78];
+  if (place.kind === 'village'){
+    cx.forEach(function(fx, i){
+      var x = W * fx - 30, y = groundY - 30, hw = 60, hh = 30;
+      g.fillStyle = wall; g.fillRect(x, y, hw, hh);
+      g.fillStyle = roof; g.beginPath(); g.moveTo(x - 5, y); g.lineTo(x + hw / 2, y - 16); g.lineTo(x + hw + 5, y); g.closePath(); g.fill();
+      win(x + 10, y + 10); win(x + hw - 17, y + 10);
+      g.fillStyle = coloured ? '#7a4a21' : greyD; g.fillRect(x + hw / 2 - 5, y + hh - 13, 10, 13);
+    });
+  } else if (place.kind === 'bridge'){
+    g.fillStyle = coloured ? '#8d99ae' : greyD; g.fillRect(W * 0.08, groundY - 6, W * 0.84, 4);
+    g.fillStyle = wall; g.fillRect(W * 0.08, groundY - 18, W * 0.84, 10);
+    g.strokeStyle = coloured ? '#aeb9cc' : grey; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(W * 0.12, groundY - 8); g.quadraticCurveTo(W * 0.5, groundY + 16, W * 0.88, groundY - 8); g.stroke();
+    [0.26, 0.68].forEach(function(fx){
+      var x = W * fx - 12; g.fillStyle = wall; g.fillRect(x, groundY - 44, 24, 36);
+      g.fillStyle = roof; g.beginPath(); g.moveTo(x - 3, groundY - 44); g.lineTo(x + 12, groundY - 56); g.lineTo(x + 27, groundY - 44); g.closePath(); g.fill();
+      win(x + 8, groundY - 34);
+    });
+    g.fillStyle = roof; g.beginPath(); g.moveTo(W * 0.5, groundY - 34); g.lineTo(W * 0.5 + 7, groundY - 22); g.lineTo(W * 0.5, groundY - 16); g.lineTo(W * 0.5 - 7, groundY - 22); g.closePath(); g.fill();
+  } else { /* grove */
+    cx.forEach(function(fx, i){
+      var x = W * fx, r = 19 - i * 2;
+      g.fillStyle = coloured ? '#7a4a21' : greyD; g.fillRect(x - 3, groundY - 22, 6, 22);
+      g.fillStyle = roof; g.beginPath(); g.arc(x, groundY - 32, r, 0, 7); g.arc(x - r * 0.6, groundY - 24, r * 0.62, 0, 7); g.arc(x + r * 0.6, groundY - 24, r * 0.62, 0, 7); g.fill();
+      win(x - 4, groundY - 30);
+    });
+    g.fillStyle = coloured ? '#aeb9cc' : grey; g.beginPath(); g.ellipse(W * 0.5, groundY - 2, 26, 4, 0, 0, 7); g.fill();
+  }
+  if (stage === 1) scaffold();
+  if (stage === 0){ g.fillStyle = 'rgba(20,22,38,.18)'; g.fillRect(0, 0, W, H); }
+}
+/* Shard sparkle trail: pooled particles only, <0.6s, no shadowBlur.
+   Shards just increment today (no fly-to-HUD), so this is a burst at the
+   pickup plus a short rising sparkle line toward the HUD/counter above
+   the canvas. Reduced motion: a single soft fade burst instead. */
+function shardSparkleTrail(x, y){
+  if (restoreReducedMotion()){ burst(x, y, 5, '#ffe66d', 70, 0.35, 3, 0); return; }
+  for (var i = 0; i < 7; i++){
+    spawnP(x + i * 3 - 9, y - i * 13, 14 - i * 2, -120 - i * 22, 0.32 + i * 0.035, 3, i % 2 ? '#fff7dd' : '#ffe66d', -60);
+  }
 }
 function convertGold(amount){
   amount = Math.floor(amount / 100) * 100;
@@ -1966,6 +2080,7 @@ function update(dt){
       popup(sh.x, sh.y - 18, 'STAR SHARD ' + shardCountOf(save.progress.shards[world.idx]|0) + '/3', '#ffe66d');
       burst(sh.x, sh.y, 16, '#ffe66d', 220, 0.7, 4, 200);
       burst(sh.x, sh.y, 14, '#fff7dd', 330, 0.55, 3, 60);   /* starburst rays */
+      shardSparkleTrail(sh.x, sh.y);   /* fading sparkle trail rising toward the HUD */
       spawnRing(sh.x, sh.y, '#ffe66d');
       if (worldShardsComplete(world.def.world)) popup(pcx, p.y - 30, WORLD_NAMES[world.def.world] + ' trail unlocked!', '#7bf1a8');
     }
@@ -2746,9 +2861,15 @@ function showMenu(){
         : '<button type="button" class="btn" data-lvl="' + i + '">Level ' + (i + 1) + ' — ' + L.name + '<br><small>par ' + fmtTime(L.par) + badges + (L.guardian ? ' · 👹 guardian' : '') + '</small></button>';
     }
     html += '</div>';
+    var rCount = worldShardCount(w), rTotal = worldShardTotal(w) || 12, rStage = restorationStageFor(rCount, rTotal);
+    var rPlace = RESTORE_PLACES[w];
+    html += '<canvas class="restore-strip" data-restore-world="' + w + '" width="480" height="72" aria-label="' + rPlace.name + ' restoration"></canvas>' +
+      '<div class="restore-cap"><b>' + rPlace.name + '</b> — ' + (rStage === 4 ? 'fully restored \u2713 — ' : 'restoring\u2026 ') + rCount + '/' + rTotal + ' shards</div>';
   }
   html += '</details>';
   showOverlay(html);
+  var rStrips = overlayCard.querySelectorAll('canvas[data-restore-world]');
+  for (var rs = 0; rs < rStrips.length; rs++) drawRestorationStrip(rStrips[rs], parseInt(rStrips[rs].getAttribute('data-restore-world'), 10));
   document.getElementById('ovStart').addEventListener('click', function(){ SFX.init(); startRun(0, true); });
   document.getElementById('ovDaily').addEventListener('click', function(){ SFX.init(); startDaily(); });
   var btns = overlayCard.querySelectorAll('[data-lvl]');

@@ -324,6 +324,7 @@ select{min-height:44px}
     <p><b>Drive (bird's-eye view):</b> by default your kart <b>accelerates on its own</b> — your jobs are steering, drifting and items. Prefer to drive it yourself? Open the ⏸ pause menu and turn <b>Auto-accelerate OFF</b> — then the kart only moves while you hold <b>GAS</b> (or ↑/W) and coasts when you let go; your choice is remembered. On touch screens, turn the <b>steering wheel</b> (bottom left) and use the <b>BRAKE</b> pedal (bottom right) when you need to slow down, reverse or drift; holding <b>GAS</b> at the lights times the rocket start. On a keyboard: ↓/S brake &amp; reverse · ←→/AD steer. The wheel and pedals own their corners of the screen; everything else is in the ⏸ pause menu.</p>
     <p><b>Drift:</b> hold <b>BRAKE</b> while steering hard at speed (or hold <b>Shift/Space</b> on a keyboard). Blue sparks = mini-turbo, orange sparks = super-turbo — straighten up to release the boost. With <b>Smart Steering</b> on (the default), just holding a hard steer at speed starts the drift by itself — no brake needed — and easing off the steer releases it. The game also calls out <b>READY</b> in words (and buzzes on phones) the moment each tier arms, and gold <b>boost pads</b> on the track give a free burst — colour is never the only signal. Chain drifts together to grow the mini-turbo Bolts bonus (watch for the ×2, ×3… chain callouts). Follow the gold dots through each sector — a lap only counts when you drive the whole circuit.</p>
     <p><b>Items:</b> drive through a 🎁 prize box, then press <b>E or Enter</b> (or tap ITEM): Turbo Berry (boost), Peel Trap (drop behind you — rivals slip), Bubble Shield (blocks one hit), Comet Coat (invincible + fast), Seeker Acorn (homes in on the kart ahead), Star Surge (6 seconds faster and invincible — rivals you touch spin out).</p>
+    <p><b>Drafting:</b> tuck in right behind a rival for about a second — wind streaks and a growing ring show the slipstream charging — then a <b>Draft Boost</b> slingshots you past.</p>
     <p><b>Smart Steering:</b> your kart reads the corners ahead and helps you turn into them, eases off the speed when a corner is too tight, and nudges you off the walls. It is ON by default — the ⏸ pause menu can switch it off if you ever want full manual control.</p>
     <p><b>Example:</b> Hold <b>DRIFT</b> through the long bend until the sparks turn orange, then let go for a super boost.</p>
     <p><b>Championship Ladder:</b> race a 3-race series in your tier, finish top 3 to promote, and beat the reigning Champion in the top tier to take the crown. The fields genuinely get quicker and cleaner every tier. Standings live in the ⏸ pause menu.</p>
@@ -1287,7 +1288,7 @@ function makeKart(i,isPlayer){
     x:0, y:0, heading:0, vx:0, vy:0, vf:0, wp:0, along:0, lat:0, prog:0,
     lap:1, started:false, nextGate:1, finished:false, finishTime:0,
     item:null, shield:0, shieldHits:0, comet:0, star:0, radius:26, mass:1, boostT:0, spin:0, spinGrace:0, stall:0, ghostT:0, stuckT:0, /* FUN PASS: post-spin grace (research §6.5) · FEEL PASS: ghostT + stuckT drive the AI recovery respawn */
-    drift:false, driftCharge:0, driftDir:0, aiLine:(Math.random()*0.9-0.45), aiSkill:0.9+Math.random()*0.16,
+    drift:false, driftCharge:0, driftDir:0, slipT:0, slipCd:0, draftCharge:0, draftGrace:0, draftActive:false, aiLine:(Math.random()*0.9-0.45), aiSkill:0.9+Math.random()*0.16,
     itemTimer:2+Math.random()*5, bestLap:0, lapStart:0, lastLap:0, wrongWay:false, chain:0, vehObj:VEHICLES[0] };
 }
 
@@ -1748,6 +1749,74 @@ function aiInput(k,dt){
   if(k.stuckT>1.4){ var rw=tr.wps[((k.wp%n)+n)%n]; k.x=rw.x; k.y=rw.y; k.heading=rw.a; k.vf=140; k.drift=false; k.driftCharge=0; k.stuckT=0; k.ghostT=1.5; }
   return { steer:steer, up:gas, down:brake, drift:drift, accelMul:1 };
 }
+/* ---------- SLIPSTREAM / DRAFTING (borrowed from Mario Kart, MK64 onward) ----------
+   Player only. Trail directly behind another kart — 30–140 world units
+   back along progress, lane offset within ~a kart width — for ~1.0s and a
+   Draft Boost (tier-1 mini-turbo feel, via the existing boostT machinery)
+   slingshots you past. While the draft builds, wind streak lines stream
+   past the player kart and a translucent ring grows/brighter around it
+   (Mario Kart Tour's tell). Losing the line holds the charge for a ~0.4s
+   grace, then it decays fast — never instantly zeroed. No AI, economy,
+   item or rubber-banding behaviour is touched. */
+var DRAFT_NEED=1.0, DRAFT_MIN=30, DRAFT_MAX=140, DRAFT_SIDE=32, DRAFT_GRACE=0.4, DRAFT_BOOST=0.7, DRAFT_COOLDOWN=2.5;
+var draftStreaks=[];
+function draftTargetFor(k){
+  var fx=Math.cos(k.heading), fy=Math.sin(k.heading);
+  for(var si=0; si<G.karts.length; si++){
+    var o=G.karts[si]; if(o===k || o.finished) continue;
+    var rx=o.x-k.x, ry=o.y-k.y, ahead=rx*fx+ry*fy, side=Math.abs(rx*(-fy)+ry*fx);
+    var pd=o.prog-k.prog; /* follow distance along progress, with the world-space ahead/side check as the alignment gate */
+    if(ahead>DRAFT_MIN && ahead<DRAFT_MAX && side<DRAFT_SIDE && Math.abs((o.lat||0)-(k.lat||0))<DRAFT_SIDE && pd>0 && pd<DRAFT_MAX+80) return o;
+  }
+  return null;
+}
+function updateDraft(k,dt,topW,veh){
+  if(k.slipCd>0) k.slipCd-=dt;
+  var target=(G.state==='race' && k.spin<=0 && k.stall<=0 && !(k.slipCd>0) && k.vf>topW*0.45) ? draftTargetFor(k) : null;
+  if(target){
+    k.draftActive=true; k.draftGrace=DRAFT_GRACE;
+    k.draftCharge=(k.draftCharge||0)+dt; k.slipT=k.draftCharge;
+    teachShow('draft',"You're in their slipstream — hold the line for a Draft Boost!");
+    /* wind streaks streaming past the kart while the draft builds */
+    if(draftStreaks.length<42 && Math.random()<0.9){
+      var fx2=Math.cos(k.heading), fy2=Math.sin(k.heading), px2=-fy2, py2=fx2, off=(Math.random()*64-32), back=20+Math.random()*26;
+      draftStreaks.push({ x:k.x-fx2*back+px2*off, y:k.y-fy2*back+py2*off, vx:-fx2*260, vy:-fy2*260, a:k.heading, life:0.30, max:0.30 });
+    }
+    if(k.draftCharge>=DRAFT_NEED){
+      k.draftCharge=0; k.slipT=0; k.draftActive=false; k.slipCd=DRAFT_COOLDOWN;
+      k.boostT=Math.max(k.boostT, DRAFT_BOOST*((veh&&veh.boost)||1)); /* same boost machinery / feel as a tier-1 mini-turbo (0.6s base) */
+      popup('DRAFT BOOST! 💨','#7ee8fa');
+      if(typeof Snd!=='undefined' && Snd.whoosh) Snd.whoosh(1);
+    }
+  } else {
+    k.draftActive=false;
+    if((k.draftGrace||0)>0){ k.draftGrace-=dt; /* grace: charge holds briefly */ }
+    else if((k.draftCharge||0)>0){ k.draftCharge=Math.max(0,k.draftCharge-dt*(DRAFT_NEED/DRAFT_GRACE)); k.slipT=k.draftCharge; }
+  }
+}
+function drawDraftFX(k){
+  /* steps + draws the wind streaks, then (player only, while charging) the
+     growing translucent draft ring. Called from drawKartTop, world space. */
+  var sdt=(typeof G!=='undefined' && G.lastDt) ? G.lastDt : 0.016;
+  if(draftStreaks.length){
+    ctx.save(); ctx.strokeStyle='rgba(190,240,255,.85)'; ctx.lineCap='round';
+    for(var i=draftStreaks.length-1;i>=0;i--){ var s=draftStreaks[i]; s.life-=sdt; if(s.life<=0){ draftStreaks.splice(i,1); continue; }
+      s.x+=s.vx*sdt; s.y+=s.vy*sdt;
+      ctx.globalAlpha=Math.max(0,s.life/s.max)*0.8; ctx.lineWidth=2.5;
+      ctx.beginPath(); ctx.moveTo(s.x,s.y); ctx.lineTo(s.x-Math.cos(s.a)*20,s.y-Math.sin(s.a)*20); ctx.stroke(); }
+    ctx.restore(); ctx.globalAlpha=1;
+  }
+  if(!k.isPlayer || !(k.draftCharge>0)) return;
+  var ch=Math.max(0,Math.min(1,k.draftCharge/DRAFT_NEED));
+  var pulse=RM?1:(1+0.06*Math.sin(performance.now()/90)); /* prefers-reduced-motion: no ring pulse, boost still works; no screen shake anywhere */
+  var r=(44+16*ch)*pulse;
+  ctx.save();
+  ctx.globalAlpha=0.22+0.55*ch; ctx.strokeStyle='#7ee8fa'; ctx.lineWidth=2+3*ch;
+  ctx.beginPath(); ctx.arc(k.x,k.y,r,0,7); ctx.stroke();
+  ctx.globalAlpha=0.14+0.28*ch; ctx.lineWidth=1.5;
+  ctx.beginPath(); ctx.arc(k.x,k.y,r+9,0,7); ctx.stroke();
+  ctx.restore(); ctx.globalAlpha=1;
+}
 function updateKart(k,dt,inp){
   var tr=G.track, def=tr.def, veh=k.vehObj||VEHICLES[0];
   if(k.finished){ k.vf=Math.max(0,k.vf-TOPW*dt); k.vx*=0.98; k.vy*=0.98; k.x+=k.vx*dt; k.y+=k.vy*dt; return; }
@@ -1791,24 +1860,9 @@ function updateKart(k,dt,inp){
   if(k.comet>0){ k.comet-=dt; topW*=1.22; }
   if(k.star>0){ k.star-=dt; topW*=1.18; if(Math.random()<0.7) spawn(k.x-Math.cos(k.heading)*24, k.y-Math.sin(k.heading)*24, Math.random()*36-18, Math.random()*36-18, .35, '#ffd700', 6); }
   if(k.boostT>0){ k.boostT-=dt; topW*=1.3; if(Math.random()<0.8) spawn(k.x-Math.cos(k.heading)*26, k.y-Math.sin(k.heading)*26, Math.random()*30-15, Math.random()*30-15, .28, '#ffd166', 7); }
-  /* SUBSTANCE (rescue pass) — SLIPSTREAM: ride in a rival's wake (just behind
-     them, roughly lined up, at speed) for ~0.8s and the draft slingshots you
-     with a short boost. Player only; 2.5s re-arm after each grant so it is a
-     passing tool, not a permanent tow. */
-  if(k.isPlayer && k.spin<=0 && k.stall<=0){
-    if(k.slipCd>0) k.slipCd-=dt;
-    var inWake=false;
-    if(k.vf>topW*0.45 && !(k.slipCd>0)){
-      var fx=Math.cos(k.heading), fy=Math.sin(k.heading);
-      for(var si=0; si<G.karts.length; si++){
-        var o=G.karts[si]; if(o===k || o.finished) continue;
-        var rx=o.x-k.x, ry=o.y-k.y, ahead=rx*fx+ry*fy, side=Math.abs(rx*(-fy)+ry*fx);
-        if(ahead>24 && ahead<120 && side<42){ inWake=true; break; }
-      }
-    }
-    if(inWake){ k.slipT=(k.slipT||0)+dt; if(k.slipT>=0.8){ k.slipT=0; k.slipCd=2.5; k.boostT=Math.max(k.boostT,0.45); popup('SLIPSTREAM! 💨','#7ee8fa'); if(typeof Snd!=='undefined' && Snd.whoosh) Snd.whoosh(1); } }
-    else k.slipT=Math.max(0,(k.slipT||0)-dt*2);
-  }
+  /* SLIPSTREAM / DRAFTING: see updateDraft / draftTargetFor above —
+     player only, ~1.0s held draft behind a kart grants a Draft Boost. */
+  if(k.isPlayer) updateDraft(k,dt,topW,veh);
   /* drift: brake (or drift key) + hard steer at speed */
   /* CORNERING REBUILD — AUTO-DRIFT (Mario Kart Tour model: "after
      steering for a while, the kart starts auto-drifting"): holding a
@@ -2446,6 +2500,7 @@ function drawDecorShape(kind,x,y,s,def){
 }
 function drawKartTop(k){
   var veh=k.vehObj||VEHICLES[0];
+  if(k.isPlayer) drawDraftFX(k); /* DRAFTING: wind streaks + growing ring, world space, under the kart */
   /* FEEL PASS: the body talks back — it yaws a few degrees INTO the turn
      and shears (rolls) against the steering load, both scaled by speed,
      so a hard corner visibly loads the kart up before the heading moves. */

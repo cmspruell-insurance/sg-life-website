@@ -58,6 +58,10 @@
   #hullFill{display:block;height:100%;width:100%;border-radius:99px;background:linear-gradient(90deg,#ff8fa3,#ef476f);transition:width .18s ease;}
   .hud .stat.streak-stat{border-color:rgba(255,183,3,.65);color:#ffd43b;}
   #streakChip[hidden]{display:none;}
+  .hud .stat.chain-stat{border-color:rgba(123,241,255,.6);color:#a5f3ff;align-items:center;}
+  #chainChip[hidden]{display:none;}
+  .chain-track{display:inline-block;width:42px;height:6px;border-radius:99px;background:rgba(255,255,255,.15);overflow:hidden;flex:0 0 auto;}
+  #chainFill{display:block;height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,#67e8ff,#ffd43b);}
   .hud-boss{display:flex;align-items:center;gap:8px;background:linear-gradient(180deg,rgba(60,16,32,.88),rgba(34,8,20,.88));border:1px solid rgba(239,71,111,.55);border-radius:999px;padding:3px 10px;box-shadow:0 2px 8px rgba(0,0,0,.18);}
   .hud-boss[hidden]{display:none;}
   #bossName{font-size:10px;font-weight:800;letter-spacing:.6px;color:#ffb3c1;white-space:nowrap;text-transform:uppercase;}
@@ -261,6 +265,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
       <div class="stat"><small>Gun</small><span id="gunLevel">1</span></div>
       <div class="stat"><small>💣</small><span id="bombs">0</span></div>
       <div class="stat streak-stat" id="streakChip" hidden>🔥 ×2 <span id="streakT">10</span>s</div>
+      <div class="stat chain-stat" id="chainChip" hidden>⛓ CHAIN <span id="chainCount">0</span> · <span id="chainMult">×1.0</span><span class="chain-track"><span id="chainFill"></span></span></div>
     </div>
     <div class="hud-boss" id="bossBar" hidden><span id="bossName">THE DREADNOUGHT</span><span class="boss-track"><span id="bossFill"></span></span></div>
   </div>
@@ -305,6 +310,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
     <p><b>The arsenal stacks:</b> climbing the gun levels bolts whole new weapon families onto your ship — level 4 <b>Angled Cannons</b> fan diagonal streams off the wingtips, level 5 <b>Side Cannons</b> cover your flanks, level 6 a <b>Bomblet Rack</b> lobs mini-bombs with real blast radius, level 7 the <b>Sky Lance</b> laser slices through whole columns, level 8 <b>Fire Blasts</b> leave enemies burning, level 9 the <b>Death Pulse</b> sends shockwaves rippling out of your hull — and level 10 runs <b>all of it at once</b>. You can SEE every weapon on the ship, and getting hit sheds the hardware with the level. The 💣 Bomb button now drops a physical heavy bomb that streaks ahead and detonates in a huge blast. Past level 8, watch for gold-ringed <b>elite</b> enemies — tougher hulls, double score.</p>
     <p><b>Getting hit</b> costs 1 hull and drops your guns a level. Hull gone = run over — but your <b>Stars bank never resets</b>, and neither does your best score.</p>
     <p><b>Bombs</b> 💣 clear every enemy bullet and hammer everything on screen. Earn them from drops, or fit a Bomb Bay in the Hangar and start loaded.</p>
+    <p><b>⛓ Kill Chain:</b> kills in quick succession build your Chain — every 10 chain raises your kill score multiplier (up to ×3.0). Let the chain meter empty or take a hull hit and the chain breaks; bombs don't break it.</p>
     <p><b>The Hangar</b> sells permanent upgrades with Stars: Wing Cannons, Rapid Fire, Armor Plating, a Star Magnet, the Bomb Bay, and the three absurd weapon arrays that unlock gun levels 6–10. They last forever.</p>
     <p><b>🚀 Ship Levels:</b> the Hangar's top card is the ladder itself — buy Ship Levels with Stars and every run <b>launches</b> at that gun level, hits can never shed you below it, and your hull wears the level's colours from the first second. Level 10 means you launch as the OMEGA SKYHAMMER.</p>
     <p><b>It never really ends:</b> Photon Lances, Aegis Shield Weave and Omega Overclock rank up forever, four Wingman buddies can join your formation — and with Dock & Merge they fuse into one flagship. The <b>Omni Array</b> adds side cannons, a rear gun and spiral shots, so top ships fire in every direction. Your hull visibly evolves as you climb: new colors, new silhouette, more barrels. And the sky keeps score — waves, bosses and enemy hulls scale up right alongside your power.</p>
@@ -1344,6 +1350,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (!save.taught.surge && pickups.some(function(u){ return u.kind === 'surge'; })) return teachShow('surge', '🧲 STAR SURGE — double Stars and a huge magnet for 10 seconds!', 0);
     if (!save.taught.aegis && pickups.some(function(u){ return u.kind === 'aegis'; })) return teachShow('aegis', '🛡️ AEGIS SHIELD — one free hit, and it blasts nearby bullets away!', 0);
     if (!save.taught.mega && pickups.some(function(u){ return u.kind === 'mega'; })) return teachShow('mega', '💥 MEGA BOMB — grab it and it goes off: big damage, bullets cleared!', 0);
+    if (!save.taught.chain && chainTeachPending) return teachShow('chain', 'CHAIN! Keep destroying ships to grow your score multiplier — don\'t let the meter empty!', 0);
     if (!save.taught.shipLevel){
       var slNext = shipLevelOf(meta) + 1;
       if (slNext <= 10 && (slNext < 6 || fullContentFor(meta)) && meta.bank >= shipLevelCost(slNext))
@@ -1781,6 +1788,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     else if (kind === 'shieldBreak'){ T(1174, t, 0.1, 'triangle', 0.13); T(880, t + 0.05, 0.13, 'triangle', 0.11); T(523, t + 0.1, 0.2, 'sine', 0.11); noiseBurst(t, 0.16, 0.09, 2700, 0.7); }
     else if (kind === 'shieldUp'){ [523.25, 783.99, 1046.5, 1567.98].forEach(function(f, i){ T(f, t + i * 0.045, 0.14, 'sine', 0.08); }); }
     else if (kind === 'bombDrop'){ T(880, t, 0.3, 'sine', 0.09); T(659, t + 0.09, 0.3, 'sine', 0.09); T(440, t + 0.18, 0.34, 'sine', 0.1); }
+    else if (kind === 'chain'){ var cf = 880 + Math.min(8, Math.floor((typeof chain !== 'undefined' ? chain : 0) / 10)) * 110; T(cf, t, 0.09, 'sine', 0.07); T(cf * 1.335, t + 0.05, 0.1, 'sine', 0.06); }
     else if (kind === 'ui'){ T(739, t, 0.05, 'sine', 0.05); }
   }
   function midiHz(m){ return 440 * Math.pow(2, (m - 69) / 12); }
@@ -1961,6 +1969,20 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   var GRAZE_R = 30; /* near-miss band around the core */
   var runTime = 0, grazeCount = 0, firstPowerDropped = false, recoveryT = 0, steerPid = null, steerSeenT = 0;
   var hotStreak = 0, hotStreakT = 0; /* SUBSTANCE (rescue pass): HOT STREAK — 8 kills without a hull hit lights a 10s x2 score window; taking a hit ends it */
+  var chain = 0, chainT = 0, chainTeachPending = false; /* KILL CHAIN (borrowed: DoDonPachi Get Point chaining): kills refill a decaying timer; chain multiplies RUN SCORE from kills only — never Stars/currency/drops. No CSS pulse/animation on the meter, so prefers-reduced-motion drains it plainly. */
+  var CHAIN_WINDOW = 2.5;
+  function chainMult(){ return Math.min(3, 1 + 0.1 * Math.floor(chain / 10)); }
+  function chainOnKill(n){
+    var prev = chain;
+    chain += (n || 1); chainT = CHAIN_WINDOW;
+    if (chain >= 10 && !save.taught.chain) chainTeachPending = true;
+    var ms = [10, 25, 50, 100];
+    for (var mi = 0; mi < ms.length; mi++) if (prev < ms[mi] && chain >= ms[mi]) sfx('chain');
+  }
+  function breakChain(){
+    if (chain >= 25 && player) bursts.push({ x:player.x, y:player.y - 34, word:'CHAIN LOST — ' + chain, life:0.9, maxLife:0.9, scale:0.7, rot:-0.06, color:'#ef476f' });
+    chain = 0; chainT = 0;
+  }
   /* VFX upgrade (visual only) */
   var shakeAmp = 4, shakeDur = 0.3, hitStopT = 0, slowMoT = 0, timeScale = 1, vignetteT = 0;
   var casings = [], bursts = [], particlePool = [], casingPool = [];
@@ -2050,7 +2072,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     bullets = []; ebullets = []; pickups = []; particles = []; missiles = []; arcs = []; shockwaves = []; blastQueue = []; casings = []; bursts = []; hitStopT = 0; slowMoT = 0; timeScale = 1; vignetteT = 0; shakeAmp = 4;
     bomblets = []; pulses = []; fireFx = []; activeBeams = []; heavyBomb = null;
     infernos = []; dmgTicks = []; infernoSpawnCd = 0; infernoCrackleT = 0; bombCooldown = 0; pulseCharging = false;
-    player = { x:d.player.x, y:d.player.y, tx:d.player.tx, ty:d.player.ty, hull:d.player.hull, gun:Math.max(d.player.gun|0, shipLevelOf(meta)), shield:!!d.player.shield, fireT:d.player.fireT || 0, invuln:2, grazeN:0 }; runTime = 99; grazeCount = 0; firstPowerDropped = true; recoveryT = 0;
+    chain = 0; chainT = 0; player = { x:d.player.x, y:d.player.y, tx:d.player.tx, ty:d.player.ty, hull:d.player.hull, gun:Math.max(d.player.gun|0, shipLevelOf(meta)), shield:!!d.player.shield, fireT:d.player.fireT || 0, invuln:2, grazeN:0 }; runTime = 99; grazeCount = 0; firstPowerDropped = true; recoveryT = 0;
     bossRef = null;
     for (var i = 0; i < enemies.length; i++) if (enemies[i].type === 'boss') bossRef = enemies[i];
     dying = 0; paused = false; pointerSeen = true;
@@ -2074,7 +2096,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     spiralT = 0.4; burstT = 1.2; spiralAng = 0;
     runPower = powerRating(meta, shipLevelOf(meta));
     bombs = meta.owned.bombBay ? 2 : 0;
-    runTime = 0; grazeCount = 0; firstPowerDropped = false; recoveryT = 0; steerPid = null; hotStreak = 0; hotStreakT = 0;
+    runTime = 0; grazeCount = 0; firstPowerDropped = false; recoveryT = 0; steerPid = null; hotStreak = 0; hotStreakT = 0; chain = 0; chainT = 0; chainTeachPending = false;
     overdriveT = 0; surgeT = 0; bossIntroT = 0;
     player = { x: GW / 2, y: GH - 110, tx: GW / 2, ty: GH - 110, hull: maxHull(meta), gun: shipLevelOf(meta), shield: upgradeCount(meta, 'aegis') >= 3 || !!meta.owned.merge, fireT: 0, invuln: 2, grazeN: 0 };
     bossRef = null; spawnQueue = []; waveState = 'intro'; waveT = 1.4; dying = 0; paused = false;
@@ -2737,7 +2759,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = stroke || '#ffffff'; ctx.stroke(); ctx.restore();
   }
   function killEnemy(e){
-    score += ETYPES[e.type].score * (e.elite ? 2 : 1) * (hotStreakT > 0 ? 2 : 1);
+    chainOnKill(e.type === 'boss' ? 5 : 1); /* boss kill counts +5 chain; adds/arms via their own killEnemy calls count +1 each */
+    score += Math.round(ETYPES[e.type].score * (e.elite ? 2 : 1) * (hotStreakT > 0 ? 2 : 1) * chainMult());
     kills++;
     if (hotStreakT <= 0){
       hotStreak++;
@@ -2826,6 +2849,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       say('Shield down!');
       return;
     }
+    breakChain(); /* KILL CHAIN breaks on a hull hit (same event that loses hull + a gun tier; shield-absorbed hits return above and do not break it) */
     p.hull--; hotStreak = 0; hotStreakT = 0; p.grazeN = 0; /* HOT STREAK ends on a hull hit; a hit also dumps the Ghost's graze charge */
     p.gun = Math.max(shipLevelOf(meta), p.gun - 1); p.invuln = 2; addShake(7, 0.35); vignetteT = 0.45; /* SHIP LEVEL floor: hits never shed below your purchased level */
     if (p.gun >= 1) recoveryT = 5; /* FUN PASS 9.4: lost gun tier recoverable well within ~15s */
@@ -2934,6 +2958,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     runTime += dt;
     teachTick(dt); /* REFINED PHASE 4: contextual teaching prompts */
     if (hotStreakT > 0) hotStreakT -= dt; /* HOT STREAK window ticks down */
+    if (chainT > 0){ chainT -= dt; if (chainT <= 0) breakChain(); } /* KILL CHAIN timer drains in real time */
     if (overdriveT > 0) overdriveT -= dt;
     if (surgeT > 0) surgeT -= dt;
     if (bossIntroT > 0) bossIntroT -= dt;
@@ -3454,7 +3479,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
             for (var asp = 0; asp < 2; asp++) spawnVFX({ x:b.x, y:b.y - 4, vx:(Math.random()*100-50), vy:-30 - Math.random()*50, life:0.16, color:'#b197fc', r:1.6, vfx:'streak' });
             if (hitArm.hp <= 0 && hitArm.state !== 'limp'){
               hitArm.state = 'limp'; hitArm.t = 0;
-              score += 250;
+              chainOnKill(1);
+              score += Math.round(250 * chainMult());
               var tipP = krakenArmPoints(e, hitArm)[2];
               pickups.push({ kind:'star', x:tipP.x, y:tipP.y, vy:80, vx:-14, r:11 });
               pickups.push({ kind:'star', x:tipP.x, y:tipP.y, vy:80, vx:14, r:11 });
@@ -4498,7 +4524,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var streakNow = hotStreakT > 0 ? Math.ceil(hotStreakT) : 0;
     var bossNow = (bossRef && enemies.indexOf(bossRef) >= 0) ? bossRef : null;
     var bossPct = bossNow ? Math.max(0, Math.round(100 * bossNow.hp / bossNow.maxHp)) : -1;
-    var key = score + '|' + wave + '|' + hullNow + '/' + mh + '|' + meta.bank + '|' + bombs + '|' + gunNow + '|' + slNow + '|' + isNewBest + '|' + streakNow + '|' + bossPct + '|' + (bossNow ? bossNow.variant : '') + '|' + (overdriveT > 0 ? Math.ceil(overdriveT) : 0) + '|' + (surgeT > 0 ? Math.ceil(surgeT) : 0);
+    var key = score + '|' + wave + '|' + hullNow + '/' + mh + '|' + meta.bank + '|' + bombs + '|' + gunNow + '|' + slNow + '|' + isNewBest + '|' + streakNow + '|' + bossPct + '|' + (bossNow ? bossNow.variant : '') + '|' + (overdriveT > 0 ? Math.ceil(overdriveT) : 0) + '|' + (surgeT > 0 ? Math.ceil(surgeT) : 0) + '|' + chain + '|' + (chain > 0 ? Math.round(100 * chainT / CHAIN_WINDOW) : 0) + '|' + chainMult().toFixed(1);
     if (key === hudCache) return;
     hudCache = key;
     var scoreEl = document.getElementById('score');
@@ -4527,6 +4553,15 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       bChip.hidden = !bTxt;
     }
     if (streakNow > 0) document.getElementById('streakT').textContent = streakNow;
+    var cChip = document.getElementById('chainChip');
+    if (cChip){
+      cChip.hidden = chain < 3;
+      if (chain >= 3){
+        document.getElementById('chainCount').textContent = chain;
+        document.getElementById('chainMult').textContent = '×' + chainMult().toFixed(1);
+        document.getElementById('chainFill').style.width = Math.max(0, Math.min(100, Math.round(100 * chainT / CHAIN_WINDOW))) + '%';
+      }
+    }
     var bossBar = document.getElementById('bossBar');
     bossBar.hidden = !bossNow;
     if (bossNow){
@@ -5141,6 +5176,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
         state: function(){ return { volleys: BV.volleys, guides: BV.guides }; } }
     }
   };
+  try { window.__bv.features.chain = { state: function(){ return { chain: chain, chainT: chainT, mult: chainMult(), score: score }; }, kill: function(type){ var e = spawnEnemy(type || 'drone', 210); if (!e) return null; killEnemy(e); var ix = enemies.indexOf(e); if (ix >= 0) enemies.splice(ix, 1); return { chain: chain, chainT: chainT, mult: chainMult(), score: score }; }, hit: function(){ runTime = Math.max(runTime, 99); if (player){ player.invuln = 0; player.shield = false; } hitPlayer(); return { chain: chain, chainT: chainT, hull: player ? player.hull : null, score: score }; }, tick: function(dt){ if (chainT > 0){ chainT -= dt; if (chainT <= 0) breakChain(); } return { chain: chain, chainT: chainT }; } }; } catch(err){}
   try { localStorage.setItem('skypatrol.bv.v1', JSON.stringify({ installed: Date.now() })); } catch(e){}
 
   applyPackCredit();

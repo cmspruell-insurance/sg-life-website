@@ -423,7 +423,8 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
       · <b>Spirit Ward</b> (hold WARD / K) — deflects any strike; a perfectly timed Ward freezes the moment. Costs Spirit while held; a successful Ward gives some back.<br>
       · <b>Spirit Rush</b> — while holding Ward, double-tap toward your rival: a blazing dash (1½ segments). Your next strike hits harder.<br>
       · <b>Breaking Strike</b> (BREAK / L) — a slow, armored blow that shrugs off one hit and wall-splats rivals near the edge (2 segments). Land it right after guarding a hit and it becomes a <b>Reversal Palm</b> — a fast get-off-me counter.<br>
-      · Blocking hits also drains Spirit — guarding forever is not a plan.</p>
+      · Blocking hits also drains Spirit — guarding forever is not a plan.<br>
+      · <b>Perfect Ward</b> — start guarding within a heartbeat (140 ms) before a strike lands and your guard becomes a parry: no damage, no chip, no pushback, a quarter Spirit segment back, and you're free to strike back at once. Grabs still beat it.</p>
       <h3>🩹 The first-aid kit</h3>
       <p>Once a round, a first-aid kit drops onto the stage out of nowhere. Whoever touches it first regains 20% health.</p>
       <h3>Controls — Player 1</h3>
@@ -1499,6 +1500,8 @@ const SFX = {
   block(){ woodClack(); tone(250, 0.07, "triangle", 0.10, 150); taikoHit(0.32); noise(0.04, 0.07, 1700); },
   parry(){ metalRing(); woodClack(); tone(620, 0.10, "sine", 0.08, 1560); noise(0.07, 0.09, 3400); },
   perfectParry(){ metalRing(); tone(880, 0.16, "sine", 0.09, 1318); tone(1318, 0.20, "sine", 0.07, 1760, 0.05); taikoHit(1.05); noise(0.10, 0.10, 3600); },
+  /* PERFECT WARD ting: a clean, pleasant bell — deliberately unlike block()'s wood clack and clang()'s square metal */
+  perfectWardTing(){ tone(1568, 0.14, "sine", 0.08); tone(2093, 0.22, "sine", 0.06, null, 0.045); tone(2637, 0.18, "sine", 0.035, null, 0.09); },
   ward(){ tone(880, 0.14, "sine", 0.10, 1320); noise(0.08, 0.08, 3000); woodClack(); },
   jump(){ tone(280, 0.12, "sine", 0.07, 560); noise(0.06, 0.04, 1400); },
   roll(){ noise(0.12, 0.10, 500); noise(0.16, 0.05, 900, 0.03); },
@@ -2010,7 +2013,7 @@ function makeFighter(charIdx, side, isCPU, aiMul, mods){
     mods:md, powerIds:md.ids, powerIcons:md.icons, spiritMul:md.spiritMul, brands:md.brands,
     brand:null, brandT:0, brandDotT:0, finPose:null,
     state:"idle", stateT:0, atk:null, atkId:0, atkHitDone:false, atkDmgMul:1, armor:0,
-    blocking:false, warding:false, wardStartT:0, blockStunT:0, invulnT:0, rushT:0, rushBuffT:0,
+    blocking:false, blockStartT:0, warding:false, wardStartT:0, blockStunT:0, invulnT:0, rushT:0, rushBuffT:0,
     jumps:0, flipRot:0, flipping:false, buffer:[], bufferT:[], comboHits:0, comboT:0,
     _lean:0, _landT:0, _landMag:0, _landDur:260, _koFall:0, _jumpT:0, _breath:(FIGHT_SEQ * 1.71) % 6.28,
     grabbedBy:null, grabT:0, _grabFamily:null, _grabFoe:null, _grabSlammed:false, _grabRange:0, _heldLift:0, _grabTilt:0,
@@ -2456,6 +2459,23 @@ function attackHitbox(f){
   const cx = f.x + f.face * (range*0.55);
   return { x1: Math.min(cx, cx + f.face*range*0.9), x2: Math.max(cx, cx + f.face*range*0.9), both:false };
 }
+/* ================= PERFECT WARD — SFIII-style parry on plain guard =================
+   If guard STARTED within PERFECT_WARD_WINDOW_MS before a blocked hit connects,
+   that hit is parried: no damage, no chip, ~zero pushback, no guard-stun, a
+   quarter Spirit segment refunded, and the defender may act immediately.
+   Grabs (they beat guard) and the Spirit Ward path above are untouched. */
+const PERFECT_WARD_WINDOW_MS = 140;
+function isPerfectWard(def, hitT){
+  if(!def || !def.blocking || def.warding || def.winded) return false;
+  if(!(def.blockStartT > 0)) return false;
+  const dt = hitT - def.blockStartT;
+  return dt >= 0 && dt <= PERFECT_WARD_WINDOW_MS;
+}
+function teachPerfectWard(def){
+  if(!def || def.isCPU || def.dummy) return;
+  if(typeof showFightHint === "function")
+    showFightHint("perfectWard", "PERFECT WARD! Block at the last instant to nullify a hit — no damage, and you're free to strike back.");
+}
 function applyHit(att, def, moveKey){
   if(def.invulnT > 0 && def.state!=="ko"){ sparks(def.x, def.y-70, "#cfd6ff", 5, 90); return; } // rolled through it
   // Spirit Ward: negates the strike entirely
@@ -2469,6 +2489,26 @@ function applyHit(att, def, moveKey){
   }
   const guarding = (def.blocking || def.warding) && def.y >= GROUND && def.state!=="attack";
   let blocking = guarding && moveKey!=="grab"; /* GRABS beat guard — unblockable by design; the Spirit Ward above still negates them */
+  /* PERFECT WARD: a just-started guard parries this hit. Projectiles/zones reach
+     here through this same blocked-hit path (applyHit "special"), so they parry
+     exactly the way they block. Attacker keeps normal recovery — no extra stun;
+     only the defender's guard-stun is removed. */
+  if(blocking && isPerfectWard(def, performance.now())){
+    def.blockStartT = 0; /* one guard-start parries one hit — multi-hit moves re-test fresh */
+    def.blockStunT = 0;  /* blockstun = 0 for this hit: the defender is free to strike back */
+    def.vx = 0;          /* ~zero pushback on the defender */
+    def.spirit = Math.min(SPIRIT_MAX, def.spirit + SPIRIT_SEG * 0.25); /* refund a quarter segment (25 of 100) */
+    const pwX = def.x - att.face*16, pwY = def.y - 80;
+    const pwReduced = (typeof ghostReducedMotion === "function") ? ghostReducedMotion() : false;
+    def.flashT = pwReduced ? 60 : 130; def.flashColor = "#59d8ff"; /* bright cyan-blue flash on the defender (static + shorter under reduced motion) */
+    if(pwReduced){ sparks(pwX, pwY, "#59d8ff", 4, 90); } /* subtle: no expanding ring under reduced motion */
+    else { spawnShockwave(pwX, pwY, "#59d8ff"); spawnHitSparks(pwX, pwY, "#59d8ff", 8); sparks(pwX, pwY, "#bfefff", 10, 200); } /* expanding cyan-blue ring + flash sparks */
+    SFX.perfectWardTing();
+    spawnComicBurst(pwX, pwY - 26, { word:"PERFECT WARD!", color:"#59d8ff", scale:0.85, ttl:560 });
+    triggerHitStop(30, 0); /* short 30 ms freeze — triggerHitStop takes the max, so it never stacks */
+    teachPerfectWard(def);
+    return; /* no HP loss (no ghost damage), no chip, no Spirit drain, no meter for a 0-damage hit */
+  }
   if(def.winded && guarding){ /* winded guard leaks — handled below */ }
   const savedMul = att.dmgMul;
   att.dmgMul = savedMul * (att.atkDmgMul || 1) * (att.rushBuffT > 0 ? 1.25 : 1);
@@ -2819,7 +2859,12 @@ function stepFighter(f, foe, inp, dt){
   }
   if(f._landLock > 0) f._landLock -= dt;
   if(f.decoyT > 0) f.decoyT -= dt;
+  const _wasBlocking = f.blocking;
   f.blocking = !!inp.block && f.y >= GROUND && f.state!=="attack" && f.state!=="hurt" && f.state!=="ko" && !f.warding;
+  /* PERFECT WARD: stamp the moment guard STARTS (edge only — holding guard
+     refreshes nothing, so a long-held guard can never parry). Cleared on release. */
+  if(f.blocking && !_wasBlocking) f.blockStartT = performance.now();
+  else if(!f.blocking) f.blockStartT = 0;
   if(f.state==="ko"){
     f._koFall = Math.min(1, (f._koFall || 0) + dt/430);
     const wasAirKO = f.y < GROUND - 2;

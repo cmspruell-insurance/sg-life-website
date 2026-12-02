@@ -809,7 +809,8 @@ function createMatch(opts){
   var m = { mode: mode.id, target: mode.target, board: board, bag: bag,
             racks: { you: [], keeper: [] }, scores: { you: 0, keeper: 0 },
             turn: 'you', quiet: 0, over: false, winner: null, endReason: null,
-            starterWord: starter, nextId: 1, lastPlay: null, turns: 0, dailyKey: opts.dailyKey || null };
+            starterWord: starter, nextId: 1, lastPlay: null, turns: 0, dailyKey: opts.dailyKey || null,
+            plays: [] }; /* plays: in-run only (Match Honours) — serializeMatch never writes it, no save change */
   drawTiles(m, 'you', RACK_SIZE, rng); drawTiles(m, 'keeper', RACK_SIZE, rng);
   m.rngState = rng;
   return m;
@@ -916,6 +917,51 @@ function evaluatePlacement(m, side, placements, dictSet){
 }
 
 /* ================= Applying turns ================= */
+/* ================= Match Honours (in-run only, never saved) =================
+   Every applyPlay records one entry: {by, word, score, longestWord, letters, tiles, bingo}.
+   word = the play's highest-scoring word (tie: longer word wins, then first seen);
+   longestWord = the play's longest word (tie: higher word score, then first seen). */
+function recordPlay(m, side, placements, ev){
+  if (!m || !ev) return null;
+  if (!m.plays) m.plays = [];
+  var words = ev.words || [], bw = null, lw = null, i, w;
+  for (i = 0; i < words.length; i++){
+    w = words[i]; if (!w || !w.word) continue;
+    if (!bw || w.score > bw.score || (w.score === bw.score && w.word.length > bw.word.length)) bw = w;
+    if (!lw || w.word.length > lw.word.length || (w.word.length === lw.word.length && w.score > lw.score)) lw = w;
+  }
+  var rec = { by: side, word: bw ? bw.word : '', score: ev.score | 0,
+              longestWord: lw ? lw.word : '', letters: lw ? lw.word.length : 0,
+              tiles: placements ? placements.length : 0, bingo: !!ev.bingo };
+  m.plays.push(rec);
+  return rec;
+}
+/* Exactly up to 3 honour lines from recorded plays; [] when there are none.
+   Ties keep the EARLIER play (first seen wins) except the word-level ties above.
+   Line 3: the first/best bingo if one happened, else a Your Best vs Keeper Best pair. */
+function computeHonours(plays){
+  if (!plays || !plays.length) return [];
+  var best = null, longest = null, bingoPlay = null, bestYou = null, bestKeeper = null, i, p;
+  for (i = 0; i < plays.length; i++){
+    p = plays[i]; if (!p) continue;
+    if (!best || p.score > best.score) best = p;
+    if (!longest || (p.letters | 0) > (longest.letters | 0)) longest = p;
+    if (p.bingo && (!bingoPlay || p.score > bingoPlay.score)) bingoPlay = p;
+    if (p.by === 'you' && (!bestYou || p.score > bestYou.score)) bestYou = p;
+    if (p.by === 'keeper' && (!bestKeeper || p.score > bestKeeper.score)) bestKeeper = p;
+  }
+  if (!best) return [];
+  function who(side){ return side === 'you' ? 'You' : 'The Keeper'; }
+  var lines = [];
+  lines.push({ kind: 'best', text: 'Best Word — ' + (best.word || best.longestWord || '—') + ' · ' + best.score + ' pts (' + who(best.by) + ')' });
+  if (longest) lines.push({ kind: 'longest', text: 'Longest Word — ' + (longest.longestWord || longest.word || '—') + ' · ' + (longest.letters | 0) + ' letters (' + who(longest.by) + ')' });
+  if (bingoPlay) lines.push({ kind: 'bingo', text: 'BINGO! ' + (bingoPlay.word || bingoPlay.longestWord || '') + ' +50 (' + who(bingoPlay.by) + ')' });
+  else if (bestYou && bestKeeper) lines.push({ kind: 'pair', text: 'Your Best Play — ' + (bestYou.word || '—') + ' · ' + bestYou.score + ' pts · Highest Keeper Play — ' + (bestKeeper.word || '—') + ' · ' + bestKeeper.score + ' pts' });
+  else if (bestYou) lines.push({ kind: 'pair', text: 'Your Best Play — ' + (bestYou.word || '—') + ' · ' + bestYou.score + ' pts' });
+  else if (bestKeeper) lines.push({ kind: 'pair', text: 'Highest Keeper Play — ' + (bestKeeper.word || '—') + ' · ' + bestKeeper.score + ' pts' });
+  return lines.slice(0, 3);
+}
+function matchHonours(m){ return computeHonours(m && m.plays); }
 function refillAndAdvance(m, side, rng){
   drawTiles(m, side, RACK_SIZE - m.racks[side].length, rng || m.rngState || Math.random);
   m.turn = otherSide(side);
@@ -929,6 +975,7 @@ function applyPlay(m, side, placements, ev, rng){
   });
   m.scores[side] += ev.score;
   m.quiet = 0;
+  recordPlay(m, side, placements, ev);
   m.lastPlay = { by: side, words: ev.words.map(function(w){ return w.word; }), score: ev.score,
                  cells: placements.map(function(p){ return [p.r, p.c]; }), bingo: !!ev.bingo };
   if (m.bag.length === 0 && m.racks[side].length === 0){ finishMatch(m, 'out', side); return m.lastPlay; }
@@ -1266,6 +1313,7 @@ if (typeof module !== 'undefined' && module.exports){
     finishMatch:finishMatch, matchWonder:matchWonder, rackValue:rackValue,
     buildDictIndex:buildDictIndex, generateMoves:generateMoves, keeperChoose:keeperChoose, bestMoveFor:bestMoveFor,
     serializeMatch:serializeMatch, restoreMatch:restoreMatch, FALLBACK_WORDS:FALLBACK_WORDS,
+    recordPlay:recordPlay, computeHonours:computeHonours, matchHonours:matchHonours,
     dateKeyLocal:dateKeyLocal, dailyStreakNext:dailyStreakNext, dailyMatchSpec:dailyMatchSpec,
     newSave:newSave, loadSave:loadSave, persistSave:persistSave, awardWonder:awardWonder, tryHintEconomy:tryHintEconomy,
     loadSound:loadSound, storeSound:storeSound, SOUND_KEY:SOUND_KEY, isUnlocked:isUnlocked,
@@ -1364,7 +1412,7 @@ function persistAll(){
 function startNewMatch(mode){
   match = createMatch({ mode: mode || save.wh.mode || 'standard' });
   save.wh.mode = match.mode;
-  pending = []; selectedTile = null; swapMode = false; swapPicks = []; keeperCells = []; hintCells = []; ended = false;
+  pending = []; selectedTile = null; swapMode = false; swapPicks = []; keeperCells = []; hintCells = []; ended = false; lastBanterAt = 0;
   document.body.classList.toggle('mode-deep', match.mode === 'deep');
   document.body.classList.toggle('mode-night', match.mode === 'night');
   persistAll(); renderAll();
@@ -1386,7 +1434,7 @@ function startDailyMatch(){
   var key = dateKeyLocal(new Date());
   var spec = dailyMatchSpec(key);
   match = createMatch({ mode: 'standard', seed: spec.seed, starterWord: spec.starterWord, dailyKey: key });
-  pending = []; selectedTile = null; swapMode = false; swapPicks = []; keeperCells = []; hintCells = []; ended = false;
+  pending = []; selectedTile = null; swapMode = false; swapPicks = []; keeperCells = []; hintCells = []; ended = false; lastBanterAt = 0;
   document.body.classList.toggle('mode-deep', false);
   document.body.classList.toggle('mode-night', false);
   persistAll(); renderAll();
@@ -1480,6 +1528,31 @@ function renderHud(){
 function setMsg(text, err){
   msgEl.textContent = text || '';
   msgEl.classList.toggle('err', !!err);
+}
+/* ---------- Keeper banter (in-run only, text only, existing msg/keeper channels) ----------
+   At most one line per event, and never two lines within 10 seconds. Callers append the
+   returned line to the message they were already showing, so no new overlay is built. */
+var lastBanterAt = 0;
+function banterLine(line){
+  if (!line) return '';
+  var now = Date.now();
+  if (now - lastBanterAt < 10000) return '';
+  lastBanterAt = now;
+  return line;
+}
+function banterForPlay(side, ev){
+  if (!ev) return '';
+  var word = '';
+  (ev.words || []).forEach(function(w){ if (w && w.word && (!word || w.word.length > word.length)) word = w.word; });
+  if (ev.bingo) return banterLine(side === 'keeper' ? 'The Hollow blooms. 🌸' : 'A seven-letter storm… the Keeper bows.');
+  if (ev.score >= 40) return banterLine(word ? word + ' — the Hollow will remember that.' : 'The Hollow will remember that play.');
+  if (match && (match.over || match.bag.length === 0)) return banterLine('One breath left in the Hollow.');
+  return '';
+}
+function banterForResult(winner){
+  return winner === 'you' ? 'Take the Wonder. The Hollow keeps the silence.'
+    : winner === 'keeper' ? 'The Hollow closes over another name.'
+    : 'Even the Hollow cannot choose.';
 }
 function reasonText(ev){
   if (!ev) return '';
@@ -1606,7 +1679,8 @@ playBtn.addEventListener('click', function(){
   applyPlay(match, 'you', played, ev);
   dismissTeach('playbtn'); sfx('play');
   save.stats.words += ev.words.length;
-  setMsg('✓ ' + ev.words.map(function(w){ return w.word; }).join(' + ') + ' — ' + ev.score + ' points!' + (ev.bingo ? ' BINGO!' : ''));
+  var pBanter = banterForPlay('you', ev);
+  setMsg('✓ ' + ev.words.map(function(w){ return w.word; }).join(' + ') + ' — ' + ev.score + ' points!' + (ev.bingo ? ' BINGO!' : '') + (pBanter ? ' 🪨 ' + pBanter : ''));
   persistAll(); renderAll();
   afterYourTurn();
 });
@@ -1645,8 +1719,9 @@ function afterYourTurn(){
     if (mv.type === 'play'){
       applyPlay(match, 'keeper', mv.placements, mv.ev);
       keeperCells = mv.placements.map(function(p){ return [p.r, p.c]; });
+      var kBanter = banterForPlay('keeper', mv.ev);
       keeperLineEl.textContent = '🪨 Keeper plays ' + mv.ev.words.map(function(w){ return w.word; }).join(' + ') +
-        ' for ' + mv.ev.score + '.' + (mv.ev.bingo ? ' BINGO!' : '');
+        ' for ' + mv.ev.score + '.' + (mv.ev.bingo ? ' BINGO!' : '') + (kBanter ? ' ' + kBanter : '');
     } else if (mv.type === 'swap'){
       applySwap(match, 'keeper', mv.tileIds);
       keeperLineEl.textContent = '🪨 The Keeper swaps ' + (match.lastPlay ? match.lastPlay.swapped || 0 : 0) + ' tiles.';
@@ -1690,10 +1765,19 @@ function endFlow(){
     : match.endReason === 'target' ? 'The target score was reached.'
     : match.endReason === 'concede' ? 'You ended the match early — scores stand as they were.'
     : 'Too many quiet turns in a row — the match settles here.';
+  var honours = (typeof matchHonours === 'function') ? matchHonours(match) : [];
+  var honoursHTML = honours.length
+    ? '<div class="match-honours"><h3 style="margin:10px 0 4px">🏆 Match Honours</h3>' +
+      honours.map(function(h){ return '<p style="margin:2px 0">' + h.text.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</p>'; }).join('') + '</div>'
+    : '';
+  var endBanter = banterForResult(match.winner);
+  keeperLineEl.textContent = '🪨 ' + endBanter;
   var card = $('overlayCard');
   card.innerHTML = '<h2>' + title + '</h2>' +
     '<p style="font-size:19px"><b>You ' + match.scores.you + ' — ' + match.scores.keeper + ' Keeper</b></p>' +
     '<p>' + why + '</p>' +
+    '<p><i>🪨 “' + endBanter + '”</i></p>' +
+    honoursHTML +
     '<p>You banked <b>' + won + ' Wonder</b> for this match. Your bank: <b>' + save.meta.bank + '</b> — it never resets.</p>' +
     dailyDoneLine +
     (bloomResult ? '<p>🌸 A <b>' + bloomResult.tier + ' bloom</b> joins the Bloom Shelf' + (bloomResult.planted ? ' (' + bloomResult.slot + '/12 this season)' : ' — this season\'s shelf is full, so it rests beyond the shelf') + '. ' + bloomState.totalEver + ' bloom' + (bloomState.totalEver === 1 ? '' : 's') + ' ever.</p>' : '') +
