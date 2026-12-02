@@ -267,7 +267,10 @@ select{min-height:44px}
     <div style="font-size:2.6rem">🏎️💨</div>
     <h2>Drift Rush</h2>
     <p>Race 7 rivals, drift for boosts, bank Bolts that never reset — <b>free to play</b>.</p>
-    <details class="more-fold"><summary>More — track, mode &amp; sound</summary>
+    <p id="journeyLine" style="text-align:left;font-size:14px"></p>
+    <button type="button" class="btn primary start-big" id="journeyBtn">🏁 RACE — Track 1: Sunny Meadows</button>
+    <button type="button" class="btn" id="journeyMapBtn">🗺️ Track Map — all 17 tracks</button>
+    <details class="more-fold"><summary>More ways to race — cups, series, time trial &amp; sound</summary>
     <label style="display:block;text-align:left;font-size:13px;font-weight:700">Track
       <select id="trackSel">
         <option value="0">🌻 Sunny Meadows</option>
@@ -308,14 +311,14 @@ select{min-height:44px}
     <p id="modeInfo" style="text-align:left"></p>
     <p id="ghostRow" hidden style="text-align:left"><button type="button" class="btn" id="ghostToggleBtn" style="display:inline-block;width:auto;padding:6px 12px;min-height:38px">👻 Race your ghost: ON</button> <span id="ghostInfo" style="font-size:13px"></span></p>
     <p style="text-align:left;font-size:13px">🔊 Sound: <label><input type="checkbox" id="sndMute"> Mute</label> · Volume <input type="range" id="sndVol" min="0" max="100" value="70" style="vertical-align:middle"></p>
-    </details>
     <p id="dailySpot" style="text-align:left;font-size:13.5px"></p>
     <button type="button" class="btn" id="dailySpotBtn">☀️ Race today's Daily Spotlight</button>
     <button type="button" class="btn" id="progBtn">👑 Championship Series — map &amp; standings</button>
     <button type="button" class="btn" id="recordsBtn">🔥 Streaks &amp; Records</button>
     <button type="button" class="btn" id="postcardBtn">🖼️ Track Postcards — garage album</button>
     <p id="progLine" style="text-align:left;font-size:13.5px"></p>
-    <button type="button" class="btn primary start-big" id="bigStart">🏁 START RACE</button>
+    </details>
+    <button type="button" class="btn" id="bigStart">▶ START — race picked above</button>
   </div>
 </div>
 
@@ -328,6 +331,7 @@ select{min-height:44px}
     <p><b>Drafting:</b> tuck in right behind a rival for about a second — wind streaks and a growing ring show the slipstream charging — then a <b>Draft Boost</b> slingshots you past.</p>
     <p><b>Smart Steering:</b> your kart reads the corners ahead and helps you turn into them, eases off the speed when a corner is too tight, and nudges you off the walls. It is ON by default — the ⏸ pause menu can switch it off if you ever want full manual control.</p>
     <p><b>Example:</b> Hold <b>DRIFT</b> through the long bend until the sparks turn orange, then let go for a super boost.</p>
+    <p><b>🗺️ The Journey (the main road):</b> beat a track — finish in the <b>top 3</b> — and the next track unlocks: Track 1, then 2, then 3, all the way to Track 17. Your progress is saved on this device, the big <b>RACE</b> button on the menu always takes you to your next track, and the <b>Track Map</b> shows what you have beaten, what is next and what is still locked. Beat all 17 and every track stays open to replay any time.</p>
     <p><b>Championship Ladder:</b> race a 3-race series in your tier, finish top 3 to promote, and beat the reigning Champion in the top tier to take the crown. The fields genuinely get quicker and cleaner every tier. Standings live in the ⏸ pause menu.</p>
     <p><b>Fastest Lap Challenge:</b> a solo time trial on any track — no rivals, no items, just clean laps. Chase Bronze, Silver and Gold target times; medals pay Bolts once each, and your best lap is saved forever.</p>
     <p><b>👑 Championship Series:</b> the main event. Every series is <b>10 tracks</b>, each with its own name. Finish in the <b>top 3</b> to bank points (1st 25 · 2nd 18 · 3rd 15, then 12/10/8/6/4) and move on to the next track — finish lower and you simply retry the same track, as many times as you like. There are no lives and no dead ends. After 10 tracks, whoever holds the <b>most points wins the series trophy</b>, and the next series of 10 unlocks — hundreds of tracks, endless series, faster rivals the higher you climb. Championship points are earned only, never bought.</p>
@@ -414,6 +418,18 @@ select{min-height:44px}
     <h2>👑 Championship Series</h2>
     <div id="progCardBody"></div>
     <button type="button" class="btn primary" id="progClose">Close</button>
+  </div>
+</div>
+
+<style id="journey-style">
+#journeyCardBody .prog-trackrow.jrow{width:100%;font:inherit;color:inherit;background:transparent;cursor:pointer}
+#journeyCardBody .prog-trackrow.jrow:active{transform:scale(.99)}
+</style>
+<div class="overlay" id="journeyOverlay" hidden>
+  <div class="card" style="max-width:560px">
+    <h2>🗺️ The Journey — 17 tracks</h2>
+    <div id="journeyCardBody"></div>
+    <button type="button" class="btn primary" id="journeyClose">Close</button>
   </div>
 </div>
 
@@ -2284,6 +2300,7 @@ function finishRace(){
   }
   html+='<button type="button" class="btn primary start-big" id="againBtn">↻ Race again — beat your best!</button><button type="button" class="btn" id="menuBtn">Back to menu</button>'; /* FUN PASS (lever 3): the one-more-try restart is now the BIG primary button (start-big = 70px target), one tap straight back into startRace via the existing againBtn handler below */
   if(typeof progOnRaceFinish==='function'){ html=progOnRaceFinish(pos, html); }
+  if(typeof journeyOnRaceFinish==='function'){ html=journeyOnRaceFinish(pos, html); }
   document.getElementById('resultCard').innerHTML=html;
   document.getElementById('resultOverlay').hidden=false;
   var nb=document.getElementById('nextRaceBtn');
@@ -2296,7 +2313,7 @@ function finishRace(){
     else if(G.mode==='ladder'){ beginLadderSeries(); }
     else startRace(G.trackIdx);
   });
-  document.getElementById('menuBtn').addEventListener('click',function(){ G.state='menu'; Snd.engineStop(); document.body.classList.remove('racing'); renderCupSummary(); renderModeInfo(); document.getElementById('resultOverlay').hidden=true; document.getElementById('startOverlay').hidden=false; });
+  document.getElementById('menuBtn').addEventListener('click',function(){ G.state='menu'; Snd.engineStop(); document.body.classList.remove('racing'); renderCupSummary(); renderModeInfo(); if(typeof renderJourneyLine==='function') renderJourneyLine(); document.getElementById('resultOverlay').hidden=true; document.getElementById('startOverlay').hidden=false; });
 }
 /* Championship Ladder: 3-race series per tier. Top-3 series finish promotes;
    winning the top-tier series takes the crown. Standings live in the save. */
@@ -2595,11 +2612,16 @@ function drawKartTop(k){
     ctx.fillStyle=shade(col,-55); ctx.beginPath(); ctx.arc(0,-h*0.02,w*0.19,0,7); ctx.fill();
     ctx.fillStyle='rgba(160,225,255,.92)'; ctx.beginPath(); ctx.arc(0,-h*0.045,w*0.115,Math.PI*1.05,Math.PI*1.95); ctx.fill();
     ctx.fillStyle='rgba(255,255,255,.75)'; ctx.beginPath(); ctx.arc(-w*0.06,-h*0.10,w*0.045,0,7); ctx.fill();
+    /* DETAIL PASS: racing-number plate on the dino's flank */
+    ctx.fillStyle='rgba(244,244,248,.95)'; ctx.beginPath(); ctx.arc(w*0.24,h*0.16,7.6,0,7); ctx.fill();
+    ctx.fillStyle='#171a26'; ctx.font='900 10px system-ui'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(String((k.idx|0)+1),w*0.24,h*0.16+0.5); ctx.textBaseline='alphabetic';
   } else {
     /* wheels with hubs — FEEL PASS: the FRONT wheels are drawn as tyres
        that visibly steer with the smoothed steer value; rears stay round */
     ctx.fillStyle='#101016';
     [[-0.46,0.32],[0.46,0.32]].forEach(function(wp){ ctx.beginPath(); ctx.arc(w*wp[0], h*wp[1], 8.5*shp.wheel, 0, 7); ctx.fill(); ctx.fillStyle='#3c4152'; ctx.beginPath(); ctx.arc(w*wp[0], h*wp[1], 3.4*shp.wheel, 0, 7); ctx.fill(); ctx.fillStyle='#101016'; });
+    /* DETAIL PASS (Christopher 2026-12-02): sidewall ring + bright hub cap so the rear wheels read as wheels, not blobs */
+    [[-0.46,0.32],[0.46,0.32]].forEach(function(wp){ ctx.strokeStyle='#2e3242'; ctx.lineWidth=1.6; ctx.beginPath(); ctx.arc(w*wp[0], h*wp[1], 6.3*shp.wheel, 0, 7); ctx.stroke(); ctx.fillStyle='#9aa5bd'; ctx.beginPath(); ctx.arc(w*wp[0], h*wp[1], 1.5*shp.wheel, 0, 7); ctx.fill(); });
     [-0.46,0.46].forEach(function(wx){ ctx.save(); ctx.translate(w*wx, -h*0.32); ctx.rotate(sv*0.55); ctx.fillStyle='#101016'; roundRect(-5*shp.wheel,-9.5*shp.wheel,10*shp.wheel,19*shp.wheel,4*shp.wheel); ctx.fill(); ctx.fillStyle='#3c4152'; ctx.beginPath(); ctx.arc(0,0,3.2*shp.wheel,0,7); ctx.fill(); ctx.restore(); });
     if(cls==='fly'){ ctx.fillStyle='rgba(170,235,255,.92)'; ctx.beginPath(); ctx.moveTo(-w*0.28,-h*0.06); ctx.lineTo(-w*1.08,-h*0.32); ctx.lineTo(-w*1.08,h*0.14); ctx.lineTo(-w*0.28,h*0.26); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.moveTo(w*0.28,-h*0.06); ctx.lineTo(w*1.08,-h*0.32); ctx.lineTo(w*1.08,h*0.14); ctx.lineTo(w*0.28,h*0.26); ctx.closePath(); ctx.fill(); ctx.fillStyle='rgba(70,160,210,.85)'; ctx.fillRect(-w*1.08,-h*0.32,5,h*0.46); ctx.fillRect(w*1.03,-h*0.32,5,h*0.46); ctx.fillStyle='#ff5d8f'; ctx.fillRect(-w*0.30,h*0.34,w*0.60,5); }
     /* shaded body: length gradient, class silhouette */
@@ -2616,6 +2638,23 @@ function drawKartTop(k){
     ctx.fillStyle='rgba(255,255,255,.26)'; ctx.beginPath(); ctx.ellipse(-w*0.17-sv*4,-h*0.30,w*0.20,h*0.085,-0.45,0,7); ctx.fill(); /* GFX PASS 2: the gloss slides as the body loads up in a corner */
     ctx.fillStyle='rgba(0,0,0,.16)'; ctx.beginPath(); ctx.ellipse(w*0.10,h*0.40,w*0.34,h*0.075,0,0,7); ctx.fill();
     ctx.strokeStyle='rgba(255,255,255,.38)'; ctx.lineWidth=1.7; ctx.beginPath(); ctx.ellipse(-sv*3,-h*0.06,w*0.47,h*0.50,0,Math.PI*1.08,Math.PI*1.62); ctx.stroke(); /* GFX PASS 2: rim light along the sun-side edge (GRAPHICS STANDARD: consistent top-left light) */
+    /* DETAIL PASS (Christopher 2026-12-02 — karts need more graphic detail):
+       side pods with pinstripes, headlights, a rear spoiler and twin
+       exhausts — plain canvas in kart space, under the decals + cockpit */
+    if(cls!=='ship'){
+      ctx.fillStyle=shade(col,-30); roundRect(-w*0.56,-h*0.10,w*0.10,h*0.36,4); ctx.fill(); roundRect(w*0.46,-h*0.10,w*0.10,h*0.36,4); ctx.fill();
+      ctx.fillStyle='rgba(255,255,255,.5)'; ctx.fillRect(-w*0.515,-h*0.10,2,h*0.36); ctx.fillRect(w*0.50,-h*0.10,2,h*0.36);
+    }
+    if(cls==='kart'||cls==='super'){
+      [-0.30,0.30].forEach(function(hx){ ctx.fillStyle='rgba(255,246,201,.28)'; ctx.beginPath(); ctx.arc(w*hx,-h*0.46,5.6,0,7); ctx.fill(); ctx.fillStyle='#fff6c9'; ctx.beginPath(); ctx.arc(w*hx,-h*0.46,3.1,0,7); ctx.fill(); });
+      if(veh.id!=='apexone'&&veh.id!=='venom'&&veh.id!=='liberty'){
+        ctx.fillStyle=shade(col,-58); ctx.fillRect(-w*0.10,h*0.40,3.4,h*0.08); ctx.fillRect(w*0.10-3.4,h*0.40,3.4,h*0.08);
+        ctx.fillStyle=shade(col,-42); roundRect(-w*0.56,h*0.46,w*1.12,h*0.075,3); ctx.fill();
+        ctx.fillStyle='rgba(255,255,255,.35)'; ctx.fillRect(-w*0.56,h*0.46,w*1.12,2);
+      }
+      [-0.16,0.16].forEach(function(ex){ ctx.fillStyle='#3a3f4f'; roundRect(w*ex-2.6,h*0.47,5.2,6,2); ctx.fill(); ctx.fillStyle='#12141c'; ctx.beginPath(); ctx.arc(w*ex,h*0.515,1.8,0,7); ctx.fill();
+        if(k.boostT>0){ ctx.fillStyle='#ff8c42'; ctx.beginPath(); ctx.moveTo(w*ex-2.4,h*0.53); ctx.lineTo(w*ex+2.4,h*0.53); ctx.lineTo(w*ex,h*0.53+6+Math.random()*5); ctx.closePath(); ctx.fill(); } });
+    }
     /* per-vehicle details */
     if(veh.id==='sprocket'){ ctx.fillStyle='#fff'; ctx.fillRect(-3,-h*0.48,6,h*0.30); }
     if(veh.id==='meadow'){ ctx.fillStyle='#e9fbd8'; ctx.beginPath(); ctx.arc(0,h*0.30,6,0,7); ctx.fill(); ctx.fillStyle='#2e8b3a'; ctx.fillRect(-1.5,h*0.30,3,7); }
@@ -2633,6 +2672,12 @@ function drawKartTop(k){
     if(veh.id==='venom'){ ctx.fillStyle='rgba(10,10,20,.55)'; ctx.fillRect(-w*0.05,-h*0.50,w*0.10,h*0.34); ctx.fillStyle='#10101a'; ctx.fillRect(-w*0.50,h*0.42,w*1.00,6); }
     if(veh.id==='roadster'){ ctx.fillStyle='rgba(240,240,235,.92)'; ctx.beginPath(); ctx.arc(0,h*0.36,7,0,7); ctx.fill(); ctx.fillStyle='rgba(170,228,255,.85)'; roundRect(-w*0.30,-h*0.04,w*0.60,h*0.10,5); ctx.fill(); }
     if(cls==='super'){ ctx.fillStyle='#10101a'; ctx.fillRect(-w*0.48,-h*0.53,w*0.96,h*0.09); ctx.fillRect(-w*0.48,h*0.43,w*0.96,h*0.09); ctx.fillStyle='rgba(255,255,255,.35)'; ctx.fillRect(-w*0.40,h*0.455,w*0.24,3); ctx.fillRect(w*0.16,h*0.455,w*0.24,3); }
+    /* DETAIL PASS: racing-number roundel on the nose — the grid number as a decal */
+    if(cls!=='fly'){
+      ctx.fillStyle='rgba(244,244,248,.95)'; ctx.beginPath(); ctx.arc(0,-h*0.40,8.6,0,7); ctx.fill();
+      ctx.strokeStyle=shade(col,-45); ctx.lineWidth=1.6; ctx.beginPath(); ctx.arc(0,-h*0.40,8.6,0,7); ctx.stroke();
+      ctx.fillStyle='#171a26'; ctx.font='900 11px system-ui'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(String((k.idx|0)+1),0,-h*0.40+0.5); ctx.textBaseline='alphabetic';
+    }
     if(cls==='ship'){
       ctx.fillStyle='rgba(125,249,255,.88)'; ctx.beginPath(); ctx.arc(0,-h*0.20,w*0.25,Math.PI,0); ctx.fill(); ctx.beginPath(); ctx.arc(0,-h*0.20,w*0.25,0,Math.PI); ctx.fill();
       ctx.fillStyle='rgba(255,255,255,.8)'; ctx.beginPath(); ctx.arc(-w*0.08,-h*0.27,w*0.07,0,7); ctx.fill();
@@ -2646,6 +2691,9 @@ function drawKartTop(k){
       ctx.fillStyle='rgba(170,228,255,.95)'; ctx.beginPath(); ctx.arc(0,-h*0.25,w*0.125,Math.PI*1.08,Math.PI*1.92); ctx.fill();
       ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(-w*0.055,-h*0.315,w*0.042,0,7); ctx.fill();
       ctx.fillStyle=shade(col,52); ctx.fillRect(-w*0.205,-h*0.175,w*0.41,3.5);
+      /* DETAIL PASS: suit shoulders + gloved hands on the wheel */
+      ctx.fillStyle=shade(col,20); ctx.beginPath(); ctx.arc(-w*0.155,-h*0.095,4.6,0,7); ctx.fill(); ctx.beginPath(); ctx.arc(w*0.155,-h*0.095,4.6,0,7); ctx.fill();
+      ctx.fillStyle='#20222e'; ctx.beginPath(); ctx.arc(-w*0.205,-h*0.15,3.1,0,7); ctx.fill(); ctx.beginPath(); ctx.arc(w*0.205,-h*0.15,3.1,0,7); ctx.fill();
     }
     if(floaty){ ctx.fillStyle='rgba(160,230,255,.30)'; ctx.beginPath(); ctx.ellipse(0,2,w*0.62,h*0.58,0,0,7); ctx.fill(); }
   }
@@ -3886,6 +3934,127 @@ if(PROG.champ.unlocked+1>PROG.records.seriesReached) PROG.records.seriesReached=
 progRenderLine();
 window.__prog={ state:function(){ return PROG; }, pts:PROG_PTS, seriesTracks:progSeriesTracks, trackName:progTrackName, seriesName:progSeriesName, launch:progLaunch, launchSeriesRace:progLaunchSeriesRace, attempt:progAttempt, ensure:progEnsureTracks, onFinish:progOnRaceFinish, renderProg:renderProg, renderRecords:renderRecords, genDef:progGenTrackDef };
 
+</script>
+
+<script id="journey-script">
+/* ============================================================================
+   THE JOURNEY (Christopher, 2026-12-02 — "if you beat one track then you
+   should go to the next track and so on"): the headline flow. Beat a
+   track — finish in the top 3, the game's own series rule — and the next
+   of the 17 named tracks unlocks, in order, saved under a NEW key
+   (kartrush.journey.v1; no existing key or save field is touched).
+   Beating track 17 completes the Journey: a real completion moment,
+   then every track is free replay from the Track Map. Tracks 5-17 keep
+   the standing Full Game gate — the Journey sells nothing new.
+   ============================================================================ */
+(function(){
+'use strict';
+var JOURNEY_KEY='kartrush.journey.v1';
+var JOURNEY_N=17; /* TRACKS[0..16] — the named circuits, in menu order */
+function jFix(j){
+  if(!j||typeof j!=='object') j={};
+  if(!j.done||typeof j.done!=='object') j.done={};
+  var clean={};
+  Object.keys(j.done).forEach(function(k){ var ti=parseInt(k,10), p=j.done[k]|0; if(ti>=0&&ti<JOURNEY_N&&p>=1&&p<=8) clean[String(ti)]=p; });
+  j.done=clean; j.complete=!!j.complete;
+  j.next=0; while(j.next<JOURNEY_N && j.done[String(j.next)]) j.next++;
+  if(j.next>=JOURNEY_N) j.complete=true;
+  return j;
+}
+function jLoad(){ try{ return jFix(JSON.parse(localStorage.getItem(JOURNEY_KEY))); }catch(e){ return jFix({}); } }
+var J=jLoad();
+function jSave(){ try{ localStorage.setItem(JOURNEY_KEY, JSON.stringify(J)); }catch(e){} }
+function jBeatenCount(){ return Object.keys(J.done).length; }
+function jPaywalled(ti){ return (typeof SG_FULL!=='undefined' && !SG_FULL && typeof FREE_TRACK_COUNT!=='undefined' && ti>=FREE_TRACK_COUNT); }
+function jPlayable(ti){ return ti>=0 && ti<JOURNEY_N && (!!J.done[String(ti)] || ti===J.next); }
+function startJourneyRace(ti){
+  G.mode='journey'; G.cupId=null; G.cupTracks=[]; G.endurance=false; G.dailyRun=false; G.journeyTrack=ti;
+  document.getElementById('resultOverlay').hidden=true;
+  document.getElementById('journeyOverlay').hidden=true;
+  startRace(ti);
+}
+function renderJourneyLine(){
+  var el=document.getElementById('journeyLine'), b=document.getElementById('journeyBtn');
+  if(!el||!b) return;
+  if(J.complete){
+    el.innerHTML='🗺️ <b>The Journey — COMPLETE!</b> You beat all 17 tracks 🏆 Every track is open — pick any one on the Track Map and race it again.';
+    b.textContent='🗺️ TRACK MAP — race any track';
+  } else {
+    var ti=J.next;
+    el.innerHTML='🗺️ <b>The Journey</b> — beat a track (finish <b>top 3</b>) and the next one unlocks, all the way to Track 17. Progress so far: <b>'+jBeatenCount()+' of 17</b> beaten.';
+    b.textContent= jPaywalled(ti)? '🔒 RACE — Track '+(ti+1)+': '+TRACKS[ti].name+' (Full Game)' : '🏁 RACE — Track '+(ti+1)+': '+TRACKS[ti].name;
+  }
+}
+function renderJourney(){
+  var body=document.getElementById('journeyCardBody'); if(!body) return;
+  var html='<p style="text-align:left">Beat a track — <b>finish in the top 3</b> — and the next track unlocks. Your progress is saved on this device.'+(J.complete? ' <b>Journey complete 🏆 — every track below is yours to replay.</b>' : ' You are on <b>Track '+(J.next+1)+' of 17</b>.')+'</p>';
+  for(var ti=0; ti<JOURNEY_N; ti++){
+    var best=J.done[String(ti)]|0, st, cls='', act='';
+    if(best){ st='✅ Beaten — best '+ordinal(best)+' · tap to race again'; cls='done'; act=' data-journey="race" data-ti="'+ti+'"'; }
+    else if(ti===J.next && jPaywalled(ti)){ st='🔒 Up next — in the Full Game (tracks 5–17)'; cls='next'; act=' data-journey="store" data-ti="'+ti+'"'; }
+    else if(ti===J.next){ st='▶ UP NEXT — tap to race'; cls='next'; act=' data-journey="race" data-ti="'+ti+'"'; }
+    else if(jPaywalled(ti)){ st='🔒 Locked — beat Track '+ti+' first · Full Game track'; }
+    else { st='🔒 Locked — beat Track '+ti+' first'; }
+    if(act) html+='<button type="button" class="prog-trackrow '+cls+' jrow"'+act+'><span>'+(ti+1)+'. '+TRACKS[ti].name+'</span><span>'+st+'</span></button>';
+    else html+='<div class="prog-trackrow '+cls+'"><span>'+(ti+1)+'. '+TRACKS[ti].name+'</span><span>'+st+'</span></div>';
+  }
+  body.innerHTML=html;
+}
+window.journeyOnRaceFinish=function(pos, html){
+  if(G.mode!=='journey') return html;
+  var ti=G.trackIdx, wasNext=(ti===J.next), beaten=(pos<=3), justCompleted=false;
+  if(beaten){
+    var prev=J.done[String(ti)]|0;
+    if(!prev||pos<prev) J.done[String(ti)]=pos;
+    var wasComplete=J.complete;
+    J=jFix(J);
+    if(J.complete&&!wasComplete) justCompleted=true;
+    jSave();
+  }
+  renderJourneyLine();
+  var block='<div class="prog-ceremony"><h3 style="margin:2px 0">🗺️ The Journey — '+jBeatenCount()+' of 17 tracks beaten</h3>';
+  if(justCompleted){
+    block+='<div class="prog-trophy">🏆</div><p style="text-align:center"><b>JOURNEY COMPLETE!</b> You beat every one of the 17 tracks, Track 1 to Track 17. The whole map is yours now — replay any track, any time, from the Track Map.</p><button type="button" class="btn primary start-big" data-journey="map">🗺️ Track Map — replay any track</button>';
+  } else if(beaten && wasNext){
+    var nx=J.next;
+    block+='<p>✅ <b>Track '+(ti+1)+' beaten!</b> '+TRACKS[ti].name+' is done — and <b>Track '+(nx+1)+': '+TRACKS[nx].name+'</b> is unlocked.</p>';
+    if(jPaywalled(nx)) block+='<button type="button" class="btn primary start-big" data-journey="store">🔒 NEXT TRACK: '+TRACKS[nx].name+' — in the Full Game</button>';
+    else block+='<button type="button" class="btn primary start-big" data-journey="next">▶ NEXT TRACK: '+TRACKS[nx].name+'</button>';
+  } else if(beaten && J.complete){
+    block+='<p>✅ <b>'+TRACKS[ti].name+'</b> — beaten (your best here: '+ordinal(J.done[String(ti)])+'). The Journey is complete — the whole map is open.</p><button type="button" class="btn primary start-big" data-journey="map">🗺️ Track Map — replay any track</button>';
+  } else if(beaten){
+    block+='<p>✅ <b>'+TRACKS[ti].name+'</b> — beaten again (your best here: '+ordinal(J.done[String(ti)])+'). Your next unbeaten track is <b>Track '+(J.next+1)+': '+TRACKS[J.next].name+'</b>.</p><button type="button" class="btn primary start-big" data-journey="next">▶ NEXT TRACK: '+TRACKS[J.next].name+'</button>';
+  } else {
+    block+='<p><b>'+ordinal(pos)+' place</b> — the top 3 beats the track, so <b>Track '+(ti+1)+': '+TRACKS[ti].name+'</b> stays your current track. Run it again — there is no dead end here.</p><button type="button" class="btn primary start-big" data-journey="retry">↻ RETRY — Track '+(ti+1)+': '+TRACKS[ti].name+'</button><button type="button" class="btn" data-journey="map">🗺️ Track Map</button>';
+  }
+  block+='</div>';
+  return html+block;
+};
+window.renderJourneyLine=renderJourneyLine;
+document.addEventListener('click', function(e){
+  var b=(e.target&&e.target.closest)? e.target.closest('[data-journey]') : null; if(!b||b.disabled) return;
+  var act=b.getAttribute('data-journey');
+  if(act==='next'){ var nx=J.next; if(jPaywalled(nx)){ if(window.SG_OPEN_STORE) window.SG_OPEN_STORE(); return; } startJourneyRace(nx); }
+  else if(act==='retry'){ startJourneyRace(G.trackIdx); }
+  else if(act==='race'){ var ti=parseInt(b.getAttribute('data-ti'),10)||0; document.getElementById('journeyOverlay').hidden=true; openVehSelect(function(){ startJourneyRace(ti); }); }
+  else if(act==='map'){ document.getElementById('resultOverlay').hidden=true; renderJourney(); document.getElementById('journeyOverlay').hidden=false; }
+  else if(act==='store'){ if(window.SG_OPEN_STORE) window.SG_OPEN_STORE(); else if(typeof popup==='function') popup('🔒 Tracks 5–17 live in the Full Game — see the 🛒 Store.','#ffd166'); }
+});
+var jb=document.getElementById('journeyBtn');
+if(jb) jb.addEventListener('click', function(){
+  try{ Snd.init(); }catch(e){}
+  if(J.complete){ renderJourney(); document.getElementById('journeyOverlay').hidden=false; return; }
+  var ti=J.next;
+  if(jPaywalled(ti)){ if(typeof popup==='function') popup('🔒 Track '+(ti+1)+' lives in the Full Game — the Journey picks up right where you left it.','#ffd166'); if(window.SG_OPEN_STORE) window.SG_OPEN_STORE(); return; }
+  openVehSelect(function(){ startJourneyRace(ti); });
+});
+var jmb=document.getElementById('journeyMapBtn');
+if(jmb) jmb.addEventListener('click', function(){ renderJourney(); document.getElementById('journeyOverlay').hidden=false; });
+var jc=document.getElementById('journeyClose');
+if(jc) jc.addEventListener('click', function(){ document.getElementById('journeyOverlay').hidden=true; });
+renderJourneyLine();
+window.__journey={ state:function(){ return J; }, load:jLoad, save:jSave, playable:jPlayable, paywalled:jPaywalled, start:startJourneyRace, renderLine:renderJourneyLine, renderMap:renderJourney, KEY:JOURNEY_KEY, N:JOURNEY_N };
+})();
 </script>
 
 </body>
