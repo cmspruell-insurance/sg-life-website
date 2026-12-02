@@ -350,6 +350,7 @@ textarea.field{min-height:104px;resize:vertical}
       <h3>🧒 The Kids Shelf — start here!</h3>
       <p class="kids-sub">Children&rsquo;s classics up to about a 6th-grade reading level, every one public domain and free to hear in full. Tap <b>Read to me</b> and the whole book loads — pick a voice, slow it down for bedtime, and press play. Reading bands are approximate (&ldquo;about&rdquo;), because every listener is different.</p>
       <div class="shelf" id="kidsShelf"></div>
+      <p class="v14-free-note"><b>Free means the whole story:</b> every book on the Kids Shelf and in the Big Library is free to hear from the first page to the very last — endings included. Nothing on these shelves is locked, and no story ever stops partway to ask for money.</p>
       <p class="kids-note"><b>A note for grown-ups, plainly:</b> the Kids Shelf is classics and openly licensed books. Newer picture books from the store aren&rsquo;t in the free library — those are the publisher&rsquo;s to sell — but any book you own can be page-scanned and read aloud, and picture books are perfect for it: short books, few pages, one quick bedtime scan. Scan a kids&rsquo; cover above and Aloud checks the Kids Shelf first.</p>
       <p class="kids-note">More free kids&rsquo; books, openly licensed for anyone to read: <a href="https://open.storyweaver.org.in/" target="_blank" rel="noopener">StoryWeaver by Pratham Books</a> — thousands of open storybooks in many languages — plus the African Storybook and Book Dash collections, and the Global Digital Library. Those libraries live on their own sites; Aloud links you there rather than copying their books.</p>
     
@@ -2035,7 +2036,7 @@ function maybeUpgradeSessionVoices() {
 /* v13 BUILD STAMP: shown in the Grown-ups screen and on the failure
    note, so any phone report can be matched to the exact build that
    produced it — the stale-cache ambiguity dies here. */
-var BUILD_STAMP = "Aloud build v13 · Dec 2, 2026";
+var BUILD_STAMP = "Aloud build v14 · Dec 2, 2026";
 /* v13 DIAGNOSTIC: the plain ground truth — every voice this browser
    is actually showing Aloud right now, each with its name AND its
    voiceURI (on iOS the quality facts live in the URI, not the name),
@@ -2293,9 +2294,23 @@ $("timerSel").addEventListener("change", function () {
     var left = S.timer.endAt - Date.now();
     if (left <= 0) {
       clearInterval(S.timer.int);
-      $("timerLeft").textContent = "🌙 Timer done — reading paused. Good night.";
       $("timerSel").value = "0";
-      if (S.playing) pauseReading();
+      if (S.playing) {
+        /* v14: never cut a sentence in half — the timer lets the
+           current part finish, then pauses at that natural end. */
+        $("timerLeft").textContent = "🌙 Timer done — pausing at the end of this part…";
+        var ci0 = ENG.ci, waited = 0;
+        var fadeIv = setInterval(function () {
+          waited += 150;
+          if (!S.playing || S.paused || ENG.ci !== ci0 || waited > 90000) {
+            clearInterval(fadeIv);
+            if (S.playing && !S.paused) pauseReading();
+            $("timerLeft").textContent = "🌙 Timer done — reading paused. Good night.";
+          }
+        }, 150);
+      } else {
+        $("timerLeft").textContent = "🌙 Timer done — reading paused. Good night.";
+      }
       return;
     }
     var m = Math.floor(left / 60000), s = Math.floor((left % 60000) / 1000);
@@ -3929,6 +3944,7 @@ window.__bv={product:"aloud",features:{readingLantern:{start:startLantern,stop:s
     '</div>' +
     '<div class="kd-pagewrap" id="kdPageWrap"><div id="kdPage"></div></div>' +
     '<div class="kd-pageno" id="kdPageNo"></div>' +
+    '<div id="kdWaitHint" hidden>📖 The voice has turned the page — tap Next page when you are ready.</div>' +
     '<div id="kdCover" hidden></div>' +
     '<div class="kd-nav" id="kdNav">' +
       '<button type="button" class="kd-tbtn kd-arrow" id="kdPrev">‹ Prev page</button>' +
@@ -3939,6 +3955,10 @@ window.__bv={product:"aloud",features:{readingLantern:{start:startLantern,stop:s
       '<button type="button" id="kdMenuView">🖼 Show the cover</button>' +
       '<button type="button" id="kdMenuVoice">🎙 Change voice</button>' +
       '<button type="button" id="kdMenuBed">🌙 Bedtime mode</button>' +
+      '<div class="kd-modes"><span style="font-weight:800">Reading mode</span>' +
+      '<button type="button" id="kdModeListen">🎧 Listen</button>' +
+      '<button type="button" id="kdModeTogether">👨‍👧 Read Together</button>' +
+      '<button type="button" id="kdModeMyself">📖 Read Myself</button></div>' +
       '<div class="kd-spd"><span style="font-weight:800">Speed</span>' +
       '<button type="button" id="kdSpdDown" aria-label="Slower">−</button>' +
       '<span id="kdSpdVal" style="font-weight:900;min-width:52px;text-align:center"></span>' +
@@ -3955,6 +3975,50 @@ window.__bv={product:"aloud",features:{readingLantern:{start:startLantern,stop:s
   var FALLBACK_PER_PAGE = 6;
 
   function bookKey(){ return S.book ? (S.book.id + ":" + S.sents.length) : ""; }
+
+  /* ---------- v14 reading modes (pattern 5) ----------
+     listen   — narration + automatic page turns (the original way).
+     together — narration plays, but page turns WAIT for the reader:
+                kdSync never turns the page; a hint says the voice has
+                moved on and the Next-page tap is theirs.
+     myself   — no narration at all; the book opens and turns by hand.
+     The choice lives in aloud.mode.v1 (a NEW key) and on
+     window.__aloudMode; the v14 block owns the panel UI and calls
+     window.__aloudSetMode, which lands here too. */
+  var READ_MODE_KEY = "aloud.mode.v1";
+  function readMode() {
+    var m = window.__aloudMode || "";
+    if (!m) { try { m = localStorage.getItem(READ_MODE_KEY) || ""; } catch (e) {} }
+    return (m === "together" || m === "myself") ? m : "listen";
+  }
+  function syncModeBtns() {
+    var m = readMode();
+    [["kdModeListen", "listen"], ["kdModeTogether", "together"], ["kdModeMyself", "myself"]].forEach(function (p) {
+      var b = $(p[0]); if (b) b.classList.toggle("kd-mode-on", m === p[1]);
+    });
+    if (m !== "together") { var h = $("kdWaitHint"); if (h) h.hidden = true; }
+  }
+  function setReadMode(m) {
+    if (window.__aloudSetMode) { try { window.__aloudSetMode(m); } catch (e) {} }
+    else {
+      window.__aloudMode = m;
+      try { localStorage.setItem(READ_MODE_KEY, m); } catch (e) {}
+    }
+    if (m === "myself" && S.playing && window.pauseReading) window.pauseReading();
+    syncModeBtns(); syncPlayBtn();
+  }
+  ["kdModeListen", "kdModeTogether", "kdModeMyself"].forEach(function (id) {
+    var b = $(id);
+    if (b) b.addEventListener("click", function () { setReadMode(id.replace("kdMode", "").toLowerCase()); });
+  });
+  document.addEventListener("aloudmode", syncModeBtns);
+  /* v14: after a rebuild (re-measure / rotation / resize), Listen
+     follows the voice to its page; Read Together keeps the reader's
+     page — a rebuild never turns a page for them. */
+  function afterRebuild() {
+    if (readMode() === "together") { if (curPage < 0 || curPage >= pages.length) curPage = 0; }
+    else curPage = pageOf(S.idx);
+  }
 
   /* Paginate: measure with a hidden clone at the real width/height;
      when the browser reports no layout (0 heights), fall back to a
@@ -4069,6 +4133,7 @@ window.__bv={product:"aloud",features:{readingLantern:{start:startLantern,stop:s
     } else finish();
   }
   function renderPage(dir) {
+    var wh0 = $("kdWaitHint"); if (wh0) wh0.hidden = true;
     if (curPage < 0 || !pages.length) { pageEl.innerHTML = ""; return; }
     var range = pages[curPage];
     var html = "";
@@ -4107,6 +4172,13 @@ window.__bv={product:"aloud",features:{readingLantern:{start:startLantern,stop:s
     var range = pages[curPage];
     if (S.idx >= range[0] && S.idx < range[1]) { syncHighlight(); return; }
     var target = pageOf(S.idx);
+    /* v14 Read Together: the voice may move on, the page does not —
+       it waits for the reader's own tap, and says so. */
+    if (readMode() === "together" && target !== curPage) {
+      var wh = $("kdWaitHint"); if (wh) wh.hidden = false;
+      syncHighlight();
+      return;
+    }
     var dir = target > curPage ? 1 : -1;
     curPage = target;
     renderPage(dir);
@@ -4223,7 +4295,7 @@ window.__bv={product:"aloud",features:{readingLantern:{start:startLantern,stop:s
        pager is built against the true full-screen viewport even if
        the first measure raced the slide-in. */
     if (window.requestAnimationFrame) requestAnimationFrame(function () {
-      setTimeout(function () { if (open && mode === "page") { buildPages(); curPage = pageOf(S.idx); renderPage(0); } }, 80);
+      setTimeout(function () { if (open && mode === "page") { buildPages(); afterRebuild(); renderPage(0); } }, 80);
     });
   }
   function kdClose() {
@@ -4236,6 +4308,7 @@ window.__bv={product:"aloud",features:{readingLantern:{start:startLantern,stop:s
     /* Narration is untouched: exiting full screen never stops the book. */
   }
   function kdTogglePlay() {
+    if (readMode() === "myself") { syncPlayBtn(); return; } /* Read Myself: no narration, ever */
     if (S.playing) { if (window.pauseReading) window.pauseReading(); }
     else if (window.playReading) window.playReading();
     setTimeout(syncPlayBtn, 60);
@@ -4340,7 +4413,7 @@ window.__bv={product:"aloud",features:{readingLantern:{start:startLantern,stop:s
   $("kdPlay").addEventListener("click", kdTogglePlay);
   $("kdPrev").addEventListener("click", function () { if (curPage > 0) { curPage--; renderPage(-1); } });
   $("kdNext").addEventListener("click", function () { if (curPage < pages.length - 1) { curPage++; renderPage(1); } });
-  $("kdMenuBtn").addEventListener("click", function () { menuEl.hidden = !menuEl.hidden; syncPlayBtn(); syncBedBtn(); });
+  $("kdMenuBtn").addEventListener("click", function () { menuEl.hidden = !menuEl.hidden; syncPlayBtn(); syncBedBtn(); syncModeBtns(); });
   $("kdMenuView").addEventListener("click", function () { menuEl.hidden = true; mode === "cover" ? kdShowPage() : kdShowCover(); });
   $("kdMenuVoice").addEventListener("click", function () {
     menuEl.hidden = true; kdClose();
@@ -4377,13 +4450,13 @@ window.__bv={product:"aloud",features:{readingLantern:{start:startLantern,stop:s
   window.addEventListener("resize", function () {
     if (!open) return;
     clearTimeout(rsz);
-    rsz = setTimeout(function () { if (mode === "page") { buildPages(); curPage = pageOf(S.idx); renderPage(0); } }, 250);
+    rsz = setTimeout(function () { if (mode === "page") { buildPages(); afterRebuild(); renderPage(0); } }, 250);
   });
   /* v9: rotation gets its own re-measure — one page must stay exactly
      one screenful in the new orientation. */
   window.addEventListener("orientationchange", function () {
     if (!open) return;
-    setTimeout(function () { if (mode === "page") { buildPages(); curPage = pageOf(S.idx); renderPage(0); } }, 300);
+    setTimeout(function () { if (mode === "page") { buildPages(); afterRebuild(); renderPage(0); } }, 300);
   });
 
   /* ---------- Hooks into the reader's own flow ---------- */
@@ -4393,6 +4466,13 @@ window.__bv={product:"aloud",features:{readingLantern:{start:startLantern,stop:s
   if (typeof window.playReading === "function") {
     var origPlay = window.playReading;
     window.playReading = function (auto) {
+      /* v14 Read Myself: Play opens the book full-screen but speaks
+         nothing — the reader turns every page by hand. */
+      if (readMode() === "myself") {
+        if (S.book && !S.book.noSpeak && S.sents.length) kdOpen();
+        syncPlayBtn();
+        return;
+      }
       var wasPaused = S.paused;
       var r = origPlay(auto);
       if (!wasPaused && S.playing && S.book && !S.book.noSpeak && S.sents.length) kdOpen();
@@ -4415,7 +4495,7 @@ window.__bv={product:"aloud",features:{readingLantern:{start:startLantern,stop:s
   window.__kd = {
     open: kdOpen, close: kdClose, showCover: kdShowCover, showPage: kdShowPage, sync: kdSync,
     state: function () {
-      return { open: open, mode: mode, page: curPage, pages: pages.length,
+      return { open: open, mode: mode, readMode: readMode(), page: curPage, pages: pages.length,
                pageStart: pages[curPage] ? pages[curPage][0] : -1,
                pageEnd: pages[curPage] ? pages[curPage][1] : -1, idx: S.idx,
                chromeOff: chromeOff, pageH: lastPageH, idleMs: IDLE_MS,
@@ -5497,7 +5577,7 @@ details.v8-fold[open ] summary::after{content:"▾"}
   function stamp(id) {
     var s = D.createElement("div");
     s.className = "v13-stamp"; s.id = id;
-    s.textContent = W.BUILD_STAMP || "Aloud build v13 · Dec 2, 2026";
+    s.textContent = W.BUILD_STAMP || "Aloud build v14 · Dec 2, 2026";
     return s;
   }
   tray.appendChild(stamp("v13StampTray"));
@@ -5543,6 +5623,687 @@ details.v8-fold[open ] summary::after{content:"▾"}
       homesInHost: host.querySelectorAll(".v13-home").length,
       stamp: !!($("v13StampTray") && $("v13StampGrown"))
     };
+  } };
+})();
+</script>
+
+<style id="aloudBatchStyle">
+/* ===== 2026-12-02 batch: #1 resume strip, #2 comfort, #4 picker tags, #6 Buddy Listen ===== */
+#aloudResumeStrip{position:sticky;top:0;z-index:1200;background:#1D6FB8;color:#fff;padding:10px 14px;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;font-weight:800}
+#aloudResumeStrip[hidden]{display:none}
+#aloudResumeStrip button{background:#FFB703;color:#3A2703;border:none;border-radius:999px;padding:12px 22px;font:inherit;font-weight:900;cursor:pointer;min-height:48px}
+.aloud-panel{background:var(--paper,#fff);border:1px solid var(--line,#e3d9c8);border-radius:20px;box-shadow:var(--shadow);padding:16px 18px;margin:14px 0}
+.aloud-panel h4{margin:0 0 8px;color:var(--brown,#5b3a1e)}
+.aloud-panel .aloud-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.aloud-toggle{border:2px solid var(--line,#e3d9c8);background:#fff;border-radius:999px;padding:10px 16px;font:inherit;font-weight:800;cursor:pointer;min-height:48px;color:var(--brown,#5b3a1e)}
+.aloud-toggle[aria-pressed="true"]{background:var(--brown,#5b3a1e);color:#FFF6E3;border-color:var(--brown,#5b3a1e)}
+.aloud-chiprow{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:8px 0 2px}
+.aloud-chiprow .aloud-lab{width:100%;text-align:center;font-weight:800;color:var(--brown,#5b3a1e);font-size:.9rem}
+body.aloud-bigtext .pages{font-size:1.52rem!important;line-height:1.95!important}
+body.aloud-bigtext .bookcard .b-note,body.aloud-bigtext .kids-sub{font-size:1.08rem}
+body.aloud-hc{--ink:#000;--muted:#333}
+body.aloud-hc .pages{color:#000;background:#fff}
+body.aloud-hc .sent.hl{background:#FFD400;box-shadow:0 0 0 2px #000;color:#000}
+body.aloud-hc .bookcard,body.aloud-hc .reader .controls{border-color:#000}
+body.aloud-hc .kids-wrap{background:#fff}
+#aloudBuddyCode{font-weight:900;letter-spacing:.04em;word-break:break-all}
+#aloudBuddyInput{flex:1 1 200px}
+.aloud-stamp{display:inline-block;background:var(--green-soft,#e2f6ea);border:1px solid #A9E5C6;border-radius:999px;padding:6px 14px;font-weight:900}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
+</style>
+<script>
+/* ===== Aloud 2026-12-02 approved batch: #1 Resume strip, #2 Comfort,
+   #4 Mood+length picker, #6 Buddy Listen. New localStorage keys ONLY:
+   aloud.comfort.v1 and aloud.buddy.v1. All existing aloud.* keys and
+   their semantics are untouched. ===== */
+(function () {
+  "use strict";
+  var W = window, D = document;
+  function $(id) { return D.getElementById(id); }
+  function esc2(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  var RM = false;
+  try { RM = !!(W.matchMedia && W.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) {}
+  W.__aloudReducedMotion = RM;
+  if (RM) D.documentElement.classList.add("aloud-rm");
+
+  /* ---------- shared: resolve a book id to something openable ---------- */
+  function defForId(id) {
+    var i, d;
+    try {
+      if (typeof LIBRARY !== "undefined") for (i = 0; i < LIBRARY.length; i++) if (LIBRARY[i].id === id) return { kind: "library", book: LIBRARY[i] };
+      if (typeof KIDS_CATALOG !== "undefined") for (i = 0; i < KIDS_CATALOG.length; i++) if (KIDS_CATALOG[i].id === id) return { kind: "kids", def: KIDS_CATALOG[i] };
+      if (typeof POPULAR_BOOKS !== "undefined" && typeof libDefFromRow === "function") for (i = 0; i < POPULAR_BOOKS.length; i++) if ("kids-lib-" + POPULAR_BOOKS[i][0] === id) return { kind: "kids", def: libDefFromRow(POPULAR_BOOKS[i]) };
+      var meta = null; try { meta = JSON.parse(localStorage.getItem("aloud.ownmeta." + id) || "null"); } catch (e) {}
+      var own = null; try { own = localStorage.getItem("aloud.own." + id); } catch (e) {}
+      if (own && own.length > 1200) {
+        d = { id: id, title: (meta && meta.title) || "Your book", author: (meta && meta.author) || "" };
+        if (id.indexOf("kids-lib-") === 0) d.pg = parseInt(id.slice(9), 10);
+        return { kind: "own", def: d, raw: own };
+      }
+      if (id.indexOf("kids-lib-") === 0) {
+        return { kind: "kids", def: { id: id, pg: parseInt(id.slice(9), 10), title: (meta && meta.title) || "A Big Library story", author: (meta && meta.author) || "", band: "" } };
+      }
+      if (meta) return { kind: "ownmeta", def: { id: id, title: meta.title || "Your book", author: meta.author || "" } };
+    } catch (e) {}
+    return null;
+  }
+  function titleForId(id) {
+    var r = defForId(id);
+    if (!r) return "your story";
+    return (r.book && r.book.title) || (r.def && r.def.title) || "your story";
+  }
+  /* Open a resolved book WITHOUT starting speech (Buddy join path). */
+  function openResolved(r) {
+    if (!r) return false;
+    if (r.kind === "library") { openBook(r.book); return true; }
+    if (r.kind === "own") { openOwnBook(textToBook(r.def.title, r.def.author, r.raw, r.def.id), r.raw); return true; }
+    if (r.kind === "kids") { loadKidsBook(r.def, null); return true; }
+    return false;
+  }
+  function jumpWhenOpen(id, idx) {
+    var tries = 0;
+    var iv = setInterval(function () {
+      tries++;
+      try {
+        if (typeof S !== "undefined" && S.book && S.book.id === id && !S.book.noSpeak && S.sents && S.sents.length) {
+          clearInterval(iv); jumpTo(Math.max(0, Math.min(idx, S.sents.length - 1))); renderBuddy();
+        } else if (tries > 50) clearInterval(iv);
+      } catch (e) { clearInterval(iv); }
+    }, 300);
+  }
+
+  /* ================= #1 One-tap Resume story strip ================= */
+  var strip = D.createElement("div");
+  strip.id = "aloudResumeStrip"; strip.hidden = true;
+  strip.innerHTML = '<span id="aloudResumeTxt"></span><button type="button" id="aloudResumeBtn">\u25B6 Resume story</button>';
+  if (D.body) D.body.insertBefore(strip, D.body.firstChild);
+  var resumeId = null;
+  function refreshResumeStrip() {
+    resumeId = null;
+    try {
+      var best = null;
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (!k || k.indexOf("aloud.pos.") !== 0) continue;
+        var v = null; try { v = JSON.parse(localStorage.getItem(k) || "null"); } catch (e) {}
+        if (v && v.i > 0 && (!best || (v.t || 0) > (best.v.t || 0))) best = { id: k.slice(10), v: v };
+      }
+      if (best && defForId(best.id)) {
+        resumeId = best.id;
+        $("aloudResumeTxt").textContent = "\uD83D\uDCD6 You were in the middle of \u201C" + titleForId(best.id) + "\u201D";
+        strip.hidden = false; return;
+      }
+    } catch (e) {}
+    strip.hidden = true;
+  }
+  /* The tap handler itself calls the EXISTING play path synchronously:
+     loadKidsBook's cached branch and openBook+playReading both reach
+     playReading() inside this gesture, so the v13 silent primer /
+     first-speak-in-the-tap behaviour is preserved exactly. No new
+     delayed speak path is introduced here. */
+  $("aloudResumeBtn").addEventListener("click", function () {
+    if (!resumeId) return;
+    var r = defForId(resumeId);
+    if (!r) { refreshResumeStrip(); return; }
+    if (r.kind === "library") { openBook(r.book); playReading(); return; }
+    if (r.kind === "own") { openOwnBook(textToBook(r.def.title, r.def.author, r.raw, r.def.id), r.raw); playReading(); return; }
+    loadKidsBook(r.def, null); /* cached: speaks in this tap; uncached: existing auto-start after download */
+  });
+  D.addEventListener("visibilitychange", function () { if (!D.hidden) refreshResumeStrip(); });
+  refreshResumeStrip();
+
+  /* ================= #2 Comfort controls ================= */
+  var COMFORT_KEY = "aloud.comfort.v1";
+  var comfort = { big: false, hc: false };
+  try { var cv = JSON.parse(localStorage.getItem(COMFORT_KEY) || "null"); if (cv) { comfort.big = !!cv.big; comfort.hc = !!cv.hc; } } catch (e) {}
+  function saveComfort() { try { localStorage.setItem(COMFORT_KEY, JSON.stringify(comfort)); } catch (e) {} }
+  function applyComfort() {
+    D.body.classList.toggle("aloud-bigtext", comfort.big);
+    D.body.classList.toggle("aloud-hc", comfort.hc);
+    var b = $("aloudBigBtn"), h = $("aloudHcBtn");
+    if (b) b.setAttribute("aria-pressed", comfort.big ? "true" : "false");
+    if (h) h.setAttribute("aria-pressed", comfort.hc ? "true" : "false");
+  }
+  var comfortPanel = D.createElement("div");
+  comfortPanel.className = "aloud-panel"; comfortPanel.id = "aloudComfortPanel";
+  comfortPanel.innerHTML = "<h4>\uD83D\uDECB Reading comfort</h4>" +
+    '<div class="aloud-row">' +
+    '<button type="button" class="aloud-toggle" id="aloudBigBtn" aria-pressed="false">\uD83D\uDD24 Larger text</button>' +
+    '<button type="button" class="aloud-toggle" id="aloudHcBtn" aria-pressed="false">\u25D0 High contrast</button>' +
+    '<span style="font-size:.92rem;opacity:.8">Saved on this device only.' + (RM ? " Your device asks for reduced motion, so Aloud keeps movement to a minimum." : "") + "</span></div>";
+  var readerEl = $("reader");
+  if (readerEl && readerEl.parentNode) readerEl.parentNode.insertBefore(comfortPanel, readerEl);
+  $("aloudBigBtn").addEventListener("click", function () { comfort.big = !comfort.big; saveComfort(); applyComfort(); });
+  $("aloudHcBtn").addEventListener("click", function () { comfort.hc = !comfort.hc; saveComfort(); applyComfort(); });
+  applyComfort();
+
+  /* ================= #4 Mood + length story picker ================= */
+  /* Tag map embedded here, keyed by story id — kids-catalog.json is NOT edited. */
+  var STORY_TAGS = {
+    "kids-peter-rabbit": ["gentle", "short"], "kids-velveteen": ["gentle", "short"],
+    "kids-aesop": ["gentle", "medium"], "kids-pooh": ["funny", "long"],
+    "kids-alice-kids": ["adventurous", "long"], "kids-just-so": ["funny", "medium"],
+    "kids-pinocchio": ["adventurous", "long"], "kids-oz": ["adventurous", "long"],
+    "kids-jungle-book": ["adventurous", "long"], "kids-black-beauty": ["gentle", "long"],
+    "kids-heidi": ["cosy", "long"], "kids-anne": ["cosy", "long"],
+    "kids-lib-12": ["adventurous", "long"], "kids-lib-16": ["adventurous", "long"],
+    "kids-lib-113": ["cosy", "long"], "kids-lib-120": ["adventurous", "long"],
+    "kids-lib-74": ["funny", "long"], "kids-lib-76": ["adventurous", "long"],
+    "kids-lib-514": ["cosy", "long"], "kids-lib-19337": ["cosy", "medium"],
+    "kids-lib-289": ["cosy", "long"], "kids-lib-1837": ["adventurous", "long"],
+    "kids-lib-2591": ["cosy", "long"], "kids-lib-1597": ["gentle", "long"],
+    "kids-lib-128": ["adventurous", "long"], "kids-lib-146": ["cosy", "long"],
+    "kids-lib-1874": ["adventurous", "long"], "kids-lib-778": ["funny", "long"],
+    "kids-lib-836": ["funny", "long"], "kids-lib-501": ["funny", "medium"],
+    "kids-lib-1450": ["cosy", "long"], "kids-lib-498": ["cosy", "long"],
+    "kids-lib-8994": ["cosy", "long"], "kids-lib-708": ["adventurous", "long"],
+    "kids-lib-136": ["gentle", "short"], "kids-lib-54": ["adventurous", "long"],
+    "kids-lib-1937": ["adventurous", "long"], "kids-lib-47": ["cosy", "long"],
+    "kids-lib-51": ["cosy", "long"], "kids-lib-2788": ["cosy", "long"],
+    "kids-lib-2726": ["cosy", "long"], "kids-lib-421": ["adventurous", "long"],
+    "kids-lib-764": ["adventurous", "long"], "kids-lib-902": ["gentle", "medium"],
+    "kids-lib-503": ["cosy", "long"], "kids-lib-540": ["cosy", "long"],
+    "kids-lib-7439": ["cosy", "medium"], "kids-lib-573": ["adventurous", "long"],
+    "kids-lib-14407": ["gentle", "short"], "kids-lib-14814": ["gentle", "short"],
+    "kids-lib-14872": ["funny", "short"], "kids-lib-12103": ["cosy", "short"],
+    "kids-lib-70516": ["funny", "short"], "kids-lib-73011": ["funny", "long"],
+    "kids-lib-22282": ["funny", "short"], "kids-lib-10607": ["gentle", "short"],
+    "kids-lib-770": ["adventurous", "long"], "kids-lib-1154": ["adventurous", "long"]
+  };
+  W.__aloudStoryTags = STORY_TAGS;
+  function tagForRow(row) {
+    var id = "kids-lib-" + row[0];
+    if (STORY_TAGS[id]) return STORY_TAGS[id];
+    var t = String(row[1] || "").toLowerCase(), mood = "";
+    if (/fairy|tales from|mother goose/.test(t)) mood = "cosy";
+    else if (/adventure|treasure|island|kidnapped|voyage|jungle|oz|pan|quest|sea/.test(t)) mood = "adventurous";
+    else if (/funny|comic|nonsense|remus/.test(t)) mood = "funny";
+    else if (/poem|verse|poetry|rhymes|prince.*tales|happy prince/.test(t)) mood = "gentle";
+    else mood = row[3] === 1 ? "gentle" : (row[3] === 3 ? "adventurous" : "cosy");
+    return [mood, row[3] === 1 ? "short" : (row[3] === 3 ? "long" : "medium")];
+  }
+  var pickState = { mood: "", len: "" };
+  function pickMatch(tag) {
+    if (!tag) return true;
+    if (pickState.mood && tag[0] !== pickState.mood) return false;
+    if (pickState.len && tag[1] !== pickState.len) return false;
+    return true;
+  }
+  function applyPickFilters() {
+    /* Kids Shelf cards, in KIDS_CATALOG order */
+    try {
+      var shelf = $("kidsShelf");
+      if (shelf && typeof KIDS_CATALOG !== "undefined") {
+        var cards = shelf.children, shown = 0;
+        for (var i = 0; i < cards.length; i++) {
+          var def = KIDS_CATALOG[i]; if (!def) continue;
+          var ok = pickMatch(STORY_TAGS[def.id]);
+          cards[i].style.display = ok ? "" : "none"; if (ok) shown++;
+        }
+        var sn = $("aloudShelfPickNote");
+        if (sn) sn.textContent = (pickState.mood || pickState.len) ? (shown + " of " + cards.length + " Kids Shelf stories match.") : "";
+      }
+    } catch (e) {}
+    /* Big Library cards currently rendered, in libFiltered() order */
+    try {
+      var ls = $("libShelf");
+      if (ls && typeof libFiltered === "function") {
+        var rows = libFiltered(), lc = ls.children, lshown = 0;
+        for (var j = 0; j < lc.length; j++) {
+          var row = rows[j]; if (!row) continue;
+          var ok2 = pickMatch(tagForRow(row));
+          lc[j].style.display = ok2 ? "" : "none"; if (ok2) lshown++;
+        }
+        var ln = $("aloudLibPickNote");
+        if (ln) ln.textContent = (pickState.mood || pickState.len) ? (lshown + " of the stories shown match \u2014 tap \u201CShow more stories\u201D for more.") : "";
+      }
+    } catch (e) {}
+  }
+  function chipRow(label, attr, values) {
+    var row = D.createElement("div");
+    row.className = "aloud-chiprow";
+    var html = '<span class="aloud-lab">' + esc2(label) + "</span>";
+    values.forEach(function (v) {
+      html += '<button type="button" class="lchip aloud-pchip' + (v[0] === "" ? " on" : "") + '" data-' + attr + '="' + v[0] + '">' + esc2(v[1]) + "</button>";
+    });
+    row.innerHTML = html;
+    row.querySelectorAll(".aloud-pchip").forEach(function (chip) {
+      chip.addEventListener("click", function () {
+        row.querySelectorAll(".aloud-pchip").forEach(function (c) { c.classList.remove("on"); });
+        chip.classList.add("on");
+        if (attr === "mood") pickState.mood = chip.getAttribute("data-mood") || "";
+        else pickState.len = chip.getAttribute("data-len") || "";
+        applyPickFilters();
+      });
+    });
+    return row;
+  }
+  var libEl2 = $("library");
+  if (libEl2) {
+    var anchor = libEl2.querySelector(".lib-chips");
+    var moodRow = chipRow("Pick a mood", "mood", [["", "All moods"], ["cosy", "\uD83D\uDECB Cosy"], ["funny", "\uD83D\uDE04 Funny"], ["adventurous", "\uD83E\uDDED Adventurous"], ["gentle", "\uD83C\uDF19 Gentle"]]);
+    moodRow.id = "aloudMoodChips";
+    var lenRow = chipRow("Pick a length", "len", [["", "Any length"], ["short", "Short"], ["medium", "Medium"], ["long", "Long"]]);
+    lenRow.id = "aloudLenChips";
+    var pickNote = D.createElement("p"); pickNote.className = "lib-result"; pickNote.id = "aloudLibPickNote"; pickNote.setAttribute("role", "status");
+    var guess = D.createElement("p"); guess.className = "kids-note";
+    guess.textContent = "Mood and length are our best guess from each story\u2019s title, shelf and size \u2014 that\u2019s why the age bands say \u201Cabout,\u201D and these are a guide too.";
+    if (anchor && anchor.parentNode) { anchor.parentNode.insertBefore(moodRow, anchor.nextSibling); moodRow.parentNode.insertBefore(lenRow, moodRow.nextSibling); lenRow.parentNode.insertBefore(guess, lenRow.nextSibling); guess.parentNode.insertBefore(pickNote, guess.nextSibling); }
+    else { libEl2.appendChild(moodRow); libEl2.appendChild(lenRow); libEl2.appendChild(guess); libEl2.appendChild(pickNote); }
+  }
+  var kidsWrap = D.querySelector(".kids-wrap");
+  if (kidsWrap) { var sn2 = D.createElement("p"); sn2.className = "lib-result"; sn2.id = "aloudShelfPickNote"; sn2.setAttribute("role", "status"); var ks = $("kidsShelf"); if (ks && ks.parentNode) ks.parentNode.insertBefore(sn2, ks.nextSibling); }
+  if (typeof renderLib === "function") {
+    var origRenderLib = renderLib;
+    W.renderLib = function () { var r = origRenderLib.apply(this, arguments); try { applyPickFilters(); } catch (e) {} return r; };
+    renderLib = W.renderLib;
+  }
+
+  /* ================= #6 Buddy Listen (share codes, no accounts, no server) ================= */
+  var BUDDY_KEY = "aloud.buddy.v1";
+  var buddy = { made: [], joined: null, finished: {} };
+  try { var bv = JSON.parse(localStorage.getItem(BUDDY_KEY) || "null"); if (bv && typeof bv === "object") { buddy.made = bv.made || []; buddy.joined = bv.joined || null; buddy.finished = bv.finished || {}; } } catch (e) {}
+  function saveBuddy() { try { localStorage.setItem(BUDDY_KEY, JSON.stringify(buddy)); } catch (e) {} }
+  function encodeBuddy(id, idx, total) {
+    var raw = "1|" + id + "|" + idx + "|" + (total || 0);
+    var b = ""; try { b = btoa(unescape(encodeURIComponent(raw))); } catch (e) { b = btoa(raw); }
+    return "AL1-" + b.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function decodeBuddy(code) {
+    var c = String(code || "").trim().toUpperCase();
+    if (c.indexOf("AL1-") === 0) c = c.slice(4);
+    c = c.replace(/-/g, "+").replace(/_/g, "/");
+    while (c.length % 4) c += "=";
+    try {
+      var raw = decodeURIComponent(escape(atob(c)));
+      var p = raw.split("|");
+      if (p.length >= 3 && p[0] === "1") return { id: p[1], idx: Math.max(0, parseInt(p[2], 10) || 0), total: parseInt(p[3], 10) || 0 };
+    } catch (e) {}
+    return null;
+  }
+  W.__aloudBuddy = { encode: encodeBuddy, decode: decodeBuddy, state: function () { return buddy; } };
+  function myPct() {
+    try { if (typeof S !== "undefined" && S.book && S.sents && S.sents.length) return Math.round(((S.idx + 1) / S.sents.length) * 100); } catch (e) {}
+    return null;
+  }
+  var buddyPanel = D.createElement("div");
+  buddyPanel.className = "aloud-panel"; buddyPanel.id = "aloudBuddyPanel";
+  buddyPanel.innerHTML = "<h4>\uD83D\uDC65 Buddy Listen</h4>" +
+    "<p style=\"margin:.2em 0 .6em\">Listen to the same story as a friend or grandchild, each on your own device. Buddy Listen works by <b>sharing a code</b> \u2014 it is <b>not live syncing</b>: make a code here, send it however you like, and your buddy types it in to open the same book at the same spot. Progress is shared as a percentage only, so nothing about the story is spoiled.</p>" +
+    '<div class="aloud-row"><button type="button" class="aloud-toggle" id="aloudBuddyMake">\uD83D\uDD17 Make a buddy code for this spot</button><span id="aloudBuddyCode" role="status"></span></div>' +
+    '<div class="aloud-row"><input class="field" id="aloudBuddyInput" type="text" placeholder="Buddy code, like AL1-\u2026" aria-label="Enter a buddy code" style="margin:0"><button type="button" class="aloud-toggle" id="aloudBuddyJoin">Open with code</button></div>' +
+    '<p id="aloudBuddyStatus" role="status" style="margin:.4em 0 0;min-height:1.3em"></p>' +
+    '<p id="aloudBuddyPct" style="margin:.3em 0 0"></p><p id="aloudBuddyStamp" style="margin:.4em 0 0"></p>';
+  if (readerEl && readerEl.parentNode) readerEl.parentNode.insertBefore(buddyPanel, readerEl.nextSibling);
+  function renderBuddy() {
+    var st = $("aloudBuddyStatus"), pc = $("aloudBuddyPct"), sm = $("aloudBuddyStamp");
+    if (!st) return;
+    var pct = myPct();
+    pc.textContent = pct === null ? "" : ("You are " + pct + "% through " + (S.book ? "\u201C" + S.book.title + "\u201D" : "this story") + ".");
+    if (buddy.joined) st.textContent = "Buddy code in use for \u201C" + titleForId(buddy.joined.bookId) + "\u201D \u2014 your buddy\u2019s spot was " + buddy.joined.pct + "% through.";
+    var fin = (typeof S !== "undefined" && S.book) ? buddy.finished[S.book.id] : null;
+    sm.innerHTML = fin ? '<span class="aloud-stamp">\uD83C\uDFC1 Finished it! \u201C' + esc2(fin.title || "") + "\u201D \u2014 stamped " + new Date(fin.t).toLocaleDateString() + "</span>" : "";
+  }
+  $("aloudBuddyMake").addEventListener("click", function () {
+    if (typeof S === "undefined" || !S.book || !S.sents || !S.sents.length || S.book.noSpeak) { $("aloudBuddyStatus").textContent = "Open a story first \u2014 then a code can point at the spot you are on."; return; }
+    var pct = myPct();
+    var code = encodeBuddy(S.book.id, S.idx, S.sents.length);
+    buddy.made.push({ code: code, bookId: S.book.id, pct: pct, t: Date.now() });
+    saveBuddy();
+    $("aloudBuddyCode").textContent = code;
+    $("aloudBuddyStatus").textContent = "That code opens \u201C" + S.book.title + "\u201D at " + pct + "% through. Send it to your buddy any way you like.";
+    renderBuddy();
+  });
+  $("aloudBuddyJoin").addEventListener("click", function () {
+    var dec = decodeBuddy($("aloudBuddyInput").value);
+    if (!dec) { $("aloudBuddyStatus").textContent = "That code doesn\u2019t look right \u2014 check it and try again."; return; }
+    var r = defForId(dec.id);
+    if (!r) { $("aloudBuddyStatus").textContent = "That code points at a book Aloud can\u2019t find on this device."; return; }
+    buddy.joined = { code: $("aloudBuddyInput").value.trim(), bookId: dec.id, pct: dec.total ? Math.round(((dec.idx + 1) / dec.total) * 100) : 0, t: Date.now() };
+    saveBuddy();
+    $("aloudBuddyStatus").textContent = "Opening your buddy\u2019s story at " + buddy.joined.pct + "% through\u2026";
+    if (openResolved(r)) jumpWhenOpen(dec.id, dec.idx);
+    renderBuddy();
+  });
+  /* Finished-it stamp: watch the existing progress line for the
+     reader's own Finished state; record it in aloud.buddy.v1 only. */
+  var progEl = $("progress");
+  function checkFinished() {
+    try {
+      if (progEl && /^Finished/.test(progEl.textContent || "") && typeof S !== "undefined" && S.book) {
+        if (!buddy.finished[S.book.id]) { buddy.finished[S.book.id] = { title: S.book.title, t: Date.now(), pct: 100 }; saveBuddy(); }
+        renderBuddy();
+      }
+    } catch (e) {}
+  }
+  if (progEl && W.MutationObserver) new MutationObserver(checkFinished).observe(progEl, { childList: true, characterData: true, subtree: true });
+  setInterval(function () { renderBuddy(); refreshResumeStrip(); }, 4000);
+  renderBuddy();
+})();
+</script>
+
+<style id="v14-style">
+/* ===== v14 (2026-12-02): kids-reading research core set ===== */
+.v14-free-note{font-size:.93rem;color:var(--muted);max-width:680px;margin:0 auto 18px;text-align:center}
+#v14Pick{margin:0 0 14px}
+#v14Pick .v14-pick-h{font-weight:900;color:var(--brown,#5b3a1e);font-size:1.05rem;margin:0 0 8px;text-align:center}
+#v14Pick .bookcard{max-width:340px;margin:0 auto}
+#kidsShelf:not(.v14-expanded) .v14-extra{display:none!important}
+#v14MoreBtn{display:block;margin:10px auto 4px;min-height:48px;padding:10px 22px;border-radius:999px;border:2px solid var(--line,#cbe7f5);background:#fff;font:inherit;font-weight:900;color:var(--brown,#5b3a1e);cursor:pointer}
+.v14-panel{background:var(--paper,#fff);border:1px solid var(--line,#e3d9c8);border-radius:20px;box-shadow:var(--shadow);padding:16px 18px;margin:14px 0}
+.v14-panel h4{margin:0 0 8px;color:var(--brown,#5b3a1e)}
+.v14-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.v14-toggle{border:2px solid var(--line,#e3d9c8);background:#fff;border-radius:999px;padding:10px 16px;font:inherit;font-weight:800;cursor:pointer;min-height:48px;color:var(--brown,#5b3a1e)}
+.v14-toggle[aria-pressed="true"]{background:var(--brown,#5b3a1e);color:#FFF6E3;border-color:var(--brown,#5b3a1e)}
+#kdMenu .kd-modes{border-top:1px solid rgba(122,77,0,.2);margin-top:6px;padding-top:8px}
+#kdMenu .kd-modes>span{display:block;padding:2px 6px 6px}
+#kdMenu .kd-mode-on{background:#FFE9B8!important;box-shadow:inset 0 0 0 2px #FFB703}
+#kdWaitHint{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(168px + env(safe-area-inset-bottom));z-index:3;background:#2b3a67;color:#fff;font-weight:800;font-size:.95rem;padding:10px 18px;border-radius:999px;box-shadow:0 8px 24px rgba(20,15,40,.35);max-width:88%;text-align:center}
+#kdFS.v14-bed-dim{background:#171029;color:#cfc4e8}
+#kdFS.v14-bed-dim .kd-top{background:#171029}
+#kdFS.v14-bed-dim #kdPage{color:#cfc4e8}
+#kdFS.v14-bed-dim .kd-sent.kd-hl{background:rgba(255,183,3,.25);box-shadow:none;color:#fff}
+#v14End{position:absolute;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;background:rgba(30,18,2,.45);padding:20px}
+#v14End[hidden]{display:none}
+#v14End .v14-end-card{background:#FFF9EC;color:#3A2703;border-radius:24px;max-width:430px;width:100%;text-align:center;padding:30px 24px;box-shadow:0 24px 60px rgba(20,10,0,.45)}
+#v14End .v14-end-t{font-family:Georgia,serif;font-size:2rem;font-weight:900;margin:0 0 4px}
+#v14End .v14-end-b{font-size:1.15rem;font-weight:800;margin:0 0 4px}
+#v14End .v14-end-g{opacity:.8;margin:0 0 18px}
+#v14End .v14-row{justify-content:center}
+#v14FinShelf{display:flex;gap:12px;flex-wrap:wrap;margin:8px 0}
+.v14-fin{display:flex;flex-direction:column;align-items:center;gap:5px;width:86px;text-align:center}
+.v14-fin img,.v14-fin .cover-ph{width:86px;height:118px;object-fit:cover;border-radius:8px;box-shadow:0 4px 12px rgba(90,55,0,.25)}
+.v14-fin .cover-ph{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px}
+.v14-fin-t{font-size:.8rem;font-weight:800;line-height:1.25}
+.v14-fin-d{font-size:.72rem;opacity:.7}
+#v14VoiceNow{border-top:1px dashed rgba(127,127,127,.4);margin-top:10px;padding-top:10px;font-size:.95rem}
+#v14CertPrint{display:none}
+@media print{
+  body>*{display:none!important}
+  #v14CertPrint{display:block!important;position:static!important}
+}
+#v14CertPrint .cert{border:6px double #B8860B;border-radius:12px;padding:48px 36px;text-align:center;font-family:Georgia,serif;color:#3A2703;max-width:720px;margin:40px auto}
+#v14CertPrint .cert h1{font-size:2rem;margin:0 0 6px}
+#v14CertPrint .cert .cert-name{font-size:1.9rem;font-weight:900;margin:14px 0 4px}
+#v14CertPrint .cert .cert-book{font-size:1.3rem;font-style:italic;margin:8px 0}
+</style>
+<script id="v14-script">
+/* ===== Aloud v14 — the kids-reading research CORE SET (Christopher
+   approved 2026-12-02, from the 12-app research): #1 Tiny shelf +
+   Tonight's Pick, #3 The End card + sleep timer that ends at a part
+   boundary (timer edit lives with the timer), #5 three reading
+   modes (engine hooks live in the kd script; this block owns the
+   mode state + start-screen panel), #7 on-device reading log,
+   #9 bedtime dim + cover, #10 finished shelf + printable
+   certificate, #14 free-shelf copy (a static copy edit), #15 voice
+   honesty line. ADDITIVE: new keys ONLY — aloud.mode.v1,
+   aloud.log.v1, aloud.cert.v1. No existing key, no Stripe byte,
+   no speak-path code is touched here. ===== */
+(function () {
+  "use strict";
+  var W = window, D = document;
+  function $(id) { return D.getElementById(id); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function dayStr(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+
+  /* ================= #5 mode state (single source of truth) ==== */
+  var MODE_KEY = "aloud.mode.v1";
+  var mode = "listen";
+  try { var mv = localStorage.getItem(MODE_KEY); if (mv === "together" || mv === "myself" || mv === "listen") mode = mv; } catch (e) {}
+  W.__aloudMode = mode;
+  function syncModeUI() {
+    [["v14ModeListen", "listen"], ["v14ModeTogether", "together"], ["v14ModeMyself", "myself"]].forEach(function (p) {
+      var b = $(p[0]); if (b) b.setAttribute("aria-pressed", mode === p[1] ? "true" : "false");
+    });
+    var note = $("v14ModeNote");
+    if (note) note.textContent = mode === "listen" ? "Listen: Aloud reads, and the pages turn with the voice."
+      : mode === "together" ? "Read Together: Aloud reads, but every page waits for your tap — your child sets the pace."
+      : "Read Myself: no voice at all. The book opens, and every page turns by hand.";
+  }
+  W.__aloudSetMode = function (m) {
+    if (m !== "listen" && m !== "together" && m !== "myself") return;
+    mode = m; W.__aloudMode = m;
+    try { localStorage.setItem(MODE_KEY, m); } catch (e) {}
+    syncModeUI();
+    try { D.dispatchEvent(new Event("aloudmode")); } catch (e) {}
+  };
+  var modePanel = D.createElement("div");
+  modePanel.className = "v14-panel"; modePanel.id = "v14ModePanel";
+  modePanel.innerHTML = "<h4>📖 How shall we read?</h4>" +
+    '<div class="v14-row" role="group" aria-label="Reading mode">' +
+    '<button type="button" class="v14-toggle" id="v14ModeListen" aria-pressed="false">🎧 Listen</button>' +
+    '<button type="button" class="v14-toggle" id="v14ModeTogether" aria-pressed="false">👨‍👧 Read Together</button>' +
+    '<button type="button" class="v14-toggle" id="v14ModeMyself" aria-pressed="false">📖 Read Myself</button></div>' +
+    '<p id="v14ModeNote" style="margin:.3em 0 0" role="status"></p>';
+  var readerEl = $("reader");
+  if (readerEl && readerEl.parentNode) readerEl.parentNode.insertBefore(modePanel, readerEl);
+  $("v14ModeListen").addEventListener("click", function () { W.__aloudSetMode("listen"); });
+  $("v14ModeTogether").addEventListener("click", function () { W.__aloudSetMode("together"); });
+  $("v14ModeMyself").addEventListener("click", function () {
+    W.__aloudSetMode("myself");
+    if (typeof S !== "undefined" && S.playing && W.pauseReading) W.pauseReading();
+  });
+  syncModeUI();
+
+  /* ================= #1 Tiny shelf + Tonight's Pick ============ */
+  var pickId = null;
+  try {
+    var shelf = $("kidsShelf");
+    if (shelf && typeof KIDS_CATALOG !== "undefined" && KIDS_CATALOG.length && typeof makeKidsCard === "function") {
+      var dayNum = Math.floor(Date.now() / 86400000);
+      var pickDef = KIDS_CATALOG[dayNum % KIDS_CATALOG.length];
+      pickId = pickDef.id;
+      var pickWrap = D.createElement("div");
+      pickWrap.id = "v14Pick";
+      pickWrap.innerHTML = '<p class="v14-pick-h">🌙 Tonight&rsquo;s Pick</p>';
+      pickWrap.appendChild(makeKidsCard(pickDef));
+      shelf.parentNode.insertBefore(pickWrap, shelf);
+      var cards = shelf.children;
+      for (var ci = 5; ci < cards.length; ci++) cards[ci].classList.add("v14-extra");
+      if (cards.length > 5) {
+        var moreBtn = D.createElement("button");
+        moreBtn.type = "button"; moreBtn.id = "v14MoreBtn";
+        moreBtn.textContent = "📚 More books (" + (cards.length - 5) + " more on the shelf)";
+        moreBtn.setAttribute("aria-expanded", "false");
+        moreBtn.addEventListener("click", function () {
+          var open = shelf.classList.toggle("v14-expanded");
+          moreBtn.setAttribute("aria-expanded", open ? "true" : "false");
+          moreBtn.textContent = open ? "📚 Fewer books" : "📚 More books (" + (shelf.children.length - 5) + " more on the shelf)";
+        });
+        shelf.parentNode.insertBefore(moreBtn, shelf.nextSibling);
+      }
+    }
+  } catch (e) {}
+
+  /* ================= #7 + #10: reading log & finished shelf ==== */
+  var LOG_KEY = "aloud.log.v1";
+  function loadLog() { try { var v = JSON.parse(localStorage.getItem(LOG_KEY) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+  function saveLog(l) { try { localStorage.setItem(LOG_KEY, JSON.stringify(l)); } catch (e) {} }
+  function finishedBooks() {
+    var seen = {}, out = [];
+    loadLog().forEach(function (e) { if (e && e.id && !seen[e.id]) { seen[e.id] = 1; out.push(e); } });
+    return out;
+  }
+  /* Grown-ups reading log view */
+  var logBox = D.createElement("div");
+  logBox.id = "v14LogBox"; logBox.style.marginTop = "14px";
+  var grown = $("v9View-grownups");
+  if (grown) grown.appendChild(logBox);
+  function renderLog() {
+    var log = loadLog();
+    var html = "<h4 style=\"margin:0 0 6px\">📖 Reading log — grown-ups</h4>" +
+      '<p style="margin:0 0 8px;font-size:.9rem;opacity:.75">Kept on this device only — no account, nothing is sent anywhere.</p>';
+    if (!log.length) html += '<p style="margin:0">No finished books yet. When a story reaches The End, it will be written here.</p>';
+    else {
+      html += '<ul style="margin:0;padding-left:20px">';
+      log.slice().reverse().forEach(function (e) { html += "<li><b>" + esc(e.title || "A story") + "</b> — finished " + esc(e.date || "") + "</li>"; });
+      html += "</ul>";
+    }
+    logBox.innerHTML = html;
+    renderFinShelf();
+  }
+  /* Finished shelf + certificate, in the kids area */
+  var finPanel = D.createElement("div");
+  finPanel.className = "v14-panel"; finPanel.id = "v14FinPanel";
+  finPanel.innerHTML = "<h4>🏁 Books we&rsquo;ve finished</h4>" +
+    '<div id="v14FinShelf"></div>' +
+    '<p id="v14FinEmpty" style="margin:.2em 0 0">Finish a story and it will stand here, on the finished shelf.</p>' +
+    '<div class="v14-row"><label>Child&rsquo;s first name (for the certificate) <input class="field" id="v14CertName" type="text" autocomplete="off" placeholder="First name" style="margin:0"></label>' +
+    '<label>Book <select id="v14CertBook" class="field" style="margin:0"></select></label>' +
+    '<button type="button" class="v14-toggle" id="v14CertBtn">🖨 Print a certificate</button></div>' +
+    '<p style="margin:.2em 0 0;font-size:.88rem;opacity:.75">The name is kept on this device only, just for printing.</p>';
+  var kidsWrap = D.querySelector(".kids-wrap");
+  if (kidsWrap) kidsWrap.appendChild(finPanel);
+  var CERT_KEY = "aloud.cert.v1";
+  var certName = "";
+  try { var cv2 = JSON.parse(localStorage.getItem(CERT_KEY) || "null"); if (cv2 && cv2.name) certName = String(cv2.name); } catch (e) {}
+  var nameIn = $("v14CertName"); if (nameIn) { nameIn.value = certName; nameIn.addEventListener("change", function () { certName = nameIn.value.trim(); try { localStorage.setItem(CERT_KEY, JSON.stringify({ name: certName })); } catch (e) {} }); }
+  function defForBookId(id) {
+    try { if (typeof KIDS_CATALOG !== "undefined") for (var i = 0; i < KIDS_CATALOG.length; i++) if (KIDS_CATALOG[i].id === id) return KIDS_CATALOG[i]; } catch (e) {}
+    return null;
+  }
+  function renderFinShelf() {
+    var box = $("v14FinShelf"), sel = $("v14CertBook"), empty = $("v14FinEmpty");
+    if (!box) return;
+    var fins = finishedBooks();
+    box.innerHTML = "";
+    fins.forEach(function (e) {
+      var d = D.createElement("div"); d.className = "v14-fin";
+      var def = defForBookId(e.id);
+      var art = def && typeof coverImgHtml === "function" ? coverImgHtml(def, "") : '<div class="cover-ph"><span class="cover-ph-e">📖</span><span class="cover-ph-t">' + esc(e.title || "A story") + "</span></div>";
+      d.innerHTML = art + '<span class="v14-fin-t">' + esc(e.title || "A story") + '</span><span class="v14-fin-d">' + esc(e.date || "") + "</span>";
+      box.appendChild(d);
+    });
+    if (empty) empty.style.display = fins.length ? "none" : "";
+    if (sel) {
+      var cur = sel.value;
+      sel.innerHTML = "";
+      fins.forEach(function (e) { var o = D.createElement("option"); o.value = e.id; o.textContent = e.title || "A story"; sel.appendChild(o); });
+      if (cur && fins.some(function (e) { return e.id === cur; })) sel.value = cur;
+    }
+  }
+  var certPrint = D.createElement("div");
+  certPrint.id = "v14CertPrint";
+  D.body.appendChild(certPrint);
+  var certBtn = $("v14CertBtn");
+  if (certBtn) certBtn.addEventListener("click", function () {
+    var fins = finishedBooks();
+    if (!fins.length) { var em = $("v14FinEmpty"); if (em) { em.textContent = "Finish a story first — then its certificate can be printed."; em.style.display = ""; } return; }
+    var sel = $("v14CertBook");
+    var entry = fins.filter(function (e) { return e.id === (sel && sel.value); })[0] || fins[0];
+    var nm = (nameIn && nameIn.value.trim()) || certName || "A young reader";
+    certPrint.innerHTML = '<div class="cert"><div style="font-size:2.2rem">🏁</div><h1>Certificate of a Story Finished</h1>' +
+      '<p style="margin:0">This certifies that</p><div class="cert-name">' + esc(nm) + "</div>" +
+      "<p style=\"margin:0\">listened to the whole of</p>" +
+      '<div class="cert-book">&ldquo;' + esc(entry.title || "A story") + '&rdquo;</div>' +
+      "<p>finished on " + esc(entry.date || dayStr(new Date())) + ", read aloud with Aloud.</p>" +
+      '<p style="margin-top:22px;font-size:.95rem">The End — and well done.</p></div>';
+    try { W.print(); } catch (e) {}
+  });
+
+  /* ================= #3 The End card + finish recording ======== */
+  var endEl = D.createElement("div");
+  endEl.id = "v14End"; endEl.hidden = true;
+  endEl.innerHTML = '<div class="v14-end-card"><p class="v14-end-t">The End</p>' +
+    '<p class="v14-end-b" id="v14EndTitle"></p>' +
+    '<p class="v14-end-g">That&rsquo;s the whole story — every last page.</p>' +
+    '<div class="v14-row"><button type="button" class="v14-toggle" id="v14EndAgain">↻ Read it again</button>' +
+    '<button type="button" class="v14-toggle" id="v14EndShelf">📚 Back to the shelf</button></div></div>';
+  var fsEl = $("kdFS");
+  if (fsEl) fsEl.appendChild(endEl);
+  var lastEndKey = "";
+  function showEnd(book) {
+    var t = $("v14EndTitle"); if (t) t.textContent = "“" + (book.title || "Your story") + "”";
+    endEl.hidden = false;
+  }
+  function hideEnd() { endEl.hidden = true; }
+  $("v14EndAgain").addEventListener("click", function () {
+    hideEnd();
+    if (W.jumpTo) W.jumpTo(0);
+    if (W.playReading) W.playReading();
+  });
+  $("v14EndShelf").addEventListener("click", function () {
+    hideEnd();
+    var mn = $("kdMin"); if (mn) mn.click();
+    var k = $("kids"); if (k && k.scrollIntoView) k.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  function onFinished() {
+    try {
+      if (typeof S === "undefined" || !S.book || S.book.noSpeak) return;
+      var key = S.book.id + ":" + (S.sents ? S.sents.length : 0);
+      if (key === lastEndKey) return;
+      lastEndKey = key;
+      var log = loadLog();
+      log.push({ id: S.book.id, title: S.book.title || "A story", date: dayStr(new Date()), t: Date.now() });
+      saveLog(log);
+      renderLog();
+      if (fsEl && fsEl.classList.contains("kd-open")) showEnd(S.book);
+    } catch (e) {}
+  }
+  var prog = $("progress");
+  if (prog && W.MutationObserver) new MutationObserver(function () {
+    var tx = prog.textContent || "";
+    if (/^Finished/.test(tx)) onFinished();
+    else if (tx && lastEndKey && !/^Finished/.test(tx)) { lastEndKey = ""; hideEnd(); }
+  }).observe(prog, { childList: true, characterData: true, subtree: true });
+
+  /* ================= #9 Bedtime: dim + cover =================== */
+  var bedDim = false;
+  function setBedDim(on) {
+    bedDim = !!on;
+    if (!fsEl) return;
+    fsEl.classList.toggle("v14-bed-dim", bedDim);
+    if (bedDim) {
+      /* Switch to the cover view — narration is untouched and
+         keeps going; the cover button is the reader's own toggle. */
+      var cb = $("kdCoverBtn");
+      var st = W.__kd && W.__kd.state ? W.__kd.state() : null;
+      if (fsEl.classList.contains("kd-open") && cb && st && st.mode === "page") cb.click();
+    }
+  }
+  function watchBedBtn() {
+    var bb = $("ba-bedtime-btn");
+    if (!bb) return false;
+    var sync = function () { setBedDim(bb.getAttribute("aria-pressed") === "true" || bb.classList.contains("ba-on")); };
+    bb.addEventListener("click", function () { setTimeout(sync, 30); });
+    if (W.MutationObserver) new MutationObserver(sync).observe(bb, { attributes: true, attributeFilter: ["class", "aria-pressed"] });
+    sync();
+    return true;
+  }
+  if (!watchBedBtn()) { var bedTries = 0; var bedIv = setInterval(function () { if (watchBedBtn() || ++bedTries > 20) clearInterval(bedIv); }, 500); }
+
+  /* ================= #15 Voice honesty line ==================== */
+  var voiceNow = D.createElement("div");
+  voiceNow.id = "v14VoiceNow";
+  var vp = $("voicePanel");
+  if (vp) vp.appendChild(voiceNow);
+  var lastVoice = null; /* the voice locked for the most recent reading */
+  function renderVoiceNow() {
+    var name = "", uri = "", rate = "", live = false;
+    try {
+      if (typeof ENG !== "undefined" && ENG.sessionVoice) { name = ENG.sessionVoice.name || ""; uri = ENG.sessionVoice.voiceURI || ""; live = true; if (uri) lastVoice = { name: name, uri: uri }; }
+      if (!uri && lastVoice) { name = lastVoice.name; uri = lastVoice.uri; }
+      if (!uri && typeof S !== "undefined" && S.voiceURI) {
+        uri = S.voiceURI; name = S.voiceName || "";
+        try { var vs = W.speechSynthesis ? W.speechSynthesis.getVoices() : []; for (var i = 0; i < vs.length; i++) if (vs[i].voiceURI === uri) { name = vs[i].name; break; } } catch (e) {}
+      }
+      if (typeof S !== "undefined" && S.rate) rate = Number(S.rate).toFixed(2) + "×";
+    } catch (e) {}
+    voiceNow.innerHTML = name || uri
+      ? "🎙 <b>Reading voice" + (live ? " right now" : "") + ":</b> " + esc(name || "Device voice") + (uri ? " · <code>" + esc(uri) + "</code>" : "") + (rate ? " · Speed " + esc(rate) : "") +
+        "<br>Aloud&rsquo;s voices live on this device — Siri, Premium and Enhanced voices only. Aloud records nothing and sends nothing."
+      : "🎙 <b>Reading voice:</b> not locked yet — press play on any book and Aloud locks the best voice this device offers (Siri, Premium or Enhanced). Speed is set in the reader. Aloud records nothing and sends nothing.";
+  }
+  setInterval(renderVoiceNow, 1000);
+  renderVoiceNow();
+  renderLog();
+
+  W.__v14 = { state: function () {
+    return { mode: mode, pickId: pickId, bedDim: bedDim, logCount: loadLog().length,
+             finishedCount: finishedBooks().length, endShown: !endEl.hidden,
+             shelfVisible: (function () { var s = $("kidsShelf"); if (!s) return -1; var n = 0; for (var i = 0; i < s.children.length; i++) if (!s.children[i].classList.contains("v14-extra")) n++; return n; })() };
   } };
 })();
 </script>
