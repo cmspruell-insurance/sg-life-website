@@ -495,11 +495,12 @@ textarea.field{min-height:104px;resize:vertical}
         <div class="ctl"><label for="timerSel">🌙 Sleepy-time timer</label><select id="timerSel"><option value="0">Off</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option></select><span class="timer-left" id="timerLeft"></span></div>
         <div class="ctl"><label for="voiceTestBtn">Voice check</label><button id="voiceTestBtn" class="btn small" type="button">🔊 Test the voice</button></div>
         <div class="ctl"><label for="voicesBtn">All the voices</label><button id="voicesBtn" class="btn small" type="button">🎙 Voices</button></div>
+        <div class="ctl"><label for="storyVoicesTgl">🎭 Story voices</label><span style="display:flex;align-items:center;gap:8px;min-height:44px"><input type="checkbox" id="storyVoicesTgl" checked style="width:22px;height:22px"> Characters speak in their own voice</span></div>
       </div>
       <div class="voice-test-note" id="voiceTestNote" role="status"></div>
       <div class="speech-status" id="speechStatus" role="status" aria-live="polite"></div>
       <div class="voice-panel" id="voicePanel" hidden>
-        <h4>🎙 Choose a reading voice — real voices only. Tap a name to use it, tap ▶ Hear it to try it first</h4>
+        <h4>🎙 Story voices — real human voices only. Tap a name to make it that gender&rsquo;s voice in the story; tap ▶ Hear it to try it first. (The narration voice itself is the Voice list in ☰ Options.)</h4>
         <div id="voiceList"></div>
         <button id="voicePanelClose" class="btn small ghost" type="button">Done</button>
       </div>
@@ -798,28 +799,204 @@ function refreshResumeLabels() {
 var shelfEl = $("shelf");
 LIBRARY.forEach(function (b) { shelfEl.appendChild(makeCard(b, b.badge)); });
 
+/* ================= Story voices: who is speaking? (v7) =================
+   Christopher (2026-12-01): "give listeners the option to hear a man's
+   voice if it's a man speaking in the story of the book or a woman's
+   voice speaking in the story of a book automatically."
+   At book-build time (never at speak time) every sentence is split
+   into segments, each tagged "N" (narration), "F" (a woman speaking)
+   or "M" (a man speaking). Attribution is conservative and
+   deterministic — a wrong-gender switch is worse than no switch, so
+   anything unresolved stays narration:
+   (a) an explicit speech tag touching the quote — "…" said Alice /
+       Alice said, "…" / "…" he said / she asked — pronouns decide
+       directly;
+   (b) titles: Mr. → man; Mrs. / Miss / Ms. / Lady → woman;
+   (c) a per-book character map: for names found near speech verbs
+       (plus frequent capitalised names), pronouns within ±100 chars
+       of every mention are tallied; a gender is assigned only with
+       ≥4 pronoun hits AND ≥80% on one side. Titled evidence (Mr./
+       Mrs. …) is decisive and keyed per full form, so "Mr. Bennet"
+       and "Mrs. Bennet" never contaminate each other — a surname
+       with conflicting title evidence gets NO bare-surname entry.
+   Only double-quoted speech (straight or curly) is considered;
+   single-quoted text is too easily an apostrophe to risk. */
+var PARA = { texts: [], ofSent: [] };
+var SPEECH_VERB = "(?:said|asked|cried|replied|whispered|shouted|exclaimed|murmured|answered|called|laughed|sighed|sobbed|begged|declared|remarked|observed|continued|added|began|thought|repeated|demanded|inquired|enquired|protested|agreed|warned|promised|admitted|confessed|suggested|explained|announced|interrupted|persisted|ventured|returned|growled|snapped|wailed|moaned|pleaded|urged|commanded|ordered)";
+var SPEAKER_TOKEN = "(?:he|she|Mr\\.?\\s+[A-Z][a-z]+(?:\\s+[A-Z][a-z]+)?|Mrs\\.?\\s+[A-Z][a-z]+(?:\\s+[A-Z][a-z]+)?|Miss\\s+[A-Z][a-z]+(?:\\s+[A-Z][a-z]+)?|Ms\\.?\\s+[A-Z][a-z]+(?:\\s+[A-Z][a-z]+)?|(?:the\\s+)?[A-Z][a-z]+(?:\\s+[A-Z][a-z]+)?)";
+var NAME_STOPWORDS = { the: 1, and: 1, but: 1, then: 1, when: 1, after: 1, before: 1, chapter: 1, it: 1, they: 1, this: 1, that: 1, there: 1, here: 1, now: 1, one: 1, first: 1, for: 1, with: 1, from: 1, "in": 1, on: 1, at: 1, as: 1, so: 1, no: 1, yes: 1, oh: 1, well: 1, just: 1, very: 1 };
+function genderOfToken(tok, map) {
+  tok = String(tok || "").replace(/\s+/g, " ").trim();
+  if (!tok) return null;
+  if (/^he$/i.test(tok)) return "M";
+  if (/^she$/i.test(tok)) return "F";
+  var tm = tok.match(/^(Mr|Mrs|Miss|Ms|Lady|Lord|Sir|King|Queen|Prince|Princess)\.?\s+(.+)$/i);
+  if (tm) {
+    if (/^(Mr|Lord|Sir|King|Prince)$/i.test(tm[1])) return "M";
+    if (/^(Mrs|Miss|Ms|Lady|Queen|Princess)$/i.test(tm[1])) return "F";
+  }
+  var bare = tok.replace(/^the\s+/i, "");
+  if (/^(Queen|Princess|Lady|Mother)$/i.test(bare)) return "F";
+  if (/^(King|Prince|Lord|Father)$/i.test(bare)) return "M";
+  var key = bare.toLowerCase();
+  if (map[key]) return map[key];
+  var titled = tok.toLowerCase();
+  if (map[titled]) return map[titled];
+  var parts = key.split(/\s+/);
+  if (parts.length > 1) {
+    if (map[parts[parts.length - 1]]) return map[parts[parts.length - 1]];
+    if (map[parts[0]]) return map[parts[0]];
+  }
+  return null;
+}
+function buildCharMap(texts) {
+  var map = {}, conflicts = {};
+  function setKey(k, g) {
+    if (!k) return;
+    if (conflicts[k]) return;
+    if (map[k] && map[k] !== g) { conflicts[k] = 1; delete map[k]; }
+    else map[k] = g;
+  }
+  var all = texts.join("\n"), m;
+  var tre = /\b(Mr|Mrs|Miss|Ms)\.\s+([A-Z][a-z]+)/g;
+  while ((m = tre.exec(all))) setKey(m[2].toLowerCase(), m[1] === "Mr" ? "M" : "F");
+  var tre2 = /\b(Lady|Lord)\s+([A-Z][a-z]+)/g;
+  while ((m = tre2.exec(all))) setKey(m[2].toLowerCase(), m[1] === "Lord" ? "M" : "F");
+  var cand = {};
+  var tagRe = new RegExp(SPEECH_VERB + "\\s+(" + SPEAKER_TOKEN + ")|(" + SPEAKER_TOKEN + ")\\s+" + SPEECH_VERB, "g");
+  while ((m = tagRe.exec(all))) {
+    var t = (m[1] || m[2] || "").replace(/^the\s+/i, "").trim();
+    if (t && !/^(he|she)$/i.test(t) && !/^(Mr|Mrs|Miss|Ms)\./.test(t) && !NAME_STOPWORDS[t.toLowerCase()]) cand[t] = 1;
+  }
+  var capRe = /[A-Z][a-z]+(?:\s+(?:[A-Z][a-z]+|de|von|the)){0,2}/g, freq = {};
+  while ((m = capRe.exec(all))) freq[m[0]] = (freq[m[0]] || 0) + 1;
+  Object.keys(freq).forEach(function (n) { if (freq[n] >= 3 && !NAME_STOPWORDS[n.toLowerCase()]) cand[n] = 1; });
+  Object.keys(cand).forEach(function (name) {
+    if (map[name.toLowerCase()]) return;
+    var male = 0, female = 0, idx = 0, p;
+    while ((p = all.indexOf(name, idx)) >= 0) {
+      idx = p + name.length;
+      var win = all.slice(Math.max(0, p - 100), p + name.length + 100);
+      male += (win.match(/\b(he|him|his)\b/gi) || []).length;
+      female += (win.match(/\b(she|her|hers)\b/gi) || []).length;
+    }
+    var tot = male + female;
+    if (tot >= 4 && male / tot >= 0.8) setKey(name.toLowerCase(), "M");
+    else if (tot >= 4 && female / tot >= 0.8) setKey(name.toLowerCase(), "F");
+  });
+  /* First/last-word keys for multiword names (setKey drops conflicts). */
+  Object.keys(map).forEach(function (k) {
+    var parts = k.split(/\s+/);
+    if (parts.length > 1) { setKey(parts[parts.length - 1], map[k]); setKey(parts[0], map[k]); }
+  });
+  return map;
+}
+function tagGenderAfter(ctx, map) {
+  var m = ctx.match(new RegExp("^\\s*[,.!?]?\\s*(?:—\\s*)?" + SPEECH_VERB + "\\s+(" + SPEAKER_TOKEN + ")")) ||
+          ctx.match(new RegExp("^\\s*[,.!?]?\\s*(" + SPEAKER_TOKEN + ")\\s+" + SPEECH_VERB + "\\b"));
+  return m ? genderOfToken(m[1], map) : null;
+}
+function tagGenderBefore(ctx, map) {
+  var m = ctx.match(new RegExp("(" + SPEAKER_TOKEN + ")\\s+" + SPEECH_VERB + "\\s*[,:]?\\s*$")) ||
+          ctx.match(new RegExp(SPEECH_VERB + "\\s+(" + SPEAKER_TOKEN + ")\\s*[,:]?\\s*$"));
+  return m ? genderOfToken(m[1], map) : null;
+}
+function findQuotes(text) {
+  var spans = [], re = /[“"]([^“”"]+)[”"]/g, m;
+  while ((m = re.exec(text))) spans.push({ start: m.index, end: m.index + m[0].length, g: null });
+  return spans;
+}
+function computeStorySegments() {
+  var out = [];
+  var map = buildCharMap(PARA.texts);
+  var paraSpans = PARA.texts.map(function (p) {
+    var spans = findQuotes(p);
+    spans.forEach(function (sp) {
+      var after = p.slice(sp.end, sp.end + 90);
+      var before = p.slice(Math.max(0, sp.start - 90), sp.start);
+      sp.g = tagGenderAfter(after, map) || tagGenderBefore(before, map);
+    });
+    return spans;
+  });
+  var cursors = {};
+  S.sents.forEach(function (s, i) {
+    var pIdx = PARA.ofSent[i], p = PARA.texts[pIdx] || "";
+    var off = p.indexOf(s.text, cursors[pIdx] || 0);
+    if (off < 0) off = p.indexOf(s.text);
+    if (off < 0) { out.push([{ t: s.text, r: "N" }]); return; }
+    cursors[pIdx] = off + s.text.length;
+    var sEnd = off + s.text.length, ranges = [];
+    paraSpans[pIdx].forEach(function (sp) {
+      if (!sp.g) return;
+      var a = Math.max(sp.start, off), b = Math.min(sp.end, sEnd);
+      if (b > a) ranges.push([a - off, b - off, sp.g]);
+    });
+    if (!ranges.length) { out.push([{ t: s.text, r: "N" }]); return; }
+    ranges.sort(function (x, y) { return x[0] - y[0]; });
+    var segs = [], pos = 0;
+    ranges.forEach(function (rg) {
+      if (rg[0] > pos) segs.push({ t: s.text.slice(pos, rg[0]), r: "N" });
+      if (rg[1] > rg[0]) segs.push({ t: s.text.slice(rg[0], rg[1]), r: rg[2] });
+      pos = Math.max(pos, rg[1]);
+    });
+    if (pos < s.text.length) segs.push({ t: s.text.slice(pos), r: "N" });
+    var merged = [];
+    segs.forEach(function (sg) {
+      if (!sg.t) return;
+      var r = sg.r;
+      if (r !== "N" && sg.t.replace(/[^A-Za-z0-9]/g, "").length < 2) r = "N"; /* a stray quote mark is not a speech */
+      var last = merged[merged.length - 1];
+      if (last && last.r === r) last.t += sg.t; else merged.push({ t: sg.t, r: r });
+    });
+    out.push(merged.length ? merged : [{ t: s.text, r: "N" }]);
+  });
+  return out;
+}
+/* Chunks for one sentence: the sentence's segments, each clause-chunked
+   with its role riding along — { t, r }. With story voices off this is
+   exactly the v6 behaviour: the whole sentence chunked as narration. */
+function buildChunksFor(i) {
+  var text = S.sents[i] ? S.sents[i].text : "";
+  if (!STORY_ON || !S.sentSegs || !S.sentSegs[i]) {
+    return chunkSentence(text).map(function (c) { return { t: c, r: "N" }; });
+  }
+  var out = [];
+  S.sentSegs[i].forEach(function (sg) {
+    chunkSentence(sg.t).forEach(function (c) { if (c) out.push({ t: c, r: sg.r }); });
+  });
+  return out.length ? out : chunkSentence(text).map(function (c) { return { t: c, r: "N" }; });
+}
+function rebuildChunks() {
+  S.allChunks = []; S.chunkStart = []; S.chunkTotal = 0;
+  S.sents.forEach(function (s, i) {
+    S.chunkStart.push(S.chunkTotal);
+    var cs = buildChunksFor(i);
+    S.allChunks.push(cs);
+    S.chunkTotal += cs.length;
+  });
+}
+
 /* ================= Opening a book ================= */
 function buildModel(book) {
   S.sents = []; S.model = [];
+  PARA = { texts: [], ofSent: [] };
   book.sections.forEach(function (sec, si) {
     var mSec = { heading: sec.heading, paras: [] };
     sec.paras.forEach(function (p) {
+      var pIdx = PARA.texts.length; PARA.texts.push(p);
       var idxs = [];
-      splitSentences(p).forEach(function (s) { idxs.push(S.sents.length); S.sents.push({ sec: si, text: s }); });
+      splitSentences(p).forEach(function (s) { idxs.push(S.sents.length); S.sents.push({ sec: si, text: s }); PARA.ofSent.push(pIdx); });
       if (idxs.length) mSec.paras.push(idxs);
     });
     S.model.push(mSec);
   });
+  /* v7: attribute the whole book ONCE, here — who speaks each quoted
+     span is decided before a single word is read aloud. */
+  S.sentSegs = computeStorySegments();
   /* v4: pre-chunk the WHOLE book right now — at open/download time, never
      inside a tap — so when the listener taps Read to me, chunk 1 is
      already waiting and speak() can fire synchronously in the tap. */
-  S.allChunks = []; S.chunkStart = []; S.chunkTotal = 0;
-  S.sents.forEach(function (s) {
-    S.chunkStart.push(S.chunkTotal);
-    var cs = chunkSentence(s.text);
-    S.allChunks.push(cs);
-    S.chunkTotal += cs.length;
-  });
+  rebuildChunks();
 }
 function renderBook() {
   var pages = $("pages");
@@ -948,7 +1125,12 @@ var ENG = {
   autoStart: false,           /* this start was attempted by a finished download, not a tap — fail quietly */
   previewURI: null,           /* voiceURI forced while a Hear-it preview speaks */
   sessionVoice: undefined,    /* v6: the ONE voice locked for this playback session */
-  sessionResolved: false      /* v6: true once resolveSessionVoice() has run for this session */
+  sessionResolved: false,     /* v6: true once resolveSessionVoice() has run for this session */
+  chunkRole: "N",             /* v7: role of the chunk about to fire — "N" narration, "F"/"M" story dialogue */
+  sessionVoiceF: undefined,   /* v7: locked woman's story voice for this session */
+  sessionVoiceM: undefined,   /* v7: locked man's story voice for this session */
+  roleOffF: false,            /* v7: woman's story voice fell back to the system default for this book */
+  roleOffM: false             /* v7: man's story voice fell back to the system default for this book */
 };
 function setStatus(msg) { var el = $("speechStatus"); if (el) el.textContent = msg || ""; }
 function setPlayIcon(t) {
@@ -974,7 +1156,7 @@ function chunkSentence(text) {
 }
 function chunksFor(i) {
   if (S.allChunks && S.allChunks[i]) return S.allChunks[i];
-  return chunkSentence(S.sents[i] ? S.sents[i].text : "");
+  return buildChunksFor(i);
 }
 /* The voice for one attempt, resolved FRESH from the live list at the
    moment of speaking — voice objects are never cached across speaks,
@@ -996,6 +1178,23 @@ function voiceForAttempt(attempt) {
      is how a book used to wander between different robot voices. A
      null session voice means the lock is the system default itself. */
   if (ENG.sessionResolved && !ENG.testing) {
+    /* v7 story voices: a dialogue chunk speaks in its role's locked
+       voice — resolved once at Play alongside the narration lock and
+       re-matched fresh from the live list exactly like it. A role
+       whose voice already failed back to the system default returns
+       null (lang-only); a role with no voice at all falls through to
+       the narration lock. Novelty voices can never appear here: the
+       role voices come only from the curated human groups. */
+    if (STORY_ON && (ENG.chunkRole === "F" || ENG.chunkRole === "M")) {
+      var isF = ENG.chunkRole === "F";
+      if (isF ? ENG.roleOffF : ENG.roleOffM) return null;
+      var rv = isF ? ENG.sessionVoiceF : ENG.sessionVoiceM;
+      if (rv) {
+        for (var r = 0; r < vs.length; r++) if (vs[r].voiceURI === rv.voiceURI) return vs[r];
+        for (var r2 = 0; r2 < vs.length; r2++) if (vs[r2].name === rv.name && vs[r2].lang === rv.lang) return vs[r2];
+        return rv;
+      }
+    }
     if (!ENG.sessionVoice) return null;
     for (var s = 0; s < vs.length; s++) if (vs[s].voiceURI === ENG.sessionVoice.voiceURI) return vs[s];
     for (var s2 = 0; s2 < vs.length; s2++) if (vs[s2].name === ENG.sessionVoice.name && vs[s2].lang === ENG.sessionVoice.lang) return vs[s2];
@@ -1041,8 +1240,14 @@ function fireUtterance(text, gen, hooks) {
     /* Session-lock rule: attempts 0→1 retry the SAME locked voice (one
        cancel-and-retry is iOS's usual recovery). If it still can't
        start, the last resort is the system default — locked for the
-       rest of the book, never a hop to some other named voice. */
-    if (ENG.attempt === 2 && ENG.sessionResolved && ENG.sessionVoice) ENG.sessionVoice = null;
+       rest of the book, never a hop to some other named voice. v7: the
+       same rule applies per story-voice role — a failed role locks to
+       the system default for that role only. */
+    if (ENG.attempt === 2 && ENG.sessionResolved) {
+      if (ENG.chunkRole === "F") ENG.roleOffF = true;
+      else if (ENG.chunkRole === "M") ENG.roleOffM = true;
+      else if (ENG.sessionVoice) ENG.sessionVoice = null;
+    }
     try { synth.cancel(); } catch (e) {}
     setTimeout(function () {
       if (gen !== S.gen) return;
@@ -1110,9 +1315,13 @@ function speakChunk() {
   if (!synth || !S.playing) return;
   var chunk = ENG.chunks[ENG.ci];
   if (chunk == null) { advance(); return; }
+  /* v7: chunks are { t, r } — the role picks which locked voice fires
+     (narration, or the man's / woman's story voice for dialogue). */
+  var chunkText = chunk && chunk.t != null ? chunk.t : String(chunk);
+  ENG.chunkRole = chunk && chunk.r ? chunk.r : "N";
   var gen = S.gen;
   var partMsg = "🔊 Reading… part " + ((S.chunkStart && S.chunkStart[S.idx] != null ? S.chunkStart[S.idx] : 0) + ENG.ci + 1) + (S.chunkTotal ? " of " + S.chunkTotal : "");
-  fireUtterance(chunk, gen, {
+  fireUtterance(chunkText, gen, {
     onStart: function () { ENG.autoStart = false; setStatus(partMsg); },
     onDone: function () {
       if (!S.playing || gen !== S.gen) return;
@@ -1229,6 +1438,7 @@ function stopReading() {
   S.playing = false; S.paused = false; S.gen++;
   ENG.userPaused = false; ENG.started = false; ENG.testing = false; ENG.autoStart = false; ENG.previewURI = null;
   ENG.sessionResolved = false; ENG.sessionVoice = undefined; /* next Play resolves a fresh lock */
+  ENG.sessionVoiceF = undefined; ENG.sessionVoiceM = undefined; ENG.roleOffF = false; ENG.roleOffM = false; ENG.chunkRole = "N"; /* v7 role locks reset with the narration lock */
   clearStartTimer(); stopNudge();
   if (synth) { try { synth.cancel(); } catch (e) {} }
   setPlayIcon("▶");
@@ -1319,6 +1529,71 @@ function humanVoices(vs) {
   });
   return out.slice(0, VOICE_CAP);
 }
+/* ================= Curated story voices: 5 women + 5 men (v7) =====
+   Christopher (2026-12-01): "I want 5 of the best women's voices and
+   5 of the best men's voices in English." The picker and the engine
+   both draw from these two ranked shortlists, matched against the
+   voices THIS device actually offers: ranked by the lists below,
+   best quality variant of each name (humanVoices already folded
+   duplicates — Enhanced/Premium beat compact), en-US first, then
+   en-GB, then any other English locale. Fewer than 5 on the device
+   means fewer shown — the lists are never padded with novelty or
+   non-English voices. His pick per gender persists in its own key;
+   aloud.voiceURI remains the narration pick, untouched. */
+var VOICE_F_KEY = "aloud.voiceFURI";
+var VOICE_M_KEY = "aloud.voiceMURI";
+var STORY_ON_KEY = "aloud.storyVoices";
+var CURATED_WOMEN = ["samantha", "ava", "allison", "nicky", "susan", "karen", "moira", "fiona", "tessa", "kathy", "victoria", "catherine", "serena", "kate"];
+var CURATED_MEN = ["alex", "daniel", "aaron", "tom", "arthur", "fred", "gordon", "lee", "oliver", "david"];
+function savedStoryURI(key) { try { return localStorage.getItem(key) || ""; } catch (e) { return ""; } }
+function storeStoryURI(key, uri) { try { if (uri) localStorage.setItem(key, uri); else localStorage.removeItem(key); } catch (e) {} }
+function storyVoicesOn() { try { var v = localStorage.getItem(STORY_ON_KEY); return v === null ? true : v !== "0"; } catch (e) { return true; } }
+var STORY_ON = storyVoicesOn();
+function curatedGroups(vs) {
+  var humans = humanVoices(vs);
+  function pickFor(ranked) {
+    var out = [];
+    ranked.forEach(function (name) {
+      var cands = [];
+      humans.forEach(function (v) {
+        if (voiceBaseName(v) === name && /^en/i.test(v.lang || "")) cands.push(v);
+      });
+      if (!cands.length) return;
+      cands.sort(function (a, b) {
+        var la = /^en[-_]US/i.test(a.lang || "") ? 0 : /^en[-_]GB/i.test(a.lang || "") ? 1 : 2;
+        var lb = /^en[-_]US/i.test(b.lang || "") ? 0 : /^en[-_]GB/i.test(b.lang || "") ? 1 : 2;
+        return la - lb;
+      });
+      out.push(cands[0]);
+    });
+    return out.slice(0, 5);
+  }
+  return { women: pickFor(CURATED_WOMEN), men: pickFor(CURATED_MEN) };
+}
+/* The voice a story role actually uses: his saved pick for that
+   gender when it is still on the device (searched across the whole
+   human list, not just the top 5 — a pick he made stays his), else
+   the top-ranked curated voice of that gender, else null. */
+function effectiveStoryVoice(gender, groups, humans) {
+  var saved = savedStoryURI(gender === "F" ? VOICE_F_KEY : VOICE_M_KEY);
+  var i;
+  if (saved) {
+    var all = humans || humanVoices(synth ? (function () { try { return synth.getVoices() || []; } catch (e) { return []; } })() : []);
+    for (i = 0; i < all.length; i++) if (all[i].voiceURI === saved) return all[i];
+  }
+  var list = gender === "F" ? groups.women : groups.men;
+  return list.length ? list[0] : null;
+}
+function pickStoryVoice(gender, v) {
+  storeStoryURI(gender === "F" ? VOICE_F_KEY : VOICE_M_KEY, v ? (v.voiceURI || "") : "");
+  ENG.workingAttempt = 0; ENG.attempt = 0;
+  renderVoicePanel();
+  var note = $("voiceTestNote");
+  if (note) note.textContent = v
+    ? "🎙 " + (gender === "F" ? "Women" : "Men") + " speaking in the story will use " + v.name + " — tap ▶ Hear it to try it."
+    : "🎙 Story voice cleared — the best voice on this phone will be used.";
+  if (S.playing) { resolveSessionVoice(); speakCurrent(); } /* re-lock the roles mid-book, like a narration pick */
+}
 /* Resolve the ONE voice for a playback session (v6): his saved human
    pick when he made one; otherwise the calm human default — Samantha
    first (the en-US voice iOS itself treats as its showcase), then the
@@ -1338,6 +1613,15 @@ function resolveSessionVoice() {
   if (!pick) for (i = 0; i < humans.length; i++) if (/^en[-_]US/i.test(humans[i].lang || "") && humans[i].localService) { pick = humans[i]; break; }
   if (!pick) for (i = 0; i < humans.length; i++) if (/^en/i.test(humans[i].lang || "")) { pick = humans[i]; break; }
   ENG.sessionVoice = pick;
+  /* v7: lock the two story voices at the same moment, from the same
+     curated groups the picker shows — his saved pick per gender when
+     he made one, else the top-ranked voice of that gender on this
+     device. Failure flags reset so each book starts with all three
+     voices live. */
+  var groups = curatedGroups(vs);
+  ENG.sessionVoiceF = effectiveStoryVoice("F", groups, humans);
+  ENG.sessionVoiceM = effectiveStoryVoice("M", groups, humans);
+  ENG.roleOffF = false; ENG.roleOffM = false;
   ENG.sessionResolved = true;
   return pick;
 }
@@ -1393,7 +1677,7 @@ function renderVoicePanel() {
   auto.className = "voice-row" + (!S.voiceURI && !S.voiceName ? " on" : "");
   var autoBtn = document.createElement("button");
   autoBtn.type = "button"; autoBtn.className = "v-pick";
-  autoBtn.innerHTML = '<span class="v-name">✨ Automatic</span> <span class="v-lang">your phone&rsquo;s default voice</span>';
+  autoBtn.innerHTML = '<span class="v-name">✨ Automatic narration</span> <span class="v-lang">your phone&rsquo;s default voice reads the narration</span>';
   autoBtn.addEventListener("click", function () { pickVoice(null); });
   auto.appendChild(autoBtn);
   list.appendChild(auto);
@@ -1404,20 +1688,50 @@ function renderVoicePanel() {
     list.appendChild(p);
     return;
   }
-  S.voicesList.forEach(function (v) {
-    var row = document.createElement("div");
-    row.className = "voice-row" + ((S.voiceURI && v.voiceURI === S.voiceURI) || (!S.voiceURI && S.voiceName && v.name === S.voiceName) ? " on" : "");
-    var main = document.createElement("button");
-    main.type = "button"; main.className = "v-pick";
-    main.innerHTML = '<span class="v-name">' + esc(v.name) + '</span> <span class="v-lang">' + esc(v.lang || "") + (v.localService ? "" : " · network voice") + '</span>';
-    main.addEventListener("click", function () { pickVoice(v); });
-    var hear = document.createElement("button");
-    hear.type = "button"; hear.className = "v-hear"; hear.textContent = "▶ Hear it";
-    hear.setAttribute("aria-label", "Hear the voice " + v.name);
-    hear.addEventListener("click", function (ev) { ev.stopPropagation(); previewVoice(v); });
-    row.appendChild(main); row.appendChild(hear);
-    list.appendChild(row);
-  });
+  /* v7: two curated groups — the 5 best women's and 5 best men's
+     English voices THIS device offers. Tapping a name makes it that
+     gender's story voice (persisted per gender); the narration pick
+     itself still lives in the Voice dropdown / Automatic row above. */
+  var vs = [];
+  try { if (synth) vs = synth.getVoices() || []; } catch (e) {}
+  var groups = curatedGroups(vs);
+  var effF = effectiveStoryVoice("F", groups, S.voicesList);
+  var effM = effectiveStoryVoice("M", groups, S.voicesList);
+  function groupBlock(gender, voices, eff, savedURI) {
+    var h = document.createElement("h5");
+    h.className = "v-group-h";
+    h.style.cssText = "margin:14px 2px 6px;font-size:.95rem";
+    h.textContent = gender === "F" ? "👩 Women&rsquo;s voices — for women speaking in the story" : "👨 Men&rsquo;s voices — for men speaking in the story";
+    list.appendChild(h);
+    if (!voices.length) {
+      var none = document.createElement("p");
+      none.className = "v-lang"; none.style.padding = "2px 2px 6px";
+      none.textContent = "No " + (gender === "F" ? "women&rsquo;s" : "men&rsquo;s") + " English voices on this device — those lines will use the narration voice.";
+      list.appendChild(none);
+      return;
+    }
+    voices.forEach(function (v) {
+      var isEff = eff && v.voiceURI === eff.voiceURI;
+      var row = document.createElement("div");
+      row.className = "voice-row" + (isEff ? " on" : "");
+      var main = document.createElement("button");
+      main.type = "button"; main.className = "v-pick";
+      main.innerHTML = '<span class="v-name">' + esc(v.name) + '</span> <span class="v-lang">' + esc(v.lang || "") + (v.localService ? "" : " · network voice") + (isEff ? (savedURI ? " · your pick" : " · device best") : "") + ((S.voiceURI && v.voiceURI === S.voiceURI) ? " · also narration" : "") + '</span>';
+      main.addEventListener("click", function () { pickStoryVoice(gender, v); });
+      var hear = document.createElement("button");
+      hear.type = "button"; hear.className = "v-hear"; hear.textContent = "▶ Hear it";
+      hear.setAttribute("aria-label", "Hear the voice " + v.name);
+      hear.addEventListener("click", function (ev) { ev.stopPropagation(); previewVoice(v); });
+      row.appendChild(main); row.appendChild(hear);
+      list.appendChild(row);
+    });
+  }
+  groupBlock("F", groups.women, effF, savedStoryURI(VOICE_F_KEY));
+  groupBlock("M", groups.men, effM, savedStoryURI(VOICE_M_KEY));
+  var foot = document.createElement("p");
+  foot.className = "v-lang"; foot.style.padding = "8px 2px 2px";
+  foot.textContent = "Story voices are on or off in ☰ Options → 🎭 Story voices. With them on, dialogue is read in the voice of the man or woman speaking; everything else uses the narration voice.";
+  list.appendChild(foot);
 }
 function pickVoice(v) {
   S._voicePicked = true;
@@ -1493,6 +1807,26 @@ $("voicesBtn").addEventListener("click", function () {
   if (p.hidden) { loadVoices(); p.hidden = false; } else p.hidden = true;
 });
 $("voicePanelClose").addEventListener("click", function () { var p = $("voicePanel"); if (p) p.hidden = true; });
+/* ================= Story voices toggle (v7) =================
+   In ☰ Options (the kd declutter moves this .ctl there, handler and
+   all). Default ON; the choice persists in aloud.storyVoices. Turning
+   it off restores the exact v6 single-voice behaviour — the chunk
+   table is rebuilt so every chunk is narration again. */
+(function () {
+  var tgl = $("storyVoicesTgl");
+  if (!tgl) return;
+  tgl.checked = STORY_ON;
+  tgl.addEventListener("change", function () {
+    STORY_ON = !!tgl.checked;
+    try { localStorage.setItem(STORY_ON_KEY, STORY_ON ? "1" : "0"); } catch (e) {}
+    if (S.book && S.sents.length) rebuildChunks();
+    var note = $("voiceTestNote");
+    if (note) note.textContent = STORY_ON
+      ? "🎭 Story voices on — men and women in the story will speak in their own voices."
+      : "🎭 Story voices off — one narration voice reads everything.";
+    if (S.playing) speakCurrent();
+  });
+})();
 /* ================= Speed (0.5×–3×) ================= */
 $("rateRange").addEventListener("input", function () {
   S.rate = parseFloat(this.value);
