@@ -959,6 +959,60 @@ function rebuildChunks() {
     S.allChunks.push(cs);
     S.chunkTotal += cs.length;
   });
+  buildPassages();
+}
+/* ================= Flowing passages (v11 prosody pass) =================
+   Christopher (2026-12-01 ~23:12 PT): "We have to get the voices right
+   or the reading out loud is ruined." Half of "robotic" was never the
+   voice — it was the CADENCE: the engine used to speak one sentence
+   per utterance, with a cancel + restart between every pair, so the
+   phone's voice never got to phrase a thought the way a person does.
+   v11 groups consecutive sentences into PASSAGES — one utterance of
+   roughly 180–320 characters — so the voice can breathe across
+   sentence boundaries. Rules:
+   · a passage never crosses a paragraph or section boundary;
+   · a passage never crosses a story-voice role change (dialogue
+     switches voice exactly where it always did — passages are built
+     from the v7 segments, chunked at role boundaries);
+   · punctuation is spoken exactly as written — commas, ellipses and
+     question marks keep their natural pauses (nothing is stripped);
+   · a single segment longer than ~340 chars is clause-split with the
+     existing chunkSentence marks (semicolons, colons, commas,
+     dashes) — never mid-word, never mid-phrase if a mark exists.
+   Each passage records marks[] — the char offset where each of its
+   sentences begins — so the on-screen highlight and the full-screen
+   page turns can follow INSIDE the passage (see startTrack). */
+var PASSAGE_SOFT = 300, PASSAGE_HARD = 340;
+function buildPassages() {
+  S.passages = []; S.passageOf = [];
+  if (!S.sents.length) return;
+  var pieces = [];
+  S.sents.forEach(function (s, i) {
+    var segs = (STORY_ON && S.sentSegs && S.sentSegs[i]) ? S.sentSegs[i] : [{ t: s.text, r: "N" }];
+    segs.forEach(function (sg) {
+      if (!sg.t) return;
+      if (sg.t.length > PASSAGE_HARD) {
+        chunkSentence(sg.t, 320).forEach(function (c) { if (c) pieces.push({ t: c, r: sg.r, sent: i, para: PARA.ofSent[i], sec: s.sec }); });
+      } else pieces.push({ t: sg.t, r: sg.r, sent: i, para: PARA.ofSent[i], sec: s.sec });
+    });
+  });
+  var cur = null;
+  function flush() { if (cur && cur.t) S.passages.push(cur); cur = null; }
+  function open(p) {
+    cur = { t: "", r: p.r, para: p.para, sec: p.sec, first: p.sent, last: p.sent, marks: [] };
+  }
+  pieces.forEach(function (p) {
+    if (cur && (p.r !== cur.r || p.para !== cur.para || p.sec !== cur.sec ||
+        cur.t.length + (p.sent !== cur.last ? 1 : 0) + p.t.length > PASSAGE_HARD)) flush();
+    if (!cur) open(p);
+    var sep = cur.t && p.sent !== cur.last ? " " : "";
+    if (p.sent !== cur.last || !cur.marks.length) cur.marks.push({ sent: p.sent, off: cur.t.length + sep.length });
+    cur.t += sep + p.t;
+    cur.last = p.sent;
+    if (cur.t.length >= PASSAGE_SOFT) flush();
+  });
+  flush();
+  S.passages.forEach(function (ps, pi) { for (var k = ps.first; k <= ps.last; k++) if (S.passageOf[k] == null) S.passageOf[k] = pi; });
 }
 
 /* ================= Opening a book ================= */
@@ -1115,7 +1169,9 @@ var ENG = {
   sessionVoiceF: undefined,   /* v7: locked woman's story voice for this session */
   sessionVoiceM: undefined,   /* v7: locked man's story voice for this session */
   roleOffF: false,            /* v7: woman's story voice fell back to the system default for this book */
-  roleOffM: false             /* v7: man's story voice fell back to the system default for this book */
+  roleOffM: false,            /* v7: man's story voice fell back to the system default for this book */
+  track: null,                /* v11: live passage tracker (see startTrack) */
+  trackTimer: null            /* v11: its interval handle */
 };
 function setStatus(msg) { var el = $("speechStatus"); if (el) el.textContent = msg || ""; }
 function setPlayIcon(t) {
@@ -1123,8 +1179,8 @@ function setPlayIcon(t) {
   var r = $("readBtn"); if (r) r.textContent = t === "⏸" ? "⏸ Pause" : "🔊 Read to me";
 }
 function clearStartTimer() { if (ENG.startTimer) { clearTimeout(ENG.startTimer); ENG.startTimer = null; } }
-function chunkSentence(text) {
-  var MAX = 170, out = [], rest = String(text || "").trim();
+function chunkSentence(text, maxArg) {
+  var MAX = maxArg || 170, out = [], rest = String(text || "").trim();
   while (rest.length > MAX) {
     var cut = -1, head = rest.slice(0, MAX);
     var marks = ["; ", ": ", ", ", " — ", " – "];
@@ -1260,6 +1316,14 @@ function fireUtterance(text, gen, hooks) {
     clearStartTimer();
     retryOrFail(err || "error");
   };
+  /* v11: word/sentence boundary events, where the platform fires them
+     (Chrome does; iOS Safari fires them unreliably and for many local
+     voices not at all) — the passage tracker uses them when present
+     and falls back to a conservative timing estimate when absent. */
+  u.onboundary = function (e) {
+    if (gen !== S.gen) return;
+    if (hooks.onBoundary) hooks.onBoundary(e && e.charIndex != null ? e.charIndex : 0);
+  };
   try { synth.speak(u); } catch (e) { retryOrFail("throw"); return; }
   /* The start watchdog: if iOS swallowed this utterance whole — no start,
      no error — notice within a breath and retry with the next strategy
@@ -1296,25 +1360,96 @@ function autoStartFailed() {
   setStatus(msg);
   $("progress").textContent = msg;
 }
+/* ================= Passage tracking (v11) =================
+   A passage spans several sentences, but the highlight, the saved
+   place and the full-screen page turns all follow the SENTENCE being
+   spoken. Two mechanisms, in order of trust:
+   1. onboundary — where the platform fires boundary events, the
+      utterance reports the char offset it has reached; the passage's
+      marks[] map that offset to a sentence exactly.
+   2. A conservative timing estimate — where no boundary events fire
+      (most iOS local voices), sentences advance by elapsed playing
+      time at ~13.8 chars/sec (at rate 1.0), deliberately a touch
+      SLOWER than a typical reading pace, so the highlight trails the
+      voice by a beat instead of racing ahead of it. It freezes while
+      paused and never advances past the passage's last sentence.
+   Honest limits: the estimate cannot hear the voice — punctuation
+   pauses and slow passages make it drift within a passage, and it
+   re-syncs exactly at every passage end (the snap in onDone). Page
+   turns follow the highlight via the reader's existing 500 ms sync. */
+var TRACK_CPS = 13.8;
+function stopTrack() {
+  if (ENG.trackTimer) { clearInterval(ENG.trackTimer); ENG.trackTimer = null; }
+  ENG.track = null;
+}
+function setSent(i) {
+  if (i == null || i === S.idx || i < 0 || i >= S.sents.length) return;
+  S.idx = i; markHL(false); updateProgress(); savePos();
+}
+function sentAtOff(chunk, off) {
+  var s = chunk.first;
+  for (var k = 0; k < chunk.marks.length; k++) {
+    if (chunk.marks[k].off <= off) s = chunk.marks[k].sent; else break;
+  }
+  return s;
+}
+function startTrack(chunk, gen) {
+  stopTrack();
+  var tr = { chunk: chunk, gen: gen, boundary: false, activeMs: 0, last: Date.now() };
+  ENG.track = tr;
+  ENG.trackTimer = setInterval(function () {
+    if (ENG.track !== tr || gen !== S.gen) return;
+    var now = Date.now(), dt = now - tr.last; tr.last = now;
+    if (!S.playing || S.paused || tr.boundary) return;
+    tr.activeMs += dt;
+    var target = sentAtOff(chunk, tr.activeMs / 1000 * TRACK_CPS * (S.rate || 1));
+    if (target > S.idx && target <= chunk.last) setSent(target);
+  }, 200);
+}
+/* Point the passage player at the passage containing the current
+   sentence (S.passages / S.passageOf are built by buildPassages). */
+function loadPassages() {
+  ENG.chunks = (S.passages && S.passages.length) ? S.passages : [];
+  var pi = S.passageOf ? S.passageOf[S.idx] : null;
+  ENG.ci = pi != null ? pi : 0;
+}
 function speakChunk() {
   if (!synth || !S.playing) return;
   var chunk = ENG.chunks[ENG.ci];
   if (chunk == null) { advance(); return; }
-  /* v7: chunks are { t, r } — the role picks which locked voice fires
-     (narration, or the man's / woman's story voice for dialogue). */
+  /* v11: chunks are PASSAGES ({ t, r, first, last, marks }) — one
+     flowing utterance across several sentences, one story-voice role
+     throughout (the v7 role locks still pick which voice fires). */
   var chunkText = chunk && chunk.t != null ? chunk.t : String(chunk);
   ENG.chunkRole = chunk && chunk.r ? chunk.r : "N";
   var gen = S.gen;
-  var partMsg = "🔊 Reading… part " + ((S.chunkStart && S.chunkStart[S.idx] != null ? S.chunkStart[S.idx] : 0) + ENG.ci + 1) + (S.chunkTotal ? " of " + S.chunkTotal : "");
+  var partMsg = "🔊 Reading… part " + (ENG.ci + 1) + " of " + ENG.chunks.length;
   fireUtterance(chunkText, gen, {
-    onStart: function () { ENG.autoStart = false; setStatus(partMsg); },
+    onStart: function () {
+      ENG.autoStart = false; setStatus(partMsg);
+      if (chunk.first != null) {
+        /* a fresh utterance of this passage speaks it from its first
+           sentence — the highlight belongs there, wherever it sat */
+        if (S.idx !== chunk.first) setSent(chunk.first);
+        startTrack(chunk, gen);
+      }
+    },
+    onBoundary: function (charIndex) {
+      if (chunk.first == null) return;
+      if (ENG.track && ENG.track.gen === gen) ENG.track.boundary = true;
+      var target = sentAtOff(chunk, charIndex || 0);
+      if (target > S.idx && target <= chunk.last) setSent(target);
+    },
     onDone: function () {
       if (!S.playing || gen !== S.gen) return;
+      stopTrack();
+      if (chunk.last != null && S.idx < chunk.last) setSent(chunk.last); /* snap: the estimate may lag, never lead */
       ENG.ci++; ENG.attempt = ENG.workingAttempt || 0;
-      if (ENG.ci < ENG.chunks.length) speakChunk(); else advance();
+      advance();
     },
     onFail: function () {
       if (!S.playing || gen !== S.gen) return;
+      stopTrack();
       if (ENG.autoStart) autoStartFailed(); else voiceFailed();
     }
   });
@@ -1332,8 +1467,9 @@ function startNudge() {
     if (active) { try { synth.resume(); } catch (e) {} return; }
     if (ENG.started) {
       ENG.started = false;
+      stopTrack();
       ENG.ci++; ENG.attempt = ENG.workingAttempt || 0;
-      if (ENG.ci < ENG.chunks.length) speakChunk(); else advance();
+      advance();
     }
   }, 4000);
 }
@@ -1347,22 +1483,25 @@ function speakCurrent() {
   if (S.book && S.book.noSpeak) return; /* v6 gate: placeholder/failure pages never speak */
   S.gen++;
   var gen = S.gen;
-  ENG.chunks = chunksFor(S.idx);
-  ENG.ci = 0; ENG.attempt = ENG.workingAttempt || 0; ENG.started = false;
+  stopTrack();
+  loadPassages();
+  ENG.attempt = ENG.workingAttempt || 0; ENG.started = false;
   markHL(true); updateProgress(); savePos();
   clearStartTimer();
   try { synth.cancel(); } catch (e) {}
   setTimeout(function () { if (S.playing && gen === S.gen) speakChunk(); }, 90);
 }
+/* v11: advance walks PASSAGES, not sentences — the next passage is
+   spoken straight off the last one's end (no cancel, no restart
+   beat), and running out of passages is the end of the book. */
 function advance() {
-  if (S.idx < S.sents.length - 1) { S.idx++; speakCurrent(); }
-  else {
-    stopReading();
-    $("progress").textContent = "Finished — " + S.book.title + ". Pick another book any time.";
-    setStatus("📖 Finished " + S.book.title + " — pick another book any time.");
-    try { localStorage.removeItem(posKey(S.book.id)); } catch (e) {}
-    refreshResumeLabels();
-  }
+  if (ENG.ci < ENG.chunks.length) { speakChunk(); return; }
+  stopTrack();
+  stopReading();
+  $("progress").textContent = "Finished — " + S.book.title + ". Pick another book any time.";
+  setStatus("📖 Finished " + S.book.title + " — pick another book any time.");
+  try { localStorage.removeItem(posKey(S.book.id)); } catch (e) {}
+  refreshResumeLabels();
 }
 function playReading(auto) {
   if (!S.book) { $("progress").textContent = "Pick a book from the shelf first — or scan a cover, scan pages, add a file, or paste your own text."; return; }
@@ -1403,8 +1542,9 @@ function playReading(auto) {
   resolveSessionVoice(); /* v6: pick the ONE calm human voice for this whole book, now */
   setPlayIcon("⏸");
   S.gen++;
-  ENG.chunks = chunksFor(S.idx);
-  ENG.ci = 0; ENG.attempt = ENG.workingAttempt || 0; ENG.started = false;
+  stopTrack();
+  loadPassages();
+  ENG.attempt = ENG.workingAttempt || 0; ENG.started = false;
   markHL(true); updateProgress(); savePos();
   setStatus("🔊 Reading…");
   startNudge();
@@ -1424,7 +1564,7 @@ function stopReading() {
   ENG.userPaused = false; ENG.started = false; ENG.testing = false; ENG.autoStart = false; ENG.previewURI = null;
   ENG.sessionResolved = false; ENG.sessionVoice = undefined; /* next Play resolves a fresh lock */
   ENG.sessionVoiceF = undefined; ENG.sessionVoiceM = undefined; ENG.roleOffF = false; ENG.roleOffM = false; ENG.chunkRole = "N"; /* v7 role locks reset with the narration lock */
-  clearStartTimer(); stopNudge();
+  clearStartTimer(); stopNudge(); stopTrack();
   if (synth) { try { synth.cancel(); } catch (e) {} }
   setPlayIcon("▶");
   setStatus("");
@@ -1502,8 +1642,15 @@ function humanVoices(vs) {
   (vs || []).forEach(function (v) {
     if (!v || isNoveltyVoice(v)) return;
     var key = voiceBaseName(v) + "|" + String(v.lang || "").toLowerCase();
-    var score = (v.default ? 4 : 0) + (/premium/i.test(v.name) ? 3 : 0) +
-                (/enhanced|neural/i.test(v.name) ? 2 : 0) + (v.localService ? 1 : 0);
+    /* v11: variant quality decides which copy of a name survives the
+       fold — a downloaded Siri voice first, then Premium, then
+       Enhanced/Neural, then network (Google-class) voices. The old
+       weights let the compact system copy win just for being flagged
+       "default", which is one reason the reading sounded robotic:
+       iOS flags its THINNEST Samantha as the default. */
+    var score = (/siri/i.test(v.name) ? 7 : 0) + (/premium/i.test(v.name) ? 6 : 0) +
+                (/enhanced|neural/i.test(v.name) ? 5 : 0) + (/google/i.test(v.name) ? 3 : 0) +
+                (v.default ? 1 : 0) + (v.localService ? 1 : 0);
     if (!byKey[key]) { byKey[key] = { v: v, score: score }; order.push(key); }
     else if (score > byKey[key].score) byKey[key] = { v: v, score: score };
   });
@@ -1553,7 +1700,27 @@ function curatedGroups(vs) {
     });
     return out.slice(0, 5);
   }
-  return { women: pickFor(CURATED_WOMEN), men: pickFor(CURATED_MEN) };
+  /* v11 (Christopher): "I want Apple's Siri for the woman's voice and
+     Google Gemini for the man voice." A web page cannot call Siri the
+     assistant or Gemini — those voices live inside Apple/Google's own
+     apps and are not exposed to websites. What the device DOES expose
+     to speechSynthesis, once the listener downloads them in Settings,
+     are the Siri spoken-content voices (names containing "Siri") and,
+     on Chrome-class browsers, Google's voices. So the ranking grabs
+     the best the device offers, automatically: downloaded Siri voices
+     head the women's list (she becomes the woman's default), and a
+     Google male voice heads the men's list where one exists. */
+  function localeRank(v) { return /^en[-_]US/i.test(v.lang || "") ? 0 : /^en[-_]GB/i.test(v.lang || "") ? 1 : 2; }
+  var siri = humans.filter(function (v) { return /siri/i.test(v.name || "") && /^en/i.test(v.lang || ""); });
+  siri.sort(function (a, b) { return localeRank(a) - localeRank(b) || a.name.localeCompare(b.name); });
+  var gMale = humans.filter(function (v) { return /google/i.test(v.name || "") && /\bmale\b/i.test(v.name || "") && /^en/i.test(v.lang || ""); });
+  gMale.sort(function (a, b) { return localeRank(a) - localeRank(b) || a.name.localeCompare(b.name); });
+  function dedupeCap(list) {
+    var seen = {}, out = [];
+    list.forEach(function (v) { if (v && !seen[v.voiceURI]) { seen[v.voiceURI] = 1; out.push(v); } });
+    return out.slice(0, 5);
+  }
+  return { women: dedupeCap(siri.concat(pickFor(CURATED_WOMEN))), men: dedupeCap(gMale.concat(pickFor(CURATED_MEN))) };
 }
 /* The voice a story role actually uses: his saved pick for that
    gender when it is still on the device (searched across the whole
@@ -1593,6 +1760,12 @@ function resolveSessionVoice() {
     for (i = 0; i < humans.length; i++) if (S.voiceURI && humans[i].voiceURI === S.voiceURI) { pick = humans[i]; break; }
     if (!pick) for (i = 0; i < humans.length; i++) if (S.voiceName && humans[i].name === S.voiceName) { pick = humans[i]; break; }
   }
+  /* v11: a downloaded Siri voice outranks Samantha as the calm
+     default — she is the most natural voice an iPhone can offer a
+     web page, when the listener has downloaded her (see the audit
+     note in curatedGroups). en-US first, then any English Siri. */
+  if (!pick) for (i = 0; i < humans.length; i++) if (/siri/i.test(humans[i].name || "") && /^en[-_]US/i.test(humans[i].lang || "")) { pick = humans[i]; break; }
+  if (!pick) for (i = 0; i < humans.length; i++) if (/siri/i.test(humans[i].name || "") && /^en/i.test(humans[i].lang || "")) { pick = humans[i]; break; }
   if (!pick) for (i = 0; i < humans.length; i++) if (voiceBaseName(humans[i]) === "samantha") { pick = humans[i]; break; }
   if (!pick) for (i = 0; i < humans.length; i++) if (humans[i].default) { pick = humans[i]; break; }
   if (!pick) for (i = 0; i < humans.length; i++) if (/^en[-_]US/i.test(humans[i].lang || "") && humans[i].localService) { pick = humans[i]; break; }
@@ -1713,6 +1886,18 @@ function renderVoicePanel() {
   }
   groupBlock("F", groups.women, effF, savedStoryURI(VOICE_F_KEY));
   groupBlock("M", groups.men, effM, savedStoryURI(VOICE_M_KEY));
+  /* v11: if this device offers nothing above the compact built-in
+     tier — no Siri download, no Premium/Enhanced variant, no Google
+     voice — say how to get the natural voices, once, quietly. The
+     moment any such voice exists on the device, no hint is shown. */
+  var hasPro = false;
+  (S.voicesList || []).forEach(function (v) { if (/siri|premium|enhanced|neural|google/i.test(v.name || "")) hasPro = true; });
+  if (!hasPro) {
+    var hint = document.createElement("p");
+    hint.className = "v-hint"; hint.id = "voiceHint"; hint.style.padding = "8px 2px 2px";
+    hint.textContent = "For the most natural voices: iPhone Settings → Accessibility → Spoken Content → Voices → English — download a Siri voice and the Premium voices, then reopen Aloud.";
+    list.appendChild(hint);
+  }
   var foot = document.createElement("p");
   foot.className = "v-lang"; foot.style.padding = "8px 2px 2px";
   foot.textContent = "Story voices are on or off in ☰ Options → 🎭 Story voices. With them on, dialogue is read in the voice of the man or woman speaking; everything else uses the narration voice.";
@@ -4432,6 +4617,103 @@ details.v8-fold[open ] summary::after{content:"▾"}
 
   W.__v10 = { state: function(){
     return { tabs: Object.keys(tabBtns), moreOpen: !moreDrop.hidden, topBar: !!$("v10Top") };
+  } };
+})();
+</script>
+
+<style id="v11-style">
+/* ==== v11 (Christopher's verdict on v10, 2026-12-01 ~23:11 PT):
+   "Now there are overlapping tabs on top and the play menu sitting
+   at the bottom needs to be reworked better looking and less
+   obtrusive."
+   FIX 1 — OVERLAP, root-caused: TWO sticky bars were fighting for
+   the top of the shell (the page nav sticks at top:0 z-1000, the tab
+   strip sticks at top:8px z-60 — on scroll the strip slid UNDER the
+   nav and its first row was painted over), the strip's rows had no
+   set heights, and in the reader the tab strip was absolutely
+   positioned at a magic "58px" that assumed the top bar's height —
+   the bar is ~62px+ tall, so the pills overlapped its bottom edge,
+   and the reader menu opened in the same corner on top of them.
+   The fix makes overlap structurally impossible: one sticky stack
+   with explicit heights in the shell, and in the reader the tabs
+   move INSIDE the top bar as an in-flow second row. ==== */
+.ux-nav{position:static}
+.v10-top{top:0;box-sizing:border-box}
+.v10-top #v9Bar{height:48px;align-items:center;box-sizing:border-box}
+.v10-top #v9Bar button{height:40px;min-height:40px;padding-top:0;padding-bottom:0}
+.v10-actions{height:52px;align-items:center;box-sizing:border-box}
+.v10-top .v8-tab{height:44px;box-sizing:border-box}
+/* strip height is now a contract: 2+2 border + 8+8 padding + 48
+   screens row + 6 gap + 52 actions row = 126px, always. */
+.kd-top{flex-direction:column;align-items:stretch;gap:6px}
+.kd-toprow{display:flex;align-items:center;gap:8px}
+#kdFS .v10-fstabs{position:static;align-self:flex-end;top:auto;right:auto}
+/* top bar is now a known 108px + safe-area (8 pad + 44 row + 6 gap +
+   40 tabs + 8 pad + 2 border); the menu opens below it, never on it */
+#kdMenu{top:calc(116px + env(safe-area-inset-top))}
+.kd-pagewrap{padding-top:calc(118px + env(safe-area-inset-top))}
+/* ==== FIX 2 — the bottom play bar becomes a slim floating capsule:
+   centred, content-width, translucent blur, one soft shadow, only
+   ⏮ ▶ ⏭ plus a whisper-thin progress hairline. It floats above the
+   page (safe-area aware) and keeps the v9 manners: it fades while
+   reading, a tap summons it, pausing brings it back. ==== */
+.kd-nav{left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);bottom:calc(10px + env(safe-area-inset-bottom));padding:6px 6px 13px;gap:6px;align-items:center;justify-content:center;background:rgba(255,249,236,.85);-webkit-backdrop-filter:blur(14px) saturate(1.25);backdrop-filter:blur(14px) saturate(1.25);border:1.5px solid rgba(122,77,0,.22);border-radius:999px;box-shadow:0 10px 30px rgba(90,55,0,.25)}
+.kd-nav .kd-play{width:52px;height:52px;font-size:1.25rem;box-shadow:0 4px 12px rgba(90,55,0,.25)}
+.kd-nav .kd-arrow{min-height:44px;min-width:0;padding:8px 14px}
+#kdFS.kd-chrome-off .kd-nav{transform:translateX(-50%) translateY(12px)}
+.v11-prog{position:absolute;left:16px;right:16px;bottom:5px;height:3px;border-radius:99px;background:rgba(122,77,0,.16);overflow:hidden;pointer-events:none}
+.v11-prog i{display:block;height:100%;width:0;background:var(--amber,#FFB703);border-radius:99px;transition:width .4s ease}
+/* cover mode's transport speaks the same capsule language */
+#kdCover .kd-transport{background:rgba(22,13,2,.48);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid rgba(255,249,236,.35);border-radius:999px;padding:6px;gap:8px}
+#kdCover .kd-transport .kd-play{width:52px!important;height:52px!important;font-size:1.2rem!important}
+#kdCover .kd-transport .kd-tbtn{background:rgba(255,249,236,.16);color:#FFF9EC;border-color:rgba(255,249,236,.45)}
+@media (prefers-reduced-motion: reduce){.v11-prog i{transition:none}}
+</style>
+<script id="v11-script">
+(function(){
+  "use strict";
+  var D = document, W = window;
+  function $(id){ return D.getElementById(id); }
+  var S = W.S; if (!S) return;
+
+  /* FIX 1 (reader half): the reader's tab strip moves INSIDE the top
+     bar as an in-flow second row — the bar's own first row is wrapped
+     so the column stacks row, gap, tabs. In-flow elements cannot
+     overlap; the strip still fades with the chrome because it now
+     lives inside the element the chrome fade already targets. */
+  var fs = $("kdFS"), topBar = fs ? fs.querySelector(".kd-top") : null, strip = $("v10FsTabs");
+  if (fs && topBar && strip) {
+    var row = D.createElement("div");
+    row.className = "kd-toprow"; row.id = "v11TopRow";
+    while (topBar.firstChild) row.appendChild(topBar.firstChild);
+    topBar.appendChild(row);
+    topBar.appendChild(strip);
+  }
+
+  /* FIX 2: the whisper-thin progress line inside the capsule —
+     follows the sentence being read (S.idx), refreshed on a gentle
+     tick while the reader is open. */
+  var nav = $("kdNav"), fill = null;
+  if (nav) {
+    var prog = D.createElement("div");
+    prog.className = "v11-prog"; prog.id = "v11Prog";
+    fill = D.createElement("i"); prog.appendChild(fill); nav.appendChild(prog);
+    setInterval(function () {
+      if (!fs || !fs.classList.contains("kd-open")) return;
+      var n = S.sents ? S.sents.length : 0;
+      var pct = n > 1 ? Math.round(1000 * S.idx / (n - 1)) / 10 : 0;
+      fill.style.width = pct + "%";
+    }, 600);
+  }
+
+  W.__v11 = { state: function () {
+    return {
+      stripHeight: 126, /* contract: 4 border + 16 padding + 48 row + 6 gap + 52 row */
+      fsTabsInTopBar: !!(strip && topBar && strip.parentNode === topBar),
+      capsule: !!nav, prog: !!fill,
+      passages: S.passages ? S.passages.length : 0,
+      boundary: (W.ENG && W.ENG.track) ? !!W.ENG.track.boundary : null
+    };
   } };
 })();
 </script>
