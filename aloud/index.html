@@ -491,7 +491,7 @@ textarea.field{min-height:104px;resize:vertical}
         <button id="nextSec" class="cbtn" type="button" aria-label="Next section">⏭</button>
         <button id="readBtn" class="readbtn" type="button">🔊 Read to me</button>
         <div class="ctl"><label for="voiceSel">Voice</label><select id="voiceSel"></select></div>
-        <div class="ctl grow"><label for="rateRange">Speed — <span id="rateVal">1.00×</span></label><input type="range" id="rateRange" min="0.5" max="3" step="0.05" value="1"></div>
+        <div class="ctl grow"><label for="rateRange">Speed — <span id="rateVal">0.95×</span></label><input type="range" id="rateRange" min="0.5" max="3" step="0.05" value="0.95"></div>
         <div class="ctl"><label for="timerSel">🌙 Sleepy-time timer</label><select id="timerSel"><option value="0">Off</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option></select><span class="timer-left" id="timerLeft"></span></div>
         <div class="ctl"><label for="voiceTestBtn">Voice check</label><button id="voiceTestBtn" class="btn small" type="button">🔊 Test the voice</button></div>
         <div class="ctl"><label for="voicesBtn">All the voices</label><button id="voicesBtn" class="btn small" type="button">🎙 Voices</button></div>
@@ -499,7 +499,7 @@ textarea.field{min-height:104px;resize:vertical}
       <div class="voice-test-note" id="voiceTestNote" role="status"></div>
       <div class="speech-status" id="speechStatus" role="status" aria-live="polite"></div>
       <div class="voice-panel" id="voicePanel" hidden>
-        <h4>🎙 Choose a reading voice — tap a name to use it, tap ▶ Hear it to try it first</h4>
+        <h4>🎙 Choose a reading voice — real voices only. Tap a name to use it, tap ▶ Hear it to try it first</h4>
         <div id="voiceList"></div>
         <button id="voicePanelClose" class="btn small ghost" type="button">Done</button>
       </div>
@@ -750,7 +750,7 @@ function splitSentences(text) {
 var S = {
   book: null, model: [], sents: [], spans: [],
   idx: 0, playing: false, paused: false, gen: 0,
-  voice: null, voiceName: null, voiceURI: null, voicesList: [], rate: 1, view: null,
+  voice: null, voiceName: null, voiceURI: null, voicesList: [], rate: 0.95, view: null,
   timer: { endAt: 0, int: null }
 };
 var synth = window.speechSynthesis || null;
@@ -946,7 +946,9 @@ var ENG = {
   nudgeTimer: null,           /* periodic resume() nudge while playing */
   userPaused: false,
   autoStart: false,           /* this start was attempted by a finished download, not a tap — fail quietly */
-  previewURI: null            /* voiceURI forced while a Hear-it preview speaks */
+  previewURI: null,           /* voiceURI forced while a Hear-it preview speaks */
+  sessionVoice: undefined,    /* v6: the ONE voice locked for this playback session */
+  sessionResolved: false      /* v6: true once resolveSessionVoice() has run for this session */
 };
 function setStatus(msg) { var el = $("speechStatus"); if (el) el.textContent = msg || ""; }
 function setPlayIcon(t) {
@@ -987,17 +989,33 @@ function voiceForAttempt(attempt) {
   if (ENG.previewURI) {
     for (var p = 0; p < vs.length; p++) if (vs[p].voiceURI === ENG.previewURI) return vs[p];
   }
+  /* v6 session lock: during book playback the voice was resolved ONCE
+     when Play was pressed (resolveSessionVoice) — every utterance of
+     the book uses that same voice object (re-matched fresh from the
+     live list by URI, then by name). No per-sentence re-picking: that
+     is how a book used to wander between different robot voices. A
+     null session voice means the lock is the system default itself. */
+  if (ENG.sessionResolved && !ENG.testing) {
+    if (!ENG.sessionVoice) return null;
+    for (var s = 0; s < vs.length; s++) if (vs[s].voiceURI === ENG.sessionVoice.voiceURI) return vs[s];
+    for (var s2 = 0; s2 < vs.length; s2++) if (vs[s2].name === ENG.sessionVoice.name && vs[s2].lang === ENG.sessionVoice.lang) return vs[s2];
+    return ENG.sessionVoice;
+  }
   if (attempt === 1) {
     var enLocal = null, enAny = null;
     for (var i = 0; i < vs.length; i++) {
       var v = vs[i];
+      if (isNoveltyVoice(v)) continue;
       if (/^en([-_]|$)/i.test(v.lang || "")) { if (v.localService && !enLocal) enLocal = v; if (!enAny) enAny = v; }
     }
     return enLocal || enAny || null;
   }
   if (attempt === 0 && (S.voiceURI || S.voiceName)) {
-    for (var j = 0; j < vs.length; j++) if (S.voiceURI && vs[j].voiceURI === S.voiceURI) return vs[j];
-    for (var k = 0; k < vs.length; k++) if (vs[k].name === S.voiceName) return vs[k];
+    /* A saved pick that has since been filtered out as a novelty voice
+       no longer matches — the chain falls through to the calm default
+       instead of resurrecting a robot voice. */
+    for (var j = 0; j < vs.length; j++) if (S.voiceURI && vs[j].voiceURI === S.voiceURI && !isNoveltyVoice(vs[j])) return vs[j];
+    for (var k = 0; k < vs.length; k++) if (vs[k].name === S.voiceName && !isNoveltyVoice(vs[k])) return vs[k];
   }
   return null;
 }
@@ -1020,6 +1038,11 @@ function fireUtterance(text, gen, hooks) {
     if (gen !== S.gen) return;
     if (err === "not-allowed" || ENG.attempt >= 2) { hooks.onFail && hooks.onFail(err); return; }
     ENG.attempt++;
+    /* Session-lock rule: attempts 0→1 retry the SAME locked voice (one
+       cancel-and-retry is iOS's usual recovery). If it still can't
+       start, the last resort is the system default — locked for the
+       rest of the book, never a hop to some other named voice. */
+    if (ENG.attempt === 2 && ENG.sessionResolved && ENG.sessionVoice) ENG.sessionVoice = null;
     try { synth.cancel(); } catch (e) {}
     setTimeout(function () {
       if (gen !== S.gen) return;
@@ -1127,6 +1150,7 @@ function stopNudge() { if (ENG.nudgeTimer) { clearInterval(ENG.nudgeTimer); ENG.
    cancel can't swallow the new utterance. */
 function speakCurrent() {
   if (!synth || !S.sents.length) return;
+  if (S.book && S.book.noSpeak) return; /* v6 gate: placeholder/failure pages never speak */
   S.gen++;
   var gen = S.gen;
   ENG.chunks = chunksFor(S.idx);
@@ -1148,6 +1172,14 @@ function advance() {
 }
 function playReading(auto) {
   if (!S.book) { $("progress").textContent = "Pick a book from the shelf first — or scan a cover, scan pages, add a file, or paste your own text."; return; }
+  /* v6 HARD GATE: placeholder pages ("One moment… fetching") and
+     failure pages ("wouldn't download… tap Try again") are NOT books
+     and must NEVER be read aloud. On Christopher's phone the download
+     failed, the failure page opened, and Read to me happily read the
+     failure text as if it were the story. Speech starts only when a
+     validated real book is loaded — a noSpeak page stays silent, and
+     the progress line says why. */
+  if (S.book.noSpeak) { $("progress").textContent = "That page isn't the book yet — once the real book has loaded, it will read. If it wouldn't download, tap Try again in the reader."; setStatus(""); return; }
   if (!synth) { var m = "This browser doesn't offer read-aloud voices — open this page in Safari or Chrome and it will read to you."; $("progress").textContent = m; setStatus(m); return; }
   if (S.paused) {
     /* Resume the paused utterance where it left off (iOS pattern:
@@ -1174,6 +1206,7 @@ function playReading(auto) {
      resume in front of speak(). That is the one pattern iOS always
      honours; everything above this line is cheap bookkeeping. */
   S.playing = true; ENG.userPaused = false; ENG.autoStart = !!auto;
+  resolveSessionVoice(); /* v6: pick the ONE calm human voice for this whole book, now */
   setPlayIcon("⏸");
   S.gen++;
   ENG.chunks = chunksFor(S.idx);
@@ -1195,6 +1228,7 @@ function pauseReading() {
 function stopReading() {
   S.playing = false; S.paused = false; S.gen++;
   ENG.userPaused = false; ENG.started = false; ENG.testing = false; ENG.autoStart = false; ENG.previewURI = null;
+  ENG.sessionResolved = false; ENG.sessionVoice = undefined; /* next Play resolves a fresh lock */
   clearStartTimer(); stopNudge();
   if (synth) { try { synth.cancel(); } catch (e) {} }
   setPlayIcon("▶");
@@ -1248,15 +1282,71 @@ $("secSelect").addEventListener("change", function () { jumpTo(sectionStart(+thi
 var VOICE_KEY = "aloud.voiceURI";
 function savedVoiceURI() { try { return localStorage.getItem(VOICE_KEY) || ""; } catch (e) { return ""; } }
 function storeVoiceURI(uri) { try { if (uri) localStorage.setItem(VOICE_KEY, uri); else localStorage.removeItem(VOICE_KEY); } catch (e) {} }
+/* ================= Human voices only (v6, Christopher 2026-12-01) =====
+   "I only want real human voices and not all the other fake voice
+   forms, there are too many voices." iOS ships dozens of novelty /
+   sound-effect voices (they sing, whisper, play organ pipes) next to
+   the real speaking voices, and lists several quality copies of the
+   same person under the same name. The picker, the dropdown and the
+   engine's fallbacks all draw from ONE curated list built here:
+   novelty names out, duplicates folded to their best copy, English
+   first, capped so the list stays short enough to actually browse. */
+var NOVELTY_VOICES = {};
+["albert","bad news","bahh","bells","boing","bubbles","cellos","deranged",
+ "good news","hysterical","jester","organ","pipe organ","superstar",
+ "trinoids","whisper","wobble","zarvox",
+ "eddy","flo","grandma","grandpa","rocko","sandy","shelley","reed"
+].forEach(function (n) { NOVELTY_VOICES[n] = 1; });
+function voiceBaseName(v) {
+  return String((v && v.name) || "").split("(")[0].replace(/\s+/g, " ").trim().toLowerCase();
+}
+function isNoveltyVoice(v) { return !!NOVELTY_VOICES[voiceBaseName(v)]; }
+var VOICE_CAP = 40;
+function humanVoices(vs) {
+  var byKey = {}, order = [];
+  (vs || []).forEach(function (v) {
+    if (!v || isNoveltyVoice(v)) return;
+    var key = voiceBaseName(v) + "|" + String(v.lang || "").toLowerCase();
+    var score = (v.default ? 4 : 0) + (/premium/i.test(v.name) ? 3 : 0) +
+                (/enhanced|neural/i.test(v.name) ? 2 : 0) + (v.localService ? 1 : 0);
+    if (!byKey[key]) { byKey[key] = { v: v, score: score }; order.push(key); }
+    else if (score > byKey[key].score) byKey[key] = { v: v, score: score };
+  });
+  var out = order.map(function (k) { return byKey[k].v; });
+  out.sort(function (a, b) {
+    var ae = /^en/i.test(a.lang || "") ? 0 : 1, be = /^en/i.test(b.lang || "") ? 0 : 1;
+    return ae - be || a.name.localeCompare(b.name);
+  });
+  return out.slice(0, VOICE_CAP);
+}
+/* Resolve the ONE voice for a playback session (v6): his saved human
+   pick when he made one; otherwise the calm human default — Samantha
+   first (the en-US voice iOS itself treats as its showcase), then the
+   system default voice, then an on-device US English human voice,
+   then any English human voice. Returns the voice object, or null to
+   lock onto the system default itself (lang-only speech). */
+function resolveSessionVoice() {
+  var vs = [];
+  try { if (synth) vs = synth.getVoices() || []; } catch (e) {}
+  var humans = humanVoices(vs), pick = null, i;
+  if (S.voiceURI || S.voiceName) {
+    for (i = 0; i < humans.length; i++) if (S.voiceURI && humans[i].voiceURI === S.voiceURI) { pick = humans[i]; break; }
+    if (!pick) for (i = 0; i < humans.length; i++) if (S.voiceName && humans[i].name === S.voiceName) { pick = humans[i]; break; }
+  }
+  if (!pick) for (i = 0; i < humans.length; i++) if (voiceBaseName(humans[i]) === "samantha") { pick = humans[i]; break; }
+  if (!pick) for (i = 0; i < humans.length; i++) if (humans[i].default) { pick = humans[i]; break; }
+  if (!pick) for (i = 0; i < humans.length; i++) if (/^en[-_]US/i.test(humans[i].lang || "") && humans[i].localService) { pick = humans[i]; break; }
+  if (!pick) for (i = 0; i < humans.length; i++) if (/^en/i.test(humans[i].lang || "")) { pick = humans[i]; break; }
+  ENG.sessionVoice = pick;
+  ENG.sessionResolved = true;
+  return pick;
+}
 function loadVoices() {
   if (!synth) return;
   var vs = [];
   try { vs = synth.getVoices() || []; } catch (e) {}
   var sel = $("voiceSel");
-  S.voicesList = vs.slice().sort(function (a, b) {
-    var ae = /^en/i.test(a.lang || "") ? 0 : 1, be = /^en/i.test(b.lang || "") ? 0 : 1;
-    return ae - be || a.name.localeCompare(b.name);
-  });
+  S.voicesList = humanVoices(vs);
   /* Restore the saved pick until the listener makes a fresh one here. */
   if (!S._voicePicked && !S.voiceURI) { var sv = savedVoiceURI(); if (sv) S.voiceURI = sv; }
   sel.innerHTML = "";
@@ -1339,7 +1429,7 @@ function pickVoice(v) {
   renderVoicePanel();
   var note = $("voiceTestNote");
   if (note) note.textContent = v ? "🎙 Reading voice: " + v.name + " — tap ▶ Hear it to try it, or press play." : "🎙 Reading voice: Automatic — your phone's default.";
-  if (S.playing) speakCurrent();
+  if (S.playing) { resolveSessionVoice(); speakCurrent(); } /* his explicit mid-book change re-locks the session to the new pick */
 }
 function previewVoice(v) {
   var note = $("voiceTestNote");
@@ -2147,7 +2237,14 @@ function fetchRoute(url, ms, signal) {
    racing many source files ask for it only on the first couple
    (withJina) — the other routes carry the rest. */
 function routesFor(url, withJina) {
+  /* v6: two more independent relays join the race — corsproxy.link and
+     api.cors.lol, both curl-verified 2026-12-01 night returning the
+     FULL Alice text (174,311 B) with Access-Control-Allow-Origin: *.
+     (corsproxy.io now demands an API key — tested, 401 — so it is NOT
+     used.) Every relay is flaky some of the time; the race is the fix. */
   var routes = [
+    "https://corsproxy.link/?" + encodeURIComponent(url),
+    "https://api.cors.lol/?url=" + encodeURIComponent(url),
     "https://api.codetabs.com/v1/proxy?quest=" + url,
     "https://api.allorigins.win/raw?url=" + encodeURIComponent(url),
     url
@@ -2155,11 +2252,15 @@ function routesFor(url, withJina) {
   if (withJina !== false) routes.unshift("https://r.jina.ai/" + url);
   return routes;
 }
-function raceBookCandidates(cands) {
+function raceBookCandidates(cands, overallMs) {
   return new Promise(function (resolve) {
     var done = false, left = cands.length;
     var master = window.AbortController ? new AbortController() : null;
-    var deadline = setTimeout(function () { finish(null); }, 20000);
+    /* v6: 45 s overall (was 20 s) — a 175 KB book through a relay on a
+       slow phone connection needs the room; the reader is already open
+       showing progress, and the first validated copy still wins the
+       moment it lands, so a fast route is never held up by this. */
+    var deadline = setTimeout(function () { finish(null); }, overallMs || 45000);
     function finish(t) {
       if (done) return; done = true; clearTimeout(deadline);
       if (master) { try { master.abort(); } catch (e) {} }
@@ -2167,7 +2268,7 @@ function raceBookCandidates(cands) {
     }
     if (!left) { finish(null); return; }
     cands.forEach(function (u) {
-      fetchRoute(u, 12000, master ? master.signal : null).then(function (raw) {
+      fetchRoute(u, 25000, master ? master.signal : null).then(function (raw) {
         var t = cleanBookText(raw);
         if (t) finish(t);
         else if (--left <= 0) finish(null);
@@ -2176,9 +2277,9 @@ function raceBookCandidates(cands) {
   });
 }
 async function fetchBookText(url) {
-  return raceBookCandidates(routesFor(url));
+  return raceBookCandidates(routesFor(url), 45000);
 }
-async function fetchKidsText(def) {
+async function fetchKidsText(def, overallMs) {
   var urls = [];
   if (def.pg) {
     /* pglaf mirror first: it serves the same file even on days
@@ -2208,7 +2309,7 @@ async function fetchKidsText(def) {
   /* Race every route to every source file at once — first real book wins. */
   var cands = [];
   urls.forEach(function (u, ui) { routesFor(u, ui < 2).forEach(function (c) { if (cands.indexOf(c) === -1) cands.push(c); }); });
-  var t = await raceBookCandidates(cands);
+  var t = await raceBookCandidates(cands, overallMs || 45000);
   if (t) return t;
   throw new Error("fetch");
 }
@@ -2217,15 +2318,17 @@ async function fetchKidsText(def) {
    \u2014 never a silent hand-back of the shelf button (his report: "no
    book pops up\u2026 the books don't load and nobody reads anything"). */
 function showBookLoadFailure(def) {
-  openBook({ id: def.id, title: def.title, author: def.author, sections: [{ heading: "Hmm \u2014 that one didn't arrive", paras: ["\u201C" + def.title + "\u201D wouldn't download just now. The free library service didn't answer \u2014 it happens sometimes. Check your connection, then tap Try again below. The Kids Shelf stories near the top of the page are already here and always work."] }] });
+  /* noSpeak: this page is a notice, not a book — Read to me must never
+     read it aloud (v6 gate in playReading/speakCurrent). */
+  openBook({ id: def.id, title: def.title, author: def.author, noSpeak: true, sections: [{ heading: "Hmm \u2014 that one didn't arrive", paras: ["\u201C" + def.title + "\u201D wouldn't download just now. The free library service didn't answer \u2014 it happens sometimes. Check your connection, then tap Try again below. The Kids Shelf stories near the top of the page are already here and always work."] }] });
   var b = document.createElement("button");
   b.type = "button"; b.className = "btn readto-btn book-retry"; b.textContent = "\u21BB Try again";
-  b.addEventListener("click", function () { loadKidsBook(def, null); });
+  b.addEventListener("click", function () { loadKidsBook(def, null, true); });
   $("pages").appendChild(b);
   $("progress").textContent = "That book wouldn't download \u2014 tap Try again in the reader, or pick a Kids Shelf story above.";
 }
 var kidsLoadSeq = 0;
-async function loadKidsBook(def, btn) {
+async function loadKidsBook(def, btn, isRetry) {
   var mySeq = ++kidsLoadSeq;
   var old = btn ? btn.textContent : "";
   /* Downloaded before? openOwnBook saved the words on this device, so
@@ -2244,11 +2347,21 @@ async function loadKidsBook(def, btn) {
      the tap visibly does something even while the relays race, and
      wherever the download ends up (book or failure), it ends up in
      front of his eyes in the reader, not back at the shelf. */
-  openBook({ id: def.id, title: def.title, author: def.author, sections: [{ heading: "One moment\u2026", paras: ["Fetching the whole book \u2014 the first time can take a few seconds. It saves on this device, so after today it opens instantly."] }] });
+  openBook({ id: def.id, title: def.title, author: def.author, noSpeak: true, sections: [{ heading: "One moment\u2026", paras: ["Fetching the whole book \u2014 the first time can take a few seconds. It saves on this device, so after today it opens instantly."] }] });
   if (btn) { btn.textContent = "Loading the whole book\u2026"; btn.style.pointerEvents = "none"; }
   setKidsStatus("Fetching " + def.title + " from Project Gutenberg \u2014 the full book, free and legal\u2026");
+  /* Visual progress while the race runs (never spoken — the loading
+     page is noSpeak). A slow first download should LOOK alive. */
+  var fetchSecs = 0;
+  var fetchTicker = setInterval(function () {
+    if (mySeq !== kidsLoadSeq) { clearInterval(fetchTicker); return; }
+    fetchSecs += 5;
+    $("progress").textContent = "Fetching \u201C" + def.title + "\u201D\u2026 " + fetchSecs + " seconds so far. The first download is the slow one \u2014 it saves on this device.";
+  }, 5000);
   try {
-    var text = await fetchKidsText(def);
+    /* A retry gets the longer 60 s race — his connection may just be slow. */
+    var text = await fetchKidsText(def, isRetry ? 60000 : 45000);
+    clearInterval(fetchTicker);
     if (mySeq !== kidsLoadSeq) return; /* a newer tap chose a different book \u2014 let it win */
     var book = textToBook(def.title, def.author, text, def.id);
     setKidsStatus(def.title + " is open in the reader \u2014 it should start reading on its own; if it doesn't, tap \uD83D\uDD0A Read to me in the reader.");
@@ -2261,6 +2374,7 @@ async function loadKidsBook(def, btn) {
        away \u2014 never a scary message before he has even pressed play. */
     playReading(true);
   } catch (e) {
+    clearInterval(fetchTicker);
     if (mySeq !== kidsLoadSeq) return;
     showBookLoadFailure(def);
     setKidsStatus("That book wouldn't download just now \u2014 it's open in the reader below with a Try again button. The Kids Shelf above works right away.");
@@ -2912,6 +3026,406 @@ function recordFinished(id,title,genre,words){
 renderSpines(); renderSample("Welcome to Aloud. The lantern will glow along with the words.");
 document.getElementById("bv-lantern-demo").addEventListener("click",function(){startLantern("Peter Rabbit ran very fast under the garden gate, and Ari smiled all the way home."); sparkleName(state.childName||undefined);});
 window.__bv={product:"aloud",features:{readingLantern:{start:startLantern,stop:stopLantern,getState:getLanternState,marker:"#bv-lantern-page"},shelfColourZones:{set:setGenreZone,mapping:GENRE_BY_ID,zones:GENRES},nameSparkle:{sparkle:sparkleName,apply:applySparkle},growingSpines:{recordFinished:recordFinished,render:renderSpines,marker:"#bv-spines"}},storesImages:false,state:function(){return state;}};
+})();
+</script>
+
+<!-- kd: Kindle-style reader (Christopher, 2026-12-01) — full-screen
+     read-along pages that turn with the voice, a cover / lock-screen
+     mode, and a decluttered reader whose secondary options live in a
+     dropdown panel. Additive and kd- namespaced: it observes the
+     reader (wraps playReading/markHL, reads window.S) and never
+     touches the speech engine, the download race, or saved keys. -->
+<style id="kd-style">
+#kdOptsBtn,#kdFsBtn{min-height:44px}
+#kdOpts{margin-top:10px;border:2px solid var(--line,#cbe7f5);border-radius:16px;padding:12px;background:#fffdf8}
+#kdOpts .kd-opts-grid{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+#kdOpts .reader-tools{margin:0}
+#kdFS{position:fixed;inset:0;z-index:9995;background:#FFF9EC;color:#3A2703;display:flex;flex-direction:column;height:100vh;height:100dvh;opacity:0;visibility:hidden;transform:translateY(10px);transition:opacity .32s ease,transform .32s ease,visibility 0s linear .32s}
+#kdFS.kd-open{opacity:1;visibility:visible;transform:none;transition:opacity .32s ease,transform .32s ease}
+.kd-top{display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;border-bottom:2px solid rgba(122,77,0,.18)}
+.kd-top .kd-title{flex:1;text-align:center;font-weight:900;font-size:1rem;line-height:1.25;overflow:hidden}
+.kd-tbtn{min-height:44px;padding:8px 14px;border-radius:999px;border:2px solid rgba(122,77,0,.35);background:#fff;color:inherit;font:inherit;font-weight:800;cursor:pointer;white-space:nowrap}
+.kd-pagewrap{flex:1;overflow:hidden;position:relative;padding:18px 20px 6px}
+#kdPage{max-width:680px;margin:0 auto;font-family:Georgia,serif;font-size:clamp(1.18rem,4.6vw,1.5rem);line-height:1.85;height:100%;overflow:hidden}
+#kdPage .kd-sent{border-radius:6px;padding:1px 2px;transition:background .3s ease,box-shadow .3s ease}
+#kdPage .kd-sent.kd-hl{background:radial-gradient(circle,#ffe89a 0%,#fff3c4 75%);box-shadow:0 0 12px 4px rgba(255,183,3,.45)}
+#kdPage.kd-turn-next{animation:kdTurnNext .42s ease}
+#kdPage.kd-turn-prev{animation:kdTurnPrev .42s ease}
+@keyframes kdTurnNext{0%{transform:perspective(1100px) rotateY(0deg) translateX(0);opacity:1}42%{transform:perspective(1100px) rotateY(-6deg) translateX(-16px);opacity:.45}100%{transform:perspective(1100px) rotateY(0deg) translateX(0);opacity:1}}
+@keyframes kdTurnPrev{0%{transform:perspective(1100px) rotateY(0deg) translateX(0);opacity:1}42%{transform:perspective(1100px) rotateY(6deg) translateX(16px);opacity:.45}100%{transform:perspective(1100px) rotateY(0deg) translateX(0);opacity:1}}
+.kd-pageno{text-align:center;font-size:.85rem;font-weight:700;opacity:.75;padding:2px 0 0}
+.kd-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px calc(14px + env(safe-area-inset-bottom) + 10px)}
+.kd-nav .kd-play{width:64px;height:64px;border-radius:50%;border:none;background:#FFB703;color:#3A2703;font-size:1.5rem;cursor:pointer;box-shadow:0 6px 18px rgba(90,55,0,.3)}
+.kd-nav .kd-arrow{min-height:52px;min-width:92px}
+#kdCover{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center;overflow:auto}
+#kdCover .kd-art img{max-height:56vh;max-height:56dvh;max-width:78vw;border-radius:12px;box-shadow:0 18px 44px rgba(90,55,0,.4);border:4px solid #fff}
+#kdCover .kd-gen{width:min(300px,72vw);aspect-ratio:2/3;border-radius:12px;box-shadow:0 18px 44px rgba(90,55,0,.4);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:22px;background:linear-gradient(160deg,#FFE9B8,#FFD66E);color:#7A4D00}
+#kdCover .kd-gen .kd-gen-e{font-size:3rem}
+#kdCover .kd-gen .kd-gen-t{font-weight:900;font-size:1.3rem;line-height:1.3;font-family:Georgia,serif}
+#kdCover .kd-gen .kd-gen-a{font-size:1rem;font-weight:700}
+#kdCover .kd-ct{font-family:Georgia,serif;font-weight:900;font-size:1.45rem;line-height:1.3}
+#kdCover .kd-ca{font-size:1.05rem;font-weight:700;opacity:.85}
+#kdCover .kd-transport{display:flex;gap:12px;align-items:center;margin-top:6px}
+#kdCoverProg{font-size:.92rem;font-weight:700;opacity:.8}
+#kdMenu{position:absolute;top:calc(60px + env(safe-area-inset-top));right:10px;background:#fffdf8;border:2px solid rgba(122,77,0,.3);border-radius:16px;box-shadow:0 16px 40px rgba(90,55,0,.3);padding:10px;min-width:240px;z-index:5}
+#kdMenu button{display:block;width:100%;text-align:left;min-height:44px;padding:9px 12px;border:none;background:none;font:inherit;font-weight:800;color:inherit;cursor:pointer;border-radius:10px}
+#kdMenu button:hover{background:#FFF3D6}
+#kdMenu .kd-spd{display:flex;align-items:center;gap:8px;padding:4px 6px}
+#kdMenu .kd-spd button{width:auto;text-align:center;border:2px solid rgba(122,77,0,.35);background:#fff}
+#kdMeasure{position:absolute;left:-9999px;top:0;visibility:hidden;font-family:Georgia,serif;line-height:1.85;pointer-events:none}
+@media (prefers-reduced-motion: reduce){#kdFS{transition:none}#kdPage.kd-turn-next,#kdPage.kd-turn-prev{animation:none}#kdPage .kd-sent{transition:none}}
+</style>
+<script id="kd-script">
+(function(){
+  "use strict";
+  var S = window.S;
+  var reader = document.getElementById("reader");
+  if (!S || !reader) return;
+  var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function $(id){ return document.getElementById(id); }
+  function escT(s){ return String(s == null ? "" : s); }
+
+  /* ---------- Declutter: secondary options into one dropdown panel --- */
+  var controls = reader.querySelector(".controls");
+  var optsPanel = null, optsBtn = null, fsBtn = null;
+  if (controls) {
+    optsPanel = document.createElement("div");
+    optsPanel.id = "kdOpts"; optsPanel.hidden = true;
+    var grid = document.createElement("div"); grid.className = "kd-opts-grid";
+    optsPanel.appendChild(grid);
+    controls.parentNode.insertBefore(optsPanel, controls.nextSibling);
+    /* Move (never copy — ids and handlers ride along): voice select,
+       speed, sleep timer, voice check, voices button, and the
+       section/view tools from the reader head. */
+    var ctls = controls.querySelectorAll(".ctl");
+    for (var ci = 0; ci < ctls.length; ci++) grid.appendChild(ctls[ci]);
+    var tools = reader.querySelector(".reader-tools");
+    if (tools) grid.appendChild(tools);
+    optsBtn = document.createElement("button");
+    optsBtn.type = "button"; optsBtn.id = "kdOptsBtn"; optsBtn.className = "cbtn";
+    optsBtn.textContent = "☰ Options"; optsBtn.setAttribute("aria-expanded", "false");
+    optsBtn.addEventListener("click", function () {
+      optsPanel.hidden = !optsPanel.hidden;
+      optsBtn.setAttribute("aria-expanded", optsPanel.hidden ? "false" : "true");
+    });
+    controls.appendChild(optsBtn);
+    fsBtn = document.createElement("button");
+    fsBtn.type = "button"; fsBtn.id = "kdFsBtn"; fsBtn.className = "cbtn";
+    fsBtn.textContent = "⛶ Full screen";
+    fsBtn.addEventListener("click", function () { kdOpen(); });
+    controls.appendChild(fsBtn);
+  }
+
+  /* ---------- Full-screen overlay ---------- */
+  var fs = document.createElement("div");
+  fs.id = "kdFS"; fs.setAttribute("aria-hidden", "true");
+  fs.innerHTML =
+    '<div class="kd-top">' +
+      '<button type="button" class="kd-tbtn" id="kdMin">⌄ Minimize</button>' +
+      '<div class="kd-title" id="kdTitle"></div>' +
+      '<button type="button" class="kd-tbtn" id="kdCoverBtn">🖼 Cover</button>' +
+      '<button type="button" class="kd-tbtn" id="kdMenuBtn">☰ Options</button>' +
+    '</div>' +
+    '<div class="kd-pagewrap" id="kdPageWrap"><div id="kdPage"></div></div>' +
+    '<div class="kd-pageno" id="kdPageNo"></div>' +
+    '<div id="kdCover" hidden></div>' +
+    '<div class="kd-nav" id="kdNav">' +
+      '<button type="button" class="kd-tbtn kd-arrow" id="kdPrev">‹ Prev page</button>' +
+      '<button type="button" class="kd-play" id="kdPlay" aria-label="Play or pause">▶</button>' +
+      '<button type="button" class="kd-tbtn kd-arrow" id="kdNext">Next page ›</button>' +
+    '</div>' +
+    '<div id="kdMenu" hidden>' +
+      '<button type="button" id="kdMenuView">🖼 Show the cover</button>' +
+      '<button type="button" id="kdMenuVoice">🎙 Change voice</button>' +
+      '<button type="button" id="kdMenuBed">🌙 Bedtime mode</button>' +
+      '<div class="kd-spd"><span style="font-weight:800">Speed</span>' +
+      '<button type="button" id="kdSpdDown" aria-label="Slower">−</button>' +
+      '<span id="kdSpdVal" style="font-weight:900;min-width:52px;text-align:center"></span>' +
+      '<button type="button" id="kdSpdUp" aria-label="Faster">+</button></div>' +
+    '</div>';
+  document.body.appendChild(fs);
+  var measure = document.createElement("div");
+  measure.id = "kdMeasure"; document.body.appendChild(measure);
+
+  var pageEl = $("kdPage"), coverEl = $("kdCover"), menuEl = $("kdMenu");
+  var open = false, mode = "page";           /* mode: "page" | "cover" */
+  var pages = [], curPage = -1, builtFor = "";
+  var FALLBACK_PER_PAGE = 6;
+
+  function bookKey(){ return S.book ? (S.book.id + ":" + S.sents.length) : ""; }
+
+  /* Paginate: measure with a hidden clone at the real width/height;
+     when the browser reports no layout (0 heights), fall back to a
+     fixed sentences-per-page so the logic still holds. */
+  function buildPages() {
+    pages = []; builtFor = bookKey();
+    if (!S.sents.length) { curPage = -1; return; }
+    var wrap = $("kdPageWrap");
+    var w = pageEl.clientWidth || wrap.clientWidth || 0;
+    var h = wrap.clientHeight || 0;
+    var fsSize = parseFloat(window.getComputedStyle ? getComputedStyle(pageEl).fontSize : "20") || 20;
+    measure.style.width = (w || 340) + "px";
+    measure.style.fontSize = fsSize + "px";
+    var canMeasure = h > 40 && w > 40;
+    var start = 0;
+    while (start < S.sents.length) {
+      var end;
+      if (!canMeasure) {
+        end = Math.min(S.sents.length, start + FALLBACK_PER_PAGE);
+      } else {
+        measure.innerHTML = "";
+        end = start;
+        while (end < S.sents.length) {
+          var sp = document.createElement("span");
+          sp.textContent = S.sents[end].text + " ";
+          measure.appendChild(sp);
+          if (measure.scrollHeight > h - 30 && end > start) { measure.removeChild(sp); break; }
+          end++;
+        }
+        if (end === start) end = start + 1;
+      }
+      pages.push([start, end]);
+      start = end;
+    }
+    if (curPage < 0 || curPage >= pages.length) curPage = pageOf(S.idx);
+  }
+  function pageOf(i) {
+    for (var p = 0; p < pages.length; p++) if (i >= pages[p][0] && i < pages[p][1]) return p;
+    return pages.length ? pages.length - 1 : -1;
+  }
+  function renderPage(dir) {
+    if (curPage < 0 || !pages.length) { pageEl.innerHTML = ""; return; }
+    var range = pages[curPage];
+    var html = "";
+    for (var i = range[0]; i < range[1]; i++) {
+      html += '<span class="kd-sent' + (i === S.idx ? " kd-hl" : "") + '" data-i="' + i + '">' + escT(S.sents[i].text).replace(/&/g,"&amp;").replace(/</g,"&lt;") + " </span>";
+    }
+    function swap() {
+      pageEl.innerHTML = html;
+      var spans = pageEl.querySelectorAll(".kd-sent");
+      for (var k = 0; k < spans.length; k++) (function (sp) {
+        sp.addEventListener("click", function () { if (window.jumpTo) window.jumpTo(+sp.getAttribute("data-i")); });
+      })(spans[k]);
+      $("kdPageNo").textContent = "Page " + (curPage + 1) + " of " + pages.length;
+    }
+    if (dir && !reduced) {
+      pageEl.classList.remove("kd-turn-next", "kd-turn-prev");
+      void pageEl.offsetWidth;
+      pageEl.classList.add(dir > 0 ? "kd-turn-next" : "kd-turn-prev");
+      setTimeout(swap, 175);
+      setTimeout(function () { pageEl.classList.remove("kd-turn-next", "kd-turn-prev"); }, 460);
+    } else swap();
+  }
+  function syncHighlight() {
+    var spans = pageEl.querySelectorAll(".kd-sent");
+    for (var k = 0; k < spans.length; k++) spans[k].classList.toggle("kd-hl", +spans[k].getAttribute("data-i") === S.idx);
+  }
+  /* Follow the voice: turn only when the spoken sentence leaves the
+     page on screen (or jumps outside it) — a page he turned to by
+     hand is never yanked away mid-page. */
+  function kdSync() {
+    if (!open) return;
+    if (bookKey() !== builtFor) { buildPages(); curPage = pageOf(S.idx); if (mode === "page") renderPage(0); if (mode === "cover") renderCoverMeta(); return; }
+    if (mode !== "page") { renderCoverMeta(); return; }
+    if (!pages.length) return;
+    var range = pages[curPage];
+    if (S.idx >= range[0] && S.idx < range[1]) { syncHighlight(); return; }
+    var target = pageOf(S.idx);
+    var dir = target > curPage ? 1 : -1;
+    curPage = target;
+    renderPage(dir);
+  }
+
+  /* ---------- Cover / lock-screen mode ---------- */
+  function coverIdFor(book) {
+    if (!book) return null;
+    if (book.cover) return book.cover;
+    if (book.pg) return book.pg;
+    var m = /^kids-lib-(\d+)$/.exec(book.id || ""); if (m) return +m[1];
+    m = /^pd-(\d+)$/.exec(book.id || ""); if (m) return +m[1];
+    if (book.id === "pride") return 1342;
+    if (book.id === "holmes") return 1661;
+    if (typeof window.KIDS_CATALOG !== "undefined" && window.KIDS_CATALOG) {
+      for (var i = 0; i < window.KIDS_CATALOG.length; i++) if (window.KIDS_CATALOG[i].id === book.id && window.KIDS_CATALOG[i].cover) return window.KIDS_CATALOG[i].cover;
+    }
+    return null;
+  }
+  function genCoverHtml(book) {
+    var emoji = "📖";
+    if (typeof window.KIDS_CATALOG !== "undefined" && window.KIDS_CATALOG) {
+      for (var i = 0; i < window.KIDS_CATALOG.length; i++) if (window.KIDS_CATALOG[i].id === book.id && window.KIDS_CATALOG[i].emoji) emoji = window.KIDS_CATALOG[i].emoji;
+    }
+    return '<div class="kd-gen"><span class="kd-gen-e">' + emoji + '</span>' +
+      '<span class="kd-gen-t">' + escT(book.title).replace(/&/g,"&amp;").replace(/</g,"&lt;") + '</span>' +
+      (book.author ? '<span class="kd-gen-a">' + escT(book.author).replace(/&/g,"&amp;").replace(/</g,"&lt;") + '</span>' : "") + '</div>';
+  }
+  function renderCover() {
+    if (!S.book) return;
+    var cid = coverIdFor(S.book);
+    var art;
+    if (cid) {
+      art = '<img id="kdCoverImg" src="https://gutenberg.pglaf.org/cache/epub/' + cid + '/pg' + cid + '.cover.medium.jpg" alt="Cover of ' + escT(S.book.title).replace(/"/g,"&quot;") + '">';
+    } else {
+      art = genCoverHtml(S.book);
+    }
+    coverEl.innerHTML =
+      '<div class="kd-art">' + art + '</div>' +
+      '<div class="kd-ct">' + escT(S.book.title).replace(/&/g,"&amp;").replace(/</g,"&lt;") + '</div>' +
+      (S.book.author ? '<div class="kd-ca">' + escT(S.book.author).replace(/&/g,"&amp;").replace(/</g,"&lt;") + '</div>' : "") +
+      '<div id="kdCoverProg"></div>' +
+      '<div class="kd-transport">' +
+        '<button type="button" class="kd-tbtn" id="kdCoverPage">📖 Read along</button>' +
+        '<button type="button" class="kd-play kd-tbtn" id="kdCoverPlay" style="width:64px;height:64px;border-radius:50%;border:none;background:#FFB703;font-size:1.5rem;box-shadow:0 6px 18px rgba(90,55,0,.3)">' + (S.playing ? "⏸" : "▶") + '</button>' +
+      '</div>';
+    var img = $("kdCoverImg");
+    if (img) img.addEventListener("error", function () {
+      if (img.getAttribute("data-alt-tried")) { img.parentNode.innerHTML = genCoverHtml(S.book); return; }
+      img.setAttribute("data-alt-tried", "1");
+      img.src = "https://www.gutenberg.org/cache/epub/" + cid + "/pg" + cid + ".cover.medium.jpg";
+    });
+    $("kdCoverPage").addEventListener("click", function () { kdShowPage(); });
+    $("kdCoverPlay").addEventListener("click", function () { kdTogglePlay(); });
+    renderCoverMeta();
+  }
+  function renderCoverMeta() {
+    var el = $("kdCoverProg");
+    if (el && S.book) el.textContent = S.book.title + " — sentence " + (S.idx + 1) + " of " + S.sents.length;
+    var cp = $("kdCoverPlay");
+    if (cp) cp.textContent = S.playing ? "⏸" : "▶";
+  }
+  function kdShowCover() {
+    mode = "cover";
+    $("kdPageWrap").hidden = true; $("kdPageNo").hidden = true; $("kdNav").hidden = true;
+    coverEl.hidden = false;
+    $("kdCoverBtn").textContent = "📖 Page";
+    $("kdMenuView").textContent = "📖 Read along with the page";
+    renderCover();
+  }
+  function kdShowPage() {
+    mode = "page";
+    coverEl.hidden = true;
+    $("kdPageWrap").hidden = false; $("kdPageNo").hidden = false; $("kdNav").hidden = false;
+    $("kdCoverBtn").textContent = "🖼 Cover";
+    $("kdMenuView").textContent = "🖼 Show the cover";
+    if (bookKey() !== builtFor) buildPages();
+    var t = pageOf(S.idx);
+    if (t !== curPage) { curPage = t; renderPage(0); } else renderPage(0);
+  }
+
+  /* ---------- Open / close / transport ---------- */
+  function kdOpen() {
+    if (!S.book || !S.sents.length) {
+      var pr = $("progress");
+      if (pr) pr.textContent = "Pick a book first — full screen opens when a book is ready to read.";
+      return;
+    }
+    open = true;
+    fs.classList.add("kd-open");
+    fs.setAttribute("aria-hidden", "false");
+    $("kdTitle").textContent = S.book.title || "";
+    document.body.style.overflow = "hidden";
+    if (mode === "cover") kdShowCover();
+    else { buildPages(); curPage = pageOf(S.idx); renderPage(0); }
+    syncPlayBtn();
+  }
+  function kdClose() {
+    open = false;
+    fs.classList.remove("kd-open");
+    fs.setAttribute("aria-hidden", "true");
+    menuEl.hidden = true;
+    document.body.style.overflow = "";
+    /* Narration is untouched: exiting full screen never stops the book. */
+  }
+  function kdTogglePlay() {
+    if (S.playing) { if (window.pauseReading) window.pauseReading(); }
+    else if (window.playReading) window.playReading();
+    setTimeout(syncPlayBtn, 60);
+  }
+  function syncPlayBtn() {
+    var b = $("kdPlay"); if (b) b.textContent = S.playing ? "⏸" : "▶";
+    var cp = $("kdCoverPlay"); if (cp) cp.textContent = S.playing ? "⏸" : "▶";
+    var sv = $("kdSpdVal"); var rr = $("rateRange");
+    if (sv && rr) sv.textContent = parseFloat(rr.value).toFixed(2) + "×";
+  }
+  $("kdMin").addEventListener("click", kdClose);
+  $("kdCoverBtn").addEventListener("click", function () { mode === "cover" ? kdShowPage() : kdShowCover(); });
+  $("kdPlay").addEventListener("click", kdTogglePlay);
+  $("kdPrev").addEventListener("click", function () { if (curPage > 0) { curPage--; renderPage(-1); } });
+  $("kdNext").addEventListener("click", function () { if (curPage < pages.length - 1) { curPage++; renderPage(1); } });
+  $("kdMenuBtn").addEventListener("click", function () { menuEl.hidden = !menuEl.hidden; syncPlayBtn(); syncBedBtn(); });
+  $("kdMenuView").addEventListener("click", function () { menuEl.hidden = true; mode === "cover" ? kdShowPage() : kdShowCover(); });
+  $("kdMenuVoice").addEventListener("click", function () {
+    menuEl.hidden = true; kdClose();
+    var p = $("voicePanel");
+    if (p) { if (window.loadVoices) window.loadVoices(); p.hidden = false; }
+    reader.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  function syncBedBtn() {
+    var bb = $("ba-bedtime-btn"), mb = $("kdMenuBed");
+    if (mb) mb.textContent = bb ? ("🌙 " + bb.textContent.replace(/^🌙\s*/, "")) : "🌙 Bedtime mode (in Options below)";
+  }
+  $("kdMenuBed").addEventListener("click", function () {
+    var bb = $("ba-bedtime-btn");
+    if (bb) { bb.click(); syncBedBtn(); }
+    else { menuEl.hidden = true; kdClose(); if (optsPanel && optsBtn) { optsPanel.hidden = false; } reader.scrollIntoView({ behavior: "smooth", block: "start" }); }
+  });
+  function bumpSpeed(d) {
+    var rr = $("rateRange"); if (!rr) return;
+    var v = Math.min(3, Math.max(0.5, Math.round((parseFloat(rr.value) + d) * 20) / 20));
+    rr.value = v;
+    rr.dispatchEvent(new Event("input", { bubbles: true }));
+    rr.dispatchEvent(new Event("change", { bubbles: true }));
+    syncPlayBtn();
+  }
+  $("kdSpdDown").addEventListener("click", function () { bumpSpeed(-0.05); });
+  $("kdSpdUp").addEventListener("click", function () { bumpSpeed(0.05); });
+  document.addEventListener("keydown", function (e) {
+    if (!open) return;
+    if (e.key === "Escape") kdClose();
+    if (mode === "page" && e.key === "ArrowRight") $("kdNext").click();
+    if (mode === "page" && e.key === "ArrowLeft") $("kdPrev").click();
+  });
+  var rsz = null;
+  window.addEventListener("resize", function () {
+    if (!open) return;
+    clearTimeout(rsz);
+    rsz = setTimeout(function () { if (mode === "page") { buildPages(); curPage = pageOf(S.idx); renderPage(0); } }, 250);
+  });
+
+  /* ---------- Hooks into the reader's own flow ---------- */
+  /* Fresh Play (not a resume from pause) opens the book full-screen,
+     on the page being read — Kindle-style. Minimize is sticky: a
+     resume never re-opens it. */
+  if (typeof window.playReading === "function") {
+    var origPlay = window.playReading;
+    window.playReading = function (auto) {
+      var wasPaused = S.paused;
+      var r = origPlay(auto);
+      if (!wasPaused && S.playing && S.book && !S.book.noSpeak && S.sents.length) kdOpen();
+      syncPlayBtn();
+      return r;
+    };
+  }
+  if (typeof window.markHL === "function") {
+    var origMark = window.markHL;
+    window.markHL = function (scroll) {
+      var r = origMark(scroll);
+      kdSync();
+      return r;
+    };
+  }
+  /* Belt-and-braces: a slow watcher keeps the page, the play button
+     and the cover progress honest even if a path missed markHL. */
+  setInterval(function () { if (open) { kdSync(); syncPlayBtn(); } }, 500);
+
+  window.__kd = {
+    open: kdOpen, close: kdClose, showCover: kdShowCover, showPage: kdShowPage, sync: kdSync,
+    state: function () {
+      return { open: open, mode: mode, page: curPage, pages: pages.length,
+               pageStart: pages[curPage] ? pages[curPage][0] : -1,
+               pageEnd: pages[curPage] ? pages[curPage][1] : -1, idx: S.idx };
+    }
+  };
 })();
 </script>
 
