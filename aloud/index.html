@@ -331,10 +331,10 @@ textarea.field{min-height:104px;resize:vertical}
 .voice-panel h4{margin:2px 0 10px;font-size:1.02rem;color:var(--brown)}
 .voice-row{display:flex;align-items:center;gap:10px;width:100%;background:#FFF9EF;border:2px solid var(--line);border-radius:12px;padding:8px 10px;margin:0 0 8px;box-sizing:border-box}
 .voice-row.on{border-color:var(--amber);background:#FDEBC8}
-.voice-row .v-pick{flex:1;background:none;border:none;text-align:left;font-family:inherit;cursor:pointer;padding:6px 2px;min-height:48px}
+.voice-row .v-pick{flex:1;background:none;border:none;text-align:left;font-family:inherit;cursor:pointer;padding:6px 2px;min-height:48px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .voice-row .v-name{font-weight:800;color:var(--ink);font-size:1rem}
 .voice-row .v-lang{color:var(--muted);font-weight:700;font-size:.85rem}
-.voice-row .v-hear{flex:none;background:var(--amber);color:#3A2E03;border:none;border-radius:999px;padding:10px 14px;font-weight:900;font-family:inherit;min-height:48px;cursor:pointer}
+.voice-row .v-hear{flex:none;background:var(--amber);color:#3A2E03;border:none;border-radius:999px;padding:10px 14px;font-weight:900;font-family:inherit;min-height:48px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .lib-retry{margin:6px 0 4px}
 .libpromo{margin-top:26px;background:var(--amber-soft,#FBF3DF);border:2px solid #EBCB7A;border-radius:20px;padding:18px 20px;text-align:center}
 .libpromo-big{font-size:1.3rem;font-weight:900;color:var(--brown);margin-bottom:.35em}
@@ -486,7 +486,7 @@ textarea.field{min-height:104px;resize:vertical}
       <div class="voice-test-note" id="voiceTestNote" role="status"></div>
       <div class="speech-status" id="speechStatus" role="status" aria-live="polite"></div>
       <div class="voice-panel" id="voicePanel" hidden>
-        <h4>🎙 Story voices — real human voices only. Tap a name to make it that gender&rsquo;s voice in the story; tap ▶ Hear it to try it first. (The narration voice itself is the Voice list in ☰ Options.)</h4>
+        <h4>🎙 Story voices — real human voices only. Tap a name to hear it and make it that gender&rsquo;s voice in the story. (The narration voice itself is the Voice list in ☰ Options.)</h4>
         <div id="voiceList"></div>
         <button id="voicePanelClose" class="btn small ghost" type="button">Done</button>
       </div>
@@ -2091,7 +2091,7 @@ function pickStoryVoice(gender, v) {
   renderVoicePanel();
   var note = $("voiceTestNote");
   if (note) note.textContent = v
-    ? "🎙 " + (gender === "F" ? "Women" : "Men") + " speaking in the story will use " + v.name + " — tap ▶ Hear it to try it."
+    ? "🎙 " + (gender === "F" ? "Women" : "Men") + " speaking in the story will use " + v.name + "."
     : "🎙 Story voice cleared — the best voice on this phone will be used.";
   if (S.playing) { resolveSessionVoice(); speakCurrent(); } /* re-lock the roles mid-book, like a narration pick */
 }
@@ -2190,7 +2190,7 @@ function maybeUpgradeSessionVoices() {
 /* v13 BUILD STAMP: shown in the Grown-ups screen and on the failure
    note, so any phone report can be matched to the exact build that
    produced it — the stale-cache ambiguity dies here. */
-var BUILD_STAMP = "Aloud build v16 · Dec 2, 2026";
+var BUILD_STAMP = "Aloud build v17 · Dec 2, 2026";
 /* v13 DIAGNOSTIC: the plain ground truth — every voice this browser
    is actually showing Aloud right now, each with its name AND its
    voiceURI (on iOS the quality facts live in the URI, not the name),
@@ -2230,6 +2230,27 @@ function buildVoiceDiag() {
 }
 function appendVoiceDiag(list) { list.appendChild(buildVoiceDiag()); }
 function prependVoiceDiag(list) { list.insertBefore(buildVoiceDiag(), list.firstChild); }
+/* v17 tap reliability (Christopher's iPhone, 2026-12-02): the panel
+   lives inside the tray's momentum-scroll region, where a tap does
+   not always become a click — a hair of finger movement reads as
+   scroll intent and the click is never delivered, so voice taps
+   "did nothing": no selection, no preview. Every voice control now
+   ALSO takes its action on touchend, synchronously inside the
+   gesture (which is also what iOS requires before it will make a
+   sound for the preview), and the click that follows a handled
+   touchend is ignored so nothing ever fires twice. */
+function bindTap(el, fn) {
+  var lastTouch = 0;
+  el.addEventListener("touchend", function (ev) {
+    if (ev.cancelable) ev.preventDefault();
+    lastTouch = Date.now();
+    fn(ev);
+  }, { passive: false });
+  el.addEventListener("click", function (ev) {
+    if (Date.now() - lastTouch < 600) return; /* the touchend already ran it */
+    fn(ev);
+  });
+}
 function renderVoicePanel() {
   var list = $("voiceList");
   if (!list) return;
@@ -2251,7 +2272,7 @@ function renderVoicePanel() {
   var autoBtn = document.createElement("button");
   autoBtn.type = "button"; autoBtn.className = "v-pick";
   autoBtn.innerHTML = '<span class="v-name">✨ Automatic narration</span> <span class="v-lang">the best voice on your phone reads the narration</span>';
-  autoBtn.addEventListener("click", function () { pickVoice(null); });
+  bindTap(autoBtn, function (ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); pickVoice(null); });
   auto.appendChild(autoBtn);
   list.appendChild(auto);
   if (!S.voicesList || !S.voicesList.length) {
@@ -2307,11 +2328,11 @@ function renderVoicePanel() {
       var main = document.createElement("button");
       main.type = "button"; main.className = "v-pick";
       main.innerHTML = '<span class="v-name">' + esc(v.name) + '</span> <span class="v-lang">' + esc(v.lang || "") + (v.localService ? "" : " · network voice") + (isEff ? (savedURI ? " · your pick" : " · device best") : "") + ((S.voiceURI && v.voiceURI === S.voiceURI) ? " · also narration" : "") + '</span>';
-      main.addEventListener("click", function () { pickStoryVoice(gender, v); });
+      bindTap(main, function (ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); pickStoryVoice(gender, v); previewVoice(v); });
       var hear = document.createElement("button");
       hear.type = "button"; hear.className = "v-hear"; hear.textContent = "▶ Hear it";
       hear.setAttribute("aria-label", "Hear the voice " + v.name);
-      hear.addEventListener("click", function (ev) { ev.stopPropagation(); previewVoice(v); });
+      bindTap(hear, function (ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); previewVoice(v); });
       row.appendChild(main); row.appendChild(hear);
       list.appendChild(row);
     });
@@ -2356,7 +2377,7 @@ function previewVoice(v) {
   ENG.attempt = 0;
   ENG.testing = true; /* lets fireUtterance's retry path run while nothing is "playing" */
   fireUtterance("Hello! This is " + v.name + ". Aloud can read your books in this voice.", S.gen, {
-    onStart: function () { if (note) note.textContent = "🔊 That's " + v.name + " — tap its name to read in this voice."; },
+    onStart: function () { if (note) { var picked = !!v.voiceURI && (savedStoryURI(VOICE_F_KEY) === v.voiceURI || savedStoryURI(VOICE_M_KEY) === v.voiceURI); note.textContent = "🔊 That's " + v.name + (picked ? " — picked for the story." : " — tap its name to pick it for the story."); } },
     onDone: function () { ENG.previewURI = null; ENG.testing = false; },
     onFail: function () { ENG.previewURI = null; ENG.testing = false; if (note) note.textContent = "That voice didn't make a sound just now — try another one, or keep Automatic."; }
   });
@@ -5542,7 +5563,7 @@ details.v8-fold[open ] summary::after{content:"▾"}
 #v9Bar #v12GrownBtn[aria-expanded="true"]{background:var(--amber,#FFB703);color:#3A2703;box-shadow:0 3px 10px rgba(90,55,0,.25)}
 /* the tray scrolls inside itself, so a tall panel can never push the
    strip off the screen or cover the page */
-#v12Tray{max-height:calc(100vh - 130px);overflow-y:auto;-webkit-overflow-scrolling:touch}
+#v12Tray{max-height:calc(100vh - 130px);max-height:calc(100dvh - 130px);overflow-y:auto;-webkit-overflow-scrolling:touch}
 /* drop-downs live IN the tray now: full-width, in-flow, opaque */
 #v13ToolHost .v8-drop{position:static!important;top:auto!important;left:auto!important;right:auto!important;width:auto!important;max-width:none!important;max-height:none!important;transform:none!important;margin:8px 0 0;box-shadow:none}
 /* tool homes (the deduped single homes for Bring/Lantern/Bedtime/Share/Join) */
