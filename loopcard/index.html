@@ -823,5 +823,80 @@ window.__bv={product:"loopcard",features:{
 })();
 </script>
 
+<style id="wb-style-loopcard">
+.wb-lc{max-width:640px;margin:22px auto;padding:0 18px;font-family:inherit}
+.wb-lc-card{background:#fff;border:1.5px solid rgba(124,92,255,.45);border-radius:20px;padding:22px;box-shadow:0 10px 26px rgba(124,92,255,.14)}
+.wb-lc-card h2{margin:0 0 6px;font-size:1.25rem}
+.wb-lc-card p{margin:0 0 12px;line-height:1.5;opacity:.85}
+.wb-lc-pill{display:inline-flex;align-items:center;min-height:48px;padding:10px 18px;border-radius:999px;background:#FFF1D6;border:1.5px solid #E9B949;font-weight:800;margin:0 0 14px}
+.wb-lc-btn{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:12px 22px;border-radius:999px;border:0;background:#7C5CFF;color:#fff;font:inherit;font-weight:800;cursor:pointer;transition:background .25s ease,transform .25s ease}
+.wb-lc-btn:active{transform:scale(.97)}
+.wb-lc-note{margin:12px 0 0;font-size:.9rem;min-height:1.3em}
+.wb-pulse-target{outline:3px solid #FF5C8A!important;outline-offset:4px;transition:outline-color .3s ease}
+@media (prefers-reduced-motion: reduce){.wb-lc-btn,.wb-pulse-target{transition:none}}
+</style>
+<script id="wb-script-loopcard">
+(function(){
+"use strict";
+var KEY='loopcard.wb.v1';
+function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&typeof o==='object')return o;}}catch(e){}return{reorders:0,lastPerson:null};}
+function save(s){try{localStorage.setItem(KEY,JSON.stringify(s));}catch(e){}}
+var st=load();
+var EMOJI={'Birthday':'🎂','Work anniversary':'🏆','Get well':'🌷'};
+function lastCard(){
+  var f=document.getElementById('baFinished');
+  var host=document.getElementById('baRadarPreview');
+  if(!f||!host||host.style.display==='none')return null;
+  var txt=f.textContent||'';
+  var m=txt.match(/To:\s*(.+?)\s*·\s*Occasion:\s*(.+?)\s*·\s*Delivers\s*in\s*(\d+)\s*days?/i);
+  if(m)return{name:m[1].trim(),occasion:m[2].trim(),days:parseInt(m[3],10)};
+  var m2=txt.match(/To:\s*(.+?)\s*·\s*Occasion:\s*(.+?)\s*·\s*Delivers\s*(.+?),/i);
+  if(m2)return{name:m2[1].trim(),occasion:m2[2].trim(),days:null,when:m2[3].trim()};
+  return null;
+}
+var sec=document.createElement('section');sec.className='wb-lc';sec.id='wbLoopcard';
+sec.innerHTML='<div class="wb-lc-card"><h2>Send it again 🔁</h2>'
++'<p id="wbLcSummary">Loved how the last card turned out? Reopen it for the same person in one tap — editing stays optional.</p>'
++'<div><span class="wb-lc-pill" id="wbCountdown" role="status">Pick an occasion and I\'ll count down</span></div>'
++'<button type="button" class="wb-lc-btn" id="wbSendAgain">Send it again</button>'
++'<p class="wb-lc-note" id="wbLcNote" role="status"></p></div>';
+var baHost=document.getElementById('baRadarPreview');
+if(baHost&&baHost.parentNode){baHost.parentNode.insertBefore(sec,baHost.nextSibling);}
+else{var ap=document.querySelector('.ap-card');if(ap&&ap.parentNode){ap.parentNode.insertBefore(sec,ap.nextSibling);}else{document.body.appendChild(sec);}}
+var pill=document.getElementById('wbCountdown'),note=document.getElementById('wbLcNote'),summary=document.getElementById('wbLcSummary');
+function refreshCountdown(){
+  var c=lastCard();
+  if(c&&typeof c.days==='number'){pill.textContent=(EMOJI[c.occasion]||'🎈')+' '+c.days+' day'+(c.days===1?'':'s')+' to go — '+c.occasion+' for '+c.name;}
+  else if(c){pill.textContent=(EMOJI[c.occasion]||'🎈')+' '+c.occasion+' for '+c.name+' — delivers '+c.when;}
+  else{pill.textContent='Pick an occasion and I\'ll count down';}
+  if(c)summary.textContent='Your last card was for '+c.name+' ('+c.occasion+'). One tap reopens it, ready to send again.';
+  return pill.textContent;
+}
+function sendAgain(){
+  var c=lastCard();
+  var idx=null;
+  try{var raw=localStorage.getItem('loopcard.ba.v1');if(raw){var d=JSON.parse(raw);if(typeof d.lastPerson==='number')idx=d.lastPerson;}}catch(e){}
+  if(idx!==null&&window.__baLoopcard&&window.__baLoopcard.show){window.__baLoopcard.show(idx);c=lastCard();}
+  st.reorders+=1;st.lastPerson=c?c.name:null;st.lastReorderAt=Date.now();save(st);
+  var target=document.getElementById('csSignup');
+  var scrolled=false;
+  if(target){
+    try{target.scrollIntoView({behavior:'smooth',block:'start'});}catch(e){try{target.scrollIntoView();}catch(e2){}}
+    scrolled=true;
+    target.classList.add('wb-pulse-target');
+    setTimeout(function(){target.classList.remove('wb-pulse-target');},1800);
+    var first=target.querySelector('select,input,textarea');
+    if(first){try{first.focus({preventScroll:true});}catch(e){}}
+  }
+  note.textContent=c?('Your '+c.occasion+' card for '+c.name+' is open below — polish it or send it just as it is.'):('The card maker is open below — pick who it is for and go.');
+  refreshCountdown();
+  return{person:c?c.name:null,scrolledToComposer:scrolled,reorders:st.reorders};
+}
+document.getElementById('wbSendAgain').addEventListener('click',sendAgain);
+refreshCountdown();
+window.__wb={product:'loopcard',features:{sendAgain:sendAgain,refreshCountdown:refreshCountdown,lastCard:lastCard},state:function(){return{reorders:st.reorders,lastPerson:st.lastPerson,countdown:pill.textContent,key:KEY};}};
+})();
+</script>
+
 </body>
 </html>

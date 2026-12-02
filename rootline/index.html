@@ -1793,5 +1793,94 @@ document.querySelectorAll('.cs-mic').forEach(function(b){if(!SR){b.style.display
 b.addEventListener('click',function(){var t=document.getElementById(b.getAttribute('data-target'));if(!t)return;var r=new SR();r.lang='en-US';r.onresult=function(e){t.value=(t.value?t.value+' ':'')+e.results[0][0].transcript;};r.start();});});
 })();
 </script>
+<style id="wb-style-rootline">
+.wb-rl-sec{padding:10px 0}
+.wb-rl-card{background:#FFFDF4;border:1.5px solid #C9A24B;border-radius:18px;padding:18px;max-width:760px;margin:0 auto;box-shadow:0 8px 24px rgba(46,33,21,.10);display:flex;gap:18px;flex-wrap:wrap;align-items:center}
+.wb-rl-main{flex:1 1 300px;min-width:260px}
+.wb-rl-main h2{margin:0 0 4px;font-size:1.25rem}
+.wb-rl-fact{font-size:1.08rem;line-height:1.55;margin:6px 0}
+.wb-rl-empty{opacity:.78;line-height:1.55;margin:6px 0}
+.wb-rl-open{min-height:48px;padding:12px 22px;border-radius:999px;border:none;background:#7C3030;color:#FFF6E8;font:inherit;font-weight:900;cursor:pointer;transition:transform .25s ease,background .25s ease}
+.wb-rl-open:hover{transform:translateY(-1px)}
+.wb-rl-ringwrap{flex:0 0 auto;text-align:center}
+.wb-rl-ring{transform:rotate(-90deg)}
+.wb-rl-ringbg{stroke:#EADfc0}
+.wb-rl-ringfg{stroke:#5F7A4E;transition:stroke-dashoffset .3s ease}
+.wb-rl-pct{font-size:1.3rem;font-weight:900;margin-top:2px}
+.wb-rl-ringlbl{font-size:.82rem;opacity:.75;max-width:130px;line-height:1.35}
+@media (prefers-reduced-motion: reduce){.wb-rl-open,.wb-rl-ringfg{transition:none}.wb-rl-open:hover{transform:none}}
+</style>
+<script id="wb-script-rootline">
+/* Rootline — WORLD-BEST wb layer (additive only). Patterns borrowed (ideas only):
+   Ancestry-style hints + FamilySearch-style discovery — "One fact to find" and a
+   tree completeness ring. Everything is computed READ-ONLY from the tree the app
+   already keeps on this device ('rootline.tree.v1', read, never written).
+   The card only ever ASKS for a missing fact — it never states or invents one.
+   This layer persists nothing of its own; if it ever needs storage it may use
+   ONLY the new key 'rootline.wb.v1'. */
+(function(){
+"use strict";
+var CORE=[['birth','a birth year'],['birthPlace','a birth place'],['death','a death year'],['deathPlace','a death place'],['burial','a burial place'],['story','a short story']];
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
+function reduced(){ try{ return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){ return false; } }
+function readPeople(){
+  try{ var t=JSON.parse(localStorage.getItem('rootline.tree.v1')||'null'); if(t && t.people && typeof t.people==='object'){ return Object.keys(t.people).map(function(k){ return t.people[k]; }).filter(function(p){ return p && typeof p==='object'; }); } }catch(e){}
+  return [];
+}
+function filled(p){ var n=0; CORE.forEach(function(c){ if(String(p[c[0]]||'').trim()) n++; }); return n; }
+function completeness(){
+  var ps=readPeople(), slots=ps.length*CORE.length, got=0, completePeople=0;
+  ps.forEach(function(p){ var f=filled(p); got+=f; if(f===CORE.length) completePeople++; });
+  return { people:ps.length, filledSlots:got, totalSlots:slots, completePeople:completePeople, pct: slots? Math.round(100*got/slots) : 0 };
+}
+function discovery(){
+  var ps=readPeople(); if(!ps.length) return null;
+  var best=null;
+  ps.forEach(function(p){ var f=filled(p); if(!best || f<best.filled) best={ p:p, filled:f }; });
+  if(!best || best.filled>=CORE.length) return { allComplete:true, name:(best&&best.p.name)||'' };
+  var missing=null; CORE.forEach(function(c){ if(!missing && !String(best.p[c[0]]||'').trim()) missing=c; });
+  return { id:best.p.id, name:best.p.name||'Unnamed', filled:best.filled, missingKey:missing[0], missingLabel:missing[1], onlyMissing: best.filled===CORE.length-1 };
+}
+var sec=document.createElement('section'); sec.className='wb-rl-sec'; sec.id='wb-rl-sec';
+sec.innerHTML='<div class="wrap"><div class="wb-rl-card">'
+  +'<div class="wb-rl-main"><h2>\uD83C\uDFED One fact to find</h2><div id="wb-rl-body"></div></div>'
+  +'<div class="wb-rl-ringwrap"><svg class="wb-rl-ring" width="104" height="104" viewBox="0 0 104 104" role="img" aria-label="Tree completeness ring">'
+  +'<circle class="wb-rl-ringbg" cx="52" cy="52" r="44" fill="none" stroke-width="11"></circle>'
+  +'<circle class="wb-rl-ringfg" id="wb-rl-ringfg" cx="52" cy="52" r="44" fill="none" stroke-width="11" stroke-linecap="round" stroke-dasharray="276.5" stroke-dashoffset="276.5"></circle></svg>'
+  +'<div class="wb-rl-pct" id="wb-rl-pct">0%</div><div class="wb-rl-ringlbl">of the core facts on your cards are filled in</div></div>'
+  +'</div></div>';
+var treeSec=document.getElementById('treeSec');
+if(treeSec && treeSec.parentNode) treeSec.parentNode.insertBefore(sec, treeSec.nextSibling); else document.body.appendChild(sec);
+var bodyEl=document.getElementById('wb-rl-body');
+function render(){
+  var c=completeness(), d=discovery();
+  var ring=document.getElementById('wb-rl-ringfg'), pct=document.getElementById('wb-rl-pct');
+  if(ring) ring.style.strokeDashoffset=String(276.5*(1-c.pct/100)); if(ring) ring.setAttribute('stroke-dashoffset', String(276.5*(1-c.pct/100)));
+  if(pct) pct.textContent=c.pct+'%';
+  if(!d){ bodyEl.innerHTML='<p class="wb-rl-empty">Your tree is empty for now. Add the first person above \u2014 or peek at the sample tree \u2014 and Rootline will point at the one fact most worth finding next. It only ever asks; it never makes a fact up.</p>'; }
+  else if(d.allComplete){ bodyEl.innerHTML='<p class="wb-rl-fact">\u2728 Every card on this tree has its core facts filled in. Lovely work \u2014 the next fact to find is a new person to add.</p>'; }
+  else {
+    bodyEl.innerHTML='<p class="wb-rl-fact">\uD83E\uDDED One fact to find: <b>'+esc(d.name)+'</b> \u2014 '+esc(d.missingLabel)+(d.onlyMissing?' would complete their card.':' is still missing from their card.')+'</p>'
+      +'<button type="button" class="wb-rl-open" id="wb-rl-open">Open '+esc(d.name.split(' ')[0]||'their')+'\u2019s card</button>';
+    var btn=document.getElementById('wb-rl-open'); if(btn) btn.addEventListener('click', function(){ openPerson(d.id); });
+  }
+  return { completeness:c, discovery:d };
+}
+function openPerson(id){
+  if(!id) return false;
+  var node=document.querySelector('#treeSvg [data-pid="'+id+'"]');
+  if(node){ try{ node.dispatchEvent(new window.MouseEvent('click',{bubbles:true,cancelable:true})); }catch(e){} }
+  var ps=document.getElementById('personSec');
+  if(ps && ps.scrollIntoView) ps.scrollIntoView({behavior: reduced()?'auto':'smooth', block:'start'});
+  return !!node;
+}
+render();
+try{ var svg=document.getElementById('treeSvg'); if(svg){ new MutationObserver(function(){ render(); }).observe(svg,{childList:true,subtree:true}); } }catch(e){}
+window.addEventListener('storage', function(e){ if(e.key==='rootline.tree.v1') render(); });
+window.__wb={ product:'rootline', features:{ completeness:completeness, discovery:discovery, openPerson:openPerson, refresh:render },
+  state:function(){ return { completeness:completeness(), discovery:discovery() }; } };
+})();
+</script>
+
 </body>
 </html>

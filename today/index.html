@@ -489,5 +489,83 @@ footer .fine{margin-top:16px;font-size:.85rem;color:var(--ink-soft)}
   $("dlStory").addEventListener("click", function(){ downloadCard(1080, 1920, "your-today-share-1080x1920.png"); });
 })();
 </script>
+<style id="wb-style-today">
+.wb-wrap{max-width:680px;margin:0 auto 18px;background:#fff;border:1.5px solid #EFE3D2;border-radius:20px;padding:18px 20px;box-shadow:0 8px 24px rgba(92,70,54,.10);box-sizing:border-box;text-align:left}
+.wb-greet{font-size:1.25rem;font-weight:800;margin:0 0 4px;color:#3D2E1F}
+.wb-sub{margin:0 0 12px;opacity:.75;line-height:1.45}
+.wb-next{background:#FFF7F0;border:1.5px solid rgba(232,98,44,.35);border-radius:14px;padding:12px 14px;line-height:1.5;margin:0 0 12px}
+.wb-btn{font:inherit;font-weight:800;border:none;border-radius:999px;background:#E8622C;color:#fff;padding:12px 20px;cursor:pointer;min-height:48px;transition:transform .25s ease,background .25s ease}
+.wb-btn:active{transform:scale(.97)}
+.wb-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.wb-chip{flex:1 1 140px;font:inherit;font-weight:800;border:2px solid #EFE3D2;background:#FDFBF6;color:#5C4636;border-radius:999px;padding:12px 14px;cursor:pointer;min-height:48px;transition:background .25s ease,border-color .25s ease,transform .25s ease}
+.wb-chip:active{transform:scale(.97)}
+.wb-note{font-size:.88rem;opacity:.75;margin:10px 0 0;min-height:1.2em}
+.wb-pulse{animation:wbPulse 1s ease}
+@keyframes wbPulse{0%{box-shadow:0 0 0 0 rgba(232,98,44,.55)}100%{box-shadow:0 0 0 18px rgba(232,98,44,0)}}
+@media (prefers-reduced-motion: reduce){.wb-btn,.wb-chip{transition:none!important}.wb-pulse{animation:none!important}}
+</style>
+<script id="wb-script-today">
+(function(){
+"use strict";
+var KEY="today.wb.v1";
+var RM=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+function $(id){return document.getElementById(id);}
+function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&typeof o==="object")return o;}}catch(e){}return{};}
+function save(o){try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
+function greetingFor(h){if(h<12)return "Good morning";if(h<18)return "Good afternoon";return "Good evening";}
+function greetingLine(){return greetingFor(new Date().getHours())+" \u2014 here\u2019s your next thing first.";}
+function findNext(){
+  var nm=$("nevermissBody");if(nm){var chip=nm.querySelector(".preview-chip");if(chip)return{title:chip.textContent.trim(),targetId:"sec-nevermiss",source:"nevermiss"};}
+  var dd=$("duedateBody");if(dd){var li=dd.querySelector(".week-list li");if(li)return{title:li.textContent.trim(),targetId:"sec-duedate",source:"duedate"};}
+  var sw=$("savedDreamWrap");var hasDream=sw&&sw.querySelector(".saved-dream");
+  if(!hasDream)return{title:"Last night\u2019s dream is still uncaught \u2014 jot a line before it fades.",targetId:"sec-dreampost",source:"dreampost"};
+  var g=$("gardenGoal");if(g)return{title:g.textContent.trim(),targetId:"sec-garden",source:"garden"};
+  return{title:"Everything here is caught up \u2014 enjoy the calm.",targetId:"sec-share",source:"none"};
+}
+var host=document.createElement("section");host.className="wb-wrap";host.id="wb-today";
+host.innerHTML='<p class="wb-greet" id="wb-greet"></p><p class="wb-sub">Your next thing, surfaced first \u2014 one tap takes you straight to it.</p>'
+ +'<p class="wb-next" id="wb-next-text"></p><button type="button" class="wb-btn" id="wb-go">Take me there</button>'
+ +'<div class="wb-chips" role="group" aria-label="Quick add">'
+ +'<button type="button" class="wb-chip" data-wb-quick="dream">\uD83C\uDF19 Save my dream</button>'
+ +'<button type="button" class="wb-chip" data-wb-quick="say">\uD83C\uDF99\uFE0F Say my dream</button>'
+ +'<button type="button" class="wb-chip" data-wb-quick="cards">\uD83D\uDC8C Open today\u2019s cards</button>'
+ +'<button type="button" class="wb-chip" data-wb-quick="copy">\uD83D\uDD17 Copy Today link</button>'
+ +'</div><p class="wb-note" id="wb-quick-note" aria-live="polite"></p>';
+var firstSec=$("sec-nevermiss");
+if(firstSec&&firstSec.parentNode){firstSec.parentNode.insertBefore(host,firstSec);}else{document.body.appendChild(host);}
+function render(){
+  $("wb-greet").textContent=greetingLine();
+  var n=findNext();$("wb-next-text").innerHTML="<b>Your next thing:</b> ";var sp=document.createElement("span");sp.textContent=n.title;$("wb-next-text").appendChild(sp);
+  return n;
+}
+function goNext(){
+  var n=findNext();var el=$(n.targetId);if(!el)return null;
+  try{el.scrollIntoView({behavior:RM?"auto":"smooth",block:"center"});}catch(e){try{el.scrollIntoView();}catch(_){}}
+  el.classList.remove("wb-pulse");void el.offsetWidth;el.classList.add("wb-pulse");setTimeout(function(){el.classList.remove("wb-pulse");},1100);
+  return n;
+}
+function quickTarget(key){
+  if(key==="dream")return $("dreamSave");
+  if(key==="say")return $("dreamMic");
+  if(key==="copy")return $("shareCopy");
+  if(key==="cards"){var b=$("nevermissBody");return b?b.querySelector("a.btn, a"):null;}
+  return null;
+}
+function quickAdd(key){
+  var note=$("wb-quick-note");var s=load();s.quick=s.quick||{};
+  if(key==="dream"){var ta=$("dreamText");if(ta&&!ta.value.trim()){ta.focus();if(note)note.textContent="Type or say a line of the dream first \u2014 then this chip saves it.";s.quick[key]={at:new Date().toISOString(),result:"needs-text"};save(s);return{clicked:false,focused:true,key:key};}}
+  var t=quickTarget(key);
+  if(!t){if(note)note.textContent="That shortcut isn\u2019t on this page right now.";return{clicked:false,key:key};}
+  t.click();s.quick[key]={at:new Date().toISOString(),result:"clicked",target:t.id||t.textContent.trim()};save(s);
+  if(note)note.textContent="Done \u2014 used the page\u2019s own control.";
+  setTimeout(render,150);
+  return{clicked:true,key:key,target:t.id||""};
+}
+host.querySelectorAll("[data-wb-quick]").forEach(function(b){b.addEventListener("click",function(){quickAdd(b.getAttribute("data-wb-quick"));});});
+$("wb-go").addEventListener("click",goNext);
+render();
+window.__wb={product:"today",features:{greeting:{forHour:greetingFor,line:greetingLine,render:render},next:{find:findNext,go:goNext,refresh:render},quick:{add:quickAdd,targets:function(){return["dream","say","cards","copy"].map(function(k){var t=quickTarget(k);return{key:k,found:!!t,id:t?(t.id||""):""};});}}},state:function(){return{key:KEY,greeting:greetingLine(),next:findNext(),quick:(load().quick||{})};}};
+})();
+</script>
 </body>
 </html>

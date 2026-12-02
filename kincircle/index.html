@@ -1125,5 +1125,148 @@ b.addEventListener('click',function(){var t=document.getElementById(b.getAttribu
 })();
 </script>
 
+<style id="wb-style-kincircle">
+.wb-kc-sec{padding:10px 0}
+.wb-kc-card{background:var(--paper,#FFFDF8);border:1.5px solid rgba(127,127,127,.3);border-radius:18px;padding:18px;max-width:760px;margin:0 auto;box-shadow:0 8px 24px rgba(20,40,35,.08)}
+.wb-kc-card h2{margin:0 0 4px;font-size:1.25rem}
+.wb-kc-sub{margin:0 0 12px;opacity:.8;font-size:.95rem}
+.wb-kc-strip{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 8px;-webkit-overflow-scrolling:touch}
+.wb-kc-day{flex:1 0 64px;min-height:76px;border:1.5px solid rgba(127,127,127,.35);background:transparent;color:inherit;border-radius:14px;padding:8px 4px;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;transition:background .25s ease,border-color .25s ease,transform .25s ease}
+.wb-kc-day:hover{transform:translateY(-2px)}
+.wb-kc-day.wb-today{border-color:#2FA37C;border-width:2px}
+.wb-kc-day.wb-sel{background:rgba(47,163,124,.12)}
+.wb-kc-dname{font-weight:900;font-size:.82rem;letter-spacing:.02em}
+.wb-kc-dots{display:flex;gap:4px;flex-wrap:wrap;justify-content:center;min-height:22px}
+.wb-kc-dot{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:.68rem;font-weight:900;color:#fff;background:#2FA37C}
+.wb-kc-none{font-size:.75rem;opacity:.45}
+.wb-kc-note{font-size:.85rem;opacity:.75;margin:6px 0 0;min-height:1.2em}
+.wb-kc-planrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px;border-top:1.5px dashed rgba(127,127,127,.35);padding-top:14px}
+.wb-kc-copybtn{min-height:48px;padding:12px 22px;border-radius:999px;border:none;background:#0E3B36;color:#FFF6E8;font:inherit;font-weight:900;cursor:pointer;transition:background .25s ease,transform .25s ease}
+.wb-kc-copybtn:hover{transform:translateY(-1px)}
+.wb-kc-copied{font-weight:800;color:#2FA37C;font-size:.92rem}
+.wb-kc-fallback{margin-top:12px}
+.wb-kc-fallback textarea{width:100%;min-height:110px;border-radius:12px;border:1.5px solid rgba(127,127,127,.4);padding:10px;font:inherit;background:transparent;color:inherit}
+@media (prefers-reduced-motion: reduce){.wb-kc-day,.wb-kc-copybtn{transition:none}.wb-kc-day:hover,.wb-kc-copybtn:hover{transform:none}}
+</style>
+<script id="wb-script-kincircle">
+/* KinCircle — WORLD-BEST wb layer (additive only). Patterns borrowed (ideas only):
+   Cozi / FamilyWall week-at-a-glance strip + a "copy tonight's plan" action built
+   read-only from the existing evening digest / ba arrival cards.
+   Storage: ONLY the new key 'kincircle.wb.v1'. Existing state is read, never written. */
+(function(){
+"use strict";
+var KEY='kincircle.wb.v1';
+var DAYS=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+var PALETTE=['#2FA37C','#E4572E','#4A7FC1','#8B6CC1','#D46A9A','#3A9A8C'];
+function load(){ try{ var v=JSON.parse(localStorage.getItem(KEY)||'null'); if(v&&typeof v==='object') return v; }catch(e){} return {}; }
+function save(o){ try{ localStorage.setItem(KEY, JSON.stringify(o)); }catch(e){} }
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
+function reduced(){ try{ return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){ return false; } }
+function hash(s){ var h=0; for(var i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))>>>0; return h; }
+function colorFor(name){ return PALETTE[hash(name)%PALETTE.length]; }
+function members(){
+  var out=[], seen={};
+  document.querySelectorAll('.memberbar button[data-member]').forEach(function(b){
+    var name=(b.textContent||'').trim().split(',')[0].trim(); if(!name||seen[name]) return; seen[name]=1; out.push(name);
+  });
+  if(!out.length){ document.querySelectorAll('#kcEveningBody [data-kc-member]').forEach(function(b){ var n=b.getAttribute('data-kc-member'); if(n&&!seen[n]){ seen[n]=1; out.push(n); } }); }
+  return out;
+}
+function todayMembers(){
+  var mem=members(), found=[], seen={};
+  var feed=document.getElementById('alertFeed');
+  if(feed){ mem.forEach(function(n){ if(feed.textContent.indexOf(n)>-1 && !seen[n]){ seen[n]=1; found.push(n); } }); }
+  document.querySelectorAll('#kcEveningBody [data-kc-member]').forEach(function(b){ var n=b.getAttribute('data-kc-member'); if(n&&!seen[n]){ seen[n]=1; found.push(n); } });
+  return found;
+}
+function places(){ try{ var v=JSON.parse(localStorage.getItem('kincircle.places.v1')||'[]'); return Array.isArray(v)?v:[]; }catch(e){ return []; } }
+function dayIndexOfText(t){
+  t=' '+String(t||'').toLowerCase()+' ';
+  for(var i=0;i<7;i++){ var d=DAYS[i].toLowerCase(); if(t.indexOf(d)>-1||t.indexOf(d.slice(0,3))>-1) return i; }
+  return -1;
+}
+function mondayOf(d){ var x=new Date(d.getFullYear(),d.getMonth(),d.getDate()); var dow=(x.getDay()+6)%7; x.setDate(x.getDate()-dow); return x; }
+function weekStrip(){
+  var now=new Date(), mon=mondayOf(now), todayIdx=(now.getDay()+6)%7, tm=todayMembers(), pl=places();
+  var out=[];
+  for(var i=0;i<7;i++){
+    var dt=new Date(mon); dt.setDate(mon.getDate()+i);
+    var who=[], placesToday=[];
+    if(i===todayIdx){ who=tm.slice(); }
+    pl.forEach(function(p){
+      var di=dayIndexOfText((p.name||'')+' '+(p.note||''));
+      if(di===i){ placesToday.push(p.name||'A saved place'); var mn=p.memberName||''; if(mn && who.indexOf(mn)===-1) who.push(mn); }
+    });
+    out.push({ idx:i, day:DAYS[i], short:DAYS[i].slice(0,3), date:dt.getDate(), isToday:i===todayIdx,
+      initials:who.map(function(n){ return n.charAt(0).toUpperCase(); }), who:who, places:placesToday });
+  }
+  return out;
+}
+function tonightPlanText(){
+  var lines=['Tonight\u2019s plan \u2014 KinCircle'];
+  var line=document.getElementById('kcEveningLine');
+  if(line && line.textContent.trim()) lines.push(line.textContent.trim());
+  var cards=document.querySelectorAll('#ba-arrive-list .ba-arrive-card');
+  if(cards.length){ cards.forEach(function(c){ var t=c.textContent.replace(/\s+/g,' ').trim(); if(t) lines.push('\u2022 '+t); }); }
+  else { document.querySelectorAll('#kcEveningBody [data-kc-member]').forEach(function(b){ var t=b.textContent.replace(/\s+/g,' ').trim(); if(t) lines.push('\u2022 '+t); }); }
+  return lines.join('\n');
+}
+var sec=document.createElement('section'); sec.className='wb-kc-sec'; sec.id='wb-kc-sec';
+sec.innerHTML='<div class="wrap"><div class="wb-kc-card">'
+  +'<h2>\uD83D\uDCC5 This week at a glance</h2>'
+  +'<p class="wb-kc-sub">Who has something on, day by day \u2014 read from your circle above and your saved places. Tap a day to jump to it.</p>'
+  +'<div class="wb-kc-strip" id="wb-kc-strip" role="group" aria-label="This week at a glance"></div>'
+  +'<p class="wb-kc-note" id="wb-kc-note" aria-live="polite"></p>'
+  +'<div class="wb-kc-planrow"><button type="button" class="wb-kc-copybtn" id="wb-kc-copy">\uD83C\uDF19 Copy tonight\u2019s plan</button>'
+  +'<span class="wb-kc-copied" id="wb-kc-copied" hidden>Copied \u2713 \u2014 paste it anywhere.</span></div>'
+  +'<div class="wb-kc-fallback" id="wb-kc-fallback" hidden><p style="margin:0 0 6px;font-size:.9rem">Copying isn\u2019t available here \u2014 here\u2019s tonight\u2019s plan to copy by hand:</p><textarea id="wb-kc-fallback-text" readonly></textarea></div>'
+  +'</div></div>';
+var anchor=document.getElementById('ba-arrivals');
+if(!anchor){ var eb=document.getElementById('kcEveningBody'); if(eb) anchor=eb.closest('section'); }
+if(!anchor) anchor=document.getElementById('circleCard');
+if(anchor && anchor.parentNode) anchor.parentNode.insertBefore(sec, anchor.nextSibling); else document.body.appendChild(sec);
+var stripEl=document.getElementById('wb-kc-strip'), noteEl=document.getElementById('wb-kc-note');
+var selDay=load().day; if(typeof selDay!=='number') selDay=(new Date().getDay()+6)%7;
+function renderStrip(){
+  var wk=weekStrip();
+  stripEl.innerHTML=wk.map(function(d){
+    var dots=d.initials.map(function(ch,i){ return '<span class="wb-kc-dot" style="background:'+colorFor(d.who[i]||ch)+'">'+esc(ch)+'</span>'; }).join('')
+      + d.places.map(function(){ return '<span class="wb-kc-dot" style="background:#B98A2F" title="Saved place">\u2302</span>'; }).join('');
+    if(!dots) dots='<span class="wb-kc-none">\u2014</span>';
+    return '<button type="button" class="wb-kc-day'+(d.isToday?' wb-today':'')+(d.idx===selDay?' wb-sel':'')+'" data-wb-day="'+d.idx+'" aria-label="'+esc(d.day)+' '+d.date+(d.who.length?': '+esc(d.who.join(', ')):'')+'">'
+      +'<span class="wb-kc-dname">'+(d.isToday?'Today':d.short)+'</span><span class="wb-kc-dots">'+dots+'</span></button>';
+  }).join('');
+  stripEl.querySelectorAll('[data-wb-day]').forEach(function(b){ b.addEventListener('click', function(){ goToDay(parseInt(b.getAttribute('data-wb-day'),10)); }); });
+  var d=wk[selDay];
+  noteEl.textContent = d ? (d.day+' '+d.date+': '+(d.who.length? d.who.join(', ')+' on the board' : 'nothing on the board')+(d.places.length? ' \u00B7 saved place: '+d.places.join(', ') : '')) : '';
+}
+function scrollToEl(el){ if(!el) return false; if(el.scrollIntoView){ el.scrollIntoView({behavior: reduced()?'auto':'smooth', block:'start'}); } return true; }
+function goToDay(i){
+  selDay=i; var st=load(); st.day=i; save(st); renderStrip();
+  var wk=weekStrip(), d=wk[i], target=null;
+  if(d && d.isToday){ target=document.getElementById('ba-arrivals')||document.getElementById('kcEveningBody'); }
+  else if(d && d.places.length){ var pl=document.getElementById('kc-pl-list'); target=pl?(pl.closest('section')||pl):null; }
+  if(!target) target=document.getElementById('circleCard');
+  scrollToEl(target); return d;
+}
+var lastCopy={text:'', copied:false};
+function copyTonightPlan(){
+  var text=tonightPlanText(); lastCopy={text:text, copied:false};
+  var done=document.getElementById('wb-kc-copied'), fb=document.getElementById('wb-kc-fallback');
+  function fallback(){ fb.hidden=false; var ta=document.getElementById('wb-kc-fallback-text'); ta.value=text; try{ ta.focus(); ta.select(); }catch(e){} return {text:text, copied:false}; }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    return navigator.clipboard.writeText(text).then(function(){ lastCopy.copied=true; done.hidden=false; fb.hidden=true; return {text:text, copied:true}; }, fallback);
+  }
+  return Promise.resolve(fallback());
+}
+document.getElementById('wb-kc-copy').addEventListener('click', function(){ copyTonightPlan(); });
+renderStrip();
+var mo=null;
+try{ mo=new MutationObserver(function(){ renderStrip(); }); var eb2=document.getElementById('kcEveningBody'); if(eb2) mo.observe(eb2,{childList:true,subtree:true}); var bl=document.getElementById('ba-arrive-list'); if(bl) mo.observe(bl,{childList:true,subtree:true}); }catch(e){}
+window.__wb={ product:'kincircle', features:{ weekStrip:weekStrip, goToDay:goToDay, tonightPlanText:tonightPlanText, copyTonightPlan:copyTonightPlan, refresh:renderStrip },
+  state:function(){ return { week:weekStrip(), selectedDay:selDay, tonightText:tonightPlanText(), lastCopy:lastCopy }; } };
+})();
+</script>
+
 </body>
 </html>

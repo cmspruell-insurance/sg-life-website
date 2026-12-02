@@ -873,5 +873,115 @@ window.__bv={product:'sayitright',features:{
 })();
 </script>
 
+
+<!-- WORLD-BEST wb-sayitright (additive) -->
+<style id="wb-style-sayitright">
+.wb-card{box-sizing:border-box;margin:14px 0;padding:16px;border-radius:16px;border:1.5px solid rgba(127,127,127,.35);background:rgba(255,255,255,.55);font:inherit}
+.wb-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.wb-chip{min-height:48px;padding:10px 18px;border-radius:999px;border:1.5px solid rgba(127,127,127,.45);background:transparent;color:inherit;font:inherit;font-weight:700;cursor:pointer;transition:transform .25s ease,background .25s ease,opacity .25s ease}
+.wb-chip:active{transform:scale(.97)}
+.wb-bigbtn{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:14px 26px;border-radius:999px;border:1.5px solid #1E2A44;background:#1E2A44;color:#fff;font:inherit;font-weight:800;font-size:1.05rem;cursor:pointer;transition:transform .25s ease,opacity .25s ease}
+.wb-bigbtn:active{transform:scale(.98)}
+.wb-pill{display:inline-flex;align-items:center;min-height:48px;padding:10px 20px;border-radius:999px;border:1.5px solid rgba(127,127,127,.45);background:transparent;color:inherit;font:inherit;font-weight:800;cursor:pointer;transition:transform .25s ease,background .25s ease}
+.wb-note{font-size:.95rem;line-height:1.45;margin:6px 0 0;opacity:.85}
+.wb-hl{outline:3px solid rgba(232,160,32,.75);outline-offset:3px;border-radius:10px;transition:outline-color .3s ease}
+@media (prefers-reduced-motion: reduce){.wb-chip,.wb-bigbtn,.wb-pill{transition:none}}
+
+.wb-undo{min-height:48px;padding:10px 20px;border-radius:999px;border:1.5px solid #2E9E5B;background:#2E9E5B;color:#fff;font:inherit;font-weight:800;cursor:pointer;transition:transform .25s ease,opacity .25s ease}
+.wb-undo:active{transform:scale(.97)}
+@media (prefers-reduced-motion: reduce){.wb-undo{transition:none}}
+</style>
+<script id="wb-script-sayitright">
+
+(function(){
+"use strict";
+var KEY='sayitright.wb.v1';
+var WARM_OPENER='Thanks for hearing me out \u2014 ';
+var HARSH=[['shut up','please stop'],['stupid','unhelpful'],['idiot','unhelpful approach'],['hate','really don\u2019t like'],['demands','asks'],['demanding','asking'],['demand','ask']];
+function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||'null');return (v&&typeof v==='object')?v:{original:null,lastTone:null};}catch(e){return{original:null,lastTone:null};}}
+function save(s){try{localStorage.setItem(KEY,JSON.stringify(s));}catch(e){}}
+var ta=document.getElementById('sirVoiceDraft');
+function matchCase(rep,orig){ if(orig&&orig[0]===orig[0].toUpperCase()&&orig[0]!==orig[0].toLowerCase()){ return rep.charAt(0).toUpperCase()+rep.slice(1);} return rep; }
+function softer(text){
+  var out=String(text||'');
+  HARSH.forEach(function(pair){
+    var re=new RegExp('\\b'+pair[0].replace(/ /g,'\\s+')+'\\b','gi');
+    out=out.replace(re,function(m){return matchCase(pair[1],m);});
+  });
+  out=out.replace(/\b[A-Z]{4,}\b/g,function(w){return w.charAt(0)+w.slice(1).toLowerCase();});
+  return out;
+}
+function sentencesOf(text){
+  var parts=String(text||'').match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g);
+  return parts?parts.map(function(p){return p.trim();}).filter(Boolean):[];
+}
+function shorter(text){
+  var t=String(text||'').trim();
+  if(!t)return t;
+  var s=sentencesOf(t);
+  var out=(s.length?s.slice(0,2).join(' '):t);
+  if(out.length>280){
+    var cut=sentencesOf(out.slice(0,281));
+    if(cut.length&&cut.join(' ').length<=280)out=cut.join(' ');
+    else{ var w=out.slice(0,280); var sp=w.lastIndexOf(' '); out=(sp>40?w.slice(0,sp):w).trim(); }
+  }
+  return out;
+}
+function warmer(text){
+  var t=String(text||'');
+  if(!t.trim())return t;
+  if(t.indexOf(WARM_OPENER)===0||t.toLowerCase().indexOf('thanks for hearing me out')===0)return t;
+  return WARM_OPENER+t;
+}
+var TRANSFORMS={softer:softer,shorter:shorter,warmer:warmer};
+var undoBtn=null;
+function syncUndo(){ if(undoBtn){ var s=load(); undoBtn.style.display=(s.original!=null)?'':'none'; } }
+function applyTone(name){
+  if(!ta||!TRANSFORMS[name])return false;
+  var cur=ta.value||'';
+  if(!cur.trim())return false;
+  var next=TRANSFORMS[name](cur);
+  if(next===cur){ syncUndo(); return false; }
+  var s=load(); s.original=cur; s.lastTone=name; save(s);
+  ta.value=next;
+  ta.dispatchEvent(new Event('input',{bubbles:true})); /* keeps the ba tone traffic-light live */
+  syncUndo();
+  return true;
+}
+function undo(){
+  var s=load();
+  if(s.original==null||!ta)return false;
+  ta.value=s.original;
+  s.original=null; save(s);
+  ta.dispatchEvent(new Event('input',{bubbles:true}));
+  syncUndo();
+  return true;
+}
+if(ta&&ta.parentNode){
+  var card=document.createElement('div');card.className='wb-card';card.id='wbToneChips';
+  var lab=document.createElement('p');lab.className='wb-note';lab.textContent='One-tap tone \u2014 preview only, nothing is sent. Undo brings your exact words back.';
+  var row=document.createElement('div');row.className='wb-row';
+  [['softer','Softer'],['shorter','Shorter'],['warmer','Warmer']].forEach(function(pair){
+    var b=document.createElement('button');b.type='button';b.className='wb-chip';b.textContent=pair[1];
+    b.setAttribute('data-wb-tone',pair[0]);
+    b.addEventListener('click',function(){applyTone(pair[0]);});
+    row.appendChild(b);
+  });
+  undoBtn=document.createElement('button');undoBtn.type='button';undoBtn.className='wb-undo';undoBtn.id='wbUndo';undoBtn.textContent='Undo';
+  undoBtn.addEventListener('click',function(){undo();});
+  row.appendChild(undoBtn);
+  card.appendChild(lab);card.appendChild(row);
+  var baPanel=document.getElementById('baTone');
+  if(baPanel&&baPanel.parentNode===ta.parentNode){ ta.parentNode.insertBefore(card,baPanel.nextSibling); }
+  else{ ta.parentNode.insertBefore(card,ta.nextSibling); }
+  syncUndo();
+}
+window.__wb={product:'sayitright',features:{
+  applyTone:applyTone, softer:softer, shorter:shorter, warmer:warmer, undo:undo,
+  hasUndo:function(){return load().original!=null;}
+},state:function(){return load();}};
+})();
+
+</script>
 </body>
 </html>

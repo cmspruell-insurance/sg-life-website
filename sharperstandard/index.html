@@ -886,5 +886,91 @@ window.__bv={product:"sharperstandard",features:{dioramaBoxOpen:{show:renderDior
 })();
 </script>
 
+<style id="wb-style-sharperstandard">
+.wb-ss{max-width:680px;margin:22px auto;padding:0 18px;font-family:inherit}
+.wb-ss-card{background:#fff;border:1.5px solid rgba(14,90,80,.35);border-radius:20px;padding:22px;box-shadow:0 10px 26px rgba(14,90,80,.12)}
+.wb-ss-card h2{margin:0 0 6px;font-size:1.25rem}
+.wb-ss-card p{margin:0 0 12px;line-height:1.5;opacity:.85}
+.wb-ss-steps{display:flex;gap:10px;flex-wrap:wrap}
+.wb-ss-step{min-height:52px;padding:12px 20px;border-radius:999px;border:2px solid #0e5a50;background:#fff;color:#0e5a50;font:inherit;font-weight:800;cursor:pointer;transition:background .25s ease,color .25s ease,transform .25s ease}
+.wb-ss-step[aria-pressed="true"]{background:#0e5a50;color:#fff}
+.wb-ss-step:active{transform:scale(.97)}
+.wb-ss-track{height:10px;border-radius:99px;background:rgba(14,90,80,.15);margin:14px 0 6px;overflow:hidden}
+.wb-ss-track i{display:block;height:100%;width:0;background:#0e5a50;border-radius:99px;transition:width .3s ease}
+.wb-ss-line{font-weight:700;min-height:1.4em;margin:0 0 14px}
+.wb-ss-btn{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:12px 22px;border-radius:999px;border:0;background:#0e5a50;color:#fff;font:inherit;font-weight:800;cursor:pointer;transition:background .25s ease,transform .25s ease}
+.wb-ss-btn.ghost{background:#fff;color:#0e5a50;border:2px solid #0e5a50}
+.wb-ss-btn:active{transform:scale(.97)}
+.wb-ss-box{width:100%;box-sizing:border-box;margin:12px 0 10px;padding:12px;border-radius:12px;border:1.5px solid rgba(14,90,80,.35);font:inherit;line-height:1.5}
+.wb-ss-honest{font-size:.88rem;opacity:.75;margin:8px 0 0}
+.wb-ss-note{font-weight:700;min-height:1.3em;margin:8px 0 0}
+@media (prefers-reduced-motion: reduce){.wb-ss-step,.wb-ss-btn,.wb-ss-track i{transition:none}}
+</style>
+<script id="wb-script-sharperstandard">
+(function(){
+"use strict";
+var KEY='sharperstandard.wb.v1';
+var STEPS=['Booked','On the way','Done'];
+function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&typeof o==='object'&&typeof o.step==='number')return o;}}catch(e){}return{step:0};}
+function save(s){try{localStorage.setItem(KEY,JSON.stringify(s));}catch(e){}}
+var st=load(); if(st.step<0)st.step=0; if(st.step>2)st.step=2;
+function photoInfo(){
+  var n=0;
+  try{if(window.__baSharperStrip&&window.__baSharperStrip.getState){var s=window.__baSharperStrip.getState();if(s&&s.slots){s.slots.forEach(function(x){if(x)n++;});}}}catch(e){}
+  return n;
+}
+var sec=document.createElement('section');sec.className='wb-ss';sec.id='wbSharper';
+sec.innerHTML='<div class="wb-ss-card"><h2>Where is this job up to?</h2>'
++'<p>Tap the step you have reached — it saves on this device, so the job status is right where you left it.</p>'
++'<div class="wb-ss-steps" role="group" aria-label="Job status">'
++'<button type="button" class="wb-ss-step" data-wb-step="0" aria-pressed="false">✓ Booked</button>'
++'<button type="button" class="wb-ss-step" data-wb-step="1" aria-pressed="false">🚗 On the way</button>'
++'<button type="button" class="wb-ss-step" data-wb-step="2" aria-pressed="false">🎉 Done</button></div>'
++'<div class="wb-ss-track" aria-hidden="true"><i id="wbSsBar"></i></div>'
++'<p class="wb-ss-line" id="wbSsLine" role="status"></p>'
++'<button type="button" class="wb-ss-btn" id="wbCompose">Write my customer update</button>'
++'<textarea class="wb-ss-box" id="wbUpdateBox" rows="3" readonly aria-label="Your customer update"></textarea>'
++'<div><button type="button" class="wb-ss-btn ghost" id="wbCopy">Copy update</button></div>'
++'<p class="wb-ss-honest">Copy and paste into your own messages — nothing is sent from here.</p>'
++'<p class="wb-ss-note" id="wbSsNote" role="status"></p></div>';
+var strip=document.getElementById('ba-strip');
+if(strip&&strip.parentNode){strip.parentNode.insertBefore(sec,strip.nextSibling);}else{document.body.appendChild(sec);}
+var bar=document.getElementById('wbSsBar'),line=document.getElementById('wbSsLine'),box=document.getElementById('wbUpdateBox'),note=document.getElementById('wbSsNote');
+function render(){
+  sec.querySelectorAll('.wb-ss-step').forEach(function(b){b.setAttribute('aria-pressed',String(parseInt(b.getAttribute('data-wb-step'),10)===st.step));});
+  bar.style.width=Math.round(((st.step+1)/3)*100)+'%';
+  line.textContent='Step '+(st.step+1)+' of 3 — '+STEPS[st.step]+'.';
+}
+function setStatus(i){
+  i=parseInt(i,10); if(isNaN(i)||i<0||i>2)return{ok:false,reason:'bad-step'};
+  if(i>st.step+1){note.textContent='One step at a time — tap “'+STEPS[st.step+1]+'” next.';return{ok:false,reason:'out-of-order',step:st.step};}
+  st.step=i;save(st);render();composeUpdate();
+  return{ok:true,step:st.step,status:STEPS[st.step]};
+}
+sec.querySelectorAll('.wb-ss-step').forEach(function(b){b.addEventListener('click',function(){setStatus(b.getAttribute('data-wb-step'));});});
+function composeUpdate(){
+  var photos=photoInfo();
+  var base;
+  if(st.step===0)base='Good news — your room refresh is booked in. We will keep you posted as it comes together.';
+  else if(st.step===1)base='We\'re on our way — see you soon.';
+  else base='All done — your room refresh is complete. Thank you for having us!';
+  var extra=photos?(' Progress photos so far: '+photos+' of 3 added to your room strip.'):'';
+  box.value=base+extra;
+  return box.value;
+}
+function copyUpdate(){
+  if(!box.value)composeUpdate();
+  function done(){note.textContent='Copied — paste it into your own messages whenever you are ready.';return true;}
+  if(navigator.clipboard&&navigator.clipboard.writeText){return navigator.clipboard.writeText(box.value).then(done,function(){box.select();try{document.execCommand('copy');}catch(e){}return done();});}
+  box.select();try{document.execCommand('copy');}catch(e){}
+  return Promise.resolve(done());
+}
+document.getElementById('wbCompose').addEventListener('click',function(){composeUpdate();note.textContent='Update ready below — copy it when you like.';});
+document.getElementById('wbCopy').addEventListener('click',function(){copyUpdate();});
+render();composeUpdate();
+window.__wb={product:'sharperstandard',features:{setStatus:setStatus,composeUpdate:composeUpdate,copyUpdate:copyUpdate,photoCount:photoInfo},state:function(){return{step:st.step,status:STEPS[st.step],photos:photoInfo(),update:box.value,key:KEY};}};
+})();
+</script>
+
 </body>
 </html>

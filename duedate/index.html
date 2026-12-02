@@ -1263,5 +1263,86 @@ window.__bv={product:'duedate',features:{morningRibbon:{render:function(c){retur
 })();
 </script>
 
+<style id="wb-style-duedate">
+.wb-wrap{max-width:520px;margin:20px auto 0;text-align:left;background:#fff;border:1.5px solid #EFE3D2;border-radius:18px;padding:16px 18px;box-shadow:0 8px 24px rgba(11,79,74,.08);box-sizing:border-box}
+.wb-wrap h4{margin:0 0 4px;font-size:1.02rem}
+.wb-sub{margin:0 0 12px;color:#7A6A55;font-size:.92rem;line-height:1.45}
+.wb-ringrow{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.wb-ring{flex:none}
+.wb-ring circle{transition:stroke-dashoffset .3s ease}
+.wb-count{font-size:1rem;font-weight:700;color:#0B4F4A;line-height:1.45}
+.wb-btn{font:inherit;font-weight:800;border:none;border-radius:999px;background:#0B4F4A;color:#fff;padding:13px 22px;cursor:pointer;min-height:48px;margin-top:12px;transition:transform .25s ease,background .25s ease}
+.wb-btn:active{transform:scale(.97)}
+.wb-btn[disabled]{opacity:.55;cursor:default}
+.ba-card{cursor:pointer}
+.ba-card.wb-done{border-color:#7FBF8A!important;background:#EAF7EC!important;opacity:.92}
+.ba-card.wb-done .ba-t{text-decoration:line-through}
+.ba-card.wb-done::after{content:"\u2713 Done";display:block;font-weight:800;color:#2E5B34;font-size:.8rem;margin-top:6px}
+.wb-pulse{animation:wbPulse 1s ease}
+@keyframes wbPulse{0%{box-shadow:0 0 0 0 rgba(11,79,74,.55)}100%{box-shadow:0 0 0 18px rgba(11,79,74,0)}}
+@media (prefers-reduced-motion: reduce){.wb-ring circle,.wb-btn{transition:none!important}.wb-pulse{animation:none!important}}
+</style>
+<script id="wb-script-duedate">
+(function(){
+"use strict";
+var KEY="duedate.wb.v1";
+var RM=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+function $(id){return document.getElementById(id);}
+function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&typeof o==="object")return o;}}catch(e){}return{doneKeys:[]};}
+function save(o){try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
+function cards(){return Array.prototype.slice.call(document.querySelectorAll("#baSteps .ba-card, .ba-cards .ba-card"));}
+function cardTitle(c){var t=c.querySelector(".ba-t");return t?t.textContent.trim():c.textContent.trim().slice(0,60);}
+function timelineTitle(){var w=$("baSteps");if(!w)return "steps";var h=w.querySelector("h4");return h?h.textContent.trim():"steps";}
+function keyFor(c,i){return timelineTitle()+"|"+i+"|"+cardTitle(c);}
+function isDone(c){return c.classList.contains("wb-done")||c.classList.contains("done")||c.getAttribute("data-done")==="true"||c.getAttribute("aria-pressed")==="true";}
+function progress(){var cs=cards();var d=cs.filter(isDone).length;return{total:cs.length,done:d,pct:cs.length?Math.round(d/cs.length*100):0};}
+var host=document.createElement("div");host.className="wb-wrap";host.id="wb-duedate";
+host.innerHTML='<h4>Your steps, at a glance</h4><p class="wb-sub">Tap a step card above to mark it done \u2014 this ring fills as you go.</p>'
+ +'<div class="wb-ringrow"><svg class="wb-ring" width="84" height="84" viewBox="0 0 84 84" role="img" aria-label="Step progress ring"><circle cx="42" cy="42" r="34" fill="none" stroke="#EFE3D2" stroke-width="9"/><circle id="wb-ring-arc" cx="42" cy="42" r="34" fill="none" stroke="#0B4F4A" stroke-width="9" stroke-linecap="round" stroke-dasharray="213.6" stroke-dashoffset="213.6" transform="rotate(-90 42 42)"/><text id="wb-ring-pct" x="42" y="47" text-anchor="middle" font-size="17" font-weight="800" fill="#0B4F4A">0%</text></svg>'
+ +'<p class="wb-count" id="wb-count">No steps pictured yet \u2014 add a date above and its steps will appear.</p></div>'
+ +'<button type="button" class="wb-btn" id="wb-next">Do the next step</button>';
+var demo=$("demo");var bv=$("bvWrap");
+if(bv&&bv.parentNode){bv.parentNode.insertBefore(host,bv);}else if(demo){demo.appendChild(host);}else{document.body.appendChild(host);}
+var CIRC=213.6,suppress=false;
+function refresh(){
+  var s=load();var cs=cards();
+  suppress=true;
+  cs.forEach(function(c,i){if(s.doneKeys.indexOf(keyFor(c,i))>-1&&!c.classList.contains("wb-done")){c.classList.add("wb-done");}});
+  suppress=false;
+  var p=progress();
+  var arc=$("wb-ring-arc"),pct=$("wb-ring-pct"),cnt=$("wb-count"),btn=$("wb-next");
+  if(arc)arc.style.strokeDashoffset=String(CIRC-(CIRC*p.pct/100));
+  if(pct)pct.textContent=p.pct+"%";
+  if(cnt)cnt.textContent=p.total?("You\u2019ve done "+p.done+" of "+p.total+" steps."+(p.done===p.total?" All done \u2014 nicely handled. \uD83C\uDF89":"")):"No steps pictured yet \u2014 add a date above and its steps will appear.";
+  if(btn){btn.disabled=!p.total||p.done===p.total;btn.textContent=p.total&&p.done===p.total?"All steps done \uD83C\uDF89":"Do the next step";}
+  return p;
+}
+function setDone(c,on){
+  var cs=cards();var i=cs.indexOf(c);if(i<0)return progress();
+  var s=load();var k=keyFor(c,i);
+  if(on){c.classList.add("wb-done");if(s.doneKeys.indexOf(k)<0)s.doneKeys.push(k);}
+  else{c.classList.remove("wb-done");s.doneKeys=s.doneKeys.filter(function(x){return x!==k;});}
+  save(s);return refresh();
+}
+function toggleCard(target){
+  var c=(typeof target==="number")?cards()[target]:target;
+  if(!c||!c.classList||!c.classList.contains("ba-card"))return progress();
+  return setDone(c,!isDone(c));
+}
+function nextStep(){
+  var cs=cards();var t=null;for(var i=0;i<cs.length;i++){if(!isDone(cs[i])){t=cs[i];break;}}
+  if(!t)return null;
+  try{t.scrollIntoView({behavior:RM?"auto":"smooth",block:"center"});}catch(e){try{t.scrollIntoView();}catch(_){}}
+  t.classList.remove("wb-pulse");void t.offsetWidth;t.classList.add("wb-pulse");setTimeout(function(){t.classList.remove("wb-pulse");},1100);
+  return cardTitle(t);
+}
+document.addEventListener("click",function(e){var c=e.target&&e.target.closest?e.target.closest(".ba-card"):null;if(c&&(c.closest("#baSteps")||c.closest(".ba-cards"))){toggleCard(c);}});
+$("wb-next").addEventListener("click",nextStep);
+var pending=false;
+if(window.MutationObserver){new MutationObserver(function(){if(suppress)return;if(pending)return;pending=true;setTimeout(function(){pending=false;refresh();},80);}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:["class","data-done","aria-pressed"]});}
+refresh();setTimeout(refresh,1000);setTimeout(refresh,2400);
+window.__wb={product:"duedate",features:{ring:{refresh:refresh,progress:progress},steps:{toggle:toggleCard,setDone:function(i,on){var c=cards()[i];return c?setDone(c,!!on):progress();},next:nextStep}},state:function(){return{key:KEY,progress:progress(),doneKeys:load().doneKeys||[]};}};
+})();
+</script>
 </body>
 </html>

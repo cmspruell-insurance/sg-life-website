@@ -2127,5 +2127,140 @@ window.__bv={product:"offmenu",features:{A45_compass:{spin:spinCompass,state:fun
 })();
 </script>
 
+<style id="wb-style-offmenu">
+.wb-om-sec{padding:10px 0}
+.wb-om-card{background:var(--paper,#FFF9EF);border:2px solid var(--pine,#1C2420);border-radius:18px;padding:18px;max-width:760px;margin:0 auto;box-shadow:0 10px 26px rgba(28,36,32,.10)}
+.wb-om-card h2{margin:0 0 4px;font-size:1.25rem}
+.wb-om-sub{margin:0 0 12px;opacity:.8;font-size:.95rem}
+.wb-om-chips{display:flex;gap:8px;flex-wrap:wrap}
+.wb-om-chip{min-height:48px;padding:10px 20px;border-radius:999px;border:2px solid var(--pine,#1C2420);background:transparent;color:inherit;font:inherit;font-weight:900;cursor:pointer;transition:background .25s ease,color .25s ease,transform .25s ease}
+.wb-om-chip:hover{transform:translateY(-1px)}
+.wb-om-chip[aria-pressed="true"]{background:var(--pine,#1C2420);color:#FFF6E8}
+.wb-om-list{margin:14px 0 0;display:grid;gap:8px}
+.wb-om-item{display:flex;gap:10px;align-items:center;justify-content:space-between;border:1.5px solid rgba(127,127,127,.35);border-radius:14px;padding:10px 12px;transition:border-color .25s ease}
+.wb-om-item b{font-size:1rem}
+.wb-om-see{flex:none;min-height:48px;padding:10px 16px;border-radius:999px;border:none;background:#B98A2F;color:#fff;font:inherit;font-weight:900;cursor:pointer;transition:transform .25s ease}
+.wb-om-see:hover{transform:translateY(-1px)}
+.wb-om-empty{margin:14px 0 0;opacity:.75;font-size:.95rem}
+.wb-om-planbtn{margin-top:16px;min-height:52px;width:100%;padding:12px 22px;border-radius:999px;border:none;background:var(--pine,#1C2420);color:#FFF6E8;font:inherit;font-weight:900;font-size:1.02rem;cursor:pointer;transition:transform .25s ease}
+.wb-om-planbtn:hover{transform:translateY(-1px)}
+.wb-om-wrap{position:fixed;inset:0;z-index:9600;background:rgba(20,26,23,.42);opacity:0;visibility:hidden;transition:opacity .28s ease,visibility .28s ease}
+.wb-om-wrap.wb-open{opacity:1;visibility:visible}
+.wb-om-sheet{position:absolute;left:0;right:0;bottom:0;max-height:84vh;overflow-y:auto;background:var(--paper,#FFF9EF);color:inherit;border-radius:22px 22px 0 0;padding:20px 20px calc(env(safe-area-inset-bottom, 0px) + 20px);transform:translateY(102%);transition:transform .28s ease;box-shadow:0 -14px 40px rgba(0,0,0,.25)}
+.wb-om-wrap.wb-open .wb-om-sheet{transform:translateY(0)}
+.wb-om-sheet h2{margin:0 0 4px;font-size:1.3rem}
+.wb-om-step{display:flex;gap:12px;justify-content:space-between;border-top:1.5px dashed rgba(127,127,127,.4);padding:12px 0}
+.wb-om-step:first-of-type{border-top:none}
+.wb-om-when{flex:none;font-weight:900;text-align:right}
+.wb-om-when small{display:block;font-weight:600;opacity:.7}
+.wb-om-good{margin-top:16px;min-height:52px;width:100%;padding:12px 22px;border-radius:999px;border:none;background:#B98A2F;color:#fff;font:inherit;font-weight:900;font-size:1.02rem;cursor:pointer}
+.wb-om-close{float:right;min-width:48px;min-height:48px;border-radius:50%;border:1.5px solid rgba(127,127,127,.4);background:transparent;color:inherit;font:inherit;font-size:1.1rem;cursor:pointer}
+@media (prefers-reduced-motion: reduce){.wb-om-chip,.wb-om-see,.wb-om-planbtn,.wb-om-wrap,.wb-om-sheet,.wb-om-item{transition:none}.wb-om-chip:hover,.wb-om-see:hover,.wb-om-planbtn:hover{transform:none}}
+</style>
+<script id="wb-script-offmenu">
+/* OffMenu — WORLD-BEST wb layer (additive only). Patterns borrowed (ideas only):
+   OpenTable/Resy-style mood quick chips + a bottom-sheet "Tonight's plan".
+   Route note: OffMenu's finder has price/kind/cuisine/sort controls but NO mood
+   controls, so the chips filter a wb-rendered shortlist derived read-only from
+   the venues already rendered in the DOM (matched on their visible tags/text).
+   The sheet summarises the existing ba Tonight's Pick ticket, read-only.
+   Storage: ONLY the new key 'offmenu.wb.v1'. Nothing is booked or sent. */
+(function(){
+"use strict";
+var KEY='offmenu.wb.v1';
+var MOODS={
+  cozy:{label:'Cozy', words:['cozy','cosy','warm','candle','intimate','snug','fireplace','dim','booth','wood-fired','comfort']},
+  lively:{label:'Lively', words:['live music','lively','buzzing','energetic','rooftop','dj','dancing','party','vibrant','late-night','late night']},
+  quiet:{label:'Quiet', words:['quiet','calm','peaceful','relaxed','low-key','low key','chill','serene','mellow','unhurried']},
+  quick:{label:'Quick', words:['quick','fast','counter','food truck','truck','takeout','grab-and-go','grab and go','casual','walk-up','walk up']}
+};
+function load(){ try{ var v=JSON.parse(localStorage.getItem(KEY)||'null'); if(v&&typeof v==='object') return v; }catch(e){} return {}; }
+function save(o){ try{ localStorage.setItem(KEY, JSON.stringify(o)); }catch(e){} }
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
+function reduced(){ try{ return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){ return false; } }
+function venuesFromDOM(){
+  var out=[], seen={};
+  document.querySelectorAll('#cards .gem, #bars-grid article, #bars-grid .gem').forEach(function(el){
+    var h=el.querySelector('h3'); var name=h?h.textContent.trim():''; if(!name||seen[el.id||name]) return; seen[el.id||name]=1;
+    var why=el.querySelector('.why'); out.push({ id:el.id||'', name:name, why:why?why.textContent.trim():'', text:(el.textContent||'').toLowerCase() });
+  });
+  return out;
+}
+function matchesFor(mood){
+  var m=MOODS[mood]; if(!m) return [];
+  return venuesFromDOM().filter(function(v){ return m.words.some(function(w){ return v.text.indexOf(w)>-1; }); });
+}
+var curMood=load().mood||null; if(curMood && !MOODS[curMood]) curMood=null;
+var sec=document.createElement('section'); sec.className='wb-om-sec'; sec.id='wb-om-sec';
+sec.innerHTML='<div class="wrap"><div class="wb-om-card">'
+  +'<h2>\u2728 Tonight, by mood</h2>'
+  +'<p class="wb-om-sub">One tap, a short list \u2014 picked from the spots already on this page, matched on the words in their own listings.</p>'
+  +'<div class="wb-om-chips" role="group" aria-label="Mood quick filters">'
+  + Object.keys(MOODS).map(function(k){ return '<button type="button" class="wb-om-chip" data-wb-mood="'+k+'" aria-pressed="'+(curMood===k)+'">'+MOODS[k].label+'</button>'; }).join('')
+  +'</div>'
+  +'<div class="wb-om-list" id="wb-om-list"></div>'
+  +'<button type="button" class="wb-om-planbtn" id="wb-om-planbtn">\uD83C\uDF9F Tonight\u2019s plan \u2014 see it in order</button>'
+  +'</div></div>';
+var finder=document.getElementById('finder');
+if(finder && finder.parentNode) finder.parentNode.insertBefore(sec, finder); else document.body.appendChild(sec);
+var listEl=document.getElementById('wb-om-list');
+function scrollToEl(el){ if(el && el.scrollIntoView) el.scrollIntoView({behavior: reduced()?'auto':'smooth', block:'center'}); }
+function renderShortlist(){
+  sec.querySelectorAll('[data-wb-mood]').forEach(function(b){ b.setAttribute('aria-pressed', String(b.getAttribute('data-wb-mood')===curMood)); });
+  if(!curMood){ listEl.innerHTML='<p class="wb-om-empty">Pick a mood and the matching spots show up here.</p>'; return []; }
+  var ms=matchesFor(curMood);
+  if(!venuesFromDOM().length){ listEl.innerHTML='<p class="wb-om-empty">The finder hasn\u2019t laid out its spots yet \u2014 scroll to Find a Gem and they\u2019ll appear here too.</p>'; return ms; }
+  if(!ms.length){ listEl.innerHTML='<p class="wb-om-empty">No spot on tonight\u2019s list mentions \u201C'+esc(MOODS[curMood].label.toLowerCase())+'\u201D in its listing \u2014 try another mood.</p>'; return ms; }
+  listEl.innerHTML=ms.map(function(v,i){ return '<div class="wb-om-item"><span><b>'+esc(v.name)+'</b>'+(v.why?'<br><span style="opacity:.75;font-size:.9rem">'+esc(v.why.slice(0,110))+'</span>':'')+'</span><button type="button" class="wb-om-see" data-wb-see="'+i+'">See it</button></div>'; }).join('');
+  listEl.querySelectorAll('[data-wb-see]').forEach(function(b){ b.addEventListener('click', function(){ var v=ms[parseInt(b.getAttribute('data-wb-see'),10)]; if(v && v.id) scrollToEl(document.getElementById(v.id)); }); });
+  return ms;
+}
+function applyMood(mood){
+  if(!MOODS[mood]) return [];
+  curMood = (curMood===mood) ? null : mood;
+  var st=load(); st.mood=curMood; save(st);
+  return renderShortlist();
+}
+sec.querySelectorAll('[data-wb-mood]').forEach(function(b){ b.addEventListener('click', function(){ applyMood(b.getAttribute('data-wb-mood')); }); });
+function tonightPlan(){
+  var slot=document.getElementById('ba-ticket-slot'); var steps=[];
+  if(slot){ slot.querySelectorAll('.ba-ticket-step').forEach(function(s){
+    var b=s.querySelector('b'); var when=s.querySelector('.ba-t-when');
+    var detail=s.textContent.replace(/\s+/g,' ').trim();
+    steps.push({ label:b?b.textContent.trim():'', detail:detail, when:when?when.textContent.replace(/\s+/g,' ').trim():'' });
+  }); }
+  return steps;
+}
+/* Bottom sheet */
+var wrap=document.createElement('div'); wrap.className='wb-om-wrap'; wrap.id='wb-om-wrap'; wrap.setAttribute('aria-hidden','true');
+wrap.innerHTML='<div class="wb-om-sheet" role="dialog" aria-modal="true" aria-label="Tonight\u2019s plan">'
+  +'<button type="button" class="wb-om-close" id="wb-om-close" aria-label="Close">\u2715</button>'
+  +'<h2>\uD83C\uDF19 Tonight\u2019s plan</h2>'
+  +'<p style="margin:0 0 8px;opacity:.8">Your Tonight\u2019s Pick ticket, in running order.</p>'
+  +'<div id="wb-om-steps"></div>'
+  +'<button type="button" class="wb-om-good" id="wb-om-good">Looks good</button></div>';
+document.body.appendChild(wrap);
+var sheetOpen=false;
+function openSheet(){
+  var steps=tonightPlan(), box=document.getElementById('wb-om-steps');
+  box.innerHTML = steps.length ? steps.map(function(s){ return '<div class="wb-om-step"><span>'+esc(s.detail)+'</span><span class="wb-om-when">'+esc(s.when)+'</span></div>'; }).join('')
+    : '<p style="opacity:.8">No ticket yet \u2014 pick a day in What\u2019s On above and tonight\u2019s ticket will be issued here, in running order.</p>';
+  wrap.classList.add('wb-open'); wrap.setAttribute('aria-hidden','false'); sheetOpen=true;
+  var g=document.getElementById('wb-om-good'); if(g&&g.focus) g.focus();
+  return steps;
+}
+function closeSheet(){ wrap.classList.remove('wb-open'); wrap.setAttribute('aria-hidden','true'); sheetOpen=false; }
+document.getElementById('wb-om-planbtn').addEventListener('click', openSheet);
+document.getElementById('wb-om-good').addEventListener('click', closeSheet);
+document.getElementById('wb-om-close').addEventListener('click', closeSheet);
+wrap.addEventListener('click', function(e){ if(e.target===wrap) closeSheet(); });
+document.addEventListener('keydown', function(e){ if(e.key==='Escape' && sheetOpen) closeSheet(); });
+renderShortlist();
+try{ var cards=document.getElementById('cards'); if(cards){ new MutationObserver(function(){ if(curMood) renderShortlist(); }).observe(cards,{childList:true}); } }catch(e){}
+window.__wb={ product:'offmenu', features:{ applyMood:applyMood, matchesFor:matchesFor, venuesFromDOM:venuesFromDOM, tonightPlan:tonightPlan, openSheet:openSheet, closeSheet:closeSheet, refresh:renderShortlist },
+  state:function(){ return { mood:curMood, shortlist: curMood? matchesFor(curMood).map(function(v){return v.name;}) : [], plan:tonightPlan(), sheetOpen:sheetOpen }; } };
+})();
+</script>
+
 </body>
 </html>
