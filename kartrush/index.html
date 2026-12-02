@@ -112,6 +112,7 @@ body{background:linear-gradient(180deg,#0b1020 0%,#101736 55%,#0b1020 100%)}
 .packs button,.bankbox button{transition:filter .15s ease,transform .12s ease}
 #vehCanvas{display:block;margin:2px auto 4px;background:radial-gradient(circle at 50% 42%, #232a4d, #0e1430 78%);border:1px solid #39406b;border-radius:14px;max-width:100%}
 .vehchips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:10px}
+#vehSelAction{position:sticky;top:0;z-index:5;background:linear-gradient(180deg,#1d2447,#171c33);padding:8px 0 9px;border-bottom:1px solid rgba(255,209,102,.20);border-radius:0 0 12px 12px} /* START RACE PLACEMENT (2026-12-02): the action block now sits directly under the kart preview (moved in the markup) AND pins to the top of the scrolling card, so ▶ Start Race is visible with no scrolling when kart select opens and stays visible while browsing the chips below */
 .vehchip{background:#232a4d;color:var(--ink);border:1.5px solid #39406b;border-radius:999px;padding:6px 10px;font-size:12px;font-weight:800;cursor:pointer;font-family:inherit}
 .vehchip.sel{border-color:var(--accent);background:#2c3560}
 .vehchip.lock{opacity:.55}
@@ -456,6 +457,7 @@ select{min-height:44px}
     <canvas id="vehCanvas" width="320" height="240"></canvas>
     <div id="vehSelName" style="font-weight:900;font-size:20px"></div>
     <div id="vehSelClass" style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px"></div>
+    <div id="vehSelAction"></div>
     <p id="vehSelBlurb" style="min-height:36px"></p>
     <div id="vehSelStats" style="text-align:left"></div>
     <div style="display:flex;gap:8px;justify-content:center;margin-top:6px">
@@ -463,7 +465,6 @@ select{min-height:44px}
       <button type="button" class="btn" id="vehNext" style="width:auto">Next ▶</button>
     </div>
     <div class="vehchips" id="vehChips"></div>
-    <div id="vehSelAction"></div>
     <button type="button" class="btn" id="vehSelClose">Back</button>
   </div>
 </div>
@@ -3581,7 +3582,7 @@ function albumEl2(card){ var el=card.querySelector('.bv-album'); if(!el){ el=doc
 var F={ freeze:{active:false,count:0,until:0,usedThisRace:false}, streaks:{active:false,count:0,forcedUntil:0,lastSpeed:0}, postcard:{active:false,count:0,lastTrack:-1}, ribbon:{active:false,count:0,points:[],particles:[],outcome:'',solid:false} };
 var lastState='', lastDrift=false, lastCharge=0;
 function player(){ var G=window.G; return (G&&G.player)?G.player:null; }
-function toScreen(wx,wy){ var G=window.G; if(!G||!G.cam) return {x:480,y:300}; var sc=G.cam.zoom||0.6; return {x:(wx-G.cam.x)*sc+480, y:(wy-G.cam.y)*sc+300}; }
+function toScreen(wx,wy){ var G=window.G; if(!G||!G.cam) return {x:480,y:300}; var sc=G.cam.zoom||0.6; var gw=gameCv.width||960, gh=gameCv.height||600; return {x:((wx-G.cam.x)*sc+gw/2)*960/gw, y:((wy-G.cam.y)*sc+gh/2)*600/gh}; } /* GUIDE-LINE FIX (2026-12-02): project through the GAME canvas's own transform first (centre = gameCv.width/2, height/2 in backing pixels), then rescale into this overlay's fixed 960x600 buffer — both canvases share the same CSS box over the stage. The old version added the overlay's 480/300 centre directly to game-scale offsets, so on any phone (game buffer ~780x1300+) projected points landed far from the kart and the drift ribbon smeared into long arcs across the infield */
 /* ---------- G18 postcard ---------- */
 function showPostcard(idx){
   var T=window.TRACKS; var tr=(T&&T[idx])||(window.G&&window.G.track&&window.G.track.def?{name:window.G.track.def.name||'Drift Rush Circuit',ground:'#58b368',road:'#6b6f78',edge:'#ffffff'}:null);
@@ -3608,12 +3609,13 @@ function endFreeze(){ F.freeze.active=false; gameCv.classList.remove('bv-freeze-
 function ribbonComplete(outcome){
   F.ribbon.outcome=outcome; F.ribbon.active=false;
   var pts=F.ribbon.points;
-  if(outcome==='shatter'){ for(var i=0;i<Math.min(36,pts.length*2);i++){ var p=pts[Math.floor(Math.random()*pts.length)]||{x:480,y:300}; F.ribbon.particles.push({x:p.x,y:p.y,vx:(Math.random()-0.5)*160,vy:(Math.random()-0.5)*160,life:1}); } }
+  if(outcome==='shatter'){ for(var i=0;i<Math.min(36,pts.length*2);i++){ var p=pts[Math.floor(Math.random()*pts.length)]||(player()?{x:player().x,y:player().y}:{x:1500,y:1125}); var sp=toScreen(p.x,p.y); F.ribbon.particles.push({x:sp.x,y:sp.y,vx:(Math.random()-0.5)*160,vy:(Math.random()-0.5)*160,life:1}); } } /* GUIDE-LINE FIX: ribbon points are WORLD coords now — project to screen when spawning the shatter sparks */
   stage.setAttribute('data-bv-ribbon', outcome);
 }
 function triggerRibbon(){
   F.ribbon.points=[]; F.ribbon.active=true; F.ribbon.count++; F.ribbon.solid=false;
-  for(var i=0;i<28;i++){ F.ribbon.points.push({x:180+i*18, y:330+Math.sin(i*0.45)*46, a:1}); }
+  var p0=player(); var bx=p0?p0.x:1500, by=p0?p0.y:1125, ba=p0?p0.heading:-Math.PI/2, fx=Math.cos(ba), fy=Math.sin(ba), qx=-fy, qy=fx;
+  for(var i=0;i<28;i++){ F.ribbon.points.push({x:bx+fx*i*18+qx*Math.sin(i*0.45)*46, y:by+fy*i*18+qy*Math.sin(i*0.45)*46, a:1}); } /* GUIDE-LINE FIX: test ribbon is generated in WORLD coords ahead of the kart, like the real drift trail */
   F.ribbon.solid=true; ribbonComplete('shatter'); F.ribbon.tested=true; return true;
 }
 /* ---------- G17 streaks ---------- */
@@ -3656,12 +3658,14 @@ function frame(now){
     for(var i=0;i<n;i++){ var y=36+((i*47+((now*0.35)>>(0)))%540); var yy=36+((i*53+Math.floor(now*0.3))%540); var xoff=(now*(0.4+i*0.03))%1100; ox.globalAlpha=0.28+0.4*((i%5)/5); ox.lineWidth=3+(i%3); ox.beginPath(); ox.moveTo(1020-xoff, yy); ox.lineTo(1020-xoff-len, yy); ox.stroke(); }
     ox.restore(); ox.globalAlpha=1; stage.setAttribute('data-bv-streaks-active','1');
   } else stage.removeAttribute('data-bv-streaks-active');
-  /* G19 ribbon: record while drifting */
-  if(p && p.drift){ var sp=toScreen(p.x,p.y); var last=F.ribbon.points[F.ribbon.points.length-1]; if(!last||Math.hypot(sp.x-last.x,sp.y-last.y)>6){ F.ribbon.points.push({x:sp.x,y:sp.y,a:1}); if(F.ribbon.points.length>220) F.ribbon.points.shift(); } F.ribbon.active=true; F.ribbon.solid=(p.driftCharge||0)>=0.8; lastCharge=p.driftCharge||0; }
+  /* G19 ribbon: record while drifting — GUIDE-LINE FIX (2026-12-02): points are stored in WORLD coordinates and projected at draw time, so the trail stays glued to the road the kart actually drifted on as the camera pans/zooms. The old code froze SCREEN coordinates at record time (through the broken toScreen above); a second later the camera had moved and the frozen polyline lay across the grass/infield — the owner's "weird lines that appear randomly" */
+  if(p && p.drift){ var last=F.ribbon.points[F.ribbon.points.length-1]; if(!last||Math.hypot(p.x-last.x,p.y-last.y)>9){ F.ribbon.points.push({x:p.x,y:p.y,a:1}); if(F.ribbon.points.length>220) F.ribbon.points.shift(); } F.ribbon.active=true; F.ribbon.solid=(p.driftCharge||0)>=0.8; lastCharge=p.driftCharge||0; }
   else if(F.ribbon.active && F.ribbon.points.length>3 && !F.ribbon.tested){ ribbonComplete((p&&p.spin>0)?'crumble':(lastCharge>=0.8?'shatter':'fade')); }
   if(F.ribbon.points.length>1){
     ox.save(); ox.lineCap='round'; ox.lineJoin='round';
-    for(var j=1;j<F.ribbon.points.length;j++){ var a=F.ribbon.points[j]; ox.globalAlpha=Math.max(0.12, j/F.ribbon.points.length)*(F.ribbon.outcome==='crumble'?0.45:0.9); ox.strokeStyle=F.ribbon.outcome==='crumble'?'#8a8f9e':(F.ribbon.solid?'#ffd166':'rgba(120,200,255,0.9)'); ox.lineWidth=F.ribbon.solid?7:4; ox.beginPath(); ox.moveTo(F.ribbon.points[j-1].x,F.ribbon.points[j-1].y); ox.lineTo(a.x,a.y); ox.stroke(); }
+    var proj=F.ribbon.points.map(function(q){ return toScreen(q.x,q.y); });
+    for(var j=1;j<proj.length;j++){ var a=proj[j], b=proj[j-1]; if(a.x<-30||a.x>990||a.y<-30||a.y>630||b.x<-30||b.x>990||b.y<-30||b.y>630) continue; /* never draw a segment whose ends are off-camera — no chords streaking across the view */
+      ox.globalAlpha=Math.max(0.12, j/proj.length)*(F.ribbon.outcome==='crumble'?0.45:0.9); ox.strokeStyle=F.ribbon.outcome==='crumble'?'#8a8f9e':(F.ribbon.solid?'#ffd166':'rgba(120,200,255,0.9)'); ox.lineWidth=F.ribbon.solid?7:4; ox.beginPath(); ox.moveTo(b.x,b.y); ox.lineTo(a.x,a.y); ox.stroke(); }
     ox.restore(); ox.globalAlpha=1;
     if(!F.ribbon.active && F.ribbon.outcome!=='shatter'){ F.ribbon.points.forEach(function(q){ q.a-=0.02; }); F.ribbon.points=F.ribbon.points.filter(function(q){return q.a>0;}); }
   }
