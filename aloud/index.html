@@ -6509,5 +6509,149 @@ body.aloud-hc .kids-wrap{background:#fff}
 })();
 </script>
 
+
+<style id="v18-style">
+/* ==== v18 declutter (2026-12-02, owner's intuitiveness pass):
+   LAYOUT AND OPTIONS PRESENTATION ONLY. The Reader screen stops
+   being sandwiched by three stacked panels (reading mode, comfort,
+   Buddy Listen) — they move into ONE "⚙️ Options" home in the
+   Grown-ups tray, beside Voices / Bedtime / More. The Kids screen
+   loses the grown-up certificate form and the long free-books note
+   (both move, word for word, to the Grown-ups screen). The Library
+   keeps search + age bands up front; mood/length chips, the guess
+   note and the selling paragraph fold into one <details> menu.
+   Every element is MOVED, never rebuilt — ids, handlers and saved
+   keys ride along. No speech, voice or storage code lives here. == */
+.v18-optbtn{flex:0 1 auto;min-width:0;min-height:44px;padding:9px 11px;border:2px solid rgba(122,77,0,.35);border-radius:999px;background:#fff;font:inherit;font-weight:900;font-size:.92rem;color:var(--brown,#7A4D00);cursor:pointer;text-align:center}
+.v18-optbtn[aria-expanded="true"]{background:var(--amber,#FFB703);color:#3A2703;border-color:rgba(122,77,0,.5)}
+.v12-tray .v10-actions{flex-wrap:wrap;height:auto;min-height:52px}
+#v18Home-options .aloud-panel,#v18Home-options .v14-panel{margin:8px 0;box-shadow:none}
+#v18Home-options .aloud-panel:first-of-type,#v18Home-options .v14-panel:first-of-type{margin-top:2px}
+.v18-more-link{display:block;width:100%;margin-top:10px;min-height:48px;padding:10px 14px;border:2px dashed rgba(122,77,0,.4);border-radius:12px;background:#FFF9EF;font:inherit;font-weight:800;font-size:.95rem;color:var(--brown,#7A4D00);cursor:pointer;text-align:center}
+.v18-fold{margin:10px 0;border:2px solid var(--line,#cbe7f5);border-radius:16px;padding:10px 14px;background:#FFFDF8}
+.v18-fold>summary{font-weight:900;color:var(--brown,#7A4D00);cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:1rem}
+.v18-fold .lib-sell{text-align:left;margin:.4em 0 .8em}
+</style>
+<script id="v18-script">
+(function () {
+  "use strict";
+  var D = document, W = window;
+  function $(id) { return D.getElementById(id); }
+  var tray = $("v12Tray"), host = $("v13ToolHost"), gBtn = $("v12GrownBtn");
+  if (!tray || !host) return;
+
+  /* ===== ONE tidy Options home in the Grown-ups tray ===== */
+  var home = D.createElement("div");
+  home.className = "v13-home"; home.id = "v18Home-options"; home.hidden = true;
+  var hd = D.createElement("div"); hd.className = "v13-home-h";
+  var tt = D.createElement("span"); tt.textContent = "⚙️ Reading options";
+  var x = D.createElement("button");
+  x.type = "button"; x.className = "v13-home-x"; x.textContent = "✕ Close";
+  x.addEventListener("click", function () { hideOptions(); });
+  hd.appendChild(tt); hd.appendChild(x); home.appendChild(hd);
+  host.appendChild(home);
+
+  /* The three panels that stacked around the reader move in —
+     same elements, same ids, same handlers, same saved keys. */
+  ["v14ModePanel", "aloudComfortPanel", "aloudBuddyPanel"].forEach(function (id) {
+    var p = $(id); if (p) home.appendChild(p);
+  });
+
+  var tab = null;
+  function hideOptions() {
+    home.hidden = true;
+    if (tab) tab.setAttribute("aria-expanded", "false");
+  }
+  function openOptions(scroll) {
+    if (tray.hidden && gBtn) gBtn.click();
+    [].slice.call(host.querySelectorAll(".v13-home")).forEach(function (h) { if (h !== home) h.hidden = true; });
+    var md = $("v10Drop-more"); if (md) { md.hidden = true; md.classList.remove("v8-show"); }
+    if (W.__v8 && W.__v8.closeDrop) W.__v8.closeDrop();
+    home.hidden = false;
+    if (tab) tab.setAttribute("aria-expanded", "true");
+    if (scroll && tray.scrollIntoView) tray.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  function toggleOptions(scroll) { if (home.hidden) openOptions(scroll); else hideOptions(); }
+  W.__v18OpenOptions = openOptions;
+
+  /* Tray tab — deliberately NOT a .v8-tab (the strip's tab count is
+     a tested contract); it sits with Voices / Bedtime / More. */
+  var actions = tray.querySelector(".v10-actions");
+  if (actions) {
+    tab = D.createElement("button");
+    tab.type = "button"; tab.className = "v18-optbtn"; tab.id = "v18OptTab";
+    tab.textContent = "⚙️ Options"; tab.setAttribute("aria-expanded", "false");
+    tab.addEventListener("click", function () { toggleOptions(false); });
+    actions.appendChild(tab);
+  }
+  /* One surface at a time: the other tray surfaces close mine, and
+     mine yields when a v13 home or drop is opened through __v8. */
+  ["v10Tab-voices", "v10Tab-more", "v10Tab-bedtime"].forEach(function (id) {
+    var t = $(id); if (t) t.addEventListener("click", hideOptions);
+  });
+  if (W.__v8) {
+    var prevOpenDrawer = W.__v8.openDrawer, prevOpenDrop = W.__v8.openDrop;
+    W.__v8.openDrawer = function (name) { hideOptions(); return prevOpenDrawer.apply(this, arguments); };
+    W.__v8.openDrop = function (name) { if (name !== "voices") hideOptions(); return prevOpenDrop.apply(this, arguments); };
+  }
+
+  /* The reader's own ☰ Options panel gets one plain link down to
+     this home, so mode / comfort / Buddy are one tap from reading. */
+  var kdOpts = $("kdOpts");
+  if (kdOpts) {
+    var link = D.createElement("button");
+    link.type = "button"; link.className = "v18-more-link"; link.id = "v18KdMore";
+    link.textContent = "⚙️ Reading mode, comfort & Buddy Listen — more options ▸";
+    link.addEventListener("click", function () {
+      var b = $("kdOptsBtn"); if (b && !kdOpts.hidden) b.click();
+      if (W.__v9) W.__v9.show("reader", false);
+      openOptions(true);
+    });
+    kdOpts.appendChild(link);
+  }
+
+  /* ===== Kids screen: grown-up furniture moves to Grown-ups =====
+     The finished-shelf + certificate form and the long free-books
+     note leave the child's first screen; both stay one tap away on
+     the Grown-ups screen, word for word, forms and all. */
+  var vGrown = $("v9View-grownups");
+  if (vGrown) {
+    var fin = $("v14FinPanel"); if (fin) vGrown.appendChild(fin);
+    var freeNote = D.querySelector(".kids-wrap .v14-free-note");
+    if (freeNote) vGrown.appendChild(freeNote);
+  }
+
+  /* ===== Library: secondary filters fold into one menu =====
+     Search + age bands stay up front. Mood chips, length chips,
+     the "best guess" note and the selling paragraph move into a
+     single <details> — same elements, same chip handlers. */
+  var lib = $("library"), mood = $("aloudMoodChips");
+  if (lib && mood && mood.parentNode) {
+    var fold = D.createElement("details");
+    fold.className = "v18-fold"; fold.id = "v18LibFold";
+    var sum = D.createElement("summary");
+    sum.textContent = "🎛 Mood, length & about the library — more ways to choose";
+    fold.appendChild(sum);
+    mood.parentNode.insertBefore(fold, mood);
+    var sell = lib.querySelector(".lib-sell"); if (sell) fold.appendChild(sell);
+    fold.appendChild(mood);
+    var len = $("aloudLenChips"); if (len) fold.appendChild(len);
+    var guess = lib.querySelectorAll(".kids-note");
+    for (var gi = 0; gi < guess.length; gi++) {
+      if (/Mood and length are our best guess/.test(guess[gi].textContent || "")) { fold.appendChild(guess[gi]); break; }
+    }
+  }
+
+  W.__v18 = { state: function () {
+    return {
+      homeInHost: home.parentNode === host,
+      panelsHome: ["v14ModePanel", "aloudComfortPanel", "aloudBuddyPanel"].filter(function (id) { var p = $(id); return p && p.parentNode === home; }),
+      finInGrownups: (function () { var f = $("v14FinPanel"); return !!(f && vGrown && f.parentNode === vGrown); })(),
+      libFold: (function () { var m = $("aloudMoodChips"); return !!(m && m.parentNode && m.parentNode.id === "v18LibFold"); })(),
+      tab: !!tab, kdLink: !!$("v18KdMore"), homeOpen: !home.hidden
+    };
+  } };
+})();
+</script>
 </body>
 </html>
