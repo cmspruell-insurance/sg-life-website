@@ -329,6 +329,16 @@ textarea.field{min-height:104px;resize:vertical}
 .progress{margin-top:10px;text-align:center;color:var(--muted);font-size:.95rem;font-weight:700}
 .voice-test-note{text-align:center;color:var(--brown);font-weight:700;font-size:.92rem;min-height:1.3em;margin-top:8px}
 .speech-status{text-align:center;color:var(--brown);font-weight:800;font-size:.98rem;min-height:1.35em;margin-top:8px}
+.readbtn{background:var(--amber);color:#3A2E03;border:none;border-radius:999px;padding:14px 22px;font-weight:900;font-family:inherit;font-size:1.08rem;min-height:56px;cursor:pointer;flex:1 1 100%}
+.voice-panel{margin-top:10px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px;max-height:48vh;overflow:auto}
+.voice-panel h4{margin:2px 0 10px;font-size:1.02rem;color:var(--brown)}
+.voice-row{display:flex;align-items:center;gap:10px;width:100%;background:#FFF9EF;border:2px solid var(--line);border-radius:12px;padding:8px 10px;margin:0 0 8px;box-sizing:border-box}
+.voice-row.on{border-color:var(--amber);background:#FDEBC8}
+.voice-row .v-pick{flex:1;background:none;border:none;text-align:left;font-family:inherit;cursor:pointer;padding:6px 2px;min-height:48px}
+.voice-row .v-name{font-weight:800;color:var(--ink);font-size:1rem}
+.voice-row .v-lang{color:var(--muted);font-weight:700;font-size:.85rem}
+.voice-row .v-hear{flex:none;background:var(--amber);color:#3A2E03;border:none;border-radius:999px;padding:10px 14px;font-weight:900;font-family:inherit;min-height:48px;cursor:pointer}
+.lib-retry{margin:6px 0 4px}
 .libpromo{margin-top:26px;background:var(--amber-soft,#FBF3DF);border:2px solid #EBCB7A;border-radius:20px;padding:18px 20px;text-align:center}
 .libpromo-big{font-size:1.3rem;font-weight:900;color:var(--brown);margin-bottom:.35em}
 .libpromo p{margin:.2em auto .8em;max-width:56ch}
@@ -364,6 +374,7 @@ textarea.field{min-height:104px;resize:vertical}
       <div class="library" id="library">
         <h4>📚 The Big Library — 9,314 free books</h4>
         <p class="lib-count" id="libCount">Opening the library&hellip;</p>
+        <button type="button" class="btn small ghost lib-retry" id="libRetry" hidden>↻ Try loading the library again</button>
         <p class="lib-sell">Thousands of the most-loved books ever written — <i>Alice&rsquo;s Adventures in Wonderland</i>, <i>Peter Pan</i>, <i>Treasure Island</i>, <i>Little Women</i>, <i>A Christmas Carol</i>, <i>The Jungle Book</i>, <i>Black Beauty</i>, <i>Heidi</i> — every one free, every one read aloud. Type a title or an author and start listening.</p>
         <input class="field lib-search" id="libSearch" type="search" placeholder="🔍 Search 9,314 books — title or author&hellip;" aria-label="Search the Kids Library">
         <div class="lib-chips" role="group" aria-label="Filter by age band">
@@ -478,13 +489,20 @@ textarea.field{min-height:104px;resize:vertical}
         <button id="prevSec" class="cbtn" type="button" aria-label="Previous section">⏮</button>
         <button id="playBtn" class="playbtn" type="button" aria-label="Play or pause">▶</button>
         <button id="nextSec" class="cbtn" type="button" aria-label="Next section">⏭</button>
+        <button id="readBtn" class="readbtn" type="button">🔊 Read to me</button>
         <div class="ctl"><label for="voiceSel">Voice</label><select id="voiceSel"></select></div>
         <div class="ctl grow"><label for="rateRange">Speed — <span id="rateVal">1.00×</span></label><input type="range" id="rateRange" min="0.5" max="3" step="0.05" value="1"></div>
         <div class="ctl"><label for="timerSel">🌙 Sleepy-time timer</label><select id="timerSel"><option value="0">Off</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option></select><span class="timer-left" id="timerLeft"></span></div>
         <div class="ctl"><label for="voiceTestBtn">Voice check</label><button id="voiceTestBtn" class="btn small" type="button">🔊 Test the voice</button></div>
+        <div class="ctl"><label for="voicesBtn">All the voices</label><button id="voicesBtn" class="btn small" type="button">🎙 Voices</button></div>
       </div>
       <div class="voice-test-note" id="voiceTestNote" role="status"></div>
       <div class="speech-status" id="speechStatus" role="status" aria-live="polite"></div>
+      <div class="voice-panel" id="voicePanel" hidden>
+        <h4>🎙 Choose a reading voice — tap a name to use it, tap ▶ Hear it to try it first</h4>
+        <div id="voiceList"></div>
+        <button id="voicePanelClose" class="btn small ghost" type="button">Done</button>
+      </div>
       <div class="progress" id="progress">Pick a book above, then press play.</div>
     </div>
 
@@ -732,7 +750,7 @@ function splitSentences(text) {
 var S = {
   book: null, model: [], sents: [], spans: [],
   idx: 0, playing: false, paused: false, gen: 0,
-  voice: null, voiceName: null, voicesList: [], rate: 1, view: null,
+  voice: null, voiceName: null, voiceURI: null, voicesList: [], rate: 1, view: null,
   timer: { endAt: 0, int: null }
 };
 var synth = window.speechSynthesis || null;
@@ -791,6 +809,16 @@ function buildModel(book) {
       if (idxs.length) mSec.paras.push(idxs);
     });
     S.model.push(mSec);
+  });
+  /* v4: pre-chunk the WHOLE book right now — at open/download time, never
+     inside a tap — so when the listener taps Read to me, chunk 1 is
+     already waiting and speak() can fire synchronously in the tap. */
+  S.allChunks = []; S.chunkStart = []; S.chunkTotal = 0;
+  S.sents.forEach(function (s) {
+    S.chunkStart.push(S.chunkTotal);
+    var cs = chunkSentence(s.text);
+    S.allChunks.push(cs);
+    S.chunkTotal += cs.length;
   });
 }
 function renderBook() {
@@ -916,9 +944,15 @@ var ENG = {
   testing: false,             /* the Test-the-voice utterance is in flight */
   startTimer: null,           /* onstart watchdog */
   nudgeTimer: null,           /* periodic resume() nudge while playing */
-  userPaused: false
+  userPaused: false,
+  autoStart: false,           /* this start was attempted by a finished download, not a tap — fail quietly */
+  previewURI: null            /* voiceURI forced while a Hear-it preview speaks */
 };
 function setStatus(msg) { var el = $("speechStatus"); if (el) el.textContent = msg || ""; }
+function setPlayIcon(t) {
+  var p = $("playBtn"); if (p) p.textContent = t;
+  var r = $("readBtn"); if (r) r.textContent = t === "⏸" ? "⏸ Pause" : "🔊 Read to me";
+}
 function clearStartTimer() { if (ENG.startTimer) { clearTimeout(ENG.startTimer); ENG.startTimer = null; } }
 function chunkSentence(text) {
   var MAX = 170, out = [], rest = String(text || "").trim();
@@ -936,6 +970,10 @@ function chunkSentence(text) {
   if (rest) out.push(rest);
   return out.length ? out : [String(text || "")];
 }
+function chunksFor(i) {
+  if (S.allChunks && S.allChunks[i]) return S.allChunks[i];
+  return chunkSentence(S.sents[i] ? S.sents[i].text : "");
+}
 /* The voice for one attempt, resolved FRESH from the live list at the
    moment of speaking — voice objects are never cached across speaks,
    because iOS replaces them when its list changes (voiceschanged) and a
@@ -946,6 +984,9 @@ function voiceForAttempt(attempt) {
   var vs = [];
   try { vs = synth.getVoices() || []; } catch (e) {}
   if (!vs.length) return null;
+  if (ENG.previewURI) {
+    for (var p = 0; p < vs.length; p++) if (vs[p].voiceURI === ENG.previewURI) return vs[p];
+  }
   if (attempt === 1) {
     var enLocal = null, enAny = null;
     for (var i = 0; i < vs.length; i++) {
@@ -954,8 +995,9 @@ function voiceForAttempt(attempt) {
     }
     return enLocal || enAny || null;
   }
-  if (attempt === 0 && S.voiceName) {
-    for (var j = 0; j < vs.length; j++) if (vs[j].name === S.voiceName) return vs[j];
+  if (attempt === 0 && (S.voiceURI || S.voiceName)) {
+    for (var j = 0; j < vs.length; j++) if (S.voiceURI && vs[j].voiceURI === S.voiceURI) return vs[j];
+    for (var k = 0; k < vs.length; k++) if (vs[k].name === S.voiceName) return vs[k];
   }
   return null;
 }
@@ -971,6 +1013,7 @@ function fireUtterance(text, gen, hooks) {
   u.lang = "en-US"; u.rate = S.rate; u.pitch = 1; u.volume = 1;
   var v = voiceForAttempt(ENG.attempt);
   if (v) { try { u.voice = v; if (v.lang) u.lang = v.lang; } catch (e) {} }
+  var voiceLabel = v ? v.name + " (" + (v.lang || "en-US") + ")" : "device default voice";
   var startedFired = false;
   ENG.started = false;
   function retryOrFail(err) {
@@ -989,7 +1032,7 @@ function fireUtterance(text, gen, hooks) {
     startedFired = true; ENG.started = true;
     ENG.workingAttempt = ENG.attempt;
     clearStartTimer();
-    hooks.onStart && hooks.onStart();
+    hooks.onStart && hooks.onStart(voiceLabel);
   };
   u.onend = function () {
     if (gen !== S.gen) return;
@@ -1022,8 +1065,21 @@ function voiceFailed() {
   ENG.started = false; ENG.testing = false;
   clearStartTimer(); stopNudge();
   if (synth) { try { synth.cancel(); } catch (e) {} }
-  var b = $("playBtn"); if (b) b.textContent = "▶";
+  setPlayIcon("▶");
   var msg = "No voice came out — Aloud asked your phone to speak and it stayed silent. Check the volume and the side silent switch, then tap play once more. If it still won't read, open this page in Safari (www.sglifeinsurance.com/aloud) and tap play there — some in-app browsers block read-aloud voices.";
+  setStatus(msg);
+  $("progress").textContent = msg;
+}
+/* An auto-start (a download finishing) that the phone wouldn't honour:
+   stop cleanly and invite the one tap that always works — never the
+   scary failure message, because the listener hasn't tapped play yet. */
+function autoStartFailed() {
+  S.playing = false; S.paused = false; S.gen++;
+  ENG.started = false; ENG.autoStart = false;
+  clearStartTimer(); stopNudge();
+  if (synth) { try { synth.cancel(); } catch (e) {} }
+  setPlayIcon("▶");
+  var msg = "📖 " + (S.book ? S.book.title : "Your book") + " is loaded and ready — tap 🔊 Read to me and it will read out loud.";
   setStatus(msg);
   $("progress").textContent = msg;
 }
@@ -1032,14 +1088,18 @@ function speakChunk() {
   var chunk = ENG.chunks[ENG.ci];
   if (chunk == null) { advance(); return; }
   var gen = S.gen;
+  var partMsg = "🔊 Reading… part " + ((S.chunkStart && S.chunkStart[S.idx] != null ? S.chunkStart[S.idx] : 0) + ENG.ci + 1) + (S.chunkTotal ? " of " + S.chunkTotal : "");
   fireUtterance(chunk, gen, {
-    onStart: function () { setStatus("🔊 Reading…"); },
+    onStart: function () { ENG.autoStart = false; setStatus(partMsg); },
     onDone: function () {
       if (!S.playing || gen !== S.gen) return;
       ENG.ci++; ENG.attempt = ENG.workingAttempt || 0;
       if (ENG.ci < ENG.chunks.length) speakChunk(); else advance();
     },
-    onFail: function () { if (S.playing && gen === S.gen) voiceFailed(); }
+    onFail: function () {
+      if (!S.playing || gen !== S.gen) return;
+      if (ENG.autoStart) autoStartFailed(); else voiceFailed();
+    }
   });
 }
 /* While playing: every 4 s, resume() to un-stick iOS's long-utterance
@@ -1069,7 +1129,7 @@ function speakCurrent() {
   if (!synth || !S.sents.length) return;
   S.gen++;
   var gen = S.gen;
-  ENG.chunks = chunkSentence(S.sents[S.idx].text);
+  ENG.chunks = chunksFor(S.idx);
   ENG.ci = 0; ENG.attempt = ENG.workingAttempt || 0; ENG.started = false;
   markHL(true); updateProgress(); savePos();
   clearStartTimer();
@@ -1086,7 +1146,7 @@ function advance() {
     refreshResumeLabels();
   }
 }
-function playReading() {
+function playReading(auto) {
   if (!S.book) { $("progress").textContent = "Pick a book from the shelf first — or scan a cover, scan pages, add a file, or paste your own text."; return; }
   if (!synth) { var m = "This browser doesn't offer read-aloud voices — open this page in Safari or Chrome and it will read to you."; $("progress").textContent = m; setStatus(m); return; }
   if (S.paused) {
@@ -1096,7 +1156,7 @@ function playReading() {
        verify something is actually speaking, and if not, start the
        sentence fresh. */
     S.paused = false; S.playing = true; ENG.userPaused = false;
-    $("playBtn").textContent = "⏸";
+    setPlayIcon("⏸");
     setStatus("🔊 Reading…");
     startNudge();
     var gen = S.gen;
@@ -1113,10 +1173,10 @@ function playReading() {
      inside this tap handler: no awaits, no polls, no cancel and no
      resume in front of speak(). That is the one pattern iOS always
      honours; everything above this line is cheap bookkeeping. */
-  S.playing = true; ENG.userPaused = false;
-  $("playBtn").textContent = "⏸";
+  S.playing = true; ENG.userPaused = false; ENG.autoStart = !!auto;
+  setPlayIcon("⏸");
   S.gen++;
-  ENG.chunks = chunkSentence(S.sents[S.idx].text);
+  ENG.chunks = chunksFor(S.idx);
   ENG.ci = 0; ENG.attempt = ENG.workingAttempt || 0; ENG.started = false;
   markHL(true); updateProgress(); savePos();
   setStatus("🔊 Reading…");
@@ -1128,19 +1188,20 @@ function pauseReading() {
   clearStartTimer();
   S.playing = false; S.paused = true;
   if (synth) { try { synth.pause(); } catch (e) {} }
-  $("playBtn").textContent = "▶";
+  setPlayIcon("▶");
   setStatus("⏸ Paused — tap play to keep reading.");
   savePos();
 }
 function stopReading() {
   S.playing = false; S.paused = false; S.gen++;
-  ENG.userPaused = false; ENG.started = false; ENG.testing = false;
+  ENG.userPaused = false; ENG.started = false; ENG.testing = false; ENG.autoStart = false; ENG.previewURI = null;
   clearStartTimer(); stopNudge();
   if (synth) { try { synth.cancel(); } catch (e) {} }
-  var b = $("playBtn"); if (b) b.textContent = "▶";
+  setPlayIcon("▶");
   setStatus("");
 }
 $("playBtn").addEventListener("click", function () { S.playing ? pauseReading() : playReading(); });
+$("readBtn").addEventListener("click", function () { S.playing ? pauseReading() : playReading(); });
 /* iOS pauses synthesis when the page is backgrounded; on return, nudge
    it — the periodic nudge then verifies speech really came back. */
 document.addEventListener("visibilitychange", function () {
@@ -1180,6 +1241,13 @@ $("secSelect").addEventListener("change", function () { jumpTo(sectionStart(+thi
    a possibly-unloaded voice object onto every utterance; with no pick,
    the engine speaks lang-only and iOS uses its system default voice,
    which always works. The dropdown still shows a sensible default. */
+/* v4 voice pick persistence: the listener's chosen voice is remembered
+   by voiceURI (stable across voiceschanged rebuilds) in ONE key —
+   aloud.voiceURI. Nothing stored = Automatic: no voice object is
+   forced, the phone's default speaks (the v3 rule that always works). */
+var VOICE_KEY = "aloud.voiceURI";
+function savedVoiceURI() { try { return localStorage.getItem(VOICE_KEY) || ""; } catch (e) { return ""; } }
+function storeVoiceURI(uri) { try { if (uri) localStorage.setItem(VOICE_KEY, uri); else localStorage.removeItem(VOICE_KEY); } catch (e) {} }
 function loadVoices() {
   if (!synth) return;
   var vs = [];
@@ -1189,10 +1257,14 @@ function loadVoices() {
     var ae = /^en/i.test(a.lang || "") ? 0 : 1, be = /^en/i.test(b.lang || "") ? 0 : 1;
     return ae - be || a.name.localeCompare(b.name);
   });
+  /* Restore the saved pick until the listener makes a fresh one here. */
+  if (!S._voicePicked && !S.voiceURI) { var sv = savedVoiceURI(); if (sv) S.voiceURI = sv; }
   sel.innerHTML = "";
   if (!S.voicesList.length) {
     var o = document.createElement("option"); o.textContent = "Default voice"; sel.appendChild(o);
-    S.voice = null; return;
+    S.voice = null;
+    renderVoicePanel();
+    return;
   }
   S.voicesList.forEach(function (v, i) {
     var o = document.createElement("option");
@@ -1200,16 +1272,87 @@ function loadVoices() {
     o.textContent = v.name + (/premium|enhanced|neural|google/i.test(v.name) ? " ⭐" : "") + " (" + v.lang + ")";
     sel.appendChild(o);
   });
-  var pick = 0;
-  /* Display default: the system default voice, else an on-device English
-     voice (alphabetical-first on iOS can be a novelty voice). */
-  S.voicesList.forEach(function (v, i) { if (v.default) pick = i; });
-  if (!S.voicesList[pick] || !S.voicesList[pick].default) {
-    S.voicesList.forEach(function (v, i) { if (/^en/i.test(v.lang || "") && v.localService) pick = i; });
+  var pick = -1;
+  if (S.voiceURI) S.voicesList.forEach(function (v, i) { if (v.voiceURI === S.voiceURI) pick = i; });
+  if (pick >= 0) S.voiceName = S.voicesList[pick].name;
+  if (pick < 0 && S.voiceName) S.voicesList.forEach(function (v, i) { if (v.name === S.voiceName) pick = i; });
+  if (pick < 0) {
+    /* Display default only: the system default voice, else an on-device
+       English voice (alphabetical-first on iOS can be a novelty voice).
+       Displaying it does NOT make it the engine's pick — with no saved
+       or chosen voice, speech stays lang-only (Automatic). */
+    pick = 0;
+    S.voicesList.forEach(function (v, i) { if (v.default) pick = i; });
+    if (!S.voicesList[pick] || !S.voicesList[pick].default) {
+      S.voicesList.forEach(function (v, i) { if (/^en/i.test(v.lang || "") && v.localService) pick = i; });
+    }
   }
-  if (S.voiceName) S.voicesList.forEach(function (v, i) { if (v.name === S.voiceName) pick = i; });
   sel.value = pick;
   S.voice = S.voicesList[pick];
+  renderVoicePanel();
+}
+/* ================= Voice picker panel (v4) =================
+   Every voice the device offers, English first, then the rest A–Z.
+   Tap a name to read in that voice (remembered); tap ▶ Hear it to
+   preview it through the same fireUtterance the reader uses. */
+function renderVoicePanel() {
+  var list = $("voiceList");
+  if (!list) return;
+  list.innerHTML = "";
+  var auto = document.createElement("div");
+  auto.className = "voice-row" + (!S.voiceURI && !S.voiceName ? " on" : "");
+  var autoBtn = document.createElement("button");
+  autoBtn.type = "button"; autoBtn.className = "v-pick";
+  autoBtn.innerHTML = '<span class="v-name">✨ Automatic</span> <span class="v-lang">your phone&rsquo;s default voice</span>';
+  autoBtn.addEventListener("click", function () { pickVoice(null); });
+  auto.appendChild(autoBtn);
+  list.appendChild(auto);
+  if (!S.voicesList || !S.voicesList.length) {
+    var p = document.createElement("p");
+    p.className = "v-lang"; p.style.padding = "6px 2px";
+    p.textContent = "Your phone hasn't shared its voice list yet — tap 🔊 Test the voice once, then open Voices again.";
+    list.appendChild(p);
+    return;
+  }
+  S.voicesList.forEach(function (v) {
+    var row = document.createElement("div");
+    row.className = "voice-row" + ((S.voiceURI && v.voiceURI === S.voiceURI) || (!S.voiceURI && S.voiceName && v.name === S.voiceName) ? " on" : "");
+    var main = document.createElement("button");
+    main.type = "button"; main.className = "v-pick";
+    main.innerHTML = '<span class="v-name">' + esc(v.name) + '</span> <span class="v-lang">' + esc(v.lang || "") + (v.localService ? "" : " · network voice") + '</span>';
+    main.addEventListener("click", function () { pickVoice(v); });
+    var hear = document.createElement("button");
+    hear.type = "button"; hear.className = "v-hear"; hear.textContent = "▶ Hear it";
+    hear.setAttribute("aria-label", "Hear the voice " + v.name);
+    hear.addEventListener("click", function (ev) { ev.stopPropagation(); previewVoice(v); });
+    row.appendChild(main); row.appendChild(hear);
+    list.appendChild(row);
+  });
+}
+function pickVoice(v) {
+  S._voicePicked = true;
+  if (v) { S.voice = v; S.voiceName = v.name; S.voiceURI = v.voiceURI || null; storeVoiceURI(v.voiceURI || ""); }
+  else { S.voiceName = null; S.voiceURI = null; storeVoiceURI(""); }
+  ENG.workingAttempt = 0; ENG.attempt = 0; /* re-prove the strategy with the new voice */
+  var sel = $("voiceSel");
+  if (sel && v) S.voicesList.forEach(function (x, i) { if (x.voiceURI === v.voiceURI) sel.value = i; });
+  renderVoicePanel();
+  var note = $("voiceTestNote");
+  if (note) note.textContent = v ? "🎙 Reading voice: " + v.name + " — tap ▶ Hear it to try it, or press play." : "🎙 Reading voice: Automatic — your phone's default.";
+  if (S.playing) speakCurrent();
+}
+function previewVoice(v) {
+  var note = $("voiceTestNote");
+  if (!synth) { if (note) note.textContent = "This browser doesn't offer read-aloud voices — try opening this page in Safari or Chrome."; return; }
+  if (S.playing) { if (note) note.textContent = "⏸ Pause the reading first, then tap ▶ Hear it to try voices."; return; }
+  ENG.previewURI = v.voiceURI || null;
+  ENG.attempt = 0;
+  ENG.testing = true; /* lets fireUtterance's retry path run while nothing is "playing" */
+  fireUtterance("Hello! This is " + v.name + ". Aloud can read your books in this voice.", S.gen, {
+    onStart: function () { if (note) note.textContent = "🔊 That's " + v.name + " — tap its name to read in this voice."; },
+    onDone: function () { ENG.previewURI = null; ENG.testing = false; },
+    onFail: function () { ENG.previewURI = null; ENG.testing = false; if (note) note.textContent = "That voice didn't make a sound just now — try another one, or keep Automatic."; }
+  });
 }
 if (synth) {
   loadVoices();
@@ -1228,10 +1371,8 @@ if (synth) {
   window.addEventListener("touchend", warmVoicesOnce);
 }
 $("voiceSel").addEventListener("change", function () {
-  S.voice = S.voicesList[+this.value] || null;
-  S.voiceName = S.voice ? S.voice.name : null; /* a real listener pick — the engine honours it from here on */
-  ENG.workingAttempt = 0; ENG.attempt = 0; /* re-prove the strategy with the new voice */
-  if (S.playing) speakCurrent();
+  var v = S.voicesList[+this.value] || null;
+  if (v) pickVoice(v);
 });
 
 /* ================= Test the voice =================
@@ -1256,6 +1397,12 @@ function testVoice() {
   });
 }
 $("voiceTestBtn").addEventListener("click", testVoice);
+$("voicesBtn").addEventListener("click", function () {
+  var p = $("voicePanel");
+  if (!p) return;
+  if (p.hidden) { loadVoices(); p.hidden = false; } else p.hidden = true;
+});
+$("voicePanelClose").addEventListener("click", function () { var p = $("voicePanel"); if (p) p.hidden = true; });
 /* ================= Speed (0.5×–3×) ================= */
 $("rateRange").addEventListener("input", function () {
   S.rate = parseFloat(this.value);
@@ -1564,10 +1711,8 @@ async function loadPDBook(meta, url, box) {
   if (m) urls.push("https://www.gutenberg.org/files/" + m[1] + "/" + m[1] + "-0.txt");
   var text = null;
   for (var i = 0; i < urls.length; i++) {
-    try {
-      var r = await fetch(urls[i]);
-      if (r.ok) { var t = await r.text(); if (t && t.length > 1500) { text = t; break; } }
-    } catch (e) { /* try the next source */ }
+    var t = await fetchBookText(urls[i]);
+    if (t && t.length > 1500) { text = t; break; }
   }
   if (!text) {
     box.innerHTML = resultBox("bad", "<p>We found the book, but the free copy wouldn't download just now. The paste and file routes will still read it to you — and the starter shelf above works right away.</p>");
@@ -1938,7 +2083,7 @@ function makeKidsCard(def) {
     '<div class="b-note">' + esc(def.note) + ' ' + esc(def.len) + ' · the full book, free from Project Gutenberg.</div>' +
     '<div class="b-resume" data-resume-for="' + esc(def.id) + '" hidden></div>';
   var btn = document.createElement("a");
-  btn.className = "btn"; btn.href = "#reader"; btn.textContent = "🧒 Read to me";
+  btn.className = "btn readto-btn"; btn.href = "#reader"; btn.textContent = "🧒 Read to me";
   btn.addEventListener("click", function (ev) { ev.preventDefault(); loadKidsBook(def, btn); });
   card.appendChild(btn);
   return card;
@@ -1947,6 +2092,43 @@ var kidsShelfEl = $("kidsShelf");
 KIDS_CATALOG.forEach(function (def) { kidsShelfEl.appendChild(makeKidsCard(def)); });
 refreshResumeLabels();
 
+
+/* ---- Getting book text past the browser's cross-origin wall ----
+   Project Gutenberg's servers (gutenberg.org and its pglaf mirror) send
+   NO Access-Control-Allow-Origin header, so a direct fetch() from this
+   page is refused by every browser — that, and nothing else, is why
+   "Read to me" used to spin, give up, and hand the button back on
+   phones no matter how good the connection was: the download could
+   never succeed, so the book never opened and nothing ever spoke.
+   fetchBookText walks a chain: the source itself first (in case
+   Gutenberg ever opens up), then public CORS relays that fetch the
+   file server-side and hand it back with permission. The first copy
+   that actually looks like a book wins. */
+function looksLikeBookText(t) {
+  if (!t || t.length < 1200) return false;
+  return t.replace(/^\s+/, "").charAt(0) !== "<"; /* an HTML error page is not a book */
+}
+function fetchRoute(url, ms) {
+  var ctl = window.AbortController ? new AbortController() : null;
+  var to = ctl ? setTimeout(function () { ctl.abort(); }, ms) : null;
+  return fetch(url, ctl ? { signal: ctl.signal } : {}).then(function (r) {
+    if (to) clearTimeout(to);
+    if (!r.ok) throw new Error("http " + r.status);
+    return r.text();
+  }, function (e) { if (to) clearTimeout(to); throw e; });
+}
+async function fetchBookText(url) {
+  var routes = [
+    url,
+    "https://api.allorigins.win/raw?url=" + encodeURIComponent(url),
+    "https://api.codetabs.com/v1/proxy?quest=" + url
+  ];
+  for (var i = 0; i < routes.length; i++) {
+    try { var t = await fetchRoute(routes[i], 15000); if (looksLikeBookText(t)) return t; }
+    catch (e) { /* try the next route */ }
+  }
+  return null;
+}
 async function fetchKidsText(def) {
   var urls = [];
   if (def.pg) {
@@ -1970,23 +2152,39 @@ async function fetchKidsText(def) {
     if (m) urls.push("https://www.gutenberg.org/files/" + m[1] + "/" + m[1] + "-0.txt");
   }
   for (var i = 0; i < urls.length; i++) {
-    try {
-      var resp = await fetch(urls[i]);
-      if (resp.ok) { var t = await resp.text(); if (t && t.length > 1200) return t; }
-    } catch (e) { /* try the next source */ }
+    var t = await fetchBookText(urls[i]);
+    if (t) return t;
   }
   throw new Error("fetch");
 }
 async function loadKidsBook(def, btn) {
   var old = btn ? btn.textContent : "";
+  /* Downloaded before? openOwnBook saved the words on this device, so
+     the whole book is already in memory: open it and start reading
+     right here, synchronously inside this tap \u2014 no download standing
+     in front of speak() to kill the iPhone gesture. */
+  var cached = null;
+  try { cached = localStorage.getItem("aloud.own." + def.id); } catch (e) {}
+  if (cached && cached.length > 1200) {
+    openOwnBook(textToBook(def.title, def.author, cached, def.id), cached);
+    refreshResumeLabels();
+    playReading();
+    return;
+  }
   if (btn) { btn.textContent = "Loading the whole book…"; btn.style.pointerEvents = "none"; }
   setKidsStatus("Fetching " + def.title + " from Project Gutenberg — the full book, free and legal…");
   try {
     var text = await fetchKidsText(def);
     var book = textToBook(def.title, def.author, text, def.id);
-    setKidsStatus(def.title + " is open in the reader — choose a voice, set your speed, and press play.");
+    setKidsStatus(def.title + " is open in the reader — it should start reading on its own; if it doesn't, tap 🔊 Read to me in the reader.");
     openOwnBook(book, text);
     refreshResumeLabels();
+    /* The download finished in the wake of his tap: try to start
+       reading right away, chunks already prepared by buildModel.
+       If the phone has let go of the tap by now, this fails quietly
+       (autoStartFailed) and the big 🔊 Read to me button is one tap
+       away — never a scary message before he has even pressed play. */
+    playReading(true);
   } catch (e) {
     setKidsStatus("That book wouldn't download just now — check your connection and tap Read to me again. The Kids Shelf above works right away.");
   }
@@ -2002,9 +2200,18 @@ async function loadKidsBook(def, btn) {
 var LIB_BAND_LABEL = { 1: "About ages 4\u20137 \u00b7 read-to-me", 2: "About ages 6\u20139", 3: "About ages 8\u201312 \u00b7 up to 6th grade" };
 var LIB_BAND_EMOJI = { 1: "\ud83d\udc23", 2: "\ud83e\udd8a", 3: "\ud83e\udd89" };
 var libData = null, libLoading = false, libBand = 0, libQuery = "", libShown = 0;
+/* Search normalizer, applied to BOTH the typed query and the index:
+   iPhone keyboards type curly apostrophes where the catalog has
+   straight ones, and titles carry accents a phone typist won't \u2014
+   either mismatch used to make a real book unfindable. */
+function libNorm(s) {
+  s = String(s == null ? "" : s).toLowerCase();
+  try { s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); } catch (e) {}
+  return s.replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u201c\u201d]/g, '"');
+}
 var LIB_PAGE = 24;
 function libRank(row, q) {
-  var t = row._t || row[1].toLowerCase();
+  var t = row._t || libNorm(row[1]);
   var toks = q.split(/\s+/), any = false, all = true;
   for (var i = 0; i < toks.length; i++) {
     if (t.indexOf(toks[i]) !== -1) any = true; else all = false;
@@ -2013,12 +2220,12 @@ function libRank(row, q) {
 }
 function libFiltered() {
   if (!libData) return [];
-  var q = libQuery.trim().toLowerCase();
+  var q = libNorm(libQuery.trim());
   var toks = q ? q.split(/\s+/) : [];
   var rows = libData.filter(function (row) {
     if (libBand && row[3] !== libBand) return false;
     if (!toks.length) return true;
-    var s = row._s || (row[1] + " " + row[2]).toLowerCase();
+    var s = row._s || libNorm(row[1] + " " + row[2]);
     for (var i = 0; i < toks.length; i++) if (s.indexOf(toks[i]) === -1) return false;
     return true;
   });
@@ -2036,7 +2243,7 @@ function makeLibCard(row) {
     '<div class="b-note">A free public-domain classic \u2014 the full book, from Project Gutenberg.</div>' +
     '<div class="b-resume" data-resume-for="' + esc(def.id) + '" hidden></div>';
   var btn = document.createElement("a");
-  btn.className = "btn"; btn.href = "#reader"; btn.textContent = "\ud83e\uddd2 Read to me";
+  btn.className = "btn readto-btn"; btn.href = "#reader"; btn.textContent = "\ud83e\uddd2 Read to me";
   btn.addEventListener("click", function (ev) { ev.preventDefault(); loadKidsBook(def, btn); });
   card.appendChild(btn);
   return card;
@@ -2047,7 +2254,7 @@ function renderLib() {
   var rows = libFiltered();
   var resEl = $("libResult");
   if (resEl) {
-    resEl.textContent = libQuery.trim() && rows.length ? rows.length.toLocaleString("en-US") + (rows.length === 1 ? " book matches \u201C" : " books match \u201C") + libQuery.trim() + "\u201D \u2014 tap Read to me on any of them." : "";
+    resEl.textContent = !libQuery.trim() ? "" : (rows.length ? rows.length.toLocaleString("en-US") + (rows.length === 1 ? " book matches \u201C" : " books match \u201C") + libQuery.trim() + "\u201D \u2014 tap Read to me on any of them." : "No books match \u201C" + libQuery.trim() + "\u201D \u2014 try fewer words, just part of the title, or the author's last name.");
   }
   shelf.innerHTML = "";
   var n = Math.min(libShown, rows.length);
@@ -2059,14 +2266,17 @@ function renderLib() {
 function loadLibCatalog() {
   if (libData || libLoading) return;
   libLoading = true;
+  $("libCount").textContent = "Opening the library — fetching the 9,314-book list…";
   fetch("kids-catalog.json").then(function (r) { return r.json(); }).then(function (data) {
     libData = data; libLoading = false; libShown = LIB_PAGE;
-    libData.forEach(function (row) { row._s = (row[1] + " " + row[2]).toLowerCase(); row._t = row[1].toLowerCase(); });
+    var rbOk = $("libRetry"); if (rbOk) rbOk.hidden = true;
+    libData.forEach(function (row) { row._s = libNorm(row[1] + " " + row[2]); row._t = libNorm(row[1]); });
     $("libCount").textContent = data.length.toLocaleString("en-US") + " free books in the Big Library \u2014 every one a public-domain classic from Project Gutenberg, and every one read aloud.";
     renderLib();
   }).catch(function () {
     libLoading = false;
-    $("libCount").textContent = "The Big Library couldn\u2019t load just now \u2014 the Kids Shelf above works right away.";
+    $("libCount").textContent = "The Big Library couldn't load just now — check your connection, then tap the button below to try again. The Kids Shelf above works right away.";
+    var rb = $("libRetry"); if (rb) rb.hidden = false;
   });
 }
 (function initLib() {
@@ -2081,7 +2291,9 @@ function loadLibCatalog() {
     });
   });
   var search = $("libSearch");
-  if (search) { var libDeb = null; search.addEventListener("input", function () { var val = search.value; clearTimeout(libDeb); libDeb = setTimeout(function () { libQuery = val; libShown = LIB_PAGE; loadLibCatalog(); renderLib(); }, 130); }); }
+  if (search) { var libDeb = null; search.addEventListener("input", function () { var val = search.value; clearTimeout(libDeb); libDeb = setTimeout(function () { libQuery = val; libShown = LIB_PAGE; loadLibCatalog(); if (!libData) { var r = $("libResult"); if (r) r.textContent = "Loading the library — your search runs the moment it's ready…"; } renderLib(); }, 130); }); }
+  var retryBtn = $("libRetry");
+  if (retryBtn) retryBtn.addEventListener("click", function () { retryBtn.hidden = true; loadLibCatalog(); });
   var more = $("libMore");
   if (more) more.addEventListener("click", function () { libShown += LIB_PAGE; renderLib(); });
   document.querySelectorAll("[data-band-link]").forEach(function (a) {
@@ -2100,6 +2312,10 @@ function loadLibCatalog() {
     }, { rootMargin: "600px" });
     io.observe(libEl);
   } else { loadLibCatalog(); }
+  /* v4: also load eagerly shortly after the page opens — the catalog
+     must simply BE there when he searches, not depend on a scroll
+     trigger his browser may never fire. */
+  setTimeout(function () { loadLibCatalog(); }, 1200);
 })();
 
 /* ================= Book picker (drop-down) + hero cover strip =================
@@ -2235,7 +2451,7 @@ function libDefFromRow(row) {
     else { tone(659.25,0,.18,"sine",.07); tone(880,.1,.28,"sine",.06); }
   }
   window.AppSfx={ tick:tick, success:flavorSound, flavor:flavorSound };
-  document.addEventListener("pointerdown",function(e){ var t=e.target; if(!t||!t.closest)return; if(t.closest("#appsfx-toggle"))return; var demo=t.closest("#demo,.demo,[class*=demo],[id*=demo]"); var hit=t.closest("button,a,input,select,textarea,[role=button]"); if(!hit)return; if(demo){ flavorSound(); } else { tick(); } },{capture:true,passive:true});
+  document.addEventListener("pointerdown",function(e){ var t=e.target; if(!t||!t.closest)return; if(t.closest("#appsfx-toggle"))return; if(t.closest(".controls,.readto-btn"))return; var demo=t.closest("#demo,.demo,[class*=demo],[id*=demo]"); var hit=t.closest("button,a,input,select,textarea,[role=button]"); if(!hit)return; if(demo){ flavorSound(); } else { tick(); } },{capture:true,passive:true});
   document.addEventListener("submit",function(){ flavorSound(); },true);
   var btn=document.createElement("button"); btn.id="appsfx-toggle"; btn.type="button"; btn.setAttribute("aria-label","Toggle page sounds"); btn.title="Page sounds on/off"; btn.textContent=muted?"\uD83D\uDD07":"\uD83D\uDD0A";
   btn.addEventListener("click",function(){ muted=!muted; try{localStorage.setItem("appsfx.muted",muted?"1":"0");}catch(e){} btn.textContent=muted?"\uD83D\uDD07":"\uD83D\uDD0A"; if(!muted){ tick(); } });
