@@ -1400,5 +1400,101 @@ window.__tcMood={moods:MOODS,order:ORDER.slice(),list:readMoods,picked:function(
   });
 })();
 </script>
+
+<style id="tc-tilt-style">
+/* tc-tilt-2026-12-04: Tilt-Alive Capture Photo (Innovation 4, web tilt-effect form) */
+.tc-tilt{position:relative;overflow:hidden;aspect-ratio:16/8;background:#F3E7D3}
+.book-shot .tc-tilt img.tc-tl{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;aspect-ratio:auto;display:block;will-change:transform}
+.tc-tilt .tc-tl-bg{transform:scale(1.13)}
+.tc-tilt .tc-tl-fg{transform:scale(1.38)}
+.tc-tilt-note{display:block;margin-top:6px;font-size:.85rem;color:var(--ink-soft)}
+@media (prefers-reduced-motion:reduce){.tc-tilt .tc-tl{will-change:auto}}
+</style>
+<script id="tc-tilt-script">
+(function(){
+"use strict";
+/* Tilt-Alive Capture Photo: the chapter-spread photo in the book read-back
+   view leans in two layers (foreground = scaled-up centre crop, shifts more).
+   Honest copy: a flat-photo tilt effect, never native 3D.
+   Off when: prefers-reduced-motion, or the More options tilt toggle.
+   Tiny Chapters has no separate in-app motion setting; the OS setting + toggle govern.
+   New storage key only: tinychapters.tilt.v1 = {off:true}. */
+var KEY="tinychapters.tilt.v1";
+function loadOff(){try{var v=JSON.parse(localStorage.getItem(KEY)||"null");return !!(v&&v.off);}catch(e){return false;}}
+function saveOff(off){try{localStorage.setItem(KEY,JSON.stringify({off:!!off}));}catch(e){}}
+function osReduced(){try{return !!(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches);}catch(e){return false;}}
+var fig=document.querySelector("figure.book-shot.wide");
+var img=fig?fig.querySelector("img"):null;
+if(!fig||!img) return;
+/* --- build the two layers --- */
+var wrap=document.createElement("div"); wrap.className="tc-tilt"; wrap.id="tcTilt";
+wrap.setAttribute("role","img"); wrap.setAttribute("aria-label",img.alt||"A chapter photo with a gentle tilt effect");
+img.parentNode.insertBefore(wrap,img);
+wrap.appendChild(img); img.classList.add("tc-tl","tc-tl-bg");
+var fg=img.cloneNode(false); fg.removeAttribute("id"); fg.className="tc-tl tc-tl-fg"; fg.alt=""; fg.setAttribute("aria-hidden","true");
+wrap.appendChild(fg);
+var cap=fig.querySelector("figcaption");
+if(cap){ var note=document.createElement("span"); note.className="tc-tilt-note"; note.id="tcTiltNote";
+  note.textContent="✨ Tilt effect — move your phone or your cursor and the chapter photo leans in layers, like stepping back into the moment. A flat-photo tilt effect, not 3D.";
+  cap.appendChild(note); }
+/* --- toggle, inside the existing More options panel --- */
+var off=loadOff(), btn=null;
+var panel=document.getElementById("tcMorePanel");
+if(panel){
+  var box=document.createElement("section"); box.className="sec-narrow";
+  box.innerHTML='<div style="background:rgba(127,127,127,.07);border:1.5px solid rgba(127,127,127,.28);border-radius:18px;padding:22px;">'
+    +'<h3 style="margin:0 0 6px;font-size:1.25rem;">✨ Tilt effect on the chapter photo</h3>'
+    +'<p style="margin:0 0 14px;opacity:.75;line-height:1.5;">The photo in the book spread above leans in two layers as your phone or cursor moves — a flat-photo tilt effect, not 3D. It always stays off when your device asks for reduced motion.</p>'
+    +'<button type="button" id="tcTiltToggle" style="border:1.5px solid rgba(127,127,127,.4);background:transparent;color:inherit;border-radius:999px;padding:9px 16px;font:inherit;font-weight:700;cursor:pointer;min-height:44px;"></button>'
+    +'</div>';
+  panel.appendChild(box);
+  btn=document.getElementById("tcTiltToggle");
+}
+function paintBtn(){ if(btn) btn.textContent=off?"Turn the tilt effect on":"Turn the tilt effect off"; }
+paintBtn();
+/* --- tilt engine --- */
+var tx=0,ty=0,cx=0,cy=0,raf=0,orientOn=false;
+function enabled(){ return !off && !osReduced(); }
+function apply(){
+  cx+=(tx-cx)*0.08; cy+=(ty-cy)*0.08;
+  img.style.transform="scale(1.13) translate("+(cx*-5).toFixed(2)+"px,"+(cy*-4).toFixed(2)+"px)";
+  fg.style.transform="scale(1.38) translate("+(cx*8).toFixed(2)+"px,"+(cy*6).toFixed(2)+"px)";
+  if(Math.abs(tx-cx)>0.001||Math.abs(ty-cy)>0.001){ raf=requestAnimationFrame(apply); } else { raf=0; }
+}
+function kick(){ if(!raf&&enabled()) raf=requestAnimationFrame(apply); }
+function reset(){ img.style.transform=""; fg.style.transform=""; tx=0; ty=0; cx=0; cy=0; if(raf){cancelAnimationFrame(raf); raf=0;} }
+wrap.addEventListener("pointermove",function(e){
+  if(!enabled())return;
+  var r=wrap.getBoundingClientRect();
+  tx=Math.max(-1,Math.min(1,((e.clientX-r.left)/r.width)*2-1));
+  ty=Math.max(-1,Math.min(1,((e.clientY-r.top)/r.height)*2-1));
+  kick();
+});
+wrap.addEventListener("pointerleave",function(){ tx=0; ty=0; kick(); });
+function onOrient(e){
+  if(!enabled())return;
+  if(e.gamma==null||e.beta==null)return;
+  tx=Math.max(-1,Math.min(1,e.gamma/28));
+  ty=Math.max(-1,Math.min(1,(e.beta-45)/28));
+  kick();
+}
+function armOrient(){
+  if(orientOn)return; orientOn=true;
+  window.addEventListener("deviceorientation",onOrient,{passive:true});
+}
+if(window.DeviceOrientationEvent){
+  if(typeof DeviceOrientationEvent.requestPermission==="function"){
+    wrap.addEventListener("pointerdown",function(){
+      DeviceOrientationEvent.requestPermission().then(function(res){ if(res==="granted")armOrient(); }).catch(function(){});
+    },{once:true});
+  } else { armOrient(); }
+}
+if(btn) btn.addEventListener("click",function(){ off=!off; saveOff(off); paintBtn(); if(!enabled())reset(); });
+try{ var mq=matchMedia("(prefers-reduced-motion: reduce)"); if(mq&&mq.addEventListener) mq.addEventListener("change",function(){ if(!enabled())reset(); }); }catch(e){}
+wrap.setAttribute("data-tc-tilt",enabled()?"on":"off");
+window.__tcTilt={key:KEY,enabled:enabled,set:function(on){off=!on;saveOff(off);paintBtn();if(!enabled())reset();}};
+})();
+</script>
+
 </body>
 </html>

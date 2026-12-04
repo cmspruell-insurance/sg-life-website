@@ -1389,5 +1389,95 @@ window.__wb={product:"duedate",features:{ring:{refresh:refresh,progress:progress
 })();
 </script>
 <script id="declutter-2026-12-js">(function(){var d=document.getElementById("dkMoreOptions");if(!d)return;var tr=document.getElementById("typeRow");function open(){if(tr&&tr.classList.contains("show")){d.open=true;}}if(tr&&window.MutationObserver){new MutationObserver(open).observe(tr,{attributes:true,attributeFilter:["class"]});}var mb=document.getElementById("micBtn");if(mb){mb.addEventListener("click",function(){setTimeout(open,50);});}})();</script>
+
+<style id="dd-shapefit-style">
+/* dd-shapefit-2026-12-04: Shape-Fit Your Day + Panic-Free Overload Line (Innovation 2, DREDGE shape-fit form) */
+.dd-fit{margin-top:16px;border-top:1.5px dashed #EFE3D2;padding-top:14px}
+.dd-fit h4{color:#0B4F4A;margin:0 0 6px}
+.dd-fit-track{position:relative;display:flex;gap:4px;height:52px;border-radius:12px;background:linear-gradient(90deg,#FDF3D7,#FFFDF8,#DDEEEA);border:1px solid #EFE3D2;padding:4px;overflow:hidden}
+.dd-fit-block{display:flex;align-items:center;justify-content:center;text-align:center;font-size:.72rem;font-weight:800;line-height:1.15;color:#20312C;border:1.5px solid rgba(11,79,74,.35);padding:2px 4px;overflow:hidden;min-width:0}
+.dd-fit-gold{background:#F2C063;border-radius:10px}
+.dd-fit-sage{background:#B9CFB4;border-radius:999px}
+.dd-fit-slate{background:#C3CCD4;border-radius:6px}
+.dd-fit-free{display:flex;align-items:center;justify-content:center;font-size:.72rem;font-weight:700;color:#40605C;border:1.5px dashed rgba(127,181,172,.7);border-radius:10px;min-width:0;overflow:hidden;white-space:nowrap}
+.dd-fit-over-row{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+.dd-fit-over-label{font-size:.82rem;font-weight:800;color:#40605C;margin:10px 0 0}
+.dd-fit-over-row .dd-fit-block{height:40px;flex:0 1 auto;padding:2px 10px}
+.dd-fit-line{margin:10px 0 0;font-size:.95rem;line-height:1.5;color:#0B4F4A;background:#EFF7F3;border:1px solid #CFE3D8;border-radius:12px;padding:10px 12px}
+.dd-fit-line:empty{display:none}
+</style>
+<script id="dd-shapefit-script">
+(function(){
+"use strict";
+/* Shape-Fit Your Day: on the morning brief, today's deadlines render as
+   blocks sized by a rough, honestly-labelled estimate (watchlist items
+   carry no real durations): must-act ~2 hrs, soon ~1 hr, parked ~30 min.
+   Day window 8am-6pm = 10 hrs, matching the Morning Ribbon's own spread.
+   Blocks that pass 6pm honestly don't fit and drop to a second row.
+   Panic-Free Overload Line: when something doesn't fit, one calm line
+   names the lightest deadline to move. Never red, never an alarm.
+   Read-only on the existing stores (duedate.demo.watchlist.v1,
+   duedate.bv.v1 kept list). No new storage keys. */
+var DAY_HOURS=10;
+var DUR={gold:2,sage:1,slate:0.5,missed:2};
+var DUR_LABEL={gold:"about 2 hrs",sage:"about 1 hr",slate:"about 30 min",missed:"about 2 hrs"};
+var LEGAL=/tax|licen[cs]e|passport|insurance|court|legal|rent|mortgage|registration|visa/i;
+function items(){try{var r=localStorage.getItem('duedate.demo.watchlist.v1');if(r){var a=JSON.parse(r);if(Array.isArray(a))return a;}}catch(e){}return[];}
+function keptList(){try{var r=localStorage.getItem('duedate.bv.v1');if(r){var o=JSON.parse(r);if(o&&Array.isArray(o.kept))return o.kept;}}catch(e){}return[];}
+function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;');}
+function weight(it){var now=new Date();now.setHours(0,0,0,0);var d=it.dateISO?new Date(it.dateISO):null;var days=d?Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate())-now)/864e5):999;var legal=LEGAL.test(it.item||'');if(d&&days<0&&legal)return'missed';if(days<=7||(legal&&days<=90))return'gold';if(days<=30)return'sage';return'slate';}
+function briefItems(data){
+  var t=new Date();
+  var src=data.filter(function(it){if(!it.dateISO)return false;var d=new Date(it.dateISO);return d.getFullYear()===t.getFullYear()&&d.getMonth()===t.getMonth()&&d.getDate()===t.getDate();});
+  if(!src.length)src=data.slice(0,3);
+  var kept=keptList();
+  return src.filter(function(it){return kept.indexOf(it.item)<0;});
+}
+var wrapEl=document.getElementById('bvWrap');
+if(!wrapEl)return;
+var host=document.createElement('div'); host.className='dd-fit'; host.id='ddShapeFit';
+host.innerHTML='<h4>Shape-Fit Your Day — 8am to 6pm</h4>'
+  +'<p class="bv-sub">Today&rsquo;s deadlines as blocks that have to fit the day. Sizes are rough estimates by priority — must-act &asymp; 2 hrs, soon &asymp; 1 hr, parked &asymp; 30 min — because DateKeeper doesn&rsquo;t know real durations. A shape check, not a schedule.</p>'
+  +'<div class="dd-fit-track" id="ddFitTrack"></div>'
+  +'<div id="ddFitOver"></div>'
+  +'<p class="dd-fit-line" id="ddFitLine" role="status"></p>';
+var rows=document.getElementById('bvRows');
+if(rows&&rows.parentNode===wrapEl){ wrapEl.insertBefore(host,rows.nextSibling); } else { wrapEl.appendChild(host); }
+var track=document.getElementById('ddFitTrack'), overBox=document.getElementById('ddFitOver'), line=document.getElementById('ddFitLine');
+function blockHTML(it,w){
+  return '<div class="dd-fit-block dd-fit-'+(w==='missed'?'gold':w)+'" style="flex:0 0 '+(DUR[w]/DAY_HOURS*100)+'%" title="'+esc(it.item)+' — '+DUR_LABEL[w]+' (rough estimate)">'+esc(it.item)+'<br>'+DUR_LABEL[w].replace('about ','~')+'</div>';
+}
+function render(){
+  var data=briefItems(items());
+  track.innerHTML=''; overBox.innerHTML=''; line.textContent='';
+  if(!data.length){
+    track.innerHTML='<div class="dd-fit-free" style="flex:1">Nothing on today&rsquo;s brief yet — the whole day is open.</div>';
+    line.textContent='Add a date above and its shape will show up here, sized and fitted into the day.';
+    return 0;
+  }
+  var sorted=data.slice().sort(function(a,b){return String(a.dateISO||'').localeCompare(String(b.dateISO||''));});
+  var used=0, fit=[], over=[];
+  sorted.forEach(function(it){ var w=weight(it); var rec={it:it,w:w,dur:DUR[w]}; if(used+rec.dur<=DAY_HOURS){fit.push(rec); used+=rec.dur;} else {over.push(rec);} });
+  fit.forEach(function(r){ track.insertAdjacentHTML('beforeend',blockHTML(r.it,r.w)); });
+  var free=DAY_HOURS-used;
+  if(free>0){ var f=document.createElement('div'); f.className='dd-fit-free'; f.style.flex='0 0 '+(free/DAY_HOURS*100)+'%'; f.textContent=free>=1?('~'+(Math.round(free*2)/2)+' hrs open'):''; track.appendChild(f); }
+  if(over.length){
+    var html='<p class="dd-fit-over-label">Doesn&rsquo;t fit today:</p><div class="dd-fit-over-row">';
+    over.forEach(function(r){ html+='<div class="dd-fit-block dd-fit-'+(r.w==='missed'?'gold':r.w)+'" title="'+esc(r.it.item)+' — '+DUR_LABEL[r.w]+' (rough estimate)">'+esc(r.it.item)+' · '+DUR_LABEL[r.w].replace('about ','~')+'</div>'; });
+    overBox.innerHTML=html+'</div>';
+    var lightest=over.slice().sort(function(a,b){return a.dur-b.dur;})[0];
+    line.textContent='No panic — plenty still fits. If you move one thing, make it '+lightest.it.item+': at '+DUR_LABEL[lightest.w]+' it is the lightest block here, and tomorrow has room for it.';
+  } else {
+    line.textContent='Everything fits today — with about '+(Math.round(free*2)/2)+' hrs of breathing room to spare.';
+  }
+  return fit.length;
+}
+render();
+var ul=document.getElementById('watchUl');
+if(ul&&window.MutationObserver){ new MutationObserver(function(){render();}).observe(ul,{childList:true}); }
+window.__ddShapeFit={render:render,dayHours:DAY_HOURS,durations:DUR};
+})();
+</script>
+
 </body>
 </html>
