@@ -151,6 +151,15 @@
   #fireflies{position:fixed;inset:0;pointer-events:none;z-index:1;overflow:hidden;}
   .firefly{position:absolute;width:5px;height:5px;border-radius:50%;background:#ffe98a;box-shadow:0 0 8px 3px rgba(255,233,138,.55);animation:drift 9s ease-in-out infinite alternate;opacity:.85;}
   @keyframes drift{from{transform:translate(0,0);}to{transform:translate(46px,-64px);}}
+  @media (prefers-reduced-motion: reduce){ .firefly{ animation:none; } }
+  /* Seed Tray (2026-12-04) */
+  #seedTrayGrid{display:grid;grid-template-columns:repeat(5,46px);gap:6px;margin:10px 0;}
+  .tray-cell{width:46px;height:46px;border-radius:10px;border:2px dashed var(--cell);background:var(--bg);font-size:20px;cursor:pointer;font-family:inherit;color:var(--ink);padding:0;}
+  .tray-cell.filled{border-style:solid;border-color:var(--accent);}
+  .seed-shape{display:inline-flex;flex-direction:column;gap:2px;margin:4px;padding:8px;border-radius:10px;border:2px solid var(--cell);background:var(--bg);cursor:pointer;font-family:inherit;color:var(--ink);}
+  .seed-shape.sel{border-color:var(--accent);}
+  .seed-shape .srow{display:flex;gap:2px;}
+  .seed-shape .scell{width:16px;height:16px;border-radius:4px;font-size:12px;line-height:16px;text-align:center;}
   @media (max-width:380px){ .hud .stat{padding:6px 9px;font-size:13px;} .logo{font-size:26px;} .controls .btn{padding:11px 13px;} }
   @media (min-width:560px){.workshop-grid{display:grid;grid-template-columns:1fr 1fr;}}
   footer{text-align:center;padding:30px 16px 40px;font-size:14px;color:var(--muted);}
@@ -508,6 +517,7 @@ body{min-height:100dvh}
 <div id="gardenStrip" aria-label="Your garden">
     <div class="g-title"><span>🌿 Your garden</span><b id="gardenMeta">0 flowers planted</b></div>
     <div id="gardenFlowers"></div>
+    <div id="eveningLine" hidden style="font-size:14px;margin-top:4px;"></div>
   </div>
 
   <div id="board" aria-label="Game board"></div>
@@ -528,6 +538,7 @@ body{min-height:100dvh}
     <button type="button" class="btn" id="bombBtn">💣 Bloom Bomb (0)</button>
     <button type="button" class="btn" id="newBtn">↻ New Round</button>
     <button type="button" class="btn" id="shopBtn">⬆ Garden Shop</button>
+    <button type="button" class="btn" id="seedTrayBtn">🌱 Seed Tray</button>
     <button type="button" class="btn" id="dailyBtn">🗓️ Daily</button>
     <button type="button" class="btn" id="shareBtn">📤 Share</button>
     <button type="button" class="btn" id="boostBtn">⚡ Boosts</button>
@@ -555,6 +566,17 @@ body{min-height:100dvh}
     <p>💾 Your items and progress save automatically.</p>
     <div id="shopItems"></div>
     <button type="button" class="btn" id="shopClose" style="margin-top:12px;">Close shop</button>
+  </div>
+
+  <div class="panel" id="seedTrayPanel" hidden>
+    <h3>🌱 Seed Tray — plan, then plant</h3>
+    <p>New seeds arrive in little shapes. Tap a seed shape, then tap the tray to set it down — tap a placed shape to pick it back up. When your tray looks right, plant it: every seed cell grows a real flower in your garden above. <b>Nothing expires and nothing is ever lost</b> — seeds you don't plant simply wait here for you.</p>
+    <div id="seedTrayGrid" role="group" aria-label="Seed tray"></div>
+    <p style="margin:8px 0 2px;"><b>Seeds waiting:</b></p>
+    <div id="seedTrayHeld"></div>
+    <p id="seedTrayStatus" aria-live="polite"></p>
+    <button type="button" class="btn primary" id="seedTrayPlant">🌼 Plant the tray</button>
+    <button type="button" class="btn" id="seedTrayClose" style="margin-left:6px;">Close</button>
   </div>
 
   <div class="panel" id="sharePanel" hidden>
@@ -628,6 +650,7 @@ body{min-height:100dvh}
     <div class="start-logo">🌸 Gem<span>Garden</span></div>
     <p><b>Free to play</b> — no timers, no failing.</p>
     <p id="gardenTodayLine">🌸 <b>Your garden today:</b> a gentle moment is waiting.</p>
+    <p id="gardenEveningLine" hidden></p>
     <button type="button" id="startBtn">Start playing</button>
   </div>
 </div>
@@ -1944,7 +1967,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       '<br><b>Garden:</b> ' + save.garden.length + ' flowers (' + save.golden + ' golden) · <b>Daily streak:</b> ' + save.daily.streak + (save.daily.streak === 1 ? ' day' : ' days');
   }
   function hidePanels(except){
-    ['helpPanel','shopPanel','sharePanel','profilePanel','soundPanel','boostPanel','boostSoonPanel'].forEach(function(id){
+    ['helpPanel','shopPanel','seedTrayPanel','sharePanel','profilePanel','soundPanel','boostPanel','boostSoonPanel'].forEach(function(id){
       if (id === except) return;
       var el = document.getElementById(id);
       if (el) el.hidden = true;
@@ -2966,6 +2989,204 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   }
   applyDusk();
   setInterval(applyDusk, 60000);
+
+  /* ---- Dusk Garden Evening Visit (2026-12-04, Item 8) ----
+     One gentle evening goal, shown only at local dusk: plant one flower
+     while the fireflies are out. No fail state, no timer, no streak —
+     missing it costs nothing (cozy contract). Own storage key. */
+  var EVENING_KEY = 'gardenstones.evening.v1';
+  var EVENING_GOALS = [
+    'plant one flower under the fireflies.',
+    'grow one new bloom while the light is low.',
+    'plant a single flower, then just enjoy the glow.'
+  ];
+  function gsStoreGet(k){ try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch(e){ return null; } }
+  function gsStoreSet(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+  function eveningRec(){
+    var rec = gsStoreGet(EVENING_KEY);
+    var today = dateKeyLocal(new Date());
+    if (!rec || rec.date !== today || typeof rec.base !== 'number')
+      rec = { date: today, base: save.garden.length, done: false };
+    return rec;
+  }
+  function renderEvening(){
+    var dusk = isDuskHour(new Date().getHours());
+    var text = '';
+    if (dusk){
+      var rec = eveningRec();
+      var seed = seedFromString(THEME.saveKey + ':evening:' + rec.date);
+      text = rec.done
+        ? '🌙 <b>Evening visit:</b> done — you planted a flower in the dusk glow. The fireflies thank you.'
+        : '🌙 <b>Evening visit:</b> ' + EVENING_GOALS[seed % EVENING_GOALS.length] + ' No rush, no fail — just a quiet moment.';
+    }
+    ['gardenEveningLine', 'eveningLine'].forEach(function(id){
+      var el = document.getElementById(id);
+      if (!el) return;
+      el.hidden = !dusk;
+      if (dusk) el.innerHTML = text;
+    });
+  }
+  function checkEvening(){
+    if (!isDuskHour(new Date().getHours())){ renderEvening(); return; }
+    var rec = eveningRec();
+    if (!rec.done && save.garden.length > rec.base){
+      rec.done = true;
+      say('🌙 Evening visit complete — a new bloom glows in the dusk. Nothing was ever at stake, and that is the point.');
+    }
+    gsStoreSet(EVENING_KEY, rec);
+    renderEvening();
+  }
+  renderEvening();
+  setInterval(checkEvening, 20000);
+
+  /* ---- Shape-Fit Seed Tray (2026-12-04, Item 8 bonus) ----
+     Seeds arrive in shapes; fit them into the 3x5 tray, then plant the
+     tray — every seed cell grows a real flower via plantFlowers, exactly
+     like a match-planted one. Unplanted seeds wait forever: nothing
+     expires, nothing is lost. Own storage key; prices and the Petal
+     economy are untouched. */
+  var TRAY_KEY = 'gardenstones.seedtray.v1';
+  var TRAY_ROWS = 3, TRAY_COLS = 5;
+  var SEED_SHAPES = {
+    dot:  { name: 'Single Seed', cells: [[0,0]] },
+    duoH: { name: 'Pair, lying down', cells: [[0,0],[0,1]] },
+    duoV: { name: 'Pair, standing up', cells: [[0,0],[1,0]] },
+    trio: { name: 'Trio Row', cells: [[0,0],[0,1],[0,2]] },
+    ell:  { name: 'Corner Trio', cells: [[0,0],[1,0],[1,1]] },
+    box:  { name: 'Clover Square', cells: [[0,0],[0,1],[1,0],[1,1]] },
+    tee:  { name: 'Little Tee', cells: [[0,0],[0,1],[0,2],[1,1]] }
+  };
+  var SEED_SHAPE_IDS = Object.keys(SEED_SHAPES);
+  var trayState = null, traySel = -1;
+  function trayNewSeed(seq){
+    var rng = mulberry32(seedFromString(THEME.saveKey + ':trayseed:' + seq) >>> 0);
+    return { shape: SEED_SHAPE_IDS[Math.floor(rng() * SEED_SHAPE_IDS.length)],
+             flower: Math.floor(rng() * FLOWER_EMOJI.length) };
+  }
+  function trayTopUp(){
+    while (trayState.held.length + trayState.placed.length < 3){
+      trayState.held.push(trayNewSeed(trayState.seq));
+      trayState.seq++;
+    }
+  }
+  function trayLoad(){
+    trayState = gsStoreGet(TRAY_KEY);
+    if (!trayState || !Array.isArray(trayState.held) || !Array.isArray(trayState.placed) || typeof trayState.seq !== 'number')
+      trayState = { held: [], placed: [], seq: 0 };
+    trayTopUp();
+    traySave();
+  }
+  function traySave(){ gsStoreSet(TRAY_KEY, trayState); }
+  function trayGrid(){
+    var g = [], r, c;
+    for (r = 0; r < TRAY_ROWS; r++){ g.push([]); for (c = 0; c < TRAY_COLS; c++) g[r].push(-1); }
+    trayState.placed.forEach(function(p, pi){
+      SEED_SHAPES[p.shape].cells.forEach(function(cell){ g[p.r + cell[0]][p.c + cell[1]] = pi; });
+    });
+    return g;
+  }
+  function trayCanPlace(shapeId, r, c, grid){
+    var cells = SEED_SHAPES[shapeId].cells;
+    for (var i = 0; i < cells.length; i++){
+      var rr = r + cells[i][0], cc = c + cells[i][1];
+      if (rr < 0 || rr >= TRAY_ROWS || cc < 0 || cc >= TRAY_COLS || grid[rr][cc] !== -1) return false;
+    }
+    return true;
+  }
+  function renderTray(){
+    var grid = trayGrid();
+    var gEl = document.getElementById('seedTrayGrid');
+    gEl.innerHTML = '';
+    for (var r = 0; r < TRAY_ROWS; r++) for (var c = 0; c < TRAY_COLS; c++){
+      (function(r, c){
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'tray-cell';
+        var pi = grid[r][c];
+        if (pi >= 0){
+          b.classList.add('filled');
+          b.textContent = FLOWER_EMOJI[trayState.placed[pi].flower];
+          b.title = SEED_SHAPES[trayState.placed[pi].shape].name + ' — tap to pick it back up';
+        }
+        b.addEventListener('click', function(){ trayCellTap(r, c); });
+        gEl.appendChild(b);
+      })(r, c);
+    }
+    var hEl = document.getElementById('seedTrayHeld');
+    hEl.innerHTML = '';
+    if (!trayState.held.length)
+      hEl.innerHTML = '<span style="color:var(--muted);">All your seeds are in the tray.</span>';
+    trayState.held.forEach(function(seed, i){
+      var d = document.createElement('button');
+      d.type = 'button';
+      d.className = 'seed-shape' + (traySel === i ? ' sel' : '');
+      d.title = SEED_SHAPES[seed.shape].name;
+      var cells = SEED_SHAPES[seed.shape].cells, maxR = 0, maxC = 0;
+      cells.forEach(function(x){ if (x[0] > maxR) maxR = x[0]; if (x[1] > maxC) maxC = x[1]; });
+      var html = '';
+      for (var rr = 0; rr <= maxR; rr++){
+        html += '<span class="srow">';
+        for (var cc = 0; cc <= maxC; cc++){
+          var on = cells.some(function(x){ return x[0] === rr && x[1] === cc; });
+          html += '<span class="scell">' + (on ? FLOWER_EMOJI[seed.flower] : '') + '</span>';
+        }
+        html += '</span>';
+      }
+      d.innerHTML = html;
+      d.addEventListener('click', function(){ traySel = (traySel === i ? -1 : i); renderTray(); });
+      hEl.appendChild(d);
+    });
+    var n = trayState.placed.length;
+    document.getElementById('seedTrayStatus').textContent = n
+      ? n + (n === 1 ? ' shape' : ' shapes') + ' in the tray — plant whenever you are ready.'
+      : 'Tap a seed shape below, then tap the tray to set it down.';
+    document.getElementById('seedTrayPlant').disabled = !n;
+  }
+  function trayCellTap(r, c){
+    var grid = trayGrid();
+    var pi = grid[r][c];
+    if (pi >= 0){
+      var p = trayState.placed.splice(pi, 1)[0];
+      trayState.held.push({ shape: p.shape, flower: p.flower });
+      traySave(); renderTray();
+      return;
+    }
+    if (traySel < 0 || !trayState.held[traySel]){
+      document.getElementById('seedTrayStatus').textContent = 'First tap one of your seed shapes below.';
+      return;
+    }
+    var seed = trayState.held[traySel];
+    if (!trayCanPlace(seed.shape, r, c, grid)){
+      document.getElementById('seedTrayStatus').textContent = 'That shape does not fit there — try another spot. Nothing is lost.';
+      return;
+    }
+    trayState.held.splice(traySel, 1);
+    trayState.placed.push({ shape: seed.shape, flower: seed.flower, r: r, c: c });
+    traySel = -1;
+    traySave(); renderTray();
+  }
+  document.getElementById('seedTrayBtn').addEventListener('click', function(){
+    var p = document.getElementById('seedTrayPanel');
+    var opening = p.hidden;
+    hidePanels('seedTrayPanel');
+    p.hidden = !opening;
+    if (opening) renderTray();
+  });
+  document.getElementById('seedTrayClose').addEventListener('click', function(){
+    document.getElementById('seedTrayPanel').hidden = true;
+  });
+  document.getElementById('seedTrayPlant').addEventListener('click', function(){
+    if (!trayState.placed.length) return;
+    var types = [];
+    trayState.placed.forEach(function(p){
+      SEED_SHAPES[p.shape].cells.forEach(function(){ types.push(p.flower); });
+    });
+    trayState.placed = [];
+    trayTopUp();
+    traySave(); renderTray();
+    plantFlowers(types, false);
+    say('🌱 Tray planted — ' + types.length + ' new flowers are growing in your garden. Fresh seeds are waiting in the tray.');
+  });
+  trayLoad();
 
   /* ---- a butterfly visits the garden now and then ---- */
   function butterflyVisit(){

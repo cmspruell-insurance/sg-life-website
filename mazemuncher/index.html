@@ -945,8 +945,24 @@ function dailyMazeSpec(dateStr){
   var seed = dailySeedFromString('mazemuncher:daily:' + dateStr);
   var layoutIdx = seed % 3;
   var bonusAt = 40 + (Math.floor(seed / 3) % 5) * 10; /* 40..80 munches */
-  return { key: dateStr, seed: seed, layoutIdx: layoutIdx, bonusAt: bonusAt, fruit: FRUITS[layoutIdx] };
+  return { key: dateStr, seed: seed, layoutIdx: layoutIdx, bonusAt: bonusAt, fruit: FRUITS[layoutIdx], modifier: dailyModifierForSeed(seed) };
 }
+/* ---------- Modifier Maze Card (2026-12-04, research item 27) ----------
+   The Daily Maze draws ONE up-front modifier, seeded by the date so every
+   player gets the same card, named on the briefing card before play:
+     moving = Moving Fruit: today's bonus fruit moves about 55% faster and
+              stays on the maze longer to match.
+     bouncy = Bouncy Wall: a wall that would stop the Muncher dead instead
+              bounces it straight back the way it came.
+   Daily Maze only — normal and Frenzy runs are untouched, and no points,
+   prices or economy change. */
+var DAILY_MODIFIERS = {
+  moving: { id: 'moving', icon: '\uD83C\uDF4E', name: 'Moving Fruit', rule: 'Today\'s bonus fruit moves fast \u2014 it darts around the maze at about 55% more speed (and lingers longer to match).' },
+  bouncy: { id: 'bouncy', icon: '\uD83C\uDFD3', name: 'Bouncy Wall', rule: 'Walls bounce: run into a dead end and the Muncher springs straight back the way it came instead of stopping.' }
+};
+function dailyModifierForSeed(seed){ return (Math.floor(seed / 15) % 2 === 0) ? 'moving' : 'bouncy'; }
+function dailyModifierInfo(dateStr){ var spec = dailyMazeSpec(dateStr); return DAILY_MODIFIERS[spec.modifier] || DAILY_MODIFIERS.moving; }
+function dailyModifierIdNow(){ return gameMode === 'daily' ? dailyMazeSpec(dailyRunKey()).modifier : null; }
 /* ---------- Item #27: Ascending-Combo Fridays (Daily Maze only) ----------
    On Fridays (player's local date) the Daily Maze pays an ascending-combo
    bonus in the game's existing streak terms: streakCount is the chain of
@@ -988,7 +1004,7 @@ function challengeCodeDecode(code){
   if (dt.getFullYear() !== +m[1] || dt.getMonth() !== +m[2] - 1 || dt.getDate() !== +m[3]) return null;
   if (challengeChecksum(dateStr, m[4]) !== m[5]) return null;
   var spec = dailyMazeSpec(dateStr);
-  return { key: dateStr, seed: spec.seed, layoutIdx: spec.layoutIdx, bonusAt: spec.bonusAt, score: m[4] === 'X' ? null : parseInt(m[4], 10) };
+  return { key: dateStr, seed: spec.seed, layoutIdx: spec.layoutIdx, bonusAt: spec.bonusAt, modifier: spec.modifier, score: m[4] === 'X' ? null : parseInt(m[4], 10) };
 }
 function dailyStreakNext(lastKey, streak, todayKey){
   if (lastKey === todayKey) return streak | 0;
@@ -1296,7 +1312,7 @@ function startGame(mode){
   berrySpawned = [false, false, false];
   state = 'playing'; readyTimer = READY_TIME;
   hideOverlay(); refreshHud();
-  say(gameMode === 'frenzy' ? '🔥 FRENZY! Endless maze, rising speed — beat your best of ' + save.frenzyBest + '!' : gameMode === 'daily' ? '☀️ Daily Maze! Grab today\'s bonus ' + dailyMazeSpec(dailyRunKey()).fruit.name + ' or clear the maze to keep your streak.' : 'Go! Munch every dot — watch out for the Gloomies!');
+  say(gameMode === 'frenzy' ? '🔥 FRENZY! Endless maze, rising speed — beat your best of ' + save.frenzyBest + '!' : gameMode === 'daily' ? '☀️ Daily Maze! Modifier: ' + dailyModifierInfo(dailyRunKey()).name + '. Grab today\'s bonus ' + dailyMazeSpec(dailyRunKey()).fruit.name + ' or clear the maze to keep your streak.' : 'Go! Munch every dot — watch out for the Gloomies!');
 }
 function startFrenzy(){ startGame('frenzy'); }
 function nextLevel(){
@@ -1459,7 +1475,15 @@ function advancePlayer(dt){
         p.dir = { x: w.x, y: w.y }; turned = true;
       }
       if (!turned && !walkable(tx + p.dir.x, ty + p.dir.y, false)){
-        if (p.dir.x !== 0) p.x = cx; else p.y = cy; return; /* true dead stop */
+        if (dailyModifierIdNow() === 'bouncy' && (p.dir.x !== 0 || p.dir.y !== 0)){
+          /* Bouncy Wall (Modifier Maze Card): snap to the centre, spring
+             straight back the way the Muncher came, and keep the step. */
+          if (p.dir.x !== 0) p.x = cx; else p.y = cy;
+          p.dir = { x: -p.dir.x, y: -p.dir.y }; p.want = { x: p.dir.x, y: p.dir.y };
+          popup(p.x, p.y - 1, 'BOING!', '#7ee8fa');
+        } else {
+          if (p.dir.x !== 0) p.x = cx; else p.y = cy; return; /* true dead stop */
+        }
       }
       var stepC = Math.min(dist, 1);
       p.x += p.dir.x * stepC; p.y += p.dir.y * stepC; dist -= stepC;
@@ -1615,6 +1639,7 @@ function eatAt(tx, ty){
     if (berry){
       var dspec = dailyMazeSpec(dailyRunKey());
       berry.daily = true;
+      if (dspec.modifier === 'moving') berry.t = BERRY_WANDER_T * 1.6; /* Moving Fruit: faster, so a longer window to catch it */
       berry.prize = { name: 'Daily ' + dspec.fruit.name, icon: '☀️', color: dspec.fruit.color, points: berry.prize ? berry.prize.points : 100, grand: false };
       popup(berry.x, berry.y - 0.6, '☀️ DAILY ' + dspec.fruit.name.toUpperCase() + '!', dspec.fruit.color);
       flashMsg('☀️ Today\'s bonus ' + dspec.fruit.name + ' is on the maze — grab it!');
@@ -1655,6 +1680,9 @@ function berryWanderSpeed(){
      power-up / fright boosts, so the prize pace stays steady) */
   var s = 7.4 + (level - 1) * 0.3 + (gameMode === 'frenzy' ? frenzyRamp * 0.9 : 0);
   if (owned('speedBoots')) s *= 1.08;
+  /* Modifier Maze Card: on a Moving Fruit day the DAILY bonus fruit darts
+     about 55% faster (the normal prize ladder keeps the steady pace). */
+  if (gameMode === 'daily' && berry && berry.daily && dailyModifierIdNow() === 'moving') s *= 1.55;
   return s * 0.55;
 }
 /* BFS distance field TO the exit tunnel mouth over player-walkable
@@ -2795,7 +2823,8 @@ function dailyLineHtml(){
   var spec = dailyMazeSpec(todayStr());
   var done = !!dailyStore.results[spec.key];
   var fri = isFridayDate(new Date()) ? ' Friday bonus: ascending combos pay extra — in today\'s Daily Maze, keep a dot streak climbing and every 10th dot in a row pays a growing bonus (50, then 100, then 150 points…).' : '';
-  return '<p class="week-banner">☀️ ' + (done ? 'Today\'s Daily Maze is done — nice! Streak: ' + dailyStore.streak + (dailyStore.streak === 1 ? ' day' : ' days') + '.' : 'Today\'s Daily Maze is ready — the ' + spec.fruit.name + ' maze, with a bonus ' + spec.fruit.name + ' target at ' + spec.bonusAt + ' munches.') + fri + '</p>';
+  var mod = dailyModifierInfo(spec.key);
+  return '<p class="week-banner">☀️ ' + (done ? 'Today\'s Daily Maze is done — nice! Streak: ' + dailyStore.streak + (dailyStore.streak === 1 ? ' day' : ' days') + '.' : 'Today\'s Daily Maze is ready — the ' + spec.fruit.name + ' maze, with a bonus ' + spec.fruit.name + ' target at ' + spec.bonusAt + ' munches.') + fri + '<br>' + mod.icon + ' <b>Today\'s modifier — ' + mod.name + ':</b> ' + mod.rule + '</p>';
 }
 /* Item #5 UI: Friend Challenge share + code entry (start & game-over cards) */
 function challengeHtml(){
