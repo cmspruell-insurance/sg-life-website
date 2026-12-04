@@ -3229,7 +3229,7 @@ window.FBKit=(function(){
 /* starlightleap Wave 1 — Patterns 1, 2, 5, 7, 8, 17 (additive listeners only) */
 (function(){try{
   var PRESS='.btn,.sg-btn,.tbtn';
-  var GLOW_IDS=["stickZone", "tJump", "tAct"], GLOW_CLS=[];
+  var GLOW_IDS=["tJump", "tAct"], GLOW_CLS=[];   /* stickZone removed 2026-12-04: liveGlow outlined the whole 46%x66% stick area in yellow for the entire hold — lines across the play field while steering */
   var store=FBKit.store('starlightleap.fbkit.v1');
   function plays(){var d=store.get();return d.day===FBKit.todayKey()?(d.plays||0):0;}
   function draw(){var r=document.getElementById('fbTodayRing');if(r)FBKit.setRing(r,plays(),3);}
@@ -3444,74 +3444,22 @@ requestAnimationFrame(frame);
 })();
 </script>
 
-<style id="bv-style-starlightleap">
-/* BV visual pass (G20-G23) — additive, display-only. Reserved hero colour: #e63946 (Nova's shirt; audit in bv script). */
-#bv-canvas-starlightleap{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6}
-#bv-eclipse-starlightleap{position:absolute;inset:0;pointer-events:none;z-index:5}
-</style>
-
 <script id="bv-script-starlightleap">
-(function(){
-'use strict';
-var SLUG='starlightleap', KEY='starlightleap.bv.v1';
-var RESERVED='#e63946'; /* G21 audit: #e63946 occurs ONLY in drawPlayer (Nova shirt/shirtD family). No platform (browns #8a5a2b/#a9743f/#c96f3f), enemy (greys/blues), or sky/background element uses it. Recoloured: none needed in-world. DOM --bad #ef476f is UI chrome, a different hue, left untouched. Rim light added below in RESERVED. */
-var ACCENT='#ffd166';
-var reduced=false; try{ reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){}
-var stage=document.getElementById('stage'), gameCv=document.getElementById('game');
-if(!stage||!gameCv) return;
-var ov=document.createElement('canvas'); ov.id='bv-canvas-starlightleap'; ov.setAttribute('data-bv','starlightleap'); stage.appendChild(ov);
-var ox=ov.getContext('2d');
-try{ var s0=JSON.parse(localStorage.getItem(KEY)||'{}'); if(!s0||typeof s0!=='object') s0={}; s0.visits=(s0.visits||0)+1; localStorage.setItem(KEY, JSON.stringify(s0)); }catch(e){}
-var F={ eclipse:{active:false,count:0,until:0,x:0,y:0}, hero:{rim:true,recoloured:[],reserved:RESERVED}, fg:{active:false,count:0,shapes:[]}, dodge:{active:false,count:0,until:0,cool:0} };
-var fallStartY=null, wasGround=true, lastVy=0;
-function view(){ var r=gameCv.getBoundingClientRect(); if(ov.width!==gameCv.width||ov.height!==gameCv.height){ ov.width=gameCv.width||960; ov.height=gameCv.height||480; } return {sx:(window.viewSX|| (ov.width/(window.VIEW_W||960))), sy:(window.viewSY|| (ov.height/(window.VIEW_H||480))), w:ov.width, h:ov.height}; }
-function toScr(wx,wy,v){ var cam=window.cam||{x:0,y:0}; return {x:(wx-cam.x)*v.sx, y:(wy-(cam.y||0))*v.sy}; }
-function novaScr(v){ var p=window.player; if(!p) return {x:v.w/2,y:v.h/2}; var s=toScr(p.x+(p.w||26)/2, p.y+(p.h||30), v); return s; }
-/* G20 eclipse */
-function triggerEclipse(x,y){ var v=view(); F.eclipse.active=true; F.eclipse.count++; F.eclipse.until=performance.now()+(reduced?400:1050); if(typeof x==='number'){ F.eclipse.x=x; F.eclipse.y=y; } else { var s=novaScr(v); F.eclipse.x=s.x; F.eclipse.y=s.y; } stage.setAttribute('data-bv-eclipse', String(F.eclipse.count)); return true; }
-/* G22 foreground silhouettes */
-function spawnShape(test){ var v=view(); var kinds=['spires','reeds','arch']; var k=kinds[Math.floor(Math.random()*kinds.length)]; F.fg.shapes.push({kind:k, x:v.w+80, y:v.h, speed:26+Math.random()*22, scale:0.8+Math.random()*0.7, test:!!test}); F.fg.count++; stage.setAttribute('data-bv-fg', String(F.fg.count)); }
-function triggerFg(){ spawnShape(true); return true; }
-/* G23 dodge */
-function triggerDodge(){ if(reduced){ F.dodge.count++; stage.setAttribute('data-bv-dodge', String(F.dodge.count)); return true; } F.dodge.active=true; F.dodge.count++; F.dodge.until=performance.now()+80; stage.setAttribute('data-bv-dodge', String(F.dodge.count)); return true; }
-var spawnTimer=4;
-function frame(now){
-  requestAnimationFrame(frame);
-  var v=view(); ox.clearRect(0,0,v.w,v.h);
-  var p=window.player, st=window.state;
-  /* G21 rim light: always around Nova while playing (or whenever player exists) */
-  if(p && (st==='play'||st==='pause')){ var s=novaScr(v); ox.save(); ox.strokeStyle=RESERVED; ox.lineWidth=Math.max(2,2.2*v.sx); ox.shadowColor=RESERVED; ox.shadowBlur=14; ox.globalAlpha=0.95; ox.beginPath(); ox.ellipse(s.x, s.y-15*v.sy, 20*v.sx, 24*v.sy, 0, 0, 7); ox.stroke(); ox.restore(); stage.setAttribute('data-bv-rim','1'); }
-  /* G20 auto: full-height fall + clean landing */
-  if(p && st==='play'){
-    if(!p.onGround && fallStartY===null){ fallStartY=p.y; }
-    if(p.onGround && !wasGround && fallStartY!==null){ var fell=p.y-fallStartY; var clean=!(p.hurtT>0); if(fell>130 && clean && !window.SL_CALM) triggerEclipse();   /* Calm Starfield (#29): no landing flash */ fallStartY=null; }
-    if(p.onGround) fallStartY=null;
-    wasGround=!!p.onGround; lastVy=p.vy||0;
-    /* G23 auto near-miss */
-    var w=window.world;
-    if(w && w.enemies && now>F.dodge.cool){ for(var i=0;i<w.enemies.length;i++){ var e=w.enemies[i]; if(e.dead) continue; var dx=Math.abs((e.x+e.w/2)-(p.x+p.w/2)), dy=Math.abs((e.y+e.h/2)-(p.y+p.h/2)); if(dx>30 && dx<58 && dy<44 && !(p.hurtT>0)){ triggerDodge(); F.dodge.cool=now+2500; break; } } }
-  }
-  /* G22 auto spawns */
-  if(st==='play'){ spawnTimer-=1/60; if(spawnTimer<=0){ spawnShape(false); spawnTimer=7+Math.random()*6; } }
-  F.fg.active=F.fg.shapes.length>0;
-  F.fg.shapes=F.fg.shapes.filter(function(sh){ return sh.x>-260; });
-  F.fg.shapes.forEach(function(sh){ sh.x-=sh.speed*(1/60)*Math.max(1,v.sx); ox.save(); ox.fillStyle='rgba(6,7,18,0.88)'; ox.shadowColor='rgba(6,7,18,0.9)'; ox.shadowBlur=18; var bx=sh.x, by=v.h, sc=sh.scale*v.sy; ox.beginPath(); if(sh.kind==='spires'){ ox.moveTo(bx,by); ox.lineTo(bx+22*sc,by-120*sc); ox.lineTo(bx+38*sc,by-46*sc); ox.lineTo(bx+58*sc,by-150*sc); ox.lineTo(bx+84*sc,by); } else if(sh.kind==='reeds'){ ox.moveTo(bx,by); for(var r2=0;r2<5;r2++){ ox.quadraticCurveTo(bx+r2*14*sc, by-70*sc, bx+r2*14*sc+8*sc, by-104*sc); ox.quadraticCurveTo(bx+r2*14*sc+12*sc, by-60*sc, bx+(r2+1)*14*sc, by); } } else { ox.moveTo(bx,by); ox.lineTo(bx,by-96*sc); ox.quadraticCurveTo(bx+44*sc,by-138*sc,bx+88*sc,by-96*sc); ox.lineTo(bx+88*sc,by); ox.lineTo(bx+66*sc,by); ox.lineTo(bx+66*sc,by-84*sc); ox.quadraticCurveTo(bx+44*sc,by-104*sc,bx+22*sc,by-84*sc); ox.lineTo(bx+22*sc,by); } ox.closePath(); ox.fill(); ox.restore(); });
-  /* G20 eclipse visual */
-  if(F.eclipse.active && now<=F.eclipse.until){ var t=1-(F.eclipse.until-now)/(reduced?400:1050); ox.save(); var g=ox.createLinearGradient(0,0,0,v.h); g.addColorStop(0,'#2b1b4d'); g.addColorStop(0.55,'#7a3b6e'); g.addColorStop(1,'#ff9f43'); ox.globalAlpha=0.52*(1-Math.abs(t-0.4)); ox.fillStyle=g; ox.fillRect(0,0,v.w,v.h); ox.globalAlpha=1; ox.fillStyle='rgba(5,5,14,0.55)'; ox.fillRect(0,v.h*0.62,v.w,v.h*0.38); var cx=F.eclipse.x, cy=F.eclipse.y; ox.strokeStyle=ACCENT; ox.lineWidth=3; ox.shadowColor=ACCENT; ox.shadowBlur=16; ox.beginPath(); ox.arc(cx,cy, 12+t*72, 0, 7); ox.stroke(); ox.beginPath(); ox.arc(cx,cy, 6+t*36, 0, 7); ox.stroke(); ox.fillStyle=RESERVED; ox.beginPath(); ox.arc(cx,cy,7,0,7); ox.fill(); ox.restore(); stage.setAttribute('data-bv-eclipse-active','1'); }
-  else { F.eclipse.active=false; stage.removeAttribute('data-bv-eclipse-active'); }
-  /* G23 impact frame */
-  if(F.dodge.active && now<=F.dodge.until){ var ns=novaScr(v); ox.save(); ox.fillStyle=ACCENT; ox.fillRect(0,0,v.w,v.h); ox.fillStyle='#14101e'; ox.beginPath(); ox.ellipse(ns.x,ns.y-14*v.sy,19*v.sx,23*v.sy,0,0,7); ox.fill(); ox.beginPath(); ox.ellipse(ns.x+64*v.sx, ns.y-8*v.sy, 22*v.sx, 15*v.sy, 0, 0, 7); ox.fill(); ox.restore(); stage.setAttribute('data-bv-dodge-active','1'); }
-  else { F.dodge.active=false; stage.removeAttribute('data-bv-dodge-active'); }
-}
-requestAnimationFrame(frame);
-window.__bv={product:SLUG, features:{
-  eclipseLanding:{trigger:function(){ return triggerEclipse(); }, get active(){return F.eclipse.active;}, get count(){return F.eclipse.count;}},
-  heroColour:{trigger:function(){ var v=view(); var s=novaScr(v); return {reserved:RESERVED, rim:true, recoloured:F.hero.recoloured.slice(), at:s}; }, reserved:RESERVED, rim:true, recoloured:F.hero.recoloured},
-  foregroundSilhouette:{trigger:triggerFg, get active(){return F.fg.active;}, get count(){return F.fg.count;}, get shapes(){return F.fg.shapes.length;}},
-  perfectDodge:{trigger:triggerDodge, get active(){return F.dodge.active;}, get count(){return F.dodge.count;}}
+/* BV visual pass REMOVED from gameplay 2026-12-04 (Christopher's phone verdict:
+   "objects blocking the play of the game and lines and controls blinding gameplay").
+   The old overlay canvas drew near-black foreground silhouettes across the play
+   field every 7-13s, a full-screen purple/orange wash + dark band on ordinary
+   falls, a full-screen yellow flash on near-misses, and a constant glowing red
+   ring around Nova. All four are gone: nothing is drawn over the game anymore.
+   This stub keeps the window.__bv shape other tooling probes for, inert. */
+window.__bv={product:'starlightleap', features:{
+  eclipseLanding:{trigger:function(){return false;}, active:false, count:0},
+  heroColour:{trigger:function(){return {reserved:'#e63946', rim:false, recoloured:[]};}, reserved:'#e63946', rim:false, recoloured:[]},
+  foregroundSilhouette:{trigger:function(){return false;}, active:false, count:0, shapes:0},
+  perfectDodge:{trigger:function(){return false;}, active:false, count:0}
 }};
-})();
 </script>
+
 
 <script id="sl-tilt-script">
 /* starlightleap — Tilt-Depth Starfield (Item 29, 2026-12-04).
@@ -3528,7 +3476,7 @@ window.__bv={product:SLUG, features:{
    toggle lives in the pause menu beside Calm Starfield. */
 (function(){try{
   var KEY='starlightleap.tiltdepth.v1';
-  function isOn(){ try{ var v=localStorage.getItem(KEY); return v!=='off'; }catch(e){ return true; } }
+  function isOn(){ try{ var v=localStorage.getItem(KEY); return v==='on'; }catch(e){ return false; } }
   function osReduced(){ try{ return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }catch(e){ return false; } }
   var tilt={x:0,y:0};
   window.SL_TILT=tilt;
