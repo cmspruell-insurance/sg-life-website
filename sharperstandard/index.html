@@ -999,5 +999,82 @@ window.__wb={product:'sharperstandard',features:{setStatus:setStatus,composeUpda
 })();
 </script>
 
+<style id="tilt-style-sharperstandard">
+/* Item 20 — Tilt-Around Room Box: layered parallax on the chosen room's
+   diorama. Back layer = the illustration itself, mid layer = the room
+   pieces, front layers = a soft light gradient + vignette overlays.
+   An honest flat-illustration tilt effect — never claimed as 3D.
+   Driven by CSS vars --tilt-x / --tilt-y in [-1,1]; JS below only runs
+   when the user has NOT asked for reduced motion. */
+#bv-diorama{position:relative}
+#bv-diorama svg{display:block}
+#bv-diorama.tilt-on svg{transform:translate(calc(var(--tilt-x,0)*3px),calc(var(--tilt-y,0)*2px))}
+#bv-diorama .tilt-mid-g{transform:translate(calc(var(--tilt-x,0)*7px),calc(var(--tilt-y,0)*5px))}
+.tilt-layer{position:absolute;inset:0;pointer-events:none;border-radius:10px}
+.tilt-mid{background:radial-gradient(ellipse 70% 55% at 32% 26%,rgba(255,255,255,.55),rgba(255,255,255,0) 70%);mix-blend-mode:soft-light;transform:translate(calc(var(--tilt-x,0)*-6px),calc(var(--tilt-y,0)*-4px))}
+.tilt-front{background:radial-gradient(ellipse 92% 92% at 50% 45%,rgba(0,0,0,0) 55%,rgba(43,32,16,.20) 100%),linear-gradient(115deg,rgba(255,255,255,.14),rgba(255,255,255,0) 45%);transform:translate(calc(var(--tilt-x,0)*-11px),calc(var(--tilt-y,0)*-7px))}
+#bv-diorama.tilt-on svg,#bv-diorama .tilt-mid-g,#bv-diorama .tilt-mid,#bv-diorama .tilt-front{transition:transform .25s ease-out}
+.tilt-note{font-size:.88rem;color:#4c554b;text-align:center;margin:6px auto 0;max-width:560px}
+@media (prefers-reduced-motion: reduce){#bv-diorama svg,#bv-diorama .tilt-mid-g,.tilt-mid,.tilt-front{transform:none;transition:none}}
+</style>
+<script id="tilt-script-sharperstandard">
+(function(){
+"use strict";
+/* Reduced motion: no tilt at all — no listeners, no layers. */
+if(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+var dio=document.getElementById("bv-diorama");
+var card=document.getElementById("bv-diorama-card");
+if(!dio||!card)return;
+var SVGNS="http://www.w3.org/2000/svg";
+/* Wrap the room pieces (furniture) in one mid-layer group. The diorama
+   is re-rendered on room/style change, so re-wrap whenever it changes. */
+function wrapPieces(){
+  var svg=dio.querySelector("svg"); if(!svg)return;
+  var pieces=[].slice.call(svg.querySelectorAll(".bv-piece"));
+  if(!pieces.length)return;
+  if(pieces[0].parentNode&&pieces[0].parentNode.classList&&pieces[0].parentNode.classList.contains("tilt-mid-g"))return;
+  var g=document.createElementNS(SVGNS,"g"); g.setAttribute("class","tilt-mid-g");
+  pieces[0].parentNode.insertBefore(g,pieces[0]);
+  pieces.forEach(function(p){g.appendChild(p);});
+}
+wrapPieces();
+if(window.MutationObserver){var mo=new MutationObserver(function(){wrapPieces();});mo.observe(dio,{childList:true,subtree:true});}
+/* Front layers: soft light (mid-front) + vignette/sheen (front). */
+var mid=document.createElement("div");mid.className="tilt-layer tilt-mid";mid.setAttribute("aria-hidden","true");
+var front=document.createElement("div");front.className="tilt-layer tilt-front";front.setAttribute("aria-hidden","true");
+dio.appendChild(mid);dio.appendChild(front);
+/* Honest label for the effect. */
+var note=document.createElement("p");note.className="tilt-note";
+note.textContent="Move your cursor \u2014 or tilt your phone \u2014 and the little room shifts in layers. It is a flat illustration with a tilt effect, not a 3D model.";
+var temp=document.getElementById("bv-temp-label");
+if(temp&&temp.parentNode)temp.parentNode.insertBefore(note,temp.nextSibling);else card.appendChild(note);
+function clamp(v){return Math.max(-1,Math.min(1,v));}
+function setTilt(x,y){dio.style.setProperty("--tilt-x",clamp(x).toFixed(3));dio.style.setProperty("--tilt-y",clamp(y).toFixed(3));dio.classList.add("tilt-on");}
+card.addEventListener("pointermove",function(e){
+  var r=card.getBoundingClientRect(); if(!r.width||!r.height)return;
+  setTilt(((e.clientX-r.left)/r.width-.5)*2,((e.clientY-r.top)/r.height-.5)*2);
+});
+card.addEventListener("pointerleave",function(){setTilt(0,0);});
+function onOrient(e){
+  if(e.gamma==null||e.beta==null)return;
+  setTilt(clamp(e.gamma/25),clamp((e.beta-45)/25));
+}
+if(window.DeviceOrientationEvent){
+  if(typeof DeviceOrientationEvent.requestPermission==="function"){
+    /* iOS: permission must come from a user gesture — ask once, on tap. */
+    card.addEventListener("click",function ask(){
+      card.removeEventListener("click",ask);
+      DeviceOrientationEvent.requestPermission().then(function(res){
+        if(res==="granted")window.addEventListener("deviceorientation",onOrient);
+      }).catch(function(){});
+    });
+  }else{
+    window.addEventListener("deviceorientation",onOrient);
+  }
+}
+window.__tiltSharper={set:setTilt,marker:"#bv-diorama"};
+})();
+</script>
+
 </body>
 </html>

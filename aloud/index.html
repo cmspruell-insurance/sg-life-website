@@ -6653,5 +6653,158 @@ body.aloud-hc .kids-wrap{background:#fff}
   } };
 })();
 </script>
+<style id="autoclean-style">
+/* Item 21 — Auto-Clean Family Reading (2026-12-04). Lives inside the
+   existing Options home, beside the other panels — no new screen. */
+#aloudAutoCleanPanel .ac-row{margin:10px 0}
+#aloudAutoCleanPanel audio{width:100%;max-width:420px;display:block;margin:4px 0 10px}
+#aloudAutoCleanPanel .ac-lab{font-weight:800;color:var(--brown,#7A4D00)}
+#aloudAutoCleanPanel .ac-note{font-size:.9rem;opacity:.85;line-height:1.45}
+#aloudAutoCleanPanel .ac-status{font-weight:700;min-height:1.3em}
+#aloudAutoCleanPanel .ac-dl{display:inline-block;margin:2px 0 10px;font-weight:800}
+</style>
+<script id="autoclean-script">
+(function(){
+"use strict";
+/* Item 21 — Auto-Clean Family Reading.
+   A parent picks a recording of their own reading; long pauses are
+   trimmed HERE in the browser (Web Audio API, energy threshold) into a
+   clean bedtime copy. The original file is never touched and nothing
+   is uploaded. noSpeak: this panel is a tool, not a book — its text is
+   never sent to the reader. Aloud only ever speaks book sentences
+   (see the v6 noSpeak gate in speakCurrent); this panel calls no
+   speech function at all. Storage: NEW key aloud.autoclean.v1 holds
+   only the last clean's details (name + timings) — no existing
+   aloud.* key is read or written, and no audio is stored. */
+var KEY="aloud.autoclean.v1";
+var D=document;
+function $(id){return D.getElementById(id);}
+var anchor=$("aloudComfortPanel")||$("aloudBuddyPanel")||$("v14ModePanel");
+if(!anchor||!anchor.parentNode)return;
+var home=(anchor.closest&&anchor.closest(".v13-home"))||anchor.parentNode;
+
+var panel=D.createElement("section");
+panel.className="aloud-panel"; panel.id="aloudAutoCleanPanel";
+panel.innerHTML=
+ '<h4>\uD83E\uDDF9 Auto-Clean a family reading</h4>'+
+ '<p class="ac-note">Pick a recording of your own reading \u2014 page-turn pauses, coughs and all. Auto-Clean trims the long pauses right here in your browser and makes a tidy bedtime copy. Your original file is never changed, and nothing is uploaded anywhere.</p>'+
+ '<div class="ac-row"><label class="ac-lab" for="acFile">Your recording</label><br>'+
+ '<input type="file" id="acFile" accept="audio/*"></div>'+
+ '<div class="ac-row"><button type="button" class="btn small" id="acGo" disabled>Clean the pauses</button></div>'+
+ '<p class="ac-status" id="acStatus" role="status"></p>'+
+ '<div id="acOrigWrap" hidden><span class="ac-lab">Original \u2014 kept exactly as it is</span><audio id="acOrig" controls preload="metadata"></audio></div>'+
+ '<div id="acCleanWrap" hidden><span class="ac-lab">Clean bedtime copy</span><audio id="acClean" controls preload="metadata"></audio>'+
+ '<a class="ac-dl" id="acDl" href="#" download="bedtime-clean.wav">Download the clean copy (WAV)</a>'+
+ '<p class="ac-note">The clean copy stays on this page until you leave or reload \u2014 download it to keep it. Only the clean\u2019s details (file name and timings) are remembered on this device.</p></div>'+
+ '<p class="ac-note" id="acLast"></p>';
+home.appendChild(panel);
+
+var fileEl=$("acFile"), goEl=$("acGo"), statusEl=$("acStatus");
+var picked=null, origURL=null, cleanURL=null;
+try{
+  var last=JSON.parse(localStorage.getItem(KEY)||"null");
+  if(last&&last.name)$("acLast").textContent="Last clean on this device: \u201C"+last.name+"\u201D \u2014 "+fmt(last.origSec)+" became "+fmt(last.cleanSec)+" ("+fmt(last.removedSec)+" of pauses trimmed).";
+}catch(e){}
+function fmt(s){s=Math.max(0,Math.round(s||0));return Math.floor(s/60)+":"+("0"+(s%60)).slice(-2);}
+fileEl.addEventListener("change",function(){
+  picked=fileEl.files&&fileEl.files[0]?fileEl.files[0]:null;
+  goEl.disabled=!picked;
+  if(picked){
+    if(origURL)URL.revokeObjectURL(origURL);
+    origURL=URL.createObjectURL(picked);
+    $("acOrig").src=origURL; $("acOrigWrap").hidden=false;
+    statusEl.textContent="Ready \u2014 \u201C"+picked.name+"\u201D. Your original stays untouched either way.";
+  }
+});
+function encodeWAV(buf){
+  var nCh=Math.min(2,buf.numberOfChannels), sr=buf.sampleRate, len=buf.length;
+  var bytes=44+len*nCh*2, ab=new ArrayBuffer(bytes), v=new DataView(ab);
+  function ws(off,str){for(var i=0;i<str.length;i++)v.setUint8(off+i,str.charCodeAt(i));}
+  ws(0,"RIFF"); v.setUint32(4,bytes-8,true); ws(8,"WAVE"); ws(12,"fmt ");
+  v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,nCh,true);
+  v.setUint32(24,sr,true); v.setUint32(28,sr*nCh*2,true); v.setUint16(32,nCh*2,true);
+  v.setUint16(34,16,true); ws(36,"data"); v.setUint32(40,len*nCh*2,true);
+  var chans=[]; for(var c=0;c<nCh;c++)chans.push(buf.getChannelData(c));
+  var off=44;
+  for(var i=0;i<len;i++)for(var c2=0;c2<nCh;c2++){
+    var s=Math.max(-1,Math.min(1,chans[c2][i]));
+    v.setInt16(off,s<0?s*0x8000:s*0x7FFF,true); off+=2;
+  }
+  return new Blob([ab],{type:"audio/wav"});
+}
+goEl.addEventListener("click",function(){
+  if(!picked)return;
+  var AC=window.AudioContext||window.webkitAudioContext;
+  if(!AC){statusEl.textContent="This browser can\u2019t open audio files for cleaning \u2014 try Safari or Chrome. Your original is untouched.";return;}
+  goEl.disabled=true; statusEl.textContent="Listening for the pauses\u2026";
+  picked.arrayBuffer().then(function(ab){
+    var ctx=new AC();
+    return ctx.decodeAudioData(ab).then(function(buf){return {ctx:ctx,buf:buf};});
+  }).then(function(res){
+    var buf=res.buf, sr=buf.sampleRate, nCh=buf.numberOfChannels;
+    /* Energy per 20ms window, loudest channel wins. */
+    var win=Math.max(1,Math.round(sr*0.02)), nWin=Math.ceil(buf.length/win);
+    var chans=[]; for(var c=0;c<nCh;c++)chans.push(buf.getChannelData(c));
+    var rms=new Float32Array(nWin), peak=0;
+    for(var w=0;w<nWin;w++){
+      var sum=0,cnt=0,start=w*win,end=Math.min(buf.length,start+win);
+      for(var ch=0;ch<nCh;ch++){var d=chans[ch];for(var i=start;i<end;i+=4){sum+=d[i]*d[i];cnt++;}}
+      var r=cnt?Math.sqrt(sum/cnt):0; rms[w]=r; if(r>peak)peak=r;
+    }
+    var thr=Math.max(0.008,peak*0.10);
+    /* Speech segments: merge gaps under 0.35s, pad each side 0.12s. */
+    var segs=[],cur=null;
+    for(var w2=0;w2<nWin;w2++){
+      if(rms[w2]>thr){ if(!cur)cur={a:w2,b:w2}; else cur.b=w2; }
+      else if(cur){segs.push(cur);cur=null;}
+    }
+    if(cur)segs.push(cur);
+    if(!segs.length){statusEl.textContent="No speech found above the quiet level in that file \u2014 nothing was changed, and your original is untouched.";goEl.disabled=false;if(res.ctx.close)res.ctx.close();return;}
+    var merged=[segs[0]];
+    for(var s2=1;s2<segs.length;s2++){
+      var prev=merged[merged.length-1];
+      if((segs[s2].a-prev.b)*0.02<0.35)prev.b=segs[s2].b; else merged.push(segs[s2]);
+    }
+    /* Copy ranges: padded segments + up to 0.30s of each long gap. */
+    var ranges=[];
+    merged.forEach(function(sg,idx){
+      var a=Math.max(0,Math.round((sg.a*0.02-0.12)*sr));
+      var b=Math.min(buf.length,Math.round(((sg.b+1)*0.02+0.12)*sr));
+      if(idx>0){
+        var gapA=ranges[ranges.length-1][1];
+        var keep=Math.min(Math.round(0.30*sr), Math.max(0, a-gapA));
+        if(keep>0)ranges.push([gapA,gapA+keep]);
+      }
+      ranges.push([a,b]);
+    });
+    var total=0; ranges.forEach(function(r){total+=r[1]-r[0];});
+    var out=res.ctx.createBuffer(nCh,total,sr), pos=0;
+    ranges.forEach(function(r){
+      for(var c3=0;c3<nCh;c3++){
+        var src=chans[c3], dst=out.getChannelData(c3);
+        for(var i2=r[0];i2<r[1];i2++)dst[pos+(i2-r[0])]=src[i2];
+      }
+      pos+=r[1]-r[0];
+    });
+    var blob=encodeWAV(out);
+    if(cleanURL)URL.revokeObjectURL(cleanURL);
+    cleanURL=URL.createObjectURL(blob);
+    $("acClean").src=cleanURL;
+    var dl=$("acDl"); dl.href=cleanURL;
+    $("acCleanWrap").hidden=false;
+    var origSec=buf.duration, cleanSec=total/sr, removed=origSec-cleanSec;
+    statusEl.textContent="Done \u2014 trimmed "+fmt(removed)+" of pauses: "+fmt(origSec)+" \u2192 "+fmt(cleanSec)+". Your original file was not changed.";
+    try{localStorage.setItem(KEY,JSON.stringify({name:picked.name,origSec:Math.round(origSec*10)/10,cleanSec:Math.round(cleanSec*10)/10,removedSec:Math.round(removed*10)/10,ts:Date.now()}));}catch(e){}
+    goEl.disabled=false;
+    if(res.ctx.close)res.ctx.close();
+  }).catch(function(){
+    statusEl.textContent="That file couldn\u2019t be read as audio here \u2014 nothing was changed, and your original is untouched.";
+    goEl.disabled=false;
+  });
+});
+window.__aloudAutoClean={panel:"aloudAutoCleanPanel",key:KEY,marker:"#aloudAutoCleanPanel"};
+})();
+</script>
+
 </body>
 </html>
