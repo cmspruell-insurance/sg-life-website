@@ -2572,6 +2572,117 @@ window.__reads={KEY:WR_KEY, load:wrLoad, save:wrSave, log:wrLog, resolve:wrResol
 wrRender();
 })();
 </script>
+<!-- Item 30 (2026-12-04) Dusk Range Reading (additive, dk- prefixed) -->
+<style id="dk-style">
+#dk-dusk{flex-basis:100%;border-top:1px solid rgba(255,209,102,.25);padding-top:8px;margin-top:2px;font-size:.92rem}
+#dk-dusk button{min-height:40px;padding:8px 14px;border-radius:10px;cursor:pointer;margin-right:6px}
+#dk-overlay{position:absolute;inset:0;pointer-events:none;z-index:30;background:linear-gradient(180deg,rgba(24,16,54,.42),rgba(96,42,80,.18) 55%,rgba(255,122,40,.14));overflow:hidden}
+#dk-overlay .dk-fog{position:absolute;left:-10%;width:120%;height:22%;background:radial-gradient(ellipse at center,rgba(214,205,235,.28),rgba(214,205,235,0) 70%);animation:dkDrift 26s ease-in-out infinite alternate}
+@keyframes dkDrift{from{transform:translateX(-3%)}to{transform:translateX(3%)}}
+@media (prefers-reduced-motion: reduce){#dk-overlay .dk-fog{animation:none}}
+#dk-read{margin-top:6px;color:#ffe9a8}
+#dk-line{margin-top:2px;opacity:.9}
+#dk-help{font-size:.82rem;opacity:.85;margin-top:4px}
+</style>
+<script id="dk-script">
+(function(){
+"use strict";
+/* DUSK RANGE READING (2026-12-04, Item 30): an OPTIONAL dusk version of the
+   Daily Target. While armed, the light fades over the range (overlay), the
+   HUD wind readout goes vague — a range instead of the exact number — and
+   the wind-reading notebook matters more: the exact read (effWind(), the
+   same base + gust value the drift math uses) is one tap away in this
+   panel. Results are logged under a NEW key, longshotridge.dusk.v1,
+   completely separate from the daytime Daily Target (longshotridge.ba.v1),
+   the reads tally (longshotridge.reads.v1) and the main save. Daytime
+   play, the notebook, prices and economies are untouched; standing down
+   restores the exact HUD readout on the core's next syncHud pass. */
+var DK_KEY='longshotridge.dusk.v1';
+function dkDayStr(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function dkLoad(){ try{ var v=JSON.parse(localStorage.getItem(DK_KEY)||'null'); if(v&&typeof v==='object'){ if(typeof v.armed!=='boolean') v.armed=false; if(!v.results||typeof v.results!=='object') v.results={}; return v; } }catch(e){} return {v:1, armed:false, results:{}}; }
+function dkSave(d){ try{ localStorage.setItem(DK_KEY, JSON.stringify(d)); return true; }catch(e){ return false; } }
+function dkFmt(w){ if(w===0) return 'Calm 0'; return (w>0?'\u2192 ':'\u2190 ')+Math.abs(w); }
+function dkVague(w){ if(w===0) return 'Calm, more or less'; var a=Math.abs(w); return (w>0?'\u2192 ':'\u2190 ')+(a-1)+'\u2013'+(a+1)+' (fading light)'; }
+var cv=document.getElementById('cv'); if(!cv) return;
+var bar=document.getElementById('ba-long-bar'); if(!bar) return;
+var host=cv.parentElement;
+if(host && getComputedStyle(host).position==='static') host.style.position='relative';
+var overlay=document.createElement('div'); overlay.id='dk-overlay'; overlay.hidden=true;
+for(var fi=0; fi<3; fi++){ var fog=document.createElement('div'); fog.className='dk-fog'; fog.style.top=(18+fi*26)+'%'; overlay.appendChild(fog); }
+host.appendChild(overlay);
+var box=document.createElement('div'); box.id='dk-dusk';
+var title=document.createElement('div'); title.innerHTML='<b>\uD83C\uDF06 Dusk Range Reading</b> \u2014 optional Dusk Target'; box.appendChild(title);
+var row=document.createElement('div'); row.style.marginTop='6px';
+var togBtn=document.createElement('button'); togBtn.type='button'; togBtn.id='dk-toggle';
+var readBtn=document.createElement('button'); readBtn.type='button'; readBtn.id='dk-read-btn'; readBtn.textContent='\uD83D\uDCD3 Exact wind (notebook)';
+row.appendChild(togBtn); row.appendChild(readBtn); box.appendChild(row);
+var readOut=document.createElement('div'); readOut.id='dk-read'; readOut.hidden=true; box.appendChild(readOut);
+var line=document.createElement('div'); line.id='dk-line'; box.appendChild(line);
+var help=document.createElement('div'); help.id='dk-help'; help.textContent='Optional \u2014 the daytime Daily Target plays exactly as today until you arm this. At dusk the HUD wind readout fades to a range, so the notebook earns its keep: tap \u201CExact wind\u201D mid-match for the true read, base wind plus gust. Dusk results are logged separately and never touch your daytime target, streak or postcards.'; box.appendChild(help);
+bar.appendChild(box);
+function dkRender(){
+  var d=dkLoad(); var today=dkDayStr(); var r=d.results[today];
+  togBtn.textContent=d.armed?'\uD83C\uDF06 Dusk Target: ON \u2014 tap to stand down':'\uD83C\uDF06 Dusk Target: OFF \u2014 tap to arm';
+  line.textContent=r?('Dusk matches today: '+r.plays+' \u00B7 best dusk score: '+r.best+' \u00B7 notebook reads used: '+(r.notebookReads|0)+'. Logged separately \u2014 your daytime Daily Target is untouched.'):'No dusk match logged today yet.';
+}
+togBtn.addEventListener('click', function(){
+  var d=dkLoad(); d.armed=!d.armed; dkSave(d); dkRender();
+});
+var dkReadsThisMatch=0;
+readBtn.addEventListener('click', function(){
+  var d=dkLoad();
+  readOut.hidden=false;
+  var st=''; try{ st=window.state||''; }catch(e){}
+  if(!d.armed){ readOut.textContent='Arm the Dusk Target first \u2014 in daylight the HUD already shows the exact wind.'; return; }
+  if(st!=='play'){ readOut.textContent='The notebook gives its exact read during a match \u2014 start one and tap again from the line.'; return; }
+  var exact=null, base=0, gust=0;
+  try{ if(typeof window.effWind==='function'){ exact=window.effWind(); base=window.wind|0; gust=(window.gustActive>0)?(window.gustWind|0):0; } }catch(e){}
+  if(exact===null){ readOut.textContent='No read available this instant \u2014 try again once the round is under way.'; return; }
+  dkReadsThisMatch++;
+  readOut.textContent='\uD83D\uDCD3 Notebook read \u2014 exact wind right now: '+dkFmt(exact)+' (base '+base+(gust?' + gust '+gust:'')+'). The HUD only shows a range at dusk; the notebook still knows.';
+});
+var hw=document.getElementById('hWind');
+function dkApplyHud(){
+  if(!hw) return;
+  var d=dkLoad(); var st=''; try{ st=window.state||''; }catch(e){}
+  if(d.armed && st==='play'){
+    var w=0; try{ w=window.wind|0; }catch(e){}
+    var t=dkVague(w);
+    if(hw.textContent!==t) hw.textContent=t;
+  }
+}
+if(hw && typeof MutationObserver!=='undefined'){
+  new MutationObserver(function(){ dkApplyHud(); }).observe(hw, {childList:true, characterData:true, subtree:true});
+}
+function dkRecordMatch(){
+  var d=dkLoad(); var today=dkDayStr();
+  var scoreNow=0; try{ scoreNow=window.score|0; }catch(e){}
+  var prev=d.results[today]||{plays:0, best:0, notebookReads:0};
+  prev.plays++; if(scoreNow>prev.best) prev.best=scoreNow;
+  prev.notebookReads=(prev.notebookReads|0)+dkReadsThisMatch;
+  d.results[today]=prev;
+  dkSave(d); dkRender();
+}
+var prevState='', inMatch=false;
+setInterval(function(){
+  var st=''; try{ st=window.state||''; }catch(e){}
+  var d=dkLoad();
+  if(!d.armed) inMatch=false;
+  else if(st==='play' && !inMatch){ inMatch=true; dkReadsThisMatch=0; }
+  if(prevState==='play' && st==='over' && inMatch){
+    inMatch=false;
+    var skip=false;
+    try{ if(window.storyActive || window.practiceActive) skip=true; }catch(e){}
+    if(!skip) dkRecordMatch();
+  }
+  overlay.hidden=!(d.armed && st==='play');
+  dkApplyHud();
+  prevState=st;
+},250);
+window.__duskRange={KEY:DK_KEY, load:dkLoad, save:dkSave, vague:dkVague, fmt:dkFmt, render:dkRender};
+dkRender();
+})();
+</script>
 
 <style id="bv-style-longshotridge">
 .bv-wrap{position:absolute;inset:0;pointer-events:none;z-index:40;overflow:hidden}

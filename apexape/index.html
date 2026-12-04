@@ -209,7 +209,8 @@ body{min-height:100dvh}
         <p class="example">🏃 <b>Run</b> with the stick (left thumb) or arrow keys. Push <b>up / down</b> on a ladder to climb — you can jump off a ladder any time.<br><br>
         🛢️ <b>Jump a barrel</b> for +100. Graze one mid-jump for a CLOSE! bonus. Barrels sometimes drop down ladders — watch the rungs.<br><br>🔥 From <b>Loop 2</b>, Bruno throws <b>ember barrels</b> — faster, trailing flame, worth more. Smash or jump them the same way.<br><br>
         🔨 A <b>hammer</b> smashes barrels and fire foes for a few seconds (chain smashes for combos) — but you can't climb while holding it.<br><br>
-        🪖 A <b>hard-hat shield</b> eats one hit. Lunchboxes and parasols on risky ledges are pure bonus. Reach <b>Rosie</b> at the top before the bonus timer runs dry.</p>
+        🪖 A <b>hard-hat shield</b> eats one hit. Lunchboxes and parasols on risky ledges are pure bonus. Reach <b>Rosie</b> at the top before the bonus timer runs dry.<br><br>
+        🌆 Near the top of a stage the light shifts to <b>dusk gold</b> and fireflies rise in the air below — the height shows in the sky itself. Pure atmosphere: no new hazards, nothing extra to dodge.</p>
         <button type="button" class="big-start" id="helpStartBtn">▶ Start a New Game</button>
         <div class="controls" style="margin-top:10px">
           <button type="button" class="btn" id="helpCloseBtn">← Back</button>
@@ -2671,6 +2672,55 @@ function drawStageBanner(){
   ctx.fillText(stage.def.sub.toUpperCase() + ' — ' + stage.def.name.toUpperCase() + (cycle > 1 ? ' · LOOP ' + cycle : ''), VIEW_W / 2, HEAD_PAD + 45);
   ctx.restore();
 }
+/* ---------------- ALTITUDE DUSK SHIFT (2026-12-04, Item 31) ----------------
+   Pure visual layer: when the climb passes the canopy top (the stage's top
+   girder rows, by the existing climbRank() height tracking), the light
+   fades to dusk gold and fireflies rise in the air below. No new hazards,
+   no score or economy change — atmosphere alone marks the height.
+   Fireflies hold still and the shift snaps under prefers-reduced-motion
+   (the game's REDUCED flag). */
+var duskAmt = 0, duskLastT = 0;
+var DUSK_FLIES = [];
+for (var dfi = 0; dfi < 26; dfi++){
+  DUSK_FLIES.push({ x: (dfi * 197.3) % VIEW_W, y: VIEW_H * 0.58 + ((dfi * 89.7) % (VIEW_H * 0.38)), p: dfi * 1.93, s: 1.6 + (dfi % 3) * 0.7 });
+}
+function duskTarget(){
+  if (!stage || !stage.rowLevels || stage.rowLevels.length < 2) return 0;
+  var canopyRank = Math.max(1, stage.rowLevels.length - 2);
+  return climbRank() >= canopyRank ? 1 : 0;
+}
+function drawDuskShift(){
+  var target = (state === 'playing' || state === 'ready' || state === 'clear') ? duskTarget() : 0;
+  var now = performance.now();
+  var dt = duskLastT ? Math.min(0.05, (now - duskLastT) / 1000) : 0.016;
+  duskLastT = now;
+  if (REDUCED) duskAmt = target;
+  else if (duskAmt < target) duskAmt = Math.min(target, duskAmt + dt * 0.45);
+  else if (duskAmt > target) duskAmt = Math.max(target, duskAmt - dt * 0.45);
+  if (duskAmt <= 0.01) return;
+  if (target === 1 && stage && !stage.duskCheered){
+    stage.duskCheered = true;
+    if (player) popup(player.x, player.y - 84, '\uD83C\uDF06 DUSK GOLD \u2014 fireflies below', '#ffcf7d');
+  }
+  var g = ctx.createLinearGradient(0, 0, 0, VIEW_H);
+  g.addColorStop(0, 'rgba(26,14,54,' + (0.52 * duskAmt) + ')');
+  g.addColorStop(0.55, 'rgba(122,45,90,' + (0.20 * duskAmt) + ')');
+  g.addColorStop(1, 'rgba(255,150,60,' + (0.16 * duskAmt) + ')');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  ctx.fillStyle = '#ffe98a';
+  for (var i = 0; i < DUSK_FLIES.length; i++){
+    var f = DUSK_FLIES[i];
+    var fx = f.x + (REDUCED ? 0 : Math.sin(ambientT * 0.35 + f.p) * 16);
+    var fy = f.y + (REDUCED ? 0 : Math.cos(ambientT * 0.27 + f.p * 1.3) * 10);
+    var tw = REDUCED ? 0.75 : 0.55 + 0.45 * Math.sin(ambientT * 1.6 + f.p * 2.1);
+    ctx.globalAlpha = Math.max(0, duskAmt * tw * 0.22);
+    ctx.beginPath(); ctx.arc(fx, fy, f.s + 2.8, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = Math.max(0, duskAmt * tw);
+    ctx.beginPath(); ctx.arc(fx, fy, f.s, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
 function draw(){
   if (!stage) return;
   var pal = palette();
@@ -2692,6 +2742,7 @@ function draw(){
   drawRosie();
   if (player && (state === 'ready' || state === 'playing' || state === 'dying' || state === 'clear')) drawPlayer();
   drawFx();
+  drawDuskShift();
   if (state === 'ready') centerCard(stage.def.sub.toUpperCase() + ' — ' + stage.def.name.toUpperCase(), dailyMode ? '☀️ Daily Climb · GET READY!' : 'GET READY!');
   if (state === 'clear') centerCard('RESCUED!', 'Rosie is safe — bonus banked');
   ctx.restore();
