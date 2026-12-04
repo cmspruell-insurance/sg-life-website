@@ -311,6 +311,51 @@ footer{padding-bottom:88px}
   </div>
 </section>
 
+
+<section class="sec-tight"><div class="wrap"><details class="more-block"><summary>Auto-Clean a captured note — one tap tidy</summary>
+<div style="background:rgba(127,127,127,.07);border:1.5px solid rgba(127,127,127,.28);border-radius:18px;padding:22px;">
+<h3 style="margin:0 0 6px;font-size:1.25rem;">🧹 Auto-Clean a Captured Note</h3>
+<p style="margin:0 0 6px;opacity:.8;">Paste a note you captured — typed or dictated — and tap once. This tidies <b>your own text, right here in your browser</b>: filler words (um, uh, like, you know) come out, lines or phrases repeated back-to-back collapse to one, and <b>promise lines are kept word-for-word and highlighted</b> so a commitment never gets tidied away. No cloud, no AI, nothing leaves this page.</p>
+<textarea id="cnAcIn" rows="6" style="width:100%;box-sizing:border-box;font:inherit;padding:12px;border-radius:12px;border:1.5px solid rgba(127,127,127,.4);background:transparent;color:inherit;" placeholder="Paste your captured note here…"></textarea>
+<p style="margin:12px 0;"><button type="button" style="border:1.5px solid rgba(127,127,127,.4);background:transparent;color:inherit;border-radius:999px;padding:9px 16px;font:inherit;font-weight:700;cursor:pointer;min-height:44px;" id="cnAcGo">🧹 Auto-Clean this note</button> <button type="button" style="border:1.5px solid rgba(127,127,127,.4);background:transparent;color:inherit;border-radius:999px;padding:9px 16px;font:inherit;font-weight:700;cursor:pointer;min-height:44px;" id="cnAcCopy">Copy cleaned note</button></p>
+<p id="cnAcStatus" role="status" style="min-height:1.3em;"></p>
+<div id="cnAcOut" style="line-height:1.6;white-space:pre-wrap;"></div>
+</div></details></div></section>
+<style>@media (prefers-reduced-motion: reduce){#cnAcOut mark{transition:none}}</style>
+<script id="cn-autoclean-2026">
+(function(){
+var cleaned='';
+function isPromise(l){return /\b(I will|I&rsquo;ll|I'll|I promise|we will|we'll|promise[ds]?|by (monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|next week|end of (day|week))|deadline|due (on|by))\b/i.test(l);}
+function cleanLine(l){
+ l=l.replace(/\b(um+|uh+|er+)[,.]?\s*/gi,'');
+ l=l.replace(/\byou know[,.]?\s*/gi,'');l=l.replace(/\bi mean[,.]?\s*/gi,'');
+ l=l.replace(/,\s*like,\s*/gi,', ');l=l.replace(/^\s*like\s+/i,'');l=l.replace(/\s+like$/i,'');
+ /* collapse a phrase repeated back-to-back inside the line, e.g. "send it send it" */
+ var prev;do{prev=l;l=l.replace(/\b([\w'’]+(?:\s+[\w'’]+){0,3})\s+\1\b/gi,'$1');}while(l!==prev);
+ return l.replace(/\s{2,}/g,' ').replace(/\s+([,.!?])/g,'$1').trim();
+}
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;');}
+document.getElementById('cnAcGo').addEventListener('click',function(){
+ var raw=document.getElementById('cnAcIn').value;var st=document.getElementById('cnAcStatus');
+ if(!raw.trim()){st.textContent='Paste a note first.';return;}
+ var lines=raw.split(/\r?\n/),out=[],promises=0,removed=0;
+ lines.forEach(function(l){
+   if(isPromise(l)){out.push({t:l.trim(),p:true});promises++;return;}
+   var c=cleanLine(l);if(c!==l.trim())removed++;
+   var last=out[out.length-1];
+   if(c&&last&&!last.p&&last.t.toLowerCase()===c.toLowerCase()){removed++;return;} /* duplicate consecutive line */
+   if(c)out.push({t:c,p:false});
+ });
+ cleaned=out.map(function(o){return o.t;}).join('\n');
+ document.getElementById('cnAcOut').innerHTML=out.map(function(o){return o.p?'<mark style="background:#ffe9a8;color:inherit;padding:1px 4px;border-radius:4px;">'+esc(o.t)+'</mark>':esc(o.t);}).join('\n');
+ st.textContent='Tidied: '+removed+' filler/duplicate fix'+(removed===1?'':'es')+', '+promises+' promise line'+(promises===1?'':'s')+' kept word-for-word and highlighted.';
+ try{localStorage.setItem('cnAutoClean2026',cleaned);}catch(e){}
+});
+document.getElementById('cnAcCopy').addEventListener('click',function(){var st=document.getElementById('cnAcStatus');if(!cleaned){st.textContent='Auto-Clean a note first, then copy it.';return;}if(navigator.clipboard)navigator.clipboard.writeText(cleaned).then(function(){st.textContent='Cleaned note copied.';});});
+try{var saved=localStorage.getItem('cnAutoClean2026');if(saved)document.getElementById('cnAcIn').placeholder='Paste your captured note here… (your last cleaned note is saved on this device)';}catch(e){}
+})();
+</script>
+
 <section id="cnSharedView" hidden style="padding:28px 0 6px">
   <div class="wrap">
     <div class="sample" style="margin-top:0">

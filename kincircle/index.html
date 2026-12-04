@@ -1329,5 +1329,57 @@ window.__wb={ product:'kincircle', features:{ weekStrip:weekStrip, goToDay:goToD
 })();
 </script>
 
+
+<style id="kc-nightcalm-style">
+.kc-nc{margin-top:18px;border-top:1.5px dashed rgba(157,184,173,.5);padding-top:14px}
+.kc-nc h4{margin:0 0 4px;font-size:1rem;color:#fff}
+.kc-nc p{opacity:.85;font-size:.92rem;margin:0 0 8px}
+.kc-nc label{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:700;cursor:pointer}
+.kc-nc input{width:22px;height:22px;flex:none}
+.kc-nc .kc-nc-state{font-size:.85rem;opacity:.8}
+.bv-orb{transition:opacity .6s ease,box-shadow .6s ease}
+.bv-orb.kc-night-dim{opacity:.35;box-shadow:none;background:#8aa39a}
+@media (prefers-reduced-motion: reduce){.bv-orb{transition:none}}
+</style>
+<script id="kc-nightcalm">
+/* KinCircle Item 17 — Night-Calm Sharing Dial (additive only).
+   Per-member OPT-IN, OFF BY DEFAULT, stored only under the NEW key
+   'kincircle.nightcalm.v1' = { "mom": true, ... }.
+   When a member has opted in AND it is night here (9 PM-6 AM local), their
+   porch light dims — EXCEPT an arrival-at-home signal, which stays lit.
+   This changes only how that member's own existing porch-light signal is
+   displayed at night. It reads no location, records no trails, adds no
+   tracking, and sends nothing anywhere. */
+(function(){
+"use strict";
+var KEY='kincircle.nightcalm.v1';
+var MEMBERS=[{id:'mom',name:'Mom'},{id:'leo',name:'Leo'},{id:'dad',name:'Dad'}];
+function load(){ try{ var v=JSON.parse(localStorage.getItem(KEY)||'null'); if(v&&typeof v==='object') return v; }catch(e){} return {}; }
+function save(o){ try{ localStorage.setItem(KEY, JSON.stringify(o)); }catch(e){} }
+function isNight(d){ var h=(d||new Date()).getHours(); return h>=21||h<6; }
+var porch=document.querySelector('.bv-porch'); if(!porch) return;
+var box=document.createElement('div'); box.className='kc-nc'; box.id='kcNightCalm';
+box.innerHTML='<h4>Night-Calm \u2014 each person\u2019s own choice</h4>'
+ +'<p>Opt in and your porch light dims at night (9 PM\u20136 AM here), so the circle rests. An arrival-at-home signal always stays lit. Off unless you turn it on \u2014 and it only changes how your own light shows; nothing new is tracked or shared.</p>'
+ + MEMBERS.map(function(m){ return '<label><input type="checkbox" data-kc-nc="'+m.id+'"> '+m.name+' \u2014 dim my porch light at night</label>'; }).join('')
+ +'<div class="kc-nc-state" id="kcNcState" role="status"></div>';
+porch.appendChild(box);
+function apply(){
+  var st=load(), night=isNight();
+  MEMBERS.forEach(function(m){
+    var cb=box.querySelector('[data-kc-nc="'+m.id+'"]'); if(cb) cb.checked=!!st[m.id];
+    var orb=document.querySelector('[data-bv-orb="'+m.id+'"]'); if(!orb) return;
+    var arrived=orb.classList.contains('bv-arrived');
+    orb.classList.toggle('kc-night-dim', !!(st[m.id]&&night&&!arrived));
+  });
+  var anyOn=MEMBERS.some(function(m){return !!st[m.id];});
+  document.getElementById('kcNcState').textContent=!anyOn?'Night-Calm is off for everyone.':(night?'It\u2019s night here \u2014 opted-in lights are dimmed, arrivals stay lit.':'It\u2019s daytime here \u2014 opted-in lights will dim at 9 PM.');
+  return {night:night,settings:st};
+}
+box.querySelectorAll('[data-kc-nc]').forEach(function(cb){ cb.addEventListener('change',function(){ var st=load(); st[cb.getAttribute('data-kc-nc')]=cb.checked; save(st); apply(); }); });
+apply();
+window.__kcNightCalm={ product:'kincircle', isNight:isNight, apply:apply, settings:load };
+})();
+</script>
 </body>
 </html>
