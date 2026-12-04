@@ -435,6 +435,17 @@ details.nm-more .field:first-of-type{margin-top:8px}
         <div class="voicebox" id="voiceBox" hidden>
           <button type="button" class="voicebtn" id="voiceRec">● Record a voice note</button>
           <div class="voicestatus" id="voiceStatus">Up to 60 seconds. It&rsquo;s delivered inside the card as a play button — they hear you, not just your words. Demo only: nothing is recorded or stored on this page.</div>
+          <div class="nm-vt" id="nmVoiceTrim">
+            <label for="nmVtFile" style="font-weight:800;display:block;margin-top:14px">Or clean up a greeting you already recorded</label>
+            <p style="font-size:.88rem;color:#6B5B78;margin:6px 0">Pick an audio file of your greeting. The quiet at the start and end is trimmed right here in your browser &mdash; nothing is uploaded &mdash; and you hear the cleaned copy below, exactly as it would play. Your preview only: the person getting the card hears just the finished greeting in the card.</p>
+            <input type="file" id="nmVtFile" accept="audio/*" style="font:inherit;max-width:100%">
+            <div class="voicestatus" id="nmVtStatus" role="status"></div>
+            <audio id="nmVtPlayer" controls hidden style="width:100%;margin-top:10px"></audio>
+            <label for="nmVtCaption" style="font-weight:800;display:block;margin-top:12px">The words, in your own typing</label>
+            <p style="font-size:.88rem;color:#6B5B78;margin:6px 0">We don&rsquo;t transcribe for you. Type the words as you said them &mdash; they show with your preview only, so you can check the greeting says what you meant.</p>
+            <textarea id="nmVtCaption" rows="2" style="width:100%;box-sizing:border-box;font:inherit;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line)" placeholder="e.g. Happy birthday! Sorry this is a day late &mdash; dinner is on me."></textarea>
+            <div id="nmVtCaptionShow" style="margin-top:8px;font-weight:700" aria-live="polite"></div>
+          </div>
         </div>
         <div style="font-size:.82rem;color:#9788A5;margin-top:5px">Part of this card only, for this person only — the voice note rides inside your greeting, exactly like a gift card does.</div>
       </div>
@@ -1579,6 +1590,64 @@ function watch(el){if(el&&window.MutationObserver){new MutationObserver(function
 watch($("aug13List"));watch($("ba-send-list"));watch($("demo-preview"));
 render();setTimeout(render,600);
 window.__wb={product:"nevermiss",features:{upNext:{refresh:render,queue:readQueue,next:function(){var q=readQueue();return q.length?q[0]:null;}},shortcut:{available:function(){return !!findSendControl();},targetId:function(){var c=findSendControl();return c?(c.id||c.textContent.trim()):null;},clickSend:clickSend}},state:function(){var s=load();return{key:KEY,queue:readQueue(),shortcutClicks:s.shortcutClicks||0,sendControl:(function(){var c=findSendControl();return c?(c.id||"button") : null;})()};}};
+})();
+</script>
+
+<script id="nm-voice-trim">
+/* NeverMiss Item 18 — Auto-Cleaned Voice Greeting Preview (additive, SENDER-side only).
+   The sender picks an audio file inside the existing voice-note flow; silence at
+   the edges is trimmed in the browser with the Web Audio API (energy threshold on
+   10 ms frames), and the cleaned copy plays in the sender's own preview next to a
+   caption the sender types/confirms. No auto-transcription is claimed or done.
+   Nothing is uploaded, stored, or sent; recipients see/hear only the finished
+   card — and recipients are never marketed to: this adds no recipient-facing
+   content, upsell, or tracking of any kind. */
+(function(){
+"use strict";
+var fileEl=document.getElementById('nmVtFile'); if(!fileEl) return;
+var statusEl=document.getElementById('nmVtStatus'), player=document.getElementById('nmVtPlayer'), capEl=document.getElementById('nmVtCaption'), capShow=document.getElementById('nmVtCaptionShow');
+var lastUrl=null;
+function fmt(sec){ var s=Math.max(0,Math.round(sec)); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
+function trimBounds(buf){
+  var ch0=buf.getChannelData(0), sr=buf.sampleRate, frame=Math.max(1,Math.floor(sr*0.01));
+  var frames=Math.ceil(ch0.length/frame), rms=[], peak=0, i, j;
+  for(i=0;i<frames;i++){ var sum=0,n=0; for(j=i*frame;j<Math.min(ch0.length,(i+1)*frame);j++){ sum+=ch0[j]*ch0[j]; n++; } var r=n?Math.sqrt(sum/n):0; rms.push(r); if(r>peak)peak=r; }
+  var thr=Math.max(0.012, peak*0.08), first=-1, last=-1, a, b;
+  for(a=0;a<frames;a++){ if(rms[a]>thr){ first=a; break; } }
+  for(b=frames-1;b>=0;b--){ if(rms[b]>thr){ last=b; break; } }
+  if(first<0) return null;
+  var pad=Math.floor(sr*0.15);
+  return { start:Math.max(0, first*frame-pad), end:Math.min(ch0.length, (last+1)*frame+pad) };
+}
+function encodeWav(buf,start,end){
+  var nCh=Math.min(2,buf.numberOfChannels), sr=buf.sampleRate, len=end-start;
+  var bytes=44+len*nCh*2, ab=new ArrayBuffer(bytes), v=new DataView(ab);
+  function ws(off,s){ for(var i=0;i<s.length;i++) v.setUint8(off+i,s.charCodeAt(i)); }
+  ws(0,'RIFF'); v.setUint32(4,bytes-8,true); ws(8,'WAVE'); ws(12,'fmt '); v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,nCh,true); v.setUint32(24,sr,true); v.setUint32(28,sr*nCh*2,true); v.setUint16(32,nCh*2,true); v.setUint16(34,16,true); ws(36,'data'); v.setUint32(40,len*nCh*2,true);
+  var chans=[], c; for(c=0;c<nCh;c++) chans.push(buf.getChannelData(c));
+  var off=44, i, k;
+  for(i=start;i<end;i++){ for(k=0;k<nCh;k++){ var s=Math.max(-1,Math.min(1,chans[k][i])); v.setInt16(off, s<0?s*0x8000:s*0x7FFF, true); off+=2; } }
+  return new Blob([ab],{type:'audio/wav'});
+}
+function showCaption(){ if(capShow) capShow.textContent=(capEl&&capEl.value.trim())?('\u201C'+capEl.value.trim()+'\u201D'):''; }
+if(capEl) capEl.addEventListener('input',showCaption);
+fileEl.addEventListener('change',function(){
+  var f=fileEl.files&&fileEl.files[0]; if(!f) return;
+  statusEl.textContent='Cleaning the quiet edges\u2026';
+  var AC=window.AudioContext||window.webkitAudioContext; if(!AC){ statusEl.textContent='This browser can\u2019t clean audio \u2014 your original file is unchanged.'; return; }
+  var ctx=new AC();
+  f.arrayBuffer().then(function(ab){ return ctx.decodeAudioData(ab); }).then(function(buf){
+    var b=trimBounds(buf);
+    if(!b){ statusEl.textContent='That file sounds like silence all the way through \u2014 nothing to trim. Try a greeting with your voice in it.'; player.hidden=true; if(ctx.close) ctx.close(); return; }
+    var blob=encodeWav(buf,b.start,b.end);
+    if(lastUrl) URL.revokeObjectURL(lastUrl);
+    lastUrl=URL.createObjectURL(blob); player.src=lastUrl; player.hidden=false;
+    statusEl.textContent='Cleaned copy ready: '+fmt(buf.duration)+' \u2192 '+fmt((b.end-b.start)/buf.sampleRate)+' after trimming the quiet at the edges. Press play \u2014 this is exactly what would play. (Preview only, on this device; nothing was uploaded or stored.)';
+    showCaption();
+    if(ctx.close) ctx.close();
+  }).catch(function(){ statusEl.textContent='That file couldn\u2019t be read as audio here \u2014 your original is unchanged.'; if(ctx.close) ctx.close(); });
+});
+window.__nmVoiceTrim={ product:'nevermiss', features:{ trimBounds:trimBounds, encodeWav:encodeWav } };
 })();
 </script>
 </body>

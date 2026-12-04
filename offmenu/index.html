@@ -307,6 +307,7 @@ table.cmp .cmp-col{scroll-snap-align:start}
     <h2>Tonight's Secret</h2>
     <p class="sub">One pick, chosen fresh every day. Same for everyone — argue about it at dinner.</p>
     <div class="secret-card" id="tonight-card"></div>
+    <div class="music-note" id="tonight-note" style="margin-top:10px" hidden></div>
   </div>
 </section>
 
@@ -1214,10 +1215,40 @@ function renderDriveRail(){
      '</div></article>';
   }).join("");
 }
-function renderTonight(){
-  var g=GEMS[Math.floor(seededRand(daySeed())*GEMS.length)];
-  $("tonight-card").innerHTML=cardHTML(g);
+function isDusk(d){ var h=(d||new Date()).getHours(); return h>=17; }
+function eveningOpen(g,day){
+  var hrs=g.hours&&g.hours[day]; if(!hrs) return false;
+  return hrs[0]<=19 && hrs[1]>=21; /* open this evening and still serving at 9 PM, per its listed hours */
 }
+function comfortNote(g){
+  var day=new Date().getDay(), hrs=g.hours&&g.hours[day];
+  if(hrs && hrs[1]>=24) return "Late kitchen \u2014 tonight\u2019s listed hours run past midnight.";
+  if(g.events){ var ev=tonightEvent(g); if(ev && ev.indexOf("Dark tonight")!==0) return "Lively \u2014 "+ev.charAt(0).toLowerCase()+ev.slice(1); }
+  if(g.music) return "Lively \u2014 live music, per its listing.";
+  if(g.mood && g.mood.indexOf("cosy")>-1 && !g.bar) return "Quiet \u2014 a cosy, sit-down room, per its listing.";
+  return "";
+}
+function renderTonight(){
+  var day=new Date().getDay(), g=null;
+  if(isDusk()){
+    var pool=GEMS.filter(function(x){ return eveningOpen(x,day); });
+    if(pool.length){
+      pool.sort(function(a,b){ return b.gem-a.gem; });
+      var top=pool.slice(0,Math.min(5,pool.length));
+      g=top[Math.floor(seededRand(daySeed())*top.length)];
+    }
+  }
+  if(!g) g=GEMS[Math.floor(seededRand(daySeed())*GEMS.length)];
+  $("tonight-card").innerHTML=cardHTML(g);
+  var note=$("tonight-note");
+  if(note){
+    var cn=isDusk()?comfortNote(g):"";
+    if(cn){ note.textContent="Tonight\u2019s pick, after dusk: "+g.name+" \u2014 "+cn; note.hidden=false; }
+    else { note.hidden=true; }
+  }
+  return g;
+}
+window.__omEvening={ isDusk:isDusk, eveningOpen:eveningOpen, comfortNote:comfortNote, renderTonight:renderTonight };
 /* ============ THE FRIDAY FRESH THREE — weekly member drop ============
    Three gems, same drop every Friday of the week. Unexplored gems first;
    gems stamped in the Gem Passport are excluded. If passport storage is
