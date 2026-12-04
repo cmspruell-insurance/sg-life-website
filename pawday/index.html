@@ -1370,5 +1370,101 @@ render();
 window.__ck={product:"pawday",features:{checkin:{set:setField,get:todayEntry,all:load,render:render}},state:function(){return{key:KEY,today:todayEntry()};}};
 })();
 </script>
+
+<style id="pd-tilt-style">
+/* pd-tilt-2026-12-04: Spatial Tilt Pet Portrait (Innovation 4, web tilt-effect form) */
+.pd-tilt{position:relative;width:150px;height:150px;border-radius:50%;overflow:hidden;margin:0 auto;border:5px solid #fff;box-shadow:0 10px 24px rgba(59,42,32,.25);background:#FFE3C2}
+.bv-doorway .pd-tilt img.pd-tl{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border:none;border-radius:0;box-shadow:none;will-change:transform}
+.pd-tilt .pd-tl-bg{transform:scale(1.14)}
+.pd-tilt .pd-tl-fg{transform:scale(1.4)}
+.pd-tilt-note{text-align:center;font-size:.88rem;opacity:.75;margin:10px 0 0;line-height:1.45}
+@media (prefers-reduced-motion:reduce){.pd-tilt .pd-tl{will-change:auto}}
+</style>
+<script id="pd-tilt-script">
+(function(){
+"use strict";
+/* Spatial Tilt Pet Portrait: two stacked layers of the pet-today photo.
+   Foreground = scaled-up centre crop, shifts more than the background.
+   Honest copy: a flat-photo tilt effect, never native 3D.
+   Off when: prefers-reduced-motion, or the More options tilt toggle.
+   PawDay has no separate in-app motion setting; the OS setting + toggle govern.
+   New storage key only: pawday.tilt.v1 = {off:true}. */
+var KEY="pawday.tilt.v1";
+function $(id){return document.getElementById(id);}
+function loadOff(){try{var v=JSON.parse(localStorage.getItem(KEY)||"null");return !!(v&&v.off);}catch(e){return false;}}
+function saveOff(off){try{localStorage.setItem(KEY,JSON.stringify({off:!!off}));}catch(e){}}
+function osReduced(){try{return !!(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches);}catch(e){return false;}}
+var img=$("bvPetPhoto"), card=$("bvDailyCard");
+if(!img||!card) return;
+var petName="your pet";
+var cap=$("bvCaption"); if(cap&&cap.textContent){var m=/Here’s (.+?) today/.exec(cap.textContent); if(m)petName=m[1];}
+/* --- build the two layers --- */
+var wrap=document.createElement("div"); wrap.className="pd-tilt"; wrap.id="pdTilt";
+wrap.setAttribute("role","img"); wrap.setAttribute("aria-label",img.alt||(petName+" — pet-today photo with a gentle tilt effect"));
+img.parentNode.insertBefore(wrap,img);
+wrap.appendChild(img); img.classList.add("pd-tl","pd-tl-bg");
+var fg=img.cloneNode(false); fg.removeAttribute("id"); fg.className="pd-tl pd-tl-fg"; fg.alt=""; fg.setAttribute("aria-hidden","true");
+wrap.appendChild(fg);
+var note=document.createElement("p"); note.className="pd-tilt-note"; note.id="pdTiltNote";
+note.textContent="✨ Tilt effect — move your phone or your cursor over the photo and "+petName+" leans in layers. It is a flat-photo tilt effect, not 3D.";
+card.appendChild(note);
+/* --- toggle, inside the existing More options folds --- */
+var off=loadOff(), btn=null;
+var head=document.querySelector(".pd-more-head");
+if(head&&head.parentNode){
+  var sec=document.createElement("section"); sec.className="pd-sec";
+  sec.innerHTML='<details class="pd-fold pd-tool"><summary>✨ Tilt effect on the pet-today photo</summary><div style="background:rgba(127,127,127,.07);border:1.5px solid rgba(127,127,127,.28);border-radius:18px;padding:22px;">'
+    +'<p style="margin:0 0 14px;opacity:.75;line-height:1.5;">The photo on '+petName+'&rsquo;s today card leans in two layers as your phone or cursor moves — a flat-photo tilt effect, not 3D. It always stays off when your device asks for reduced motion.</p>'
+    +'<button type="button" id="pdTiltToggle" style="border:1.5px solid rgba(127,127,127,.4);background:transparent;color:inherit;border-radius:999px;padding:9px 16px;font:inherit;font-weight:700;cursor:pointer;min-height:44px;"></button>'
+    +'</div></details>';
+  head.parentNode.insertBefore(sec,head.nextSibling);
+  btn=$("pdTiltToggle");
+}
+function paintBtn(){ if(btn) btn.textContent=off?"Turn the tilt effect on":"Turn the tilt effect off"; }
+paintBtn();
+/* --- tilt engine --- */
+var tx=0,ty=0,cx=0,cy=0,raf=0,orientOn=false;
+function enabled(){ return !off && !osReduced(); }
+function apply(){
+  cx+=(tx-cx)*0.08; cy+=(ty-cy)*0.08;
+  img.style.transform="scale(1.14) translate("+(cx*-4).toFixed(2)+"px,"+(cy*-3).toFixed(2)+"px)";
+  fg.style.transform="scale(1.4) translate("+(cx*7).toFixed(2)+"px,"+(cy*5).toFixed(2)+"px)";
+  if(Math.abs(tx-cx)>0.001||Math.abs(ty-cy)>0.001){ raf=requestAnimationFrame(apply); } else { raf=0; }
+}
+function kick(){ if(!raf&&enabled()) raf=requestAnimationFrame(apply); }
+function reset(){ img.style.transform=""; fg.style.transform=""; tx=0; ty=0; cx=0; cy=0; if(raf){cancelAnimationFrame(raf); raf=0;} }
+wrap.addEventListener("pointermove",function(e){
+  if(!enabled())return;
+  var r=wrap.getBoundingClientRect();
+  tx=Math.max(-1,Math.min(1,((e.clientX-r.left)/r.width)*2-1));
+  ty=Math.max(-1,Math.min(1,((e.clientY-r.top)/r.height)*2-1));
+  kick();
+});
+wrap.addEventListener("pointerleave",function(){ tx=0; ty=0; kick(); });
+function onOrient(e){
+  if(!enabled())return;
+  if(e.gamma==null||e.beta==null)return;
+  tx=Math.max(-1,Math.min(1,e.gamma/28));
+  ty=Math.max(-1,Math.min(1,(e.beta-45)/28));
+  kick();
+}
+function armOrient(){
+  if(orientOn)return; orientOn=true;
+  window.addEventListener("deviceorientation",onOrient,{passive:true});
+}
+if(window.DeviceOrientationEvent){
+  if(typeof DeviceOrientationEvent.requestPermission==="function"){
+    wrap.addEventListener("pointerdown",function(){
+      DeviceOrientationEvent.requestPermission().then(function(res){ if(res==="granted")armOrient(); }).catch(function(){});
+    },{once:true});
+  } else { armOrient(); }
+}
+if(btn) btn.addEventListener("click",function(){ off=!off; saveOff(off); paintBtn(); if(!enabled())reset(); });
+try{ var mq=matchMedia("(prefers-reduced-motion: reduce)"); if(mq&&mq.addEventListener) mq.addEventListener("change",function(){ if(!enabled())reset(); }); }catch(e){}
+wrap.setAttribute("data-pd-tilt",enabled()?"on":"off");
+window.__pdTilt={key:KEY,enabled:enabled,set:function(on){off=!on;saveOff(off);paintBtn();if(!enabled())reset();}};
+})();
+</script>
+
 </body>
 </html>

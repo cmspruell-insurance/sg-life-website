@@ -1238,5 +1238,133 @@ for(var b=0;b<qbtns.length;b++){
 window.__dpGuess={key:GKEY,open:dpGuessFirst,closeTest:guessClose,symbolsFor:symbolsFor};
 })();
 </script>
+
+<style id="dp-reentry-style">
+/* dp-reentry-2026-12-04: Dream Re-Entry Tilt Scene + Symbol Echo at Bedtime (Innovation 4, web tilt-effect form) */
+.dp-re-card{background:linear-gradient(160deg,var(--card-soft),var(--card));border:1px solid rgba(183,156,255,.35);border-radius:18px;padding:20px;margin-bottom:18px}
+.dp-re-card h3{margin:0 0 4px;font-size:1.2rem}
+.dp-re-sub{margin:0 0 12px;color:var(--muted);font-size:.95rem;line-height:1.5}
+.dp-re-tilt{position:relative;overflow:hidden;border-radius:14px;height:190px;background:#12102E}
+.dp-re-tilt img.dp-re-tl{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;will-change:transform}
+.dp-re-tilt .dp-re-tl-bg{transform:scale(1.13)}
+.dp-re-tilt .dp-re-tl-fg{transform:scale(1.38)}
+.dp-re-dream{font-size:16.5px;font-style:italic;color:var(--ink);margin:14px 0 0;line-height:1.55}
+.dp-re-echo{margin:14px 0 0;padding:12px 14px;border:1.5px solid var(--gold);border-radius:14px;background:rgba(242,193,78,.12);font-size:15.5px;color:var(--ink);line-height:1.5}
+.dp-re-echo .dp-re-chip{display:inline-block;font-size:12px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;background:var(--gold);color:#241B02;border-radius:999px;padding:3px 10px;margin-bottom:6px}
+.dp-re-note{margin:10px 0 0;font-size:.85rem;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){.dp-re-tilt img.dp-re-tl{will-change:auto}}
+</style>
+<script id="dp-reentry-script">
+(function(){
+"use strict";
+/* Dream Re-Entry Tilt Scene: the entry screen opens with your last saved
+   dream as a slow tilt diorama — two layers of the existing Dream Card
+   painting leaning at different depths. Symbol Echo at Bedtime: one symbol
+   from this morning's decode (same keyword list as the weekly panel),
+   shown as a quiet prompt. Both read only dreampost.entries.v1.
+   No saved dream -> the panel never appears. No symbol -> no echo line.
+   Nothing is faked. No new storage keys.
+   Motion off when: prefers-reduced-motion OR DreamPost's own
+   Reading comfort > Reduce motion setting (window.__dpComfort / dp-c-motion). */
+var ART="media-generation-dreampost-sample-art-0-3436b6ef-4659-4bcc-a0cc-7c702952e35d.webp";
+var SYMBOLS=[
+  ["water",["water","ocean","sea","rain","river","flood","lake","swimming","wave"]],
+  ["flying",["flying","flew","flight","soaring"]],
+  ["falling",["falling","fell","dropping"]],
+  ["teeth",["teeth","tooth"]],
+  ["being chased",["chased","chasing","chase","running from","ran from"]],
+  ["house",["house","home","room","kitchen","bedroom"]],
+  ["door",["door","doorway","gate"]],
+  ["road",["road","path","street","highway","bridge"]],
+  ["mirror",["mirror","reflection"]],
+  ["animal",["animal","dog","cat","bird","horse","snake","bear","turtle","fish"]]
+];
+function entries(){try{var a=JSON.parse(localStorage.getItem("dreampost.entries.v1")||"[]");return Array.isArray(a)?a:[];}catch(e){return[];}}
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function motionOff(){
+  try{ if(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches) return true; }catch(e){}
+  if(document.documentElement.classList.contains("dp-c-motion")) return true;
+  try{ if(window.__dpComfort&&__dpComfort.state().reduceMotion) return true; }catch(e){}
+  return false;
+}
+function symbolIn(list){
+  for(var i=0;i<SYMBOLS.length;i++){
+    var kws=SYMBOLS[i][1];
+    for(var j=0;j<list.length;j++){
+      var text=((list[j].line||"")+" "+(list[j].text||"")).toLowerCase();
+      for(var k=0;k<kws.length;k++){ if(text.indexOf(kws[k])>-1) return SYMBOLS[i][0]; }
+    }
+  }
+  return null;
+}
+var all=entries();
+var entry=document.getElementById("dpEntry");
+if(!all.length||!entry||!entry.parentNode) return;
+var last=all[all.length-1];
+var todayStr=new Date().toISOString().slice(0,10);
+var todays=all.filter(function(e){return e.date&&e.date.slice(0,10)===todayStr;});
+var echoSym=symbolIn(todays), echoFrom="this morning\u2019s decode";
+if(!echoSym){ echoSym=symbolIn([last]); echoFrom="your last decode"; }
+var dstr="";
+try{ dstr=new Date(last.date).toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"}); }catch(e){}
+var when=(last.date&&last.date.slice(0,10)===todayStr)?"this morning":(dstr?("on "+dstr):"last time");
+var dreamText=(last.line||last.text||"").trim();
+var panel=document.createElement("div");
+panel.className="dp-re-card"; panel.id="dpReentry";
+panel.innerHTML='<h3>🌙 Tonight — step back into your last dream</h3>'
+  +'<p class="dp-re-sub">Before tonight&rsquo;s sleep, revisit the dream you saved '+esc(when)+'. A slow tilt diorama of the Dream Card painting — lean your phone or move your cursor.</p>'
+  +'<div class="dp-re-tilt" id="dpReTilt" role="img" aria-label="Your dream, painted — shown with a gentle tilt effect">'
+  +'<img class="dp-re-tl dp-re-tl-bg" id="dpReBg" src="'+ART+'" alt="">'
+  +'<img class="dp-re-tl dp-re-tl-fg" id="dpReFg" src="'+ART+'" alt="" aria-hidden="true">'
+  +'</div>'
+  +(dreamText?'<p class="dp-re-dream">&ldquo;'+esc(dreamText)+'&rdquo;'+(last.mood?' <span style="font-style:normal;color:var(--muted)">· felt '+esc(last.mood)+'</span>':'')+'</p>':"")
+  +(echoSym?'<div class="dp-re-echo"><span class="dp-re-chip">✦ Symbol echo</span><br>Carry this into tonight: <b>'+esc(echoSym)+'</b> — one symbol from '+echoFrom+', left here as a quiet prompt.</div>':"")
+  +'<p class="dp-re-note">A flat-photo tilt effect on the card art — not 3D. It stays still when reduced motion is on.</p>';
+entry.parentNode.insertBefore(panel,entry);
+/* --- slow tilt engine: gentle auto-drift + pointer / device tilt --- */
+var bg=document.getElementById("dpReBg"), fg=document.getElementById("dpReFg"), frame=document.getElementById("dpReTilt");
+var tx=0,ty=0,cx=0,cy=0,raf=0,t0=Date.now();
+function frameStep(){
+  var driftOff=motionOff();
+  var t=(Date.now()-t0)/1000;
+  var dx=driftOff?0:Math.sin(t*0.45)*0.35, dy=driftOff?0:Math.cos(t*0.32)*0.25;
+  var gx=tx+dx, gy=ty+dy;
+  cx+=(gx-cx)*0.04; cy+=(gy-cy)*0.04;
+  bg.style.transform="scale(1.13) translate("+(cx*-5).toFixed(2)+"px,"+(cy*-4).toFixed(2)+"px)";
+  fg.style.transform="scale(1.38) translate("+(cx*8).toFixed(2)+"px,"+(cy*6).toFixed(2)+"px)";
+  raf=requestAnimationFrame(frameStep);
+}
+function start(){ if(!raf&&!motionOff()) raf=requestAnimationFrame(frameStep); }
+function stop(){ if(raf){cancelAnimationFrame(raf); raf=0;} bg.style.transform=""; fg.style.transform=""; cx=0; cy=0; }
+frame.addEventListener("pointermove",function(e){
+  if(motionOff())return;
+  var r=frame.getBoundingClientRect();
+  tx=Math.max(-1,Math.min(1,((e.clientX-r.left)/r.width)*2-1))*0.8;
+  ty=Math.max(-1,Math.min(1,((e.clientY-r.top)/r.height)*2-1))*0.8;
+});
+frame.addEventListener("pointerleave",function(){ tx=0; ty=0; });
+function onOrient(e){
+  if(motionOff())return;
+  if(e.gamma==null||e.beta==null)return;
+  tx=Math.max(-1,Math.min(1,e.gamma/30))*0.8;
+  ty=Math.max(-1,Math.min(1,(e.beta-45)/30))*0.8;
+}
+var orientOn=false;
+function armOrient(){ if(orientOn)return; orientOn=true; window.addEventListener("deviceorientation",onOrient,{passive:true}); }
+if(window.DeviceOrientationEvent){
+  if(typeof DeviceOrientationEvent.requestPermission==="function"){
+    frame.addEventListener("pointerdown",function(){
+      DeviceOrientationEvent.requestPermission().then(function(res){ if(res==="granted")armOrient(); }).catch(function(){});
+    },{once:true});
+  } else { armOrient(); }
+}
+/* keep checking the comfort setting: stop the moment reduced motion turns on */
+setInterval(function(){ if(motionOff()){ if(raf)stop(); } else { start(); } },1200);
+start();
+panel.setAttribute("data-dp-reentry",echoSym?"tilt+echo":"tilt");
+window.__dpReentry={symbol:function(){return echoSym;},motionOff:motionOff,lastDate:last.date||null};
+})();
+</script>
+
 </body>
 </html>
