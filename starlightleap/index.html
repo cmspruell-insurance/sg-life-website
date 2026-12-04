@@ -127,6 +127,14 @@ body.pc-playing header .hud{margin:0;flex-wrap:nowrap;justify-content:flex-start
 body.pc-playing header .hud .stat{padding:2px 7px;font-size:11px;border-radius:8px;background:rgba(23,26,46,.72);white-space:nowrap}
 body.pc-playing header .hud .stat small{display:inline;font-size:9px;margin-right:3px}
 body.pc-playing .level-row{display:none!important}
+/* WORLD-BEST REBUILD 2026-12-04: during play the HUD is ONE slim line —
+   Score / Coins / Lives only. Best, Time, Level, Bank, Gold and Shards live
+   in the pause menu and shop, never over the play field (the 9-pill row
+   overflowed off-screen and crowded out the view). */
+body.pc-playing header .hud .stat:has(#hudBest),body.pc-playing header .hud .stat:has(#hudTime),body.pc-playing header .hud .stat:has(#hudLevel),body.pc-playing header .hud .stat:has(#hudBank),body.pc-playing header .hud .stat:has(#hudGold),body.pc-playing header .hud .stat:has(#hudShards){display:none!important}
+/* Teach prompts: small, tucked under the HUD in the sky zone — never a
+   giant pill in the middle of the play field. */
+body.pc-playing #teachToast{top:calc(46px + env(safe-area-inset-top));font-size:.85rem;padding:7px 14px;max-width:76vw}
 body.pc-playing .panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:6600;width:min(560px,94vw);max-height:88vh;overflow:auto;margin:0}
 </style>
 <style id="fb-kit-style">
@@ -1220,7 +1228,7 @@ function layoutView(){
   } else {
     var tilePx = (iw >= ih)
       ? Math.min(76, Math.max(52, iw / 13))       /* landscape: ~13 tiles across */
-      : Math.min(76, Math.max(56, iw / 6));       /* portrait: ~6 tiles across — Nova ~84 CSS px at 390 wide */
+      : Math.min(52, Math.max(34, iw / 9.5));     /* portrait: ~9.5 tiles across — world-best rebuild 2026-12-04: the old ~6-across pass showed almost nothing ahead of Nova (Christopher: "hardly playable"); ~9.5 across gives ~6 tiles of lookahead at sprint speed while Nova still reads ~55 CSS px tall */
     VIEW_W = Math.max(150, Math.round(iw / tilePx * TILE));
     VIEW_H = Math.max(140, Math.round(VIEW_W * ih / iw));
     var dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -1237,7 +1245,7 @@ function layoutView(){
 }
 function camYTarget(centerY){
   var loY = Math.min(0, WORLD_H - VIEW_H), hiY = Math.max(0, WORLD_H - VIEW_H);
-  if (VIEW_H > WORLD_H) return loY + Math.min(150, (VIEW_H - WORLD_H) / 2);   /* tall view: the world rests low over the control shelf, the extra height is open sky */
+  if (VIEW_H > WORLD_H) return Math.max(loY, Math.min(0, WORLD_H - VIEW_H * 0.85));   /* tall view: ground band sits at ~85% of the screen, just above the control shelf; sky above is parallax scenery */
   return Math.max(loY, Math.min(centerY - VIEW_H * 0.55, hiY));               /* short view: follow Nova, framed a touch below centre */
 }
 window.addEventListener('resize', function(){ fsW = 0; fsH = 0; layoutView(); });
@@ -2711,6 +2719,14 @@ function draw(){
   ctx.setTransform(viewSX, 0, 0, viewSY, 0, 0);
   ctx.clearRect(0, 0, VIEW_W, VIEW_H);
   drawBackground();
+  /* WORLD-BEST REBUILD 2026-12-04: earth fill below the world — a tall
+     portrait view must never show sky/void under the ground strip. */
+  var gndY = WORLD_H - cam.y;
+  if (gndY < VIEW_H){
+    var eg = ctx.createLinearGradient(0, gndY, 0, VIEW_H);
+    eg.addColorStop(0, '#503218'); eg.addColorStop(1, '#221304');
+    ctx.fillStyle = eg; ctx.fillRect(0, gndY, VIEW_W, VIEW_H - gndY);
+  }
   /* screen shake: small, decaying, heavy events only (guardian hits / death) */
   var shx = 0, shy = 0;
   if (shakeT > 0){ var sm = shakeMag * (shakeT / shakeDur); shx = (Math.random() * 2 - 1) * sm; shy = (Math.random() * 2 - 1) * sm; }
