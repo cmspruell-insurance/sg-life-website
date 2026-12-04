@@ -1660,7 +1660,7 @@ function place(game, meta, slot, r, c, rng){
 function useReroll(game, meta, rng){
   rng = rng || Math.random;
   if (game.over || game.pendingSecond) return { ok:false, reason:'round-over' };
-  var free = game.rerollsUsed < rerollFreeAllowance(meta);
+  var free = game.rerollsUsed < rerollFreeAllowance(meta) + (game.wwFreeRerolls | 0); /* Wonder Weeks modifier: Bonus Shuffle adds free rerolls to THIS run only */
   var cost = free ? 0 : rerollCost(meta);
   if (!free && meta.bank < cost) return { ok:false, reason:'funds', need: cost - meta.bank };
   var anyUnused = game.tray.some(function(t){ return !t.used; });
@@ -1675,14 +1675,14 @@ function useReroll(game, meta, rng){
 }
 function useUndo(game, meta){
   if (game.over || game.pendingSecond) return { ok:false, reason:'round-over' };
-  if (meta.undoTokens <= 0) return { ok:false, reason:'no-tokens' };
+  if (meta.undoTokens <= 0 && !(game.wwFreeUndo > 0)) return { ok:false, reason:'no-tokens' }; /* Wonder Weeks modifier: Bonus Undo can cover this run's undo */
   var lm = game.lastMove;
   if (!lm) return { ok:false, reason:'no-move' };
   if (lm.hadClear) return { ok:false, reason:'cleared' };
   if (lm.dealId !== game.dealId) return { ok:false, reason:'new-deal' };
   lm.cells.forEach(function(cell){ game.board[cell[0]][cell[1]] = 0; });
   game.tray[lm.slot].used = false;
-  meta.undoTokens--;
+  if (meta.undoTokens > 0) meta.undoTokens--; else game.wwFreeUndo--; /* Bonus Undo spends the run's free undo, never the pouch */
   game.lastMove = null;
   return { ok:true };
 }
@@ -1718,6 +1718,7 @@ function serializeRun(game, ctx){
     }),
     score: game.score|0, roundPoints: game.roundPoints|0,
     rerollsUsed: game.rerollsUsed|0, secondUsed: !!game.secondUsed,
+    wwFreeRerolls: game.wwFreeRerolls|0, wwFreeUndo: game.wwFreeUndo|0,
     pendingSecond: !!game.pendingSecond, dealId: game.dealId|0,
     lastMove: game.lastMove ? { slot: game.lastMove.slot|0, hadClear: !!game.lastMove.hadClear,
       dealId: game.lastMove.dealId|0,
@@ -1768,7 +1769,7 @@ function deserializeRun(data){
     }
     return {
       board: board, boardMode: N === 10 ? 'grand' : 'classic', tray: tray, score: data.score|0, roundPoints: data.roundPoints|0,
-      rerollsUsed: data.rerollsUsed|0, secondUsed: !!data.secondUsed, over: false,
+      rerollsUsed: data.rerollsUsed|0, secondUsed: !!data.secondUsed, wwFreeRerolls: data.wwFreeRerolls|0, wwFreeUndo: data.wwFreeUndo|0, over: false,
       pendingSecond: !!data.pendingSecond, dealId: data.dealId|0, lastMove: lm, selected: -1
     };
   } catch(e){ return null; }
@@ -1904,7 +1905,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     undoBtn.disabled = false;
     if (undoAvail) undoBtn.classList.remove('unavailable'); else undoBtn.classList.add('unavailable');
     var rr = document.getElementById('rerollBtn');
-    if (game.rerollsUsed < rerollFreeAllowance(meta)) rr.textContent = '🔀 Reroll (free)';
+    if (game.rerollsUsed < rerollFreeAllowance(meta) + (game.wwFreeRerolls | 0)) rr.textContent = '🔀 Reroll (free)';
     else rr.textContent = '🔀 Reroll (' + rerollCost(meta) + ' ' + THEME.currency + ')';
     rr.disabled = game.over || game.pendingSecond;
     updateLvlHud();
@@ -2864,6 +2865,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     wwRunStart(mode);
     rngForRun = mulberry32(seed >>> 0);
     game = createGame(meta, rngForRun, mode === 'normal' ? chosenMode : 'classic', mode === 'normal' && (save.lvl || 1) <= 2);
+    if (window.__wwModGrant){ game.wwFreeRerolls = window.__wwModGrant.rerolls | 0; game.wwFreeUndo = window.__wwModGrant.undos | 0; window.__wwModGrant = null; } /* One-Modifier Wonder Board grant, applied to this run only */
     if (mode === 'normal') settleStones();
     selected = -1;
     overlayEl.hidden = true;
@@ -3600,6 +3602,23 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     wwRender();
     return true;
   }
+  /* ---- One-Modifier Wonder Board (2026-12-04, research item 23) ----
+     The weekly board carries ONE announced modifier, picked by the ISO
+     week number so every player shares it, and shown in the Wonder Weeks
+     panel BEFORE the weekly board starts. It is a real gameplay effect
+     that lives only on the run started from that panel:
+       even weeks — Bonus Shuffle: +1 free reroll for that run.
+       odd weeks  — Bonus Undo: one free undo for that run (spends the
+                    run's grant, never the player's undo tokens).
+     Points, prices and the badge rules are untouched. */
+  var WW_MODS = [
+    { id:'shuffle', icon:'🔀', name:'Bonus Shuffle', rule:'This week\'s board grants +1 free reroll for the whole run.', grant:{ rerolls:1, undos:0 } },
+    { id:'undo', icon:'↩️', name:'Bonus Undo', rule:'This week\'s board grants one free undo for the run — it spends this grant first, never your undo tokens.', grant:{ rerolls:0, undos:1 } }
+  ];
+  function wwModifierFor(d){
+    var w = wwISOWeek(d || new Date());
+    return WW_MODS[((w.week % 2) + 2) % 2];
+  }
   function wwRunStart(mode){
     wwRunMelted = 0;
     if (mode !== 'normal') return;
@@ -3625,7 +3644,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function wwListHTML(){
     var cur = wwEventFor(new Date());
     var st = wwLoad();
-    var html = '';
+    var mod = wwModifierFor(new Date());
+    var html = '<p>' + mod.icon + ' <b>This week\'s board modifier — ' + mod.name + ':</b> ' + mod.rule + ' <button type="button" class="btn" data-ww-play="1">▶ Play this week\'s board</button></p>';
     WW_EVENTS.forEach(function(ev){
       var live = ev.id === cur.ev.id;
       html += '<p>' + (live ? '▶ ' : '') + ev.icon + ' <b>' + ev.name + '</b>' + (live ? ' — <b>live this week</b>' : '') + '<br>' + ev.rule + '</p>';
@@ -3640,10 +3660,20 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function wwRender(){
     var cur = wwEventFor(new Date());
     var banner = document.getElementById('wwBanner');
-    if (banner) banner.textContent = '✨ Wonder Week: ' + cur.ev.name + ' — ' + cur.ev.rule;
+    if (banner) banner.textContent = '✨ Wonder Week: ' + cur.ev.name + ' — ' + cur.ev.rule + ' Board modifier: ' + wwModifierFor(new Date()).name + '.';
     var sl = document.getElementById('wwStartList'); if (sl) sl.innerHTML = wwListHTML();
     var pl = document.getElementById('wwPanelList'); if (pl) pl.innerHTML = wwListHTML();
   }
+  document.addEventListener('click', function(ev){
+    var b = ev.target && ev.target.closest ? ev.target.closest('[data-ww-play]') : null;
+    if (!b) return;
+    var mod2 = wwModifierFor(new Date());
+    document.getElementById('weeksPanel').hidden = true;
+    if (!started){ say('Tap “Start playing” first — then open ✨ Weekly Event and play this week\'s board with its ' + mod2.name + ' modifier.'); return; }
+    window.__wwModGrant = mod2.grant;
+    startRun('normal', newSeed(), 0);
+    say('✨ Weekly board dealt — modifier active: ' + mod2.name + '. ' + mod2.rule);
+  });
   document.getElementById('weeksBtn').addEventListener('click', function(){
     var p = document.getElementById('weeksPanel');
     var opening = p.hidden;

@@ -4123,5 +4123,167 @@ window.__bv={product:'tumblestones',features:{unveiling:{play:unveiling,el:relie
 })();
 </script>
 
+<style id="bh-style">
+/* ===== Shape-Fit Bonus Hold (Item 22, 2026-12-04) ===== */
+#bonusHoldCard{max-width:520px;margin:10px auto 4px;padding:10px 12px;border-radius:14px;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.14);text-align:center;}
+body.pc-playing .stage > #bonusHoldCard{pointer-events:auto !important;}
+#bonusHoldCard .bh-title{font-weight:800;font-size:15px;margin-bottom:2px;}
+#bonusHoldCard .bh-sub{font-size:12px;opacity:.85;margin-bottom:8px;}
+#bonusHoldCard .bh-main{display:flex;gap:12px;justify-content:center;align-items:flex-start;flex-wrap:wrap;}
+.bh-grid{display:grid;grid-template-columns:repeat(4,26px);gap:3px;}
+.bh-cell{width:26px;height:26px;border-radius:6px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);cursor:pointer;padding:0;}
+.bh-cell.filled{cursor:default;}
+.bh-side{display:flex;flex-direction:column;gap:6px;align-items:center;min-width:110px;}
+.bh-preview{display:grid;gap:2px;justify-content:center;min-height:40px;}
+.bh-pv{width:13px;height:13px;border-radius:3px;}
+.bh-btn{font-family:inherit;font-weight:700;font-size:13px;padding:7px 12px;border-radius:9px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);color:inherit;cursor:pointer;min-height:38px;}
+.bh-btn[disabled]{opacity:.4;cursor:default;}
+#bonusHoldCard .bh-status{font-size:12.5px;margin-top:8px;min-height:16px;}
+@media (prefers-reduced-motion: reduce){#bonusHoldCard *{transition:none !important;animation:none !important;}}
+</style>
+<script id="bh-script">
+/* tumblestones — Shape-Fit Bonus Hold (Item 22, 2026-12-04).
+   Clearing lines earns a small shape; the player fits shapes into a 4x4
+   bonus hold grid (tap a cell to drop the shape's top-left corner there,
+   Rotate to turn it). A completely full hold converts to ONE bonus stone:
+   a plain single stone placed in the game's own HOLD slot, ready to swap
+   in through the normal hold mechanic. It is a gameplay stone only —
+   not golden, no Glow, no score: the Gold economy is untouched.
+   State is session-only (no localStorage key, no save-format change). */
+(function(){try{
+  var SHAPES_BH=[
+    {name:'Dot',       cells:[[0,0]]},
+    {name:'Domino',    cells:[[0,0],[0,1]]},
+    {name:'Bar',       cells:[[0,0],[0,1],[0,2]]},
+    {name:'Corner',    cells:[[0,0],[1,0],[1,1]]},
+    {name:'Square',    cells:[[0,0],[0,1],[1,0],[1,1]]},
+    {name:'Tee',       cells:[[0,0],[0,1],[0,2],[1,1]]},
+    {name:'Ell',       cells:[[0,0],[1,0],[2,0],[2,1]]},
+    {name:'Ess',       cells:[[0,1],[0,2],[1,0],[1,1]]}
+  ];
+  var COLORS=['#ff5d8f','#ffd166','#7bf1a8','#6ec3ff','#c39bff','#ff9f43'];
+  var N=4, grid=[], queue=[], pendingBonus=0, curColor=COLORS[0];
+  for(var i=0;i<N*N;i++) grid.push(null);
+  var card=null, gridEl=null, pvEl=null, statusEl=null, rotBtn=null, recBtn=null;
+
+  function norm(cells){
+    var mr=1e9,mc=1e9; cells.forEach(function(p){ if(p[0]<mr)mr=p[0]; if(p[1]<mc)mc=p[1]; });
+    return cells.map(function(p){ return [p[0]-mr,p[1]-mc]; });
+  }
+  function rotate(cells){
+    return norm(cells.map(function(p){ return [p[1],-p[0]]; }));
+  }
+  function fitsAt(cells,r,c){
+    for(var i=0;i<cells.length;i++){ var rr=r+cells[i][0], cc=c+cells[i][1];
+      if(rr<0||rr>=N||cc<0||cc>=N||grid[rr*N+cc]) return false; }
+    return true;
+  }
+  function fitsAnywhere(cells){
+    var cs=cells;
+    for(var k=0;k<4;k++){ for(var r=0;r<N;r++) for(var c=0;c<N;c++) if(fitsAt(cs,r,c)) return true; cs=rotate(cs); }
+    return false;
+  }
+  function earn(){
+    if(queue.length>=6){ setStatus('Bonus Hold shape tray is full — place a shape to earn more.'); return; }
+    var s=SHAPES_BH[Math.floor(Math.random()*SHAPES_BH.length)];
+    queue.push({name:s.name, cells:s.cells.map(function(p){return p.slice();})});
+    curColor=COLORS[Math.floor(Math.random()*COLORS.length)];
+    setStatus('Line clear! You earned a '+s.name+' shape for the Bonus Hold.');
+    render();
+  }
+  function convertIfFull(){
+    for(var i=0;i<N*N;i++) if(!grid[i]) return;
+    for(var j=0;j<N*N;j++) grid[j]=null;
+    pendingBonus++;
+    setStatus('Bonus Hold full! A bonus stone is on its way to your HOLD slot.');
+    render();
+  }
+  function setStatus(t){ if(statusEl) statusEl.textContent=t; }
+  function render(){
+    if(!card) return;
+    gridEl.innerHTML='';
+    grid.forEach(function(v,idx){
+      var b=document.createElement('button'); b.type='button'; b.className='bh-cell'+(v?' filled':'');
+      b.setAttribute('aria-label','Bonus hold cell '+(idx+1)+(v?' (filled)':''));
+      if(v){ b.style.background=v; b.disabled=true; }
+      else { b.addEventListener('click',function(){ tryPlace(Math.floor(idx/N), idx%N); }); }
+      gridEl.appendChild(b);
+    });
+    pvEl.innerHTML='';
+    var cur=queue[0];
+    if(cur){
+      var maxR=0,maxC=0; cur.cells.forEach(function(p){ if(p[0]>maxR)maxR=p[0]; if(p[1]>maxC)maxC=p[1]; });
+      pvEl.style.gridTemplateColumns='repeat('+(maxC+1)+',13px)';
+      var filled={}; cur.cells.forEach(function(p){ filled[p[0]+','+p[1]]=1; });
+      for(var r=0;r<=maxR;r++) for(var c=0;c<=maxC;c++){
+        var d=document.createElement('div'); d.className='bh-pv';
+        d.style.background=filled[r+','+c]?curColor:'transparent';
+        pvEl.appendChild(d);
+      }
+      rotBtn.disabled=false;
+      recBtn.disabled=fitsAnywhere(cur.cells);
+      recBtn.title=recBtn.disabled?'This shape still fits somewhere':'Swap this shape for a new one';
+    } else {
+      pvEl.innerHTML='<div style="font-size:12px;opacity:.8;">Clear a line<br>to earn a shape</div>';
+      rotBtn.disabled=true; recBtn.disabled=true;
+    }
+  }
+  function tryPlace(r,c){
+    var cur=queue[0]; if(!cur) return;
+    if(!fitsAt(cur.cells,r,c)){ setStatus('That spot doesn\u2019t fit the '+cur.name+' — try another cell or Rotate.'); return; }
+    cur.cells.forEach(function(p){ grid[(r+p[0])*N+(c+p[1])]=curColor; });
+    queue.shift();
+    curColor=COLORS[Math.floor(Math.random()*COLORS.length)];
+    setStatus('Placed! '+(queue.length?'Next shape: '+queue[0].name+'.':'Clear a line to earn another shape.'));
+    render();
+    convertIfFull();
+  }
+  function build(){
+    var tray=document.getElementById('tray'); if(!tray||document.getElementById('bonusHoldCard')) return;
+    card=document.createElement('div'); card.id='bonusHoldCard';
+    card.innerHTML='<div class="bh-title">\uD83E\uDDE9 Bonus Hold</div>'+
+      '<div class="bh-sub">Clear lines to earn shapes. Fit them into this 4\u00d74 hold — a full hold becomes <b>one bonus stone</b> in your HOLD slot. Just a stone: no Glow, no score.</div>'+
+      '<div class="bh-main"><div class="bh-grid" id="bhGrid"></div>'+
+      '<div class="bh-side"><div class="bh-preview" id="bhPreview"></div>'+
+      '<button type="button" class="bh-btn" id="bhRotate">\u21bb Rotate</button>'+
+      '<button type="button" class="bh-btn" id="bhRecycle">Swap shape</button></div></div>'+
+      '<div class="bh-status" id="bhStatus">Clear a line to earn your first shape.</div>';
+    tray.parentNode.insertBefore(card, tray.nextSibling);
+    gridEl=card.querySelector('#bhGrid'); pvEl=card.querySelector('#bhPreview'); statusEl=card.querySelector('#bhStatus');
+    rotBtn=card.querySelector('#bhRotate'); recBtn=card.querySelector('#bhRecycle');
+    rotBtn.addEventListener('click',function(){ var cur=queue[0]; if(cur){ cur.cells=rotate(cur.cells); render(); } });
+    recBtn.addEventListener('click',function(){ if(queue.length){ queue.shift(); earn(); setStatus('Shape swapped. Clear lines to earn more.'); } });
+    render();
+  }
+  build();
+  var mo=new MutationObserver(function(){ build(); });
+  mo.observe(document.documentElement,{childList:true,subtree:true});
+  setTimeout(function(){ mo.disconnect(); },15000);
+
+  /* Hook the engine's global place(): the live game object is passed in,
+     so a converted bonus stone can be dropped into the game's own HOLD
+     slot (rendered by the game's own tray renderer) once it is empty. */
+  var origPlace=window.place;
+  if(typeof origPlace==='function'){
+    window.place=function(game, meta, slot, r, c, rng){
+      var res=origPlace.apply(this, arguments);
+      try{
+        if(res && res.ok){
+          if(pendingBonus>0 && game && !game.holdPiece && !game.over){
+            game.holdPiece={ shape:{cells:[[0,0]],h:1,w:1}, color:1, bomb:false, golden:false };
+            pendingBonus--;
+            setStatus('Bonus stone delivered — it is waiting in your HOLD slot. Tap a tray piece, then HOLD, to swap it in.');
+          }
+          if(res.lines>0) earn();
+        }
+      }catch(e){}
+      return res;
+    };
+  }
+  window.__bonusHold={ grid:function(){return grid.slice();}, queue:function(){return queue.slice();},
+    get pendingBonus(){ return pendingBonus; } };
+}catch(e){}})();
+</script>
+
 </body>
 </html>
