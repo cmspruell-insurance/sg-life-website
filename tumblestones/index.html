@@ -599,10 +599,11 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
     <button type="button" id="startBtn">▶ Play</button>
     <button type="button" class="btn" id="albumBtnStart" style="margin-top:10px;">🗂 Quarry Album</button>
     <details class="more-fold" style="margin-top:12px;text-align:left;">
-      <summary style="cursor:pointer;font-weight:700;text-align:center;padding:10px;">Board size — Classic 8×8 or Grand 10×10</summary>
+      <summary style="cursor:pointer;font-weight:700;text-align:center;padding:10px;">Board size — Classic 8×8, Grand 10×10 or Mega 20×20</summary>
       <div class="mode-pick" role="group" aria-label="Board size">
         <button type="button" class="btn" id="modeClassicBtn">Classic 8×8 — standard board</button>
         <button type="button" class="btn" id="modeGrandBtn">👑 Grand 10×10 — bigger board</button>
+        <button type="button" class="btn" id="modeMegaBtn">🌋 Mega 20×20 — biggest board</button>
       </div>
       <p class="mode-desc" id="modeDesc"></p>
     </details>
@@ -658,6 +659,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
     <p>⬆ <b>The Upgrade Shop</b> — a bigger tray, bomb stones, charms and more, bought with the Glow you earn as you play. Every upgrade lasts forever.</p>
     <p>🛒 <b>Packs &amp; the shelf</b> — in a hurry? Glow packs and direct-buy upgrades are on the store shelf.</p>
     <p>👑 <b>Grand Board</b> <i>(Full Game unlock)</i> — a bigger 10×10 board, chosen on the start screen. In Grand mode the Extra Tray Slot and Bomb Stones are included from the start, and every Glow you earn pays <b>double</b>.</p>
+    <p>🌋 <b>Mega Board</b> <i>(Full Game unlock)</i> — the biggest board, 20×20, with grand-size pieces to match. The Extra Tray Slot and Bomb Stones are included from the start, and every Glow you earn pays <b>double</b>, just like Grand.</p>
     <p>🎨 <b>Themes</b> — six full looks for your board and stones, from Midnight Quarry to Frosted Glass. Midnight Quarry is free; the other five come with the <i>Full Game unlock</i>. Pick yours in the 🎨 Themes panel — it stays saved.</p>
     <p>Everything above is in the game right now. Packs and shelf upgrades are shortcuts — everything here can also be earned by playing.</p>
     <button type="button" class="btn primary" onclick="document.getElementById('proBtn').click()">← Back to Game</button>
@@ -1130,6 +1132,33 @@ SHAPES.forEach(function(s, i){ for (var k = 0; k < SHAPE_WEIGHTS[i]; k++) SHAPE_
 function pickShape(rng){
   return SHAPE_POOL[Math.floor(rng() * SHAPE_POOL.length)];
 }
+/* ================= MEGA BOARD pieces (2026-12-04): grand-size shapes for
+   the 20x20 board — long bars, big blocks, big corners — mixed into the
+   standard pool so Mega deals feel like the same game, just bigger. */
+var MEGA_SHAPE_DEFS = [
+  ['XXXXXX'], ['XXXXXXX'], ['XXXXXXXX'], ['XXXXXXXXX'], ['XXXXXXXXXX'],
+  ['X','X','X','X','X','X'], ['X','X','X','X','X','X','X'], ['X','X','X','X','X','X','X','X'],
+  ['XXXX','XXXX','XXXX','XXXX'],
+  ['XXXX','XXXX','XXXX'],
+  ['XXX','XXX','XXX','XXX'],
+  ['X...','X...','X...','XXXX'], ['...X','...X','...X','XXXX'], ['XXXX','X...','X...','X...'], ['XXXX','...X','...X','...X'],
+  ['XXXXX','..X..','..X..'], ['..X..','..X..','XXXXX'], ['X..','X..','XXX','X..','X..'], ['..X','..X','XXX','..X','..X'],
+  ['X...X','X...X','XXXXX'],
+  ['..X..','..X..','XXXXX','..X..','..X..'],
+  ['X...','XX..','XXX.','XXXX'], ['...X','..XX','.XXX','XXXX']
+];
+var MEGA_SHAPES = MEGA_SHAPE_DEFS.map(function(def){
+  var cells = [];
+  for (var r = 0; r < def.length; r++)
+    for (var c = 0; c < def[r].length; c++)
+      if (def[r][c] === 'X') cells.push([r, c]);
+  return { cells: cells, h: def.length, w: def[0].length };
+});
+var MEGA_POOL = SHAPE_POOL.slice();
+MEGA_SHAPES.forEach(function(s){ MEGA_POOL.push(s); MEGA_POOL.push(s); });
+function pickShapeMega(rng){
+  return MEGA_POOL[Math.floor(rng() * MEGA_POOL.length)];
+}
 /* Empty cells of every row/column within 1-2 stones of full — the gaps a
    player is trying to fill. Returns [{r, c}, ...], deduped. */
 function nearLineGaps(board){
@@ -1176,12 +1205,12 @@ function trayCanFillGap(game, gaps){
 function biasTrayForGaps(game, meta, rng){
   var gaps = nearLineGaps(game.board);
   if (!gaps.length || trayCanFillGap(game, gaps)) return false;
-  var grand = game.boardMode === 'grand';
+  var grand = game.boardMode !== 'classic';
   for (var s = game.tray.length - 1; s >= 0; s--){
     if (game.tray[s].used) continue;
     var original = game.tray[s].piece;
     for (var attempt = 0; attempt < 12; attempt++){
-      var cand = randomPiece(rng, meta, grand, false);
+      var cand = randomPiece(rng, meta, grand, false, game.boardMode === 'mega');
       if (pieceCanFillGap(game.board, cand, gaps)){ game.tray[s].piece = cand; return true; }
     }
     game.tray[s].piece = original;
@@ -1300,7 +1329,7 @@ function loadSave(){
     if (savedGame && savedGame.over) savedGame = null; /* a finished round never resurrects */
     var prefs = { boardMode:'classic', theme:'default' };
     if (data.prefs && typeof data.prefs === 'object'){
-      if (data.prefs.boardMode === 'grand') prefs.boardMode = 'grand';
+      if (data.prefs.boardMode === 'grand' || data.prefs.boardMode === 'mega') prefs.boardMode = data.prefs.boardMode;
       if (typeof data.prefs.theme === 'string' && data.prefs.theme) prefs.theme = data.prefs.theme;
     }
     var taught = (data.taught && typeof data.taught === 'object') ? data.taught : {};
@@ -1338,14 +1367,14 @@ function serializeGame(game){
     dealId: game.lastMove.dealId|0, cells: game.lastMove.cells.map(function(cell){ return [cell[0]|0, cell[1]|0]; }) };
   var golden = {};
   if (game.goldenCells) Object.keys(game.goldenCells).forEach(function(k){ golden[k] = true; });
-  return { board: board, boardMode: game.boardMode === 'grand' ? 'grand' : 'classic', tray: tray, score: game.score|0, roundPoints: game.roundPoints|0,
+  return { board: board, boardMode: (game.boardMode === 'grand' || game.boardMode === 'mega') ? game.boardMode : 'classic', tray: tray, score: game.score|0, roundPoints: game.roundPoints|0,
            rerollsUsed: game.rerollsUsed|0, secondUsed: !!game.secondUsed,
            pendingSecond: !!game.pendingSecond, over: !!game.over, dealId: game.dealId|0,
            lastMove: lm, goldenCells: golden };
 }
 function deserializeGame(data){
   if (!data || typeof data !== 'object') return null;
-  if (!Array.isArray(data.board) || (data.board.length !== 8 && data.board.length !== 10)) return null;
+  if (!Array.isArray(data.board) || (data.board.length !== 8 && data.board.length !== 10 && data.board.length !== 20)) return null;
   var N = data.board.length;
   var board = [], r, c;
   for (r = 0; r < N; r++){
@@ -1378,7 +1407,7 @@ function deserializeGame(data){
   var golden = {};
   if (data.goldenCells && typeof data.goldenCells === 'object')
     Object.keys(data.goldenCells).forEach(function(key){ var gp = key.split(','); if (gp.length === 2 && +gp[0] >= 0 && +gp[0] < N && +gp[1] >= 0 && +gp[1] < N) golden[key] = true; });
-  return { board: board, boardMode: N === 10 ? 'grand' : 'classic', tray: tray, score: data.score|0, roundPoints: data.roundPoints|0,
+  return { board: board, boardMode: N === 20 ? 'mega' : (N === 10 ? 'grand' : 'classic'), tray: tray, score: data.score|0, roundPoints: data.roundPoints|0,
            rerollsUsed: data.rerollsUsed|0, secondUsed: !!data.secondUsed,
            pendingSecond: !!data.pendingSecond, over: !!data.over, dealId: data.dealId|0,
            lastMove: lm, selected: -1, goldenCells: golden, holdPiece: null, holdLocked: false };
@@ -1484,19 +1513,19 @@ function rerollFreeAllowance(meta){ return meta.owned.rerollCharm ? 3 : 1; }
 
 /* ================= Game state & engine ================= */
 function emptyBoard(n){
-  n = (n === 10) ? 10 : 8;
+  n = (n === 10 || n === 20) ? n : 8;
   var b = [];
   for (var r = 0; r < n; r++){ var row = []; for (var c = 0; c < n; c++) row.push(0); b.push(row); }
   return b;
 }
-function randomPiece(rng, meta, grand, gentle){
+function randomPiece(rng, meta, grand, gentle, mega){
   if (gentle){
     var es = EASY_SHAPES[Math.floor(rng() * EASY_SHAPES.length)];
     return { shape: es, color: 1 + Math.floor(rng() * 4), bomb: false, golden: false };
   }
   if ((meta.owned.bomb || grand) && rng() < 0.12)
     return { shape: BOMB_PIECE, color: 0, bomb: true };
-  var shape = pickShape(rng);
+  var shape = mega ? pickShapeMega(rng) : pickShape(rng);
   var color = 1 + Math.floor(rng() * THEME.palette.length);
   return { shape: shape, color: color, bomb: false, golden: rng() < 0.05 };
 }
@@ -1513,9 +1542,9 @@ function trayHasMove(game){
 function ensureTrayHasMove(game, meta, rng){
   game.lastDealReshuffled = false;
   if (!game.tray.length || trayHasMove(game)) return;
-  var grand = game.boardMode === 'grand';
+  var grand = game.boardMode !== 'classic';
   for (var attempt = 0; attempt < 40; attempt++){
-    game.tray.forEach(function(t){ if (!t.used) t.piece = randomPiece(rng, meta, grand, game.gentle && game.dealId <= 2); });
+    game.tray.forEach(function(t){ if (!t.used) t.piece = randomPiece(rng, meta, grand, game.gentle && game.dealId <= 2, game.boardMode === 'mega'); });
     if (trayHasMove(game)){ game.lastDealReshuffled = true; return; }
   }
   var hasEmpty = false;
@@ -1527,7 +1556,7 @@ function ensureTrayHasMove(game, meta, rng){
   }
 }
 function dealTray(game, meta, rng){
-  var grand = game.boardMode === 'grand';
+  var grand = game.boardMode !== 'classic';
   var n = traySize(meta, grand), tray = [];
   var scripted = false;
   if (game.gentle && game.dealId === 0){
@@ -1540,9 +1569,9 @@ function dealTray(game, meta, rng){
     tray.push({ piece: { shape: barShape(b), color: 2, bomb: false, golden: false }, used: false });
     tray.push({ piece: { shape: { cells: [[0,0],[0,1],[1,0],[1,1]], h: 2, w: 2 }, color: 3, bomb: false, golden: true }, used: false });
     while (tray.length > n) tray.pop();
-    while (tray.length < n) tray.push({ piece: randomPiece(rng, meta, grand, true), used: false });
+    while (tray.length < n) tray.push({ piece: randomPiece(rng, meta, grand, true, game.boardMode === 'mega'), used: false });
   } else {
-    for (var i = 0; i < n; i++) tray.push({ piece: randomPiece(rng, meta, grand, game.gentle && game.dealId <= 1), used: false });
+    for (var i = 0; i < n; i++) tray.push({ piece: randomPiece(rng, meta, grand, game.gentle && game.dealId <= 1, game.boardMode === 'mega'), used: false });
   }
   game.tray = tray;
   game.dealId++;
@@ -1551,9 +1580,9 @@ function dealTray(game, meta, rng){
 }
 function createGame(meta, rng, boardMode, gentle){
   rng = rng || Math.random;
-  var bm = boardMode === 'grand' ? 'grand' : 'classic';
+  var bm = (boardMode === 'grand' || boardMode === 'mega') ? boardMode : 'classic';
   var game = {
-    board: emptyBoard(bm === 'grand' ? 10 : 8), boardMode: bm, tray: [], score: 0, roundPoints: 0,
+    board: emptyBoard(bm === 'mega' ? 20 : (bm === 'grand' ? 10 : 8)), boardMode: bm, tray: [], score: 0, roundPoints: 0,
     rerollsUsed: 0, secondUsed: false, over: false, pendingSecond: false,
     dealId: 0, lastMove: null, selected: -1, gentle: !!gentle, lastDealReshuffled: false,
     holdPiece: null, holdLocked: false
@@ -1732,7 +1761,7 @@ function place(game, meta, slot, r, c, rng){
     bombPts += bst.linePoints;
     bombScore += bst.scoreGain;
     var bombCleared = placedCells.concat(bst.clearedCells);
-    if (game.boardMode === 'grand') bombPts *= 2;   /* Grand Board pays double Glow */
+    if (game.boardMode !== 'classic') bombPts *= 2;   /* Grand/Mega Board pays double Glow */
     game.score += bombScore;
     awardPoints(game, meta, bombPts);
     entry.used = true;
@@ -1774,7 +1803,7 @@ function place(game, meta, slot, r, c, rng){
     goldenHit += st.goldenHit;
     falls = st.falls;
   }
-  if (game.boardMode === 'grand') pointsGain *= 2;   /* Grand Board pays double Glow */
+  if (game.boardMode !== 'classic') pointsGain *= 2;   /* Grand/Mega Board pays double Glow */
   game.score += scoreGain;
   awardPoints(game, meta, pointsGain);
   entry.used = true;
@@ -1795,7 +1824,7 @@ function useReroll(game, meta, rng){
   if (!anyUnused) return { ok:false, reason:'no-piece' };
   meta.bank -= cost;
   game.rerollsUsed++;
-  game.tray.forEach(function(t){ if (!t.used) t.piece = randomPiece(rng, meta, game.boardMode === 'grand'); });
+  game.tray.forEach(function(t){ if (!t.used) t.piece = randomPiece(rng, meta, game.boardMode !== 'classic', false, game.boardMode === 'mega'); });
   ensureTrayHasMove(game, meta, rng);
   biasTrayForGaps(game, meta, rng);
   game.selected = -1; game.lastMove = null;
@@ -2946,12 +2975,15 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     document.getElementById('themePanel').hidden = true;
   });
   /* ---- Grand Board mode picker (start screen) ---- */
-  var chosenMode = prefs.boardMode === 'grand' ? 'grand' : 'classic';
+  var chosenMode = (prefs.boardMode === 'grand' || prefs.boardMode === 'mega') ? prefs.boardMode : 'classic';
   function syncModeButtons(){
-    var c = document.getElementById('modeClassicBtn'), g = document.getElementById('modeGrandBtn'), d = document.getElementById('modeDesc');
+    var c = document.getElementById('modeClassicBtn'), g = document.getElementById('modeGrandBtn'), mm = document.getElementById('modeMegaBtn'), d = document.getElementById('modeDesc');
     if (c) c.classList.toggle('active', chosenMode === 'classic');
     if (g) g.classList.toggle('active', chosenMode === 'grand');
-    if (d) d.textContent = chosenMode === 'grand'
+    if (mm) mm.classList.toggle('active', chosenMode === 'mega');
+    if (d) d.textContent = chosenMode === 'mega'
+      ? '🌋 Mega 20×20 — the biggest board, with grand-size pieces. Extra Tray + Bomb Stones included from the start, and double Glow on everything you earn.'
+      : chosenMode === 'grand'
       ? '👑 Grand 10×10 — bigger board, Extra Tray + Bomb Stones included from the start, and double Glow on everything you earn.'
       : 'Classic 8×8 — the original board. Upgrades come from the shop, one at a time.';
   }
@@ -2961,11 +2993,15 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     persist();
     syncModeButtons();
   }
-  var mcb = document.getElementById('modeClassicBtn'), mgb = document.getElementById('modeGrandBtn');
+  var mcb = document.getElementById('modeClassicBtn'), mgb = document.getElementById('modeGrandBtn'), mmb = document.getElementById('modeMegaBtn');
   if (mcb) mcb.addEventListener('click', function(){ pickMode('classic'); });
   if (mgb) mgb.addEventListener('click', function(){
     if (!isOwner()){ say('👑 Grand Board comes with the Full Game unlock — tap 🛒 Store (bottom right) to open it.'); return; }
     pickMode('grand');
+  });
+  if (mmb) mmb.addEventListener('click', function(){
+    if (!isOwner()){ say('🌋 Mega Board comes with the Full Game unlock — tap 🛒 Store (bottom right) to open it.'); return; }
+    pickMode('mega');
   });
 
   document.getElementById('proBtn').addEventListener('click', function(){
@@ -3200,6 +3236,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     } else if (runMode === 'daily'){
       b.hidden = false;
       b.textContent = '🗓️ Today\'s Daily board — the same stones for everyone today. Finish it to build your daily streak!';
+    } else if (game && game.boardMode === 'mega'){
+      b.hidden = false;
+      b.textContent = '🌋 Mega Board — 20×20, grand-size pieces, tray + bombs included, double ' + THEME.currency + ' on everything you earn!';
     } else if (game && game.boardMode === 'grand'){
       b.hidden = false;
       b.textContent = '👑 Grand Board — 10×10, tray + bombs included, double ' + THEME.currency + ' on everything you earn!';
@@ -3688,7 +3727,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     setTimeout(function(){ boardEl.classList.remove('rebuilding'); }, 720);
   }
   function showGameOver(){
-    if (game && game.boardMode === 'grand') collectFeat('grand');
+    if (game && game.boardMode !== 'classic') collectFeat('grand');
     if (runMode === 'normal' && game.score >= lvlTarget(save.lvl || 1)){
       var beaten = save.lvl || 1;
       var earned = starsForScore(game.score, lvlTarget(beaten));
