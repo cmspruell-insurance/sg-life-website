@@ -3513,5 +3513,76 @@ window.__bv={product:SLUG, features:{
 })();
 </script>
 
+<script id="sl-tilt-script">
+/* starlightleap — Tilt-Depth Starfield (Item 29, 2026-12-04).
+   Tilting the device (deviceorientation) or moving the mouse shifts the
+   three background starfield layers at different depths during play:
+   blitBg already draws far/mid/near layers at parallax factors
+   0.15 / 0.38 / 0.65, so a temporary cam offset scales by each layer's
+   own factor — near layers move most, far layers least. This is a web
+   parallax effect, not native 3D, and copy never claims otherwise.
+   Governed by the game's reduced-motion handling: if Calm Starfield
+   (window.SL_CALM — which itself defaults from the OS
+   prefers-reduced-motion setting) is on, or the OS asks for reduced
+   motion, the tilt shift is fully disabled. Own storage key; the
+   toggle lives in the pause menu beside Calm Starfield. */
+(function(){try{
+  var KEY='starlightleap.tiltdepth.v1';
+  function isOn(){ try{ var v=localStorage.getItem(KEY); return v!=='off'; }catch(e){ return true; } }
+  function osReduced(){ try{ return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }catch(e){ return false; } }
+  var tilt={x:0,y:0};
+  window.SL_TILT=tilt;
+
+  window.addEventListener('mousemove',function(e){
+    if(!window.innerWidth) return;
+    tilt.x=((e.clientX/window.innerWidth)-0.5)*2;
+    tilt.y=((e.clientY/window.innerHeight)-0.5)*2;
+  },{passive:true});
+  window.addEventListener('deviceorientation',function(e){
+    if(e.gamma==null) return;
+    tilt.x=Math.max(-1,Math.min(1, e.gamma/30));
+    if(e.beta!=null) tilt.y=Math.max(-1,Math.min(1,(e.beta-40)/25));
+  },{passive:true});
+
+  var origBlit=window.blitBg;
+  if(typeof origBlit==='function'){
+    window.blitBg=function(c,f){
+      if(isOn() && !window.SL_CALM && !osReduced() && (tilt.x||tilt.y) && typeof cam!=='undefined'){
+        var ox=cam.x, oy=cam.y;
+        cam.x=ox+tilt.x*36; cam.y=oy+tilt.y*16;
+        try{ return origBlit(c,f); } finally { cam.x=ox; cam.y=oy; }
+      }
+      return origBlit(c,f);
+    };
+  }
+
+  function label(b){ b.textContent='\uD83D\uDEF0\uFE0F Tilt-Depth Starfield: '+(isOn()?'On':'Off'); }
+  function wire(){
+    if(document.getElementById('slTiltBtn')) return;
+    var box=document.querySelector('#pcMenu .pc-sheet')||document.querySelector('#pcMenu');
+    if(!box){ var oc=document.getElementById('overlayCard'); if(oc&&/Paused/.test(oc.textContent||'')) box=oc; }
+    if(!box) return;
+    var b=document.createElement('button'); b.type='button'; b.id='slTiltBtn';
+    b.className=('fb-inst-btn btn').trim();
+    b.title='Tilting your device or moving the cursor shifts the starfield layers at different depths. Off automatically when Calm Starfield or reduced motion is on.';
+    label(b);
+    b.addEventListener('click',function(){
+      var turningOn=!isOn();
+      try{ localStorage.setItem(KEY, turningOn?'on':'off'); }catch(e){}
+      if(turningOn && window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission==='function'){
+        DeviceOrientationEvent.requestPermission().catch(function(){});
+      }
+      label(b);
+    });
+    box.appendChild(b);
+  }
+  wire();
+  var mo=new MutationObserver(function(){ wire(); });
+  mo.observe(document.documentElement,{childList:true,subtree:true});
+  setTimeout(function(){ mo.disconnect(); },20000);
+  window.__slTilt={ key:KEY, isOn:isOn, tilt:tilt };
+}catch(e){}})();
+</script>
+
 </body>
 </html>

@@ -284,6 +284,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
     <button type="button" class="btn primary" id="bombBtn">💣 Bomb (0)</button>
     <button type="button" class="btn" id="restartBtn">↻ Restart</button>
     <button type="button" class="btn" id="dailyBtn">🗓️ Daily</button>
+    <button type="button" class="btn" id="duskBtn">🌆 Dusk Sortie (optional)</button>
     <button type="button" class="btn" id="menuBtn" aria-haspopup="true">☰ More</button>
     <span class="bar-note">Sky Strike · Made in Las Vegas</span>
   </nav>
@@ -321,6 +322,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
     <p><b>Pause & resume:</b> tap ⏸ any time (top bar), or just switch apps — the game auto-pauses and saves your run on this device, and offers <b>Resume</b> when you come back. Daily runs are the one exception: they always start fresh.</p>
     <p><b>Know your enemy:</b> open the 👾 <b>Field Guide</b> from the menu — every enemy's trick, and the tell that gives it away.</p>
     <p><b>Challenge a friend:</b> share your score and they fly the <i>exact same waves</i> you did. The 🗓️ <b>Daily Run</b> is one seeded sky per day, the same for everyone — finish it to build your streak (one missed day is always forgiven), and the first Daily flight of each day banks +25 bonus Stars.</p>
+    <p><b>🌆 Dusk Sortie (optional):</b> the same day's sky at dusk — low fog drifts across the deck and every score pays <b>×1.5</b>. It is always optional, its results are kept separately, and it never touches your Daily streak, the normal Daily Run or Calm Sky mode.</p>
   </div>
 
   <div class="panel" id="guidePanel" hidden>
@@ -2014,6 +2016,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   var bgClouds = [];
   for (var ci9 = 0; ci9 < 7; ci9++) bgClouds.push({ x: Math.random() * GW, y: Math.random() * GH, r: 34 + Math.random() * 46, v: 55 + Math.random() * 50, a: 0.05 + Math.random() * 0.05 });
   var speedLines = [], trailT = 0;
+  var duskFog = []; /* DUSK SORTIE: soft fog banks, drawn only in dusk mode */
+  for (var df9 = 0; df9 < 6; df9++) duskFog.push({ x: Math.random() * GW, y: 60 + Math.random() * (GH - 120), r: 90 + Math.random() * 130, sp: 4 + Math.random() * 7, ph: Math.random() * 6.28 });
 
   function newSeed(){ return Math.floor(Math.random() * 2000000000) + 1; }
 
@@ -2021,7 +2025,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   var RUN_KEY = THEME.saveKey.replace('-save-', '-run-');
   var saveT = 0;
   function saveRun(){
-    if (runMode === 'daily') return; /* daily seeds stay pure — no resume for daily runs */
+    if (runMode === 'daily' || runMode === 'dusk') return; /* daily/dusk seeds stay pure — no resume for daily or dusk runs */
     if (!player || !running || dying > 0) return;
     /* AUTO-SAVE: every run save also writes the main save (bank, Stars,
        Hangar inventory, bests) so nothing earned is only in memory. */
@@ -2064,6 +2068,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     pauseOverlayEl.hidden = true;
     if (runMode === 'challenge') startRun('challenge', runSeed, challengeTarget);
     else if (runMode === 'daily') startDailyRun();
+    else if (runMode === 'dusk') startDuskSortie();
     else startRun('normal', newSeed());
   }
   function resumeSavedRun(d){
@@ -2113,6 +2118,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     persist(); updateHud(); renderBanner();
     if (mode === 'challenge') say('Challenge sky dealt — the exact waves your friend flew. Good luck!');
     else if (mode === 'daily') say('Daily sky dealt — everyone flies these same waves today.');
+    else if (mode === 'dusk') say('🌆 Dusk Sortie — fog on the deck and every score pays ×1.5. Optional run: your Daily sky and streak stay untouched.');
     else if (mode === 'rush') say('👑 BOSS RUSH! Four bosses, back to back — good luck, pilot!');
     else if (shipLevelOf(meta) > 1) say('🚀 Ship Level ' + shipLevelOf(meta) + ' — launching at ' + gunTier(shipLevelOf(meta)).name + '! Drag to fly.');
     else say('Drag to fly — your guns fire on their own!');
@@ -2120,6 +2126,28 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   }
   function startDailyRun(){
     startRun('daily', seedFromString(THEME.saveKey + ':daily:' + dateKeyLocal(new Date())), 0);
+  }
+  /* ---- DUSK SORTIE (2026-12-04, Item 26) ----
+     An OPTIONAL dusk version of the Daily Sortie: same day, its own seed,
+     drifting fog (drawDuskFog) and a ×1.5 score multiplier on run score
+     only — Stars, prices and the unlock are untouched. Results are stored
+     under their own NEW key; the Daily streak/results and Calm Sky mode
+     are never touched. */
+  var DUSK_SORTIE_KEY = 'skypatrol.dusk.v1';
+  function startDuskSortie(){
+    startRun('dusk', seedFromString(THEME.saveKey + ':dusk:' + dateKeyLocal(new Date())), 0);
+  }
+  function duskMult(){ return runMode === 'dusk' ? 1.5 : 1; }
+  function recordDuskSortie(){
+    var key = dateKeyLocal(new Date());
+    var rec = null;
+    try { rec = JSON.parse(localStorage.getItem(DUSK_SORTIE_KEY) || 'null'); } catch(e){}
+    if (!rec || typeof rec !== 'object' || !rec.results || typeof rec.results !== 'object') rec = { results: {} };
+    var prev = rec.results[key];
+    var isBest = !prev || score > prev.score;
+    if (isBest) rec.results[key] = { score: score, wave: wave };
+    try { localStorage.setItem(DUSK_SORTIE_KEY, JSON.stringify(rec)); } catch(e){}
+    return isBest;
   }
   function renderBanner(){
     var b = document.getElementById('runBanner');
@@ -2129,6 +2157,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     } else if (runMode === 'daily'){
       b.hidden = false;
       b.textContent = '🗓️ Today\'s Daily sky — the same waves for everyone today. Finish a run to build your daily streak!';
+    } else if (runMode === 'dusk'){
+      b.hidden = false;
+      b.textContent = '🌆 Dusk Sortie (optional) — fog on the deck, score ×1.5. Kept separate from your Daily streak.';
     } else b.hidden = true;
   }
   var bestAtStart = 0, isNewBest = false;
@@ -2774,7 +2805,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   }
   function killEnemy(e){
     chainOnKill(e.type === 'boss' ? 5 : 1); /* boss kill counts +5 chain; adds/arms via their own killEnemy calls count +1 each */
-    score += Math.round(ETYPES[e.type].score * (e.elite ? 2 : 1) * (hotStreakT > 0 ? 2 : 1) * chainMult());
+    score += Math.round(ETYPES[e.type].score * (e.elite ? 2 : 1) * (hotStreakT > 0 ? 2 : 1) * chainMult() * duskMult());
     kills++;
     if (hotStreakT <= 0){
       hotStreak++;
@@ -3124,7 +3155,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       if (!spawnQueue.length) waveState = 'fighting';
     } else if (waveState === 'fighting'){
       if (!enemies.length){
-        score += 50 * wave;
+        score += Math.round(50 * wave * duskMult());
         if (wave === 1 && !firstPowerDropped){ firstPowerDropped = true; pickups.push({ kind:'gun', x:GW / 2, y:110, vy:95, vx:0, r:13 }); }
         waveState = 'intro';
         waveT = 3.2; /* FUN PASS 9.4: 3-5s breather between waves */
@@ -3494,7 +3525,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
             if (hitArm.hp <= 0 && hitArm.state !== 'limp'){
               hitArm.state = 'limp'; hitArm.t = 0;
               chainOnKill(1);
-              score += Math.round(250 * chainMult());
+              score += Math.round(250 * chainMult() * duskMult());
               var tipP = krakenArmPoints(e, hitArm)[2];
               pickups.push({ kind:'star', x:tipP.x, y:tipP.y, vy:80, vx:-14, r:11 });
               pickups.push({ kind:'star', x:tipP.x, y:tipP.y, vy:80, vx:14, r:11 });
@@ -3567,7 +3598,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
         var hitR2 = (gb.r + PLAYER_HITBOX_R) * (gb.r + PLAYER_HITBOX_R);
         var grzR2 = (gb.r + GRAZE_R) * (gb.r + GRAZE_R);
         if (gd2 > hitR2 && gd2 < grzR2){
-          gb.grazed = true; grazeCount++; score += 10; /* FUN PASS 9.5: graze pays run SCORE (+10) for threading gaps — never Stars or currency */
+          gb.grazed = true; grazeCount++; score += Math.round(10 * duskMult()); /* FUN PASS 9.5: graze pays run SCORE (+10) for threading gaps — never Stars or currency */
           /* GHOST hull: grazing charges a phase shield — five near-misses bank one free hit */
           var gDef = activeShipDef(meta);
           if (gDef.grazeCharge && player){
@@ -3764,6 +3795,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
         ctx.fillText('👆 Drag to fly — guns are automatic', GW / 2, GH / 2 + 6);
       }
     }
+    if (runMode === 'dusk') drawDuskFog();
     if (paused){
       ctx.fillStyle = 'rgba(4,10,22,0.55)';
       ctx.fillRect(0, 0, GW, GH);
@@ -3781,6 +3813,29 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       var va = (vignetteT / 0.45) * 0.6 * (calmNow ? 0.35 : 1); /* CALM SKY: hit vignette kept, but much softer */
       vg.addColorStop(0, 'rgba(239,71,111,0)'); vg.addColorStop(1, 'rgba(239,35,60,' + va + ')');
       ctx.fillStyle = vg; ctx.fillRect(0, 0, GW, GH);
+    }
+  }
+  function drawDuskFog(){
+    /* DUSK SORTIE: dusk tint + drifting fog banks. Pure atmosphere — enemy,
+       bullet and scoring behaviour are unchanged. Fog holds perfectly still
+       under prefers-reduced-motion and in Calm Sky mode. */
+    var tg = ctx.createLinearGradient(0, 0, 0, GH);
+    tg.addColorStop(0, 'rgba(30,20,64,0.34)');
+    tg.addColorStop(0.55, 'rgba(90,40,90,0.16)');
+    tg.addColorStop(1, 'rgba(255,130,60,0.12)');
+    ctx.fillStyle = tg;
+    ctx.fillRect(0, 0, GW, GH);
+    var still = reducedMotion() || calmNow;
+    var t = still ? 0 : performance.now() * 0.001;
+    for (var i = 0; i < duskFog.length; i++){
+      var f = duskFog[i];
+      var fx = f.x + (still ? 0 : Math.sin(t * 0.05 * f.sp + f.ph) * 26);
+      var fy = f.y + (still ? 0 : Math.cos(t * 0.04 * f.sp + f.ph) * 10);
+      var g = ctx.createRadialGradient(fx, fy, 0, fx, fy, f.r);
+      g.addColorStop(0, 'rgba(216,205,235,0.20)');
+      g.addColorStop(1, 'rgba(216,205,235,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(fx - f.r, fy - f.r, f.r * 2, f.r * 2);
     }
   }
   function drawMissile(m){
@@ -4608,6 +4663,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     persist();
     var dailyBonus = 0;
     if (runMode === 'daily') dailyBonus = recordDaily();
+    var duskBest = false;
+    if (runMode === 'dusk') duskBest = recordDuskSortie();
     sfx(runMode === 'challenge' && score > challengeTarget ? 'win' : 'lose');
     var verdict = '';
     if (runMode === 'challenge'){
@@ -4619,6 +4676,10 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     } else if (runMode === 'daily'){
       verdict = '<p>🗓️ <b>Daily run complete!</b> Waves cleared: ' + Math.max(0, wave - 1) + ' · Daily streak: <b>' + save.daily.streak + '</b> 🔥</p>' +
         (dailyBonus > 0 ? '<p>☀️ <b>First flight of the day: +' + dailyBonus + ' Stars banked!</b></p>' : '');
+    } else if (runMode === 'dusk'){
+      verdict = '<p>🌆 <b>Dusk Sortie complete!</b> Fog flying paid score ×1.5 — final score <b>' + score + '</b>.' +
+        (duskBest ? ' That is your best dusk score today!' : '') +
+        ' Dusk results are kept separately — your Daily streak is untouched.</p>';
     } else if (runMode === 'rush'){
       if (score > (save.rushBest || 0)) save.rushBest = score;
       persist();
@@ -4647,6 +4708,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       overlayEl.hidden = true;
       if (runMode === 'challenge') startRun('challenge', runSeed, challengeTarget);
       else if (runMode === 'daily') startDailyRun();
+      else if (runMode === 'dusk') startDuskSortie();
       else if (runMode === 'rush') startRun('rush', newSeed());
       else startRun('normal', newSeed());
     });
@@ -4712,6 +4774,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   document.getElementById('restartBtn').addEventListener('click', restartCurrentRun);
   document.getElementById('dailyBtn').addEventListener('click', function(){
     startDailyRun();
+  });
+  document.getElementById('duskBtn').addEventListener('click', function(){
+    startDuskSortie();
   });
   document.addEventListener('keydown', function(ev){
     if (ev.key === 'b' || ev.key === 'B') useBomb();
