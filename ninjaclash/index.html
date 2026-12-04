@@ -3001,11 +3001,12 @@ function stepFighter(f, foe, inp, dt){
   if(!fighterBusy(f) && !f.blocking && !f.warding && f.rushT <= 0 && !(f._landLock > 0)){
     if(inp.left){ f.vx = -spd; f.face = -1; }
     else if(inp.right){ f.vx = spd; f.face = 1; }
-    else f.vx *= Math.pow(0.0001, dtS);
+    else f.vx *= Math.pow((window.__baSlippery && window.__baSlippery()) ? 0.08 : 0.0001, dtS); /* Modifier-Card Daily Bout: Slippery Floor keeps almost no grip */
     if(inp.left || inp.right) f.walkPhase += dt * 0.02 * Math.max(0.3, Math.min(1.8, Math.abs(f.vx) / 240)); /* HUMAN MOVEMENT: the stride rate follows the actual speed */
-  } else if(f.state!=="attack" && f.rushT <= 0){ f.vx *= Math.pow(0.0001, dtS); }
+  } else if(f.state!=="attack" && f.rushT <= 0){ f.vx *= Math.pow((window.__baSlippery && window.__baSlippery()) ? 0.08 : 0.0001, dtS); }
   if(f.y < GROUND && f.state!=="attack"){ f.vx *= Math.pow(0.3, dtS); }
   f.x += f.vx * dtS;
+  if(window.__baWindPush) f.x += window.__baWindPush(f.y < GROUND) * dtS; /* Modifier-Card Daily Bout: Wind shoves both fighters, harder in the air */
   f.y += f.vy * dtS;
   if(f.y < GROUND){ f.vy += 1500 * dtS; }
   else { if(f.vy > 300){ dust(f.x, GROUND, 10); spawnGroundCrack(f.x, GROUND, f.vy > 750 ? 68 : 44); if(f.vy > 750) shake = Math.max(shake, 3); } if(f.vy > 240){ f._landMag = Math.min(1, f.vy/950); f._landDur = 230 + bulkOf(f) * 170; f._landT = 1; }
@@ -3181,6 +3182,7 @@ function update(dt){
       const turn = Math.max(-3.4*dt/1000, Math.min(3.4*dt/1000, dAng));
       cur += turn; p.vx = Math.cos(cur)*sp; p.vy = Math.sin(cur)*sp;
     }
+    if(window.__baWindPush) p.vx += window.__baWindPush(true)*2.4*dt/1000; /* Modifier-Card Daily Bout: Wind bends projectiles in flight */
     p.x += p.vx*dt/1000; p.y += (p.vy || 0)*dt/1000; p.life -= dt;
     if(Math.random() < 0.35) particles.push({ kind:"spark", x:p.x, y:p.y, vx:-p.vx*0.05, vy:0, t:0, ttl:220, color:p.color });
     const foe = p.owner === a ? b : a;
@@ -4874,6 +4876,53 @@ window.FBKit=(function(){
     var sig=null; (def.combos||[]).forEach(function(c){ if(c.sig) sig=c; });
     return (sig?sig.name+' \u2014 ':'')+(def.specialName||'their special');
   }
+  /* ---- Modifier-Card Daily Bout + Two-Card Choice (2026-12-04, research
+     item 9 + Ninja Clash second idea) ----
+     Each Daily Trial offers TWO modifier cards, seeded by the local date;
+     the player picks ONE on the intro card and the other is discarded.
+     The pick is stored under the NEW key ninjaclash.modifier.v20261204
+     ({day, chosenId, pair}) — the existing ba store is untouched. The
+     chosen modifier is a REAL effect, applied by the main engine through
+     the window.__ba* hooks below, only while a Daily Trial opponent is
+     active (window.__baDailyOpponent set):
+       wind     — a steady wind (direction seeded by the day) pushes both
+                  fighters and bends every projectile;
+       slippery — Slippery Floor: ground friction nearly vanishes, so
+                  fighters slide out of stops and knockback;
+       lowlight — Low Light: the arena dims behind a dark vignette for
+                  the whole bout (menus and the end card stay clear). */
+  var MOD_KEY='ninjaclash.modifier.v20261204';
+  var MODS=[
+    { id:'wind', icon:'\uD83C\uDF2C\uFE0F', name:'Wind' },
+    { id:'slippery', icon:'\uD83E\uDDCA', name:'Slippery Floor' },
+    { id:'lowlight', icon:'\uD83C\uDF11', name:'Low Light' }
+  ];
+  function modById(id){ for(var i=0;i<MODS.length;i++) if(MODS[i].id===id) return MODS[i]; return null; }
+  function windDirFor(key){ return hashStr('ninjaclash-wind:'+(key||dateKey()))%2===0 ? 1 : -1; }
+  function modRule(m){
+    if(m.id==='wind') return 'A steady wind blows toward the '+(windDirFor()>0?'right':'left')+' all bout — it pushes both fighters and bends projectiles.';
+    if(m.id==='slippery') return 'The floor is ice-slick: fighters slide out of every stop and knockback.';
+    return 'The arena lights drop — the bout is fought in near-darkness.';
+  }
+  function modPairFor(key){
+    key=key||dateKey();
+    var h=hashStr('ninjaclash-modpair:'+key);
+    var a=MODS[h%3], b=MODS[(h+1+((h>>3)%2))%3];
+    if(!b || b===a) b=MODS[(h+2)%3];
+    return [a,b];
+  }
+  function modStoreGet(){ try{ return JSON.parse(localStorage.getItem(MOD_KEY)||'{}')||{}; }catch(e){ return {}; } }
+  function chosenModId(){
+    var st=modStoreGet();
+    return (st.day===dateKey() && modById(st.chosenId)) ? st.chosenId : null;
+  }
+  window.__baActiveModId=function(){ return (typeof window.__baDailyOpponent!=='undefined' && window.__baDailyOpponent!=null) ? chosenModId() : null; };
+  window.__baWindPush=function(airborne){ if(window.__baActiveModId()!=='wind') return 0; return windDirFor()*(airborne?95:55); };
+  window.__baSlippery=function(){ return window.__baActiveModId()==='slippery'; };
+  window.__baModPair=modPairFor; window.__baChosenModId=chosenModId;
+  var llDiv=document.createElement('div'); llDiv.id='baLowLight'; llDiv.setAttribute('aria-hidden','true');
+  llDiv.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:60;display:none;background:radial-gradient(ellipse at center, rgba(3,5,20,.16) 38%, rgba(3,5,20,.66) 100%)';
+  document.body.appendChild(llDiv);
   var flash=document.createElement('div'); flash.id='baRingFlash'; document.body.appendChild(flash);
   function ringFlash(){ flash.classList.remove('on'); void flash.offsetWidth; flash.classList.add('on'); }
   function hitStopEffect(){
@@ -4906,6 +4955,8 @@ window.FBKit=(function(){
     var idx=ROSTER.indexOf(def);
     window.__baDailyOpponent=idx;
     saveStore({lastTrialDay:dateKey(),opponentId:def.id});
+    var pair=modPairFor(dateKey()), pre=chosenModId();
+    if(pre && pair[0].id!==pre && pair[1].id!==pre) pre=null;
     card.innerHTML='<div class="ba-intro-sheet">'
       +'<div class="ba-intro-kicker">\uD83C\uDF05 Daily Trial \u2014 today\u2019s opponent</div>'
       +'<div class="ba-intro-swatch" style="background:linear-gradient(135deg,'+def.color+','+def.color2+')"></div>'
@@ -4914,16 +4965,37 @@ window.FBKit=(function(){
       +'<div>\uD83E\uDD4B Stance: '+def.outfit+' \u00B7 '+(def.weaponName||def.weapon)+'</div>'
       +'<div class="ba-intro-taunt">'+(TAUNTS[def.id]||'\u201CNo words. Just the bout.\u201D')+'</div>'
       +'<div class="ba-intro-watch">\u26A0\uFE0F Watch for: <b>'+signatureOf(def)+'</b></div>'
+      +'<div class="ba-intro-watch">\uD83C\uDCCF <b>Modifier cards — pick ONE, the other is discarded:</b></div>'
+      + pair.map(function(m){ return '<button type="button" class="bigbtn ghost ba-intro-btn ba-mod-btn" data-mod="'+m.id+'">'+m.icon+' '+m.name+'<span>'+modRule(m)+'</span></button>'; }).join('')
       +'<button type="button" class="bigbtn ba-intro-btn" id="baIntroFight">\u2694\uFE0F Fight now</button>'
       +'<button type="button" class="bigbtn ghost ba-intro-btn" id="baIntroPick">Choose your ninja first</button>'
       +'</div>';
     card.hidden=false;
-    document.getElementById('baIntroFight').addEventListener('click',startBout);
+    var fightBtn=document.getElementById('baIntroFight');
+    function markPicked(id){
+      card.querySelectorAll('.ba-mod-btn').forEach(function(x){
+        var on=x.getAttribute('data-mod')===id;
+        x.style.outline=on?'3px solid #ffd98a':'';
+        x.disabled=!on && !!id;
+      });
+      fightBtn.disabled=!id;
+    }
+    card.querySelectorAll('.ba-mod-btn').forEach(function(b){
+      b.addEventListener('click',function(){
+        var id=b.getAttribute('data-mod');
+        try{ localStorage.setItem(MOD_KEY, JSON.stringify({day:dateKey(), chosenId:id, pair:[pair[0].id, pair[1].id]})); }catch(e){}
+        markPicked(id);
+        clearTimeout(timer); timer=setTimeout(startBout,3000);
+      });
+    });
+    markPicked(pre);
+    fightBtn.addEventListener('click',startBout);
     document.getElementById('baIntroPick').addEventListener('click',function(){
       card.hidden=true; clearTimeout(timer);
       try{ if(typeof openSelect==='function') openSelect('cpu'); }catch(e){}
     });
-    clearTimeout(timer); timer=setTimeout(startBout,3000);
+    clearTimeout(timer);
+    if(pre) timer=setTimeout(startBout,3000);
     return def;
   }
   function wireMenu(){
@@ -4931,7 +5003,8 @@ window.FBKit=(function(){
     if(document.getElementById('baDailyTrialBtn')) return;
     var def=opponentFor(); if(!def) return;
     var b=document.createElement('button'); b.type='button'; b.className='bigbtn ghost ba-daily-btn'; b.id='baDailyTrialBtn';
-    b.innerHTML='\uD83C\uDF05 DAILY TRIAL \u2014 face '+def.name+'<span>Today\u2019s named opponent: '+def.title+'. One bout, introduced properly.'+((store().streak)?' Streak: '+store().streak+' day'+(store().streak===1?'':'s')+'.':'')+'</span>';
+    var mp=modPairFor(dateKey());
+    b.innerHTML='\uD83C\uDF05 DAILY TRIAL \u2014 face '+def.name+'<span>Today\u2019s named opponent: '+def.title+'. One bout, introduced properly. Modifier cards today: '+mp[0].name+' or '+mp[1].name+' — you pick one.'+((store().streak)?' Streak: '+store().streak+' day'+(store().streak===1?'':'s')+'.':'')+'</span>';
     b.addEventListener('click',function(){ showIntro(); });
     var train=document.getElementById('trainBtn');
     if(train && train.parentNode) train.parentNode.insertBefore(b,train); else menu.appendChild(b);
@@ -4970,6 +5043,9 @@ window.FBKit=(function(){
   }
   var endSeen = false;
   setInterval(function(){
+    var menuOvEl = document.getElementById('menuOv'), endOvEl = document.getElementById('endOv');
+    var inMenus = !!((menuOvEl && menuOvEl.classList.contains('open')) || (endOvEl && endOvEl.classList.contains('open')) || !card.hidden);
+    llDiv.style.display = (window.__baActiveModId()==='lowlight' && !inMenus) ? 'block' : 'none';
     var ov = document.getElementById('endOv');
     var open = !!(ov && ov.classList.contains('open'));
     if(open && !endSeen && window.__baDailyOpponent != null){
@@ -4980,7 +5056,7 @@ window.FBKit=(function(){
     }
     if(!open) endSeen = false;
   }, 600);
-  window.__baNinja={opponentFor:opponentFor,showIntro:showIntro,signatureOf:signatureOf,hitStop:hitStopEffect,dailyStreakNext:dailyStreakNext,recordDailyComplete:recordDailyComplete};
+  window.__baNinja={opponentFor:opponentFor,showIntro:showIntro,signatureOf:signatureOf,hitStop:hitStopEffect,dailyStreakNext:dailyStreakNext,recordDailyComplete:recordDailyComplete,modPairFor:modPairFor,chosenModId:chosenModId,activeModId:window.__baActiveModId,MOD_KEY:MOD_KEY};
 }catch(e){}})();
 </script>
 

@@ -314,6 +314,8 @@ select{min-height:44px}
     <p style="text-align:left;font-size:13px">🔊 Sound: <label><input type="checkbox" id="sndMute"> Mute</label> · Volume <input type="range" id="sndVol" min="0" max="100" value="70" style="vertical-align:middle"></p>
     <p id="dailySpot" style="text-align:left;font-size:13.5px"></p>
     <button type="button" class="btn" id="dailySpotBtn">☀️ Race today's Daily Spotlight</button>
+    <p id="modSpotLine" style="text-align:left;font-size:13.5px"></p>
+    <button type="button" class="btn" id="modSpotBtn">🌧️ Re-run Spotlight with today's modifier</button>
     <button type="button" class="btn" id="progBtn">👑 Championship Series — map &amp; standings</button>
     <button type="button" class="btn" id="recordsBtn">🔥 Streaks &amp; Records</button>
     <button type="button" class="btn" id="postcardBtn">🖼️ Track Postcards — garage album</button>
@@ -1325,7 +1327,7 @@ function ladderAiSkill(tier){ return 0.86 + tier*0.05; }
 var G={ state:'menu', track:null, trackIdx:0, karts:[], player:null, raceTime:0, countdown:0, cdHold:0, cdEarly:false,
   mode:'single', champRace:0, champPoints:[0,0,0,0,0,0,0,0], peels:[], seekers:[], raceBolts:0, lastTs:0, paused:false,
   cupTracks:[], cupId:null, cupStarsRun:0, splashT:0, cam:{x:1500,y:1100}, aiTier:-1, ttLaps:[], lastDt:1/60,
-  seekerWarn:false, seekerWarnT:0, seekerWarnN:0, itemBufUntil:0, dailyRun:false }; /* SECOND LOOK: homing-item warning state (research §6.4) · FEEL PASS 2: itemBufUntil = 150 ms input buffer (research U1/U2) · DAILY HABIT: dailyRun marks a Daily Spotlight trial */
+  seekerWarn:false, seekerWarnT:0, seekerWarnN:0, itemBufUntil:0, dailyRun:false, modRun:null }; /* SECOND LOOK: homing-item warning state (research §6.4) · FEEL PASS 2: itemBufUntil = 150 ms input buffer (research U1/U2) · DAILY HABIT: dailyRun marks a Daily Spotlight trial */
 var keys={};
 /* FEEL PASS (2026-11-30): more laps. Race length is set by centreline
    length — the long tracks (Harbor Hairpins, Mall Dash, Downtown Neon GP,
@@ -1531,6 +1533,45 @@ function renderDailySpot(){
   var el=document.getElementById('dailySpot'); if(!el) return;
   var ti=dailyTrackIdx(), D=save.meta.dailySpot, done=D.doneDay===dayKey(new Date());
   el.innerHTML='☀️ <b>Daily Spotlight:</b> '+TRACKS[ti].name+' — time trial'+(done?' · ✅ Done today!':' · the medal chase is today\'s morning run')+(D.streak>0?' · 🔥 '+D.streak+'-day streak (one missed day is always forgiven)':'');
+  renderModSpot();
+}
+/* MODIFIER RE-RUN MEDAL BOARD (2026-12-04, research item 28): the Daily
+   Spotlight track can be re-run as a time trial with ONE modifier, seeded
+   by the local date so everyone gets the same one:
+     rain = Rain: the player's grip is cut to 78% — corners slide wide.
+     moon = Moon Gravity: the kart floats — lateral slide bleeds off at
+            55% of the normal rate and forward drag is lower, so the kart
+            coasts and drifts longer through corners.
+   Results land ONLY on this separate board (NEW key
+   kartrush.modmedals.v20261204, one best entry per date+track+modifier);
+   the main time-trial records (save.meta.tt), medal Bolts and postcards
+   are never touched by a modifier run. */
+var MODMEDAL_KEY='kartrush.modmedals.v20261204';
+var MOD_DEFS={
+  rain:{ id:'rain', icon:'\uD83C\uDF27\uFE0F', name:'Rain', rule:'Grip drops to 78% — the kart slides wider through every corner.' },
+  moon:{ id:'moon', icon:'\uD83C\uDF19', name:'Moon Gravity', rule:'Floaty handling — the kart slides and coasts longer through corners, like low gravity.' }
+};
+function modHashStr(str){ var h=0; for(var i=0;i<str.length;i++) h=(h*31 + str.charCodeAt(i))>>>0; return h; }
+function modForDay(d){ return (modHashStr('kartrush-mod:'+dayKey(d||new Date())) % 2 === 0) ? MOD_DEFS.rain : MOD_DEFS.moon; }
+function modMedalLoad(){ try{ var v=JSON.parse(localStorage.getItem(MODMEDAL_KEY)); if(v && Array.isArray(v.entries)) return v.entries.filter(function(e){ return e && typeof e.trackName==='string' && MOD_DEFS[e.modifier]; }); }catch(e){} return []; }
+function modMedalSaveAll(entries){ try{ localStorage.setItem(MODMEDAL_KEY, JSON.stringify({entries:entries})); }catch(e){} }
+function modMedalRecord(ti, modId, medal, bestLap){
+  var today=dayKey(new Date());
+  var entry={ date:today, trackIdx:ti, trackName:TRACKS[ti].name, modifier:modId, medal:medal||null, bestLap:(bestLap>0)?Math.round(bestLap*1000)/1000:0, ts:Date.now() };
+  var entries=modMedalLoad(), idx=-1;
+  for(var i=0;i<entries.length;i++){ if(entries[i].date===today && entries[i].trackIdx===ti && entries[i].modifier===modId){ idx=i; break; } }
+  if(idx>=0){ var old=entries[idx]; var better=(postcardMedalRank(entry.medal)>postcardMedalRank(old.medal)) || (postcardMedalRank(entry.medal)===postcardMedalRank(old.medal) && entry.bestLap>0 && (old.bestLap<=0 || entry.bestLap<old.bestLap)); if(better) entries[idx]=entry; else entry=old; }
+  else entries.push(entry);
+  entries.sort(function(a,b){ return (a.date<b.date?-1:(a.date>b.date?1:(a.trackIdx-b.trackIdx))); });
+  modMedalSaveAll(entries);
+  return entry;
+}
+function renderModSpot(){
+  var el=document.getElementById('modSpotLine'); if(!el) return;
+  var mod=modForDay(), ti=dailyTrackIdx();
+  var mine=null, entries=modMedalLoad(), today=dayKey(new Date());
+  for(var i=0;i<entries.length;i++){ if(entries[i].date===today && entries[i].trackIdx===ti && entries[i].modifier===mod.id) mine=entries[i]; }
+  el.innerHTML=mod.icon+' <b>Modifier Re-Run:</b> '+mod.name+' on '+TRACKS[ti].name+' — '+mod.rule+' Results go on a <b>separate Modifier Medal Board</b>; your main time-trial records stay untouched.'+(mine?(' Your board entry today: '+(mine.medal?('🏅 '+mine.medal.toUpperCase()):'no medal yet')+(mine.bestLap>0?(' · best lap '+fmtTime(mine.bestLap)):'')+'.'):'');
 }
 /* TRACK POSTCARD ALBUM (Item #28, 2026-12-02): finishing the Daily
    Spotlight earns a postcard for that track — its name, a palette strip
@@ -1889,6 +1930,7 @@ function updateKart(k,dt,inp){
   if(k.ghostT>0) k.ghostT-=dt; /* FEEL PASS: post-respawn no-collision grace */
   if(k.stall>0){ k.stall-=dt; k.vf=0; }
   var gripF=(veh.grip||1)*((def.gripMul)||1)*((k.isPlayer&&owned('gripTires'))?1.12:1);
+  if(k.isPlayer && G.modRun==='rain') gripF*=0.78; /* Modifier Re-Run: Rain — real grip cut */
   if(def.water && veh.hover) gripF=(veh.grip||1);
   var offroad=Math.abs(k.lat)>def.halfW-4;
   var steer=inp.steer||0, gas=!!inp.up, brake=!!inp.down;
@@ -2033,7 +2075,7 @@ function updateKart(k,dt,inp){
        as designed. Plain braking (not drifting) unchanged at 940/s. */
     if(brake){ var bDec=k.drift? 180 : 940; if(k.vf>30) k.vf-=bDec*dt; else k.vf-=300*dt; }
   }
-  k.vf-=k.vf*0.32*dt;
+  k.vf-=k.vf*((k.isPlayer && G.modRun==='moon')?0.20:0.32)*dt; /* Modifier Re-Run: Moon Gravity — the kart coasts farther */
   var cap=topW;
   if(k.assistCap) cap=Math.min(cap, k.assistCap);
   if(offroad && k.boostT<=0 && k.comet<=0) cap=Math.min(cap, 215*((k.isPlayer&&owned('gripTires'))?1.25:1));
@@ -2043,7 +2085,8 @@ function updateKart(k,dt,inp){
   /* compose velocity: forward speed along heading + lateral slide that grip bleeds off */
   var fx=Math.cos(k.heading), fy=Math.sin(k.heading);
   var vl=k.vx*(-fy)+k.vy*fx;
-  var align=k.drift? 2.6 : 9.0*gripF; /* STEERING FEEL PASS 2: lateral grip up (6.8 -> 9.0 cruising, 1.7 -> 2.6 drifting) — measured velocity lag behind the nose was 15-25° cruising and 38-51° in a drift, so the kart travelled visibly sideways of where it pointed and corners felt like sliding, not steering. The velocity now follows the heading much more faithfully; a drift still slides, just along a tighter, more controllable arc */
+  var align=k.drift? 2.6 : 9.0*gripF;
+  if(k.isPlayer && G.modRun==='moon') align*=0.55; /* Modifier Re-Run: Moon Gravity — lateral slide bleeds off slower, so the kart floats through corners */ /* STEERING FEEL PASS 2: lateral grip up (6.8 -> 9.0 cruising, 1.7 -> 2.6 drifting) — measured velocity lag behind the nose was 15-25° cruising and 38-51° in a drift, so the kart travelled visibly sideways of where it pointed and corners felt like sliding, not steering. The velocity now follows the heading much more faithfully; a drift still slides, just along a tighter, more controllable arc */
   vl*=Math.exp(-align*dt);
   k.slipVis=vl; /* FEEL PASS: real lateral slip (u/s) — drives screech level, body roll and scrub smoke */
   if(Math.abs(vl)>150 && Math.abs(k.vf)>220 && !offroad && Math.random()<dt*16){ /* FEEL PASS: tyre scrub puffs at high slip */
@@ -2383,27 +2426,30 @@ function ladderFinish(pos, pts){
    Best lap of the run is scored against per-track medal targets. */
 function finishTrial(){
   G.state='results';
-  var wasDailySpot = !!(G.dailyRun && G.trackIdx===dailyTrackIdx());
+  var modRunNow = (G.modRun && MOD_DEFS[G.modRun] && G.trackIdx===dailyTrackIdx()) ? G.modRun : null; G.modRun=null;
+  var wasDailySpot = !!(G.dailyRun && G.trackIdx===dailyTrackIdx() && !modRunNow);
   var dailyDoneNow = wasDailySpot ? dailyMarkDone() : false; G.dailyRun=false;
   Snd.engineStop(); Snd.screech(false);
   var best=G.player.bestLap||0;
-  var key=String(G.trackIdx), rec=save.meta.tt[key]||(save.meta.tt[key]={best:0,b:0,s:0,g:0});
+  var key=String(G.trackIdx), rec=modRunNow ? (save.meta.tt[key]||{best:0,b:0,s:0,g:0}) : (save.meta.tt[key]||(save.meta.tt[key]={best:0,b:0,s:0,g:0}));
   var medal=medalFor(G.trackIdx, best);
+  var modEntry = modRunNow ? modMedalRecord(G.trackIdx, modRunNow, medal, best) : null;
   var postcardNow = wasDailySpot ? postcardEarn(G.trackIdx, medal, best) : null;
   var award=0, awardLine='';
   var tiers=[['g','gold',200],['s','silver',100],['b','bronze',50]];
-  tiers.forEach(function(t){
+  if(!modRunNow) tiers.forEach(function(t){
     var target=G.track.tt[t[1]];
     if(best>0 && best<=target && !rec[t[0]]){ rec[t[0]]=1; award+=t[2]; awardLine+=' +'+t[2]+' 🔩 '+t[1]+' medal!'; }
   });
   var newBest=false;
-  if(best>0 && (!rec.best || best<rec.best)){ rec.best=best; newBest=true; }
+  if(!modRunNow && best>0 && (!rec.best || best<rec.best)){ rec.best=best; newBest=true; }
   if(award){ save.meta.bank+=award; save.meta.lifetime+=award; G.raceBolts+=award; }
   persist(); refreshChips();
   if(medal) Snd.fanfare();
   var lapRows=G.ttLaps.map(function(t,i){ return '<tr><td>Lap '+(i+1)+'</td><td>'+fmtTime(t)+(t===best?' ⭐ best':'')+'</td></tr>'; }).join('');
   var html='<h2>⏱️ Time Challenge — '+TRACKS[G.trackIdx].name+'</h2>'+
     (dailyDoneNow?'<p>☀️ <b>Daily Spotlight complete!</b> Streak: 🔥 '+save.meta.dailySpot.streak+' day'+(save.meta.dailySpot.streak===1?'':'s')+' — one missed day is always forgiven.</p>':'')+
+    (modEntry?'<p>'+MOD_DEFS[modEntry.modifier].icon+' <b>Modifier Re-Run ('+MOD_DEFS[modEntry.modifier].name+') recorded</b> on the separate Modifier Medal Board'+(modEntry.medal?(' — 🏅 '+modEntry.medal.toUpperCase()+' medal'):' — no medal this time')+(modEntry.bestLap>0?(' · best lap '+fmtTime(modEntry.bestLap)):'')+'. Your main time-trial records were not touched.</p>':'')+
     (postcardNow?'<p>🖼️ <b>Postcard earned: '+postcardNow.trackName+'</b>'+postcardStripHTML(postcardNow.palette)+' — '+(postcardNow.medal?('🏅 '+postcardNow.medal.toUpperCase()+' medal'):'No medal')+(postcardNow.bestLap>0?(' · Best lap '+fmtTime(postcardNow.bestLap)):'')+'. Find it in your Track Postcard Album on the menu.</p>':'')+
     '<p>Best lap: <b>'+(best?fmtTime(best):'—')+'</b>'+(newBest?' · NEW PERSONAL BEST!':'')+(medal?' · 🏅 '+medal.toUpperCase()+' medal!':'')+'</p>'+
     '<p>Targets — 🥇 Gold '+fmtTime(G.track.tt.gold)+' · 🥈 Silver '+fmtTime(G.track.tt.silver)+' · 🥉 Bronze '+fmtTime(G.track.tt.bronze)+'</p>'+
@@ -3096,7 +3142,7 @@ function renderLadder(){
   document.getElementById('ladderCardBody').innerHTML=html;
 }
 function beginFromMenu(){
-  Snd.init(); G.dailyRun=false;
+  Snd.init(); G.dailyRun=false; G.modRun=null;
   var mv=document.getElementById('modeSel').value;
   if (!SG_FULL && mv!=='single' && mv!=='trial' && mv!=='prog' && mv!=='ghostrace' && mv!=='endurance'){
     mv='single'; document.getElementById('modeSel').value='single';
@@ -3122,7 +3168,8 @@ function beginRaceFromMenu(mv){
   else { var cup=CUP_BY_ID[mv]||CUPS[4]; G.mode='champ'; G.cupId=cup.id; G.cupTracks=cup.tracks.slice(); G.champRace=0; G.champPoints=[0,0,0,0,0,0,0,0]; G.cupStarsRun=0; startRace(G.cupTracks[0]); }
 }
 (function(){ var gb=document.getElementById('ghostToggleBtn'); if(gb) gb.addEventListener('click',function(){ Ghost.on=!Ghost.on; renderGhostRow(); }); renderGhostRow(); })();
-document.getElementById('dailySpotBtn').addEventListener('click',function(){ Snd.init(); openVehSelect(function(){ G.mode='trial'; G.endurance=false; G.cupId=null; G.cupTracks=[]; G.dailyRun=true; startRace(dailyTrackIdx()); }); });
+document.getElementById('dailySpotBtn').addEventListener('click',function(){ Snd.init(); openVehSelect(function(){ G.mode='trial'; G.endurance=false; G.cupId=null; G.cupTracks=[]; G.dailyRun=true; G.modRun=null; startRace(dailyTrackIdx()); }); });
+document.getElementById('modSpotBtn').addEventListener('click',function(){ Snd.init(); var mod=modForDay(); openVehSelect(function(){ G.mode='trial'; G.endurance=false; G.cupId=null; G.cupTracks=[]; G.dailyRun=false; G.modRun=mod.id; popup(mod.icon+' Modifier Re-Run: '+mod.name+' — '+mod.rule,'#7df9ff'); startRace(dailyTrackIdx()); }); });
 /* FREE-TO-PLAY: mark the Full Game tracks and modes in the menu selects. */
 if (!SG_FULL){
   var tsel=document.getElementById('trackSel');
@@ -3869,7 +3916,7 @@ function renderRecords(){
 /* ---------- launchers ---------- */
 function progLaunch(s, ti, mode, endurance){
   PROG.champ.current=s; progSave();
-  G.progSeries=s; G.progSettled=false; G.mode=mode; G.cupId=null; G.cupTracks=[]; G.endurance=!!endurance; G.dailyRun=false;
+  G.progSeries=s; G.progSettled=false; G.mode=mode; G.cupId=null; G.cupTracks=[]; G.endurance=!!endurance; G.dailyRun=false; G.modRun=null;
   document.getElementById('progOverlay').hidden=true; document.getElementById('recordsOverlay').hidden=true; document.getElementById('resultOverlay').hidden=true;
   startRace(ti);
 }
@@ -3998,7 +4045,7 @@ function jBeatenCount(){ return Object.keys(J.done).length; }
 function jPaywalled(ti){ return (typeof SG_FULL!=='undefined' && !SG_FULL && typeof FREE_TRACK_COUNT!=='undefined' && ti>=FREE_TRACK_COUNT); }
 function jPlayable(ti){ return ti>=0 && ti<JOURNEY_N && (!!J.done[String(ti)] || ti===J.next); }
 function startJourneyRace(ti){
-  G.mode='journey'; G.cupId=null; G.cupTracks=[]; G.endurance=false; G.dailyRun=false; G.journeyTrack=ti;
+  G.mode='journey'; G.cupId=null; G.cupTracks=[]; G.endurance=false; G.dailyRun=false; G.modRun=null; G.journeyTrack=ti;
   document.getElementById('resultOverlay').hidden=true;
   document.getElementById('journeyOverlay').hidden=true;
   startRace(ti);
