@@ -561,7 +561,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
 #overlayCard .btn:not(.primary){min-height:46px;font-size:.95rem;opacity:.92}
 #albumBtnStart{font-size:14px;min-height:44px;padding:9px 16px;opacity:.9}
 </style>
-</head>
+<style id="wave-sheet-fix">.sg-panel[hidden]{display:none!important}</style></head>
 <body>
 <div class="wrap">
 
@@ -597,6 +597,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
     <p class="start-line" id="dailyStartLine">🗓️ Today's Daily Board is ready — the same stones for everyone today.<span id="dailyStreakLine"></span></p>
     <p class="start-line" style="text-align:center">Tap Play to start. Then tap a piece, and tap the board to place it.</p>
     <button type="button" id="startBtn">▶ Play</button>
+    <button type="button" class="btn sg-door-btn" style="margin-top:10px;background:#ffd166;color:#231a04;font-weight:800;">⭐ Full Game — $6.99</button>
     <button type="button" class="btn" id="albumBtnStart" style="margin-top:10px;">🗂 Quarry Album</button>
     <details class="more-fold" style="margin-top:12px;text-align:left;">
       <summary style="cursor:pointer;font-weight:700;text-align:center;padding:10px;">Board size — Classic 8×8, Grand 10×10 or Mega 20×20</summary>
@@ -615,11 +616,12 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
   <span class="dh-note">Daily Board only · one hold per board</span>
 </div>
 
+  <div id="upNextLabel" aria-hidden="true">⬆ Up Next — your pieces</div>
+  <div id="tray" aria-label="Your pieces — up next"></div>
   <div id="board" aria-label="Game board"></div>
   <div id="msg" aria-live="polite"></div>
   <div id="teachToast" hidden></div>
   <div id="albumToast" hidden></div>
-  <div id="tray" aria-label="Your pieces"></div>
 </main>
 
   <div class="controls">
@@ -965,6 +967,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
       '.sg-buy{background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:10px 16px;cursor:pointer;white-space:nowrap;min-height:44px}' +
       '.sg-owned{background:#2c3050;color:#9fe8b1;font-weight:700;border:none;border-radius:999px;padding:10px 16px;white-space:nowrap}' +
       '.sg-close{background:#2c3050;color:#f2ead8;border:none;border-radius:999px;padding:10px 20px;cursor:pointer;font-weight:700}' +
+      '.sg-closetop{position:fixed;top:10px;right:10px;z-index:9601;box-shadow:0 4px 16px rgba(0,0,0,.5)}' +
       '.sg-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:9600;background:#1e3a24;color:#c9f5d2;border:1px solid #3f7a4d;border-radius:12px;padding:12px 18px;font-weight:700;box-shadow:0 10px 26px rgba(0,0,0,.4);max-width:92vw;text-align:center}';
     document.head.appendChild(css);
 
@@ -1005,7 +1008,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
     function metaCount(f){ var s = parseObj(get(SAVE_KEY), null); if (!s || !s.meta) return 0; return s.meta[f]|0; }
     function renderPanel(){
       var sheet = panel.querySelector('.sg-sheet');
-      var html = '<h3 style="margin:.1em 0 .3em">🛒 ' + CFG.name + ' Store — upgrades, right now</h3>' +
+      var html = '<button type="button" class="sg-close sg-closetop" id="sgStoreCloseTop">\u2715 Close</button><h3 style="margin:.1em 0 .3em">🛒 ' + CFG.name + ' Store — upgrades, right now</h3>' +
         '<p style="margin:.2em 0 6px;font-size:.92rem;opacity:.9">Buy the actual upgrades with real money — no pack-opening, no waiting. <b>Everything here can also be earned by playing</b>; buying is only a shortcut, never a requirement. Consumables are repeatable — buy as many times as you want. Purchases save automatically and are never lost.</p>';
       if (!unlocked){
         html += '<div class="sg-item"><div><div class="nm">⭐ Full Game — $6.99 <span style="color:#ffd166">· one-time</span></div>' +
@@ -1025,15 +1028,10 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
           (owned ? '<button type="button" class="sg-owned" disabled>Owned ✓</button>'
                  : '<button type="button" class="sg-buy" data-sg-item="' + it.id + '">Buy — $' + it.price + '</button>') + '</div>';
       });
-      html += '<p class="sg-note" id="sgStoreNote"></p><button type="button" class="sg-close" id="sgStoreClose">Close</button>' +
-        '<p class="sg-note" style="margin-top:14px"><a href="#" id="sgOwnerLink" style="color:inherit;font-size:.82rem;opacity:.65">Owner test code</a></p>' +
-        '<div id="sgOwnerBox" hidden style="margin-top:6px">' +
-          '<input type="text" id="sgOwnerCode" placeholder="Test code" autocomplete="off" style="padding:10px 12px;border-radius:10px;border:1px solid #3a3f63;background:#10132a;color:#f2ead8;font-size:.95rem;max-width:190px"> ' +
-          '<button type="button" class="sg-close" id="sgOwnerBtn">Unlock testing</button>' +
-          '<p class="sg-note" id="sgOwnerMsg"></p>' +
-        '</div>';
+      html += '<p class="sg-note" id="sgStoreNote"></p><button type="button" class="sg-close" id="sgStoreClose">Close</button>';
       sheet.innerHTML = html;
       sheet.querySelector('#sgStoreClose').addEventListener('click', function(){ panel.hidden = true; });
+      var sgt = sheet.querySelector('#sgStoreCloseTop'); if (sgt) sgt.addEventListener('click', function(){ var sc = sheet.querySelector('#sgStoreClose'); if (sc) sc.click(); else panel.hidden = true; });
       var ubtn = sheet.querySelector('[data-sg-unlock]');
       if (ubtn) ubtn.addEventListener('click', function(){
         if (STORE_LINKS.unlock){ writePending('unlock', '1'); window.location.href = STORE_LINKS.unlock; }
@@ -2624,6 +2622,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var preGolden = {}; if (game.goldenCells) Object.keys(game.goldenCells).forEach(function(k){ preGolden[k] = true; });
     var res = place(game, meta, slot, r, c, rngForRun);
     if (!res.ok){ invalidFeedback(slot); say('That spot doesn’t fit — try another.'); return; }
+    vibe(15); /* Wave 0.5: placement confirm */
+    if (res.lines > 0) vibe(25); /* line clear */
+    if (res.chains > 0) vibe([20,40,20]); /* chain x2+ */
     dismissTeach('spin'); dismissTeach('drag');
     if (res.falls && res.falls.length) teach('tumble', '🪨 Tumble! When a line clears, the stones above drop down — and a drop that finishes a new line starts a chain. Chains pay double, then triple.');
     selected = -1;
@@ -2683,6 +2684,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       return;
     }
     dismissTeach('hold');
+    vibe(10); /* Wave 0.5: HOLD stash */
     selected = res.swappedIn ? slot : -1;
     persist(); renderAll();
     if (game.lastDealReshuffled) trayReshuffleFx();
@@ -3727,6 +3729,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     setTimeout(function(){ boardEl.classList.remove('rebuilding'); }, 720);
   }
   function showGameOver(){
+    vibe([40,60,40]); /* Wave 0.5: round end / win */
     if (game && game.boardMode !== 'classic') collectFeat('grand');
     if (runMode === 'normal' && game.score >= lvlTarget(save.lvl || 1)){
       var beaten = save.lvl || 1;
@@ -3905,9 +3908,11 @@ if (typeof module !== 'undefined' && module.exports){
     <button type="button" data-target="shareBtn">📤 Share</button>
     <button type="button" data-target="helpBtn">? How to Play</button>
     <button type="button" data-target="soundBtn">🔊 Sound</button>
+    <button type="button" id="pcVibeBtn">📳 Vibration: On</button>
     <button type="button" data-target="profileChip">👤 Profile</button>
     <button type="button" data-target="albumBtn">🗂 Quarry Album</button>
     <button type="button" data-target="sg-storebtn" data-pc-store="1">🛒 Store</button>
+    <button type="button" class="sg-door-btn">⭐ Full Game — $6.99</button>
   </div>
 </div>
 <script>/* PLAYCHROME */
@@ -4389,19 +4394,69 @@ body.pc-playing .hud .stat:has(#best),body.pc-playing .hud .stat:has(#bank),body
       title.appendChild(hint);
       title.addEventListener('click',function(){ var closed=card.classList.toggle('qa-collapsed'); hint.textContent=closed?' \u2014 tap to open':' \u2014 tap to close'; });
     }
-    var status=card.querySelector('#bhStatus');
-    if(status){
-      new MutationObserver(function(){
-        var t=status.textContent||'';
-        if(t && t.indexOf('Clear a line to earn')!==0 && card.classList.contains('qa-collapsed')){
-          card.classList.remove('qa-collapsed');
-          var hd=card.querySelector('.qa-hint'); if(hd) hd.textContent=' \u2014 tap to close';
-        }
-      }).observe(status,{childList:true,characterData:true,subtree:true});
-    }
+    /* WAVE LAYOUT FIX 2026-12-06: the auto-expand observer was removed — it
+       yanked the Bonus Hold open as a fixed bottom sheet over the tray and
+       the board's bottom rows whenever a line cleared (Christopher's phone
+       report: bottom controls block the screen). The card now opens only
+       when the player taps its title, and opens in flow (see layout style). */
   }
   var iv=setInterval(setup,400); setTimeout(function(){clearInterval(iv);},20000);
   if(document.readyState!=='loading') setup(); else document.addEventListener('DOMContentLoaded',setup);
+})();
+</script>
+<style id="wave-layout-fix">
+/* ===== WAVE LAYOUT FIX 2026-12-06 (Christopher's phone verdict) =====
+   1) The Up Next tray now sits ABOVE the board, directly under the score/goal
+      line, labelled — never down by the controls.
+   2) The board is sized to the space actually available after the top bar,
+      the tray, the message line and the slim control bar, so every row —
+      especially the bottom rows — stays fully visible and tappable.
+   3) The control bar is slimmer during play and lives in its own zone below
+      the stage; nothing in it overlaps the board.
+   4) The Bonus Hold card no longer auto-expands on line clears (that yanked
+      a fixed bottom sheet over the tray/controls mid-play). Tapped open, it
+      is now a proper full overlay panel that dismisses back to the intact
+      board — never a bottom sheet glued over the play area.
+   5) The teach toast rides at the top of the stage (by the tray it teaches),
+      never over the board's bottom rows. Placement only — same buttons,
+      same functions. */
+#upNextLabel{text-align:center;font-weight:800;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin:4px auto 0;}
+#tray{margin:2px auto 6px;}
+#board{width:min(100%,calc(100dvh - 300px),560px);}
+#teachToast{bottom:auto;top:6px;}
+#bonusHoldCard:not(.qa-collapsed){position:fixed;top:calc(10px + env(safe-area-inset-top));bottom:calc(10px + env(safe-area-inset-bottom));left:8px;right:8px;z-index:1500;max-height:none;overflow-y:auto;border-radius:16px;box-shadow:0 12px 44px rgba(0,0,0,.6);padding:14px;background:rgba(14,16,28,.97);}
+body.pc-playing .controls #undoBtn,body.pc-playing .controls #rerollBtn{min-height:48px !important;height:48px;padding:8px 18px !important;}
+#sfMorePanel.open{position:fixed;left:8px;right:8px;bottom:calc(160px + env(safe-area-inset-bottom));z-index:1400;background:rgba(14,16,28,.97);border:1px solid rgba(255,255,255,.16);border-radius:16px;padding:12px;box-shadow:0 12px 44px rgba(0,0,0,.6);max-height:46vh;overflow-y:auto;margin:0;}
+</style>
+<script>/* WAVE 0.5/0.6 — haptics (guarded) + Vibration toggle + purchase door */
+(function(){
+  var KEY = 'tumblestones-sound-v1'; /* the game's existing Sound settings store (SOUND_KEY) */
+  var on = true;
+  try { var d0 = JSON.parse(localStorage.getItem(KEY) || '{}'); if (d0 && typeof d0.vibe === 'boolean') on = d0.vibe; } catch(e){}
+  window.vibe = function(p){ try { if (on && navigator.vibrate) navigator.vibrate(p); } catch(e){} };
+  function paint(){ var b = document.getElementById('pcVibeBtn'); if (b) b.textContent = '📳 Vibration: ' + (on ? 'On' : 'Off'); }
+  function setVibe(v){
+    on = !!v;
+    try { var d = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; d.vibe = on; localStorage.setItem(KEY, JSON.stringify(d)); } catch(e){}
+    paint();
+  }
+  var vb = document.getElementById('pcVibeBtn');
+  if (vb) vb.addEventListener('click', function(){ setVibe(!on); });
+  paint();
+  function openStore(){
+    var menu = document.getElementById('pcMenu'), shield = document.getElementById('pcShield');
+    if (menu) menu.classList.remove('pc-open');
+    if (shield) shield.classList.remove('pc-on');
+    window.__pcHold = false;
+    var sb = document.querySelector('.sg-storebtn');
+    if (sb) sb.click();
+  }
+  document.querySelectorAll('.sg-door-btn').forEach(function(b){ b.addEventListener('click', openStore); });
+  /* Layout fix companion: choosing an item in the More-options overlay closes it. */
+  document.addEventListener('click', function(e){
+    var p = document.getElementById('sfMorePanel');
+    if (p && p.classList.contains('open') && p.contains(e.target) && e.target.closest && e.target.closest('button')) p.classList.remove('open');
+  });
 })();
 </script>
 </body>

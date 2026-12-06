@@ -160,6 +160,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
     <div style="font-size:2.6rem">🎯</div><h1>Sniper's Ridge</h1>
     <p>Scope the patrols. Mind the wind. Duck their fire. Get home.</p>
     <button class="primary" id="btnStart" type="button">▶ START</button>
+    <button id="btnFull" type="button" style="width:100%;margin-top:10px">⭐ Full Game — $6.99</button>
     <p style="font-size:.85rem;opacity:.9;margin-top:8px">🆓 Free to play — Field Range rounds are free.</p>
     <button id="btnModes" type="button" style="width:100%;margin-top:10px">🎛 More Options — Modes, Story &amp; Settings</button>
   </div>
@@ -472,6 +473,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
       '.sg-buy{background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:10px 16px;cursor:pointer;white-space:nowrap;min-height:44px}' +
       '.sg-owned{background:#2c3050;color:#9fe8b1;font-weight:700;border:none;border-radius:999px;padding:10px 16px;white-space:nowrap}' +
       '.sg-close{background:#2c3050;color:#f2ead8;border:none;border-radius:999px;padding:10px 20px;cursor:pointer;font-weight:700}' +
+      '.sg-closetop{position:fixed;top:10px;right:10px;z-index:9601;box-shadow:0 4px 16px rgba(0,0,0,.5)}' +
       '.sg-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:9600;background:#1e3a24;color:#c9f5d2;border:1px solid #3f7a4d;border-radius:12px;padding:12px 18px;font-weight:700;box-shadow:0 10px 26px rgba(0,0,0,.4);max-width:92vw;text-align:center}';
     document.head.appendChild(css);
 
@@ -537,7 +539,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
       var lsv = lrSave();
       var myGrade = lrGradeFor(lsv.best|0);
       var gradeOk = function(req){ return !req || LR_GRADES.indexOf(myGrade) >= LR_GRADES.indexOf(req); };
-      var html = '<h3 style="margin:.1em 0 .3em">🛒 ' + CFG.name + ' Store — upgrades, right now</h3>';
+      var html = '<button type="button" class="sg-close sg-closetop" id="sgStoreCloseTop">\u2715 Close</button><h3 style="margin:.1em 0 .3em">🛒 ' + CFG.name + ' Store — upgrades, right now</h3>';
       html += sgFullCard();
       html += '<h3 style="margin:.6em 0 .2em">🏦 Bank</h3>' +
         '<p style="margin:.2em 0 6px;font-size:.92rem;opacity:.9">Bank Marks: <b>' + (lsv.meta.bank|0) + '</b> · 🪙 Gold: <b>' + (lsv.meta.gold|0) + '</b> · Your grade: <b>' + myGrade + '</b> (from best score ' + (lsv.best|0) + ')<br>Rate: <b>100 Marks = 1 Gold</b>. Gold is earned by converting Marks you earn — Gold is never sold for cash.</p>' +
@@ -574,14 +576,6 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
           (owned ? '<button type="button" class="sg-owned" disabled>Owned ✓</button>'
                  : '<button type="button" class="sg-buy" data-sg-item="' + it.id + '">Buy — $' + it.price + '</button>') + '</div>';
       });
-      if (!unlocked){
-        html += '<p class="sg-note" style="margin-top:14px"><a href="#" id="sgOwnerLink" style="color:inherit;font-size:.82rem;opacity:.65">Owner test code</a></p>' +
-        '<div id="sgOwnerBox" hidden style="margin-top:6px">' +
-          '<input type="text" id="sgOwnerCode" placeholder="Test code" autocomplete="off" style="padding:10px 12px;border-radius:10px;border:1px solid #3a3f63;background:#10132a;color:#f2ead8;font-size:.95rem;max-width:190px"> ' +
-          '<button type="button" class="sg-close" id="sgOwnerBtn">Unlock testing</button>' +
-          '<p class="sg-note" id="sgOwnerMsg"></p>' +
-        '</div>';
-      }
       html += '<p class="sg-note" id="sgStoreNote"></p><button type="button" class="sg-close" id="sgStoreClose">Close</button>';
       sheet.innerHTML = html;
       var sgUb = sheet.querySelector('#sgUnlockBtn');
@@ -610,6 +604,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
       });
 
       sheet.querySelector('#sgStoreClose').addEventListener('click', function(){ panel.hidden = true; });
+      var sgt = sheet.querySelector('#sgStoreCloseTop'); if (sgt) sgt.addEventListener('click', function(){ var sc = sheet.querySelector('#sgStoreClose'); if (sc) sc.click(); else panel.hidden = true; });
       sheet.querySelectorAll('[data-lr-convert]').forEach(function(b){ b.addEventListener('click', function(){
         var sv = lrSave(); var want = this.getAttribute('data-lr-convert');
         var amt = want === 'max' ? Math.floor((sv.meta.bank|0)/100)*100 : parseInt(want,10);
@@ -684,7 +679,7 @@ function rifleById(id){ return RIFLES[id]||RIFLES.scout; }
 function canBuyRifle(saveObj,rifle){ if(!rifle||!saveObj) return {ok:false,reason:'unknown'}; if(saveObj.meta.rifles&&saveObj.meta.rifles[rifle.id]) return {ok:false,reason:'owned'}; if(rifle.grade && gradeRank(playerGrade(saveObj))<gradeRank(rifle.grade)) return {ok:false,reason:'grade',need:rifle.grade}; return {ok:true}; }
 function buyRifle(saveObj,rifle,currency){ var chk=canBuyRifle(saveObj,rifle); if(!chk.ok) return chk; if(currency==='gold'){ if((saveObj.meta.gold|0)<rifle.gold) return {ok:false,reason:'gold'}; saveObj.meta.gold-=rifle.gold; } else { if((saveObj.meta.bank|0)<rifle.marks) return {ok:false,reason:'marks'}; saveObj.meta.bank-=rifle.marks; } saveObj.meta.rifles[rifle.id]=true; saveObj.meta.rifle=rifle.id; return {ok:true}; }
 function convertMarks(saveObj,amount){ /* amount in Marks; bank-only, never lifetime */ if(!saveObj) return {ok:false,reason:'nosave'}; if(amount!=='max' && (!amount||amount<100||amount%100!==0)) return {ok:false,reason:'amount'}; var amt = amount==='max' ? Math.floor((saveObj.meta.bank|0)/100)*100 : amount; if(amt<100||(saveObj.meta.bank|0)<amt) return {ok:false,reason:'funds'}; saveObj.meta.bank-=amt; var g=amt/100; saveObj.meta.gold=(saveObj.meta.gold|0)+g; saveObj.meta.goldFromConvert=(saveObj.meta.goldFromConvert|0)+g; return {ok:true,gold:g,converted:amt}; }
-function migrateSave(sv){ if(!sv||typeof sv!=='object') sv={}; if(typeof sv.best!=='number') sv.best=0; if(!sv.meta||typeof sv.meta!=='object') sv.meta={}; if(typeof sv.meta.bank!=='number') sv.meta.bank=0; if(typeof sv.meta.lifetime!=='number') sv.meta.lifetime=0; if(!sv.meta.owned||typeof sv.meta.owned!=='object') sv.meta.owned={}; if(typeof sv.meta.gold!=='number') sv.meta.gold=0; if(typeof sv.meta.goldFromConvert!=='number') sv.meta.goldFromConvert=0; if(!sv.meta.rifles||typeof sv.meta.rifles!=='object') sv.meta.rifles={}; if(!sv.meta.rifles.scout) sv.meta.rifles.scout=true; if(!sv.meta.rifle||!RIFLES[sv.meta.rifle]) sv.meta.rifle='scout'; if(!sv.settings||typeof sv.settings!=='object') sv.settings={}; if(['standard','warzone','night','satellite'].indexOf(sv.settings.mode)<0) sv.settings.mode='standard'; if(typeof sv.settings.muted!=='boolean') sv.settings.muted=false; if(typeof sv.settings.volume!=='number') sv.settings.volume=0.8; if(typeof sv.settings.scopeSens!=='number') sv.settings.scopeSens=45; /* S11.3: scope sensitivity %, separate from unscoped aim */ if(!sv.story||typeof sv.story!=='object') sv.story={done:{}}; if(!sv.story.done||typeof sv.story.done!=='object') sv.story.done={}; if(typeof sv.taught!=='boolean') sv.taught=false; if(typeof sv.introSeen!=='boolean') sv.introSeen=false; if(typeof sv.movieSeen!=='boolean') sv.movieSeen=false; if(typeof sv.ww2MovieSeen!=='boolean') sv.ww2MovieSeen=false; /* the WWII movie plays once for everyone, western veterans included */ if(!sv.teachMap||typeof sv.teachMap!=='object') sv.teachMap={}; return sv; }
+function migrateSave(sv){ if(!sv||typeof sv!=='object') sv={}; if(typeof sv.best!=='number') sv.best=0; if(!sv.meta||typeof sv.meta!=='object') sv.meta={}; if(typeof sv.meta.bank!=='number') sv.meta.bank=0; if(typeof sv.meta.lifetime!=='number') sv.meta.lifetime=0; if(!sv.meta.owned||typeof sv.meta.owned!=='object') sv.meta.owned={}; if(typeof sv.meta.gold!=='number') sv.meta.gold=0; if(typeof sv.meta.goldFromConvert!=='number') sv.meta.goldFromConvert=0; if(!sv.meta.rifles||typeof sv.meta.rifles!=='object') sv.meta.rifles={}; if(!sv.meta.rifles.scout) sv.meta.rifles.scout=true; if(!sv.meta.rifle||!RIFLES[sv.meta.rifle]) sv.meta.rifle='scout'; if(!sv.settings||typeof sv.settings!=='object') sv.settings={}; if(['standard','warzone','night','satellite'].indexOf(sv.settings.mode)<0) sv.settings.mode='standard'; if(typeof sv.settings.muted!=='boolean') sv.settings.muted=false; if(typeof sv.settings.volume!=='number') sv.settings.volume=0.8; if(typeof sv.settings.scopeSens!=='number') sv.settings.scopeSens=45; /* S11.3: scope sensitivity %, separate from unscoped aim */ if(typeof sv.settings.vibe!=='boolean') sv.settings.vibe=true; /* Wave 0.5 haptics toggle (default ON) */ if(!sv.story||typeof sv.story!=='object') sv.story={done:{}}; if(!sv.story.done||typeof sv.story.done!=='object') sv.story.done={}; if(typeof sv.taught!=='boolean') sv.taught=false; if(typeof sv.introSeen!=='boolean') sv.introSeen=false; if(typeof sv.movieSeen!=='boolean') sv.movieSeen=false; if(typeof sv.ww2MovieSeen!=='boolean') sv.ww2MovieSeen=false; /* the WWII movie plays once for everyone, western veterans included */ if(!sv.teachMap||typeof sv.teachMap!=='object') sv.teachMap={}; return sv; }
 /* FREE-TO-PLAY SPLIT: free = unlimited Standard Range rounds (teaching
    round included), Marks, the Bank and the Armory. Full Game
    (window.SG_FULL_GAME, set by the store module) = Story Mode plus the
@@ -703,6 +698,9 @@ var SAVE_KEY='longshotridge-save-v1';
 function loadSave(){ try{ var s=JSON.parse(localStorage.getItem(SAVE_KEY)); if(s&&typeof s==='object') return migrateSave(s); }catch(e){} return migrateSave({best:0,meta:{bank:0,lifetime:0,owned:{}},game:null}); }
 var save=loadSave();
 function persist(){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }catch(e){} }
+/* Wave 0.5 haptics: guarded vibration helper — fails silently where the
+   API is absent (e.g. iOS web). Key events only; never on movement/frame. */
+function vibe(p){ try{ if (save && save.settings && save.settings.vibe !== false && navigator.vibrate) navigator.vibrate(p); }catch(e){} }
 function owned(id){ return !!save.meta.owned[id]; }
 /* REFINED TEACHING — one-shot contextual prompts inside play: shown once
    per mechanic, dismissed by the correct action (or ~4s), persisted in
@@ -908,7 +906,7 @@ function startRound(){ timeLeft=60; ammo=magOf(); boltT=0; reloadT=0; breath=100
 function newSatTarget(){ var t={type:'sat', x:0.1+Math.random()*0.8, y:0.15+Math.random()*0.65, wx:0.1+Math.random()*0.8, wy:0.15+Math.random()*0.65, r:0.035, speed:0.03+Math.random()*0.035, value:100+Math.round(Math.random()*4)*50, life:20+Math.random()*10, dist:300}; targets.push(t); }
 function designateStrike(nx,ny,nowS){ if(satStrikes<=0){ popup('NO STRIKES LEFT',W/2,H*0.4,'#ff5d5d',24); return; } satStrikes--; ammo=satStrikes; satPending.push(makePendingStrike(nx,ny,nowS)); Snd.beep(); popup('STRIKE CALLED IN…', nx*W, ny*H-24, '#aef', 18); }
 function resolveSatPending(nowS){ for(var i=satPending.length-1;i>=0;i--){ var st=satPending[i]; if(nowS>=st.at){ satPending.splice(i,1); var res=resolveStrike(st,targets,satZones); Snd.boom(); for(var k=0;k<14;k++) addParticle({x:st.x*W,y:st.y*H,vx:(Math.random()-0.5)*6,vy:(Math.random()-0.5)*6,life:0.6,c:'#ffb347',r:3}); impacts.push({x:st.x*W,y:st.y*H,life:2,label:'sat'}); if(res.noStrike && res.hits.length===0){ score=Math.max(0,score-150); combo=0; popup('NO-STRIKE ZONE! −150',st.x*W,st.y*H-30,'#ff5d5d',24); } else if(res.hits.length){ res.hits.forEach(function(ht){ targets.splice(targets.indexOf(ht),1); combo++; var pts=Math.round(ht.value*comboMult(combo)/2); score+=pts; popup('TARGET DOWN +'+pts, st.x*W, st.y*H-30,'#7CFC98',22); }); } else { combo=0; popup('MISS — target moved on',st.x*W,st.y*H-30,'#ccc',18); } } } }
-function endRound(){ if(round>=3){ endMatch(); } else { var gained=score-roundStartScore; round++; popup('ROUND '+round+' · +'+gained+' last round', W/2,H*0.3,'#ffd166',32); Snd.roundSnd(); startRound(); } }
+function endRound(){ vibe([40,60,40]); /* round complete */ if(round>=3){ endMatch(); } else { var gained=score-roundStartScore; round++; popup('ROUND '+round+' · +'+gained+' last round', W/2,H*0.3,'#ffd166',32); Snd.roundSnd(); startRound(); } }
 function endMatch(){
   state='over';
   var marks=Math.floor(score/10); if(owned('goldenEye')) marks=Math.floor(marks*1.25);
@@ -937,6 +935,7 @@ function practiceDummyHit(hit, zone, sx, sy){
   var pts = zone==='head'?50 : zone==='legs'?15 : 25;
   score+=pts;
   targets.splice(targets.indexOf(hit),1);
+  vibe(25);   /* target down (practice dummy) */
   falling.push({x:hit.x, y:hit.y, r:hit.r, type:'dummy', kind:'person', color:hit.color, skin:hit.skin, hat:hit.hat, hatBand:hit.hatBand, headgear:hit.headgear, board:hit.board, pips:hit.pips, collar:hit.collar, chevron:hit.chevron, binocs:hit.binocs, mapcase:hit.mapcase, pants:hit.pants, kneel:zone==='legs'||!!hit.kneeled, rot:0, vr:zone==='head'?0.5:(Math.random()<0.5?-1:1)*(zone==='legs'?1.3:2.8), vy:zone==='head'?2.0:0.4, life:0.75});
   popup((zone==='head'?'🎯 HEADSHOT':zone==='legs'?'🦵 FINISHED — LEGS':'🎯 CHEST HIT')+' +'+pts, sx, sy-52, zone==='head'?'#ffd166':'#7CFC98', 23);
   practiceRespawn.push({at:performance.now()/1000+3.5, kind:'dummy', def:{x:hit.x, y:hit.y, r:hit.r, dist:hit.dist, color:hit.color, hat:hit.hat, headgear:hit.headgear, board:hit.board, pips:hit.pips, collar:hit.collar, chevron:hit.chevron, binocs:hit.binocs, mapcase:hit.mapcase, rank:hit.rank, pshoot:!!hit.pshoot, skin:hit.skin, pants:hit.pants}});
@@ -1150,6 +1149,7 @@ function fire(now){
      the true impact point, wind drift included, so the X teaches where the bullet really went. */
   var ix=hit?hitIx:nearIx, iy2=hit?hitIy:nearIy, wx=W/2+(ix-W/2)/sc-shx, wy=H/2+(iy2-H/2)/sc-shy;
   Snd.shot(hit?hit.dist:200);
+  vibe([45]);   /* SHOT fired — the signature moment */
   tracer={x1:W/2,y1:H,x2:cx,y2:cy,life:0.08};
   for(var i=0;i<10;i++) addParticle({x:cx,y:cy,vx:(Math.random()-0.5)*3,vy:-Math.random()*2-0.5,life:0.5,c:'#d8c9a0',r:2+Math.random()*3});
   for(var f=0;f<6;f++) addParticle({x:W/2+(Math.random()-0.5)*30,y:H-4,vx:(Math.random()-0.5)*2,vy:-Math.random()*3-1,life:0.25,c:'#ffb347',r:2+Math.random()*2}); /* muzzle flash */
@@ -1161,6 +1161,8 @@ function fire(now){
     else { Snd.thud(); popup('MISS',cx,cy-30,'#ccc',20); }
     if(brokeStreak>=3){ Snd.thud(); popup('STREAK OVER',cx,cy-58,'#ffb3b3',17); }
     return; }
+  if(hitNorm<=0.25 || hitZone==='head') vibe([30,50,30,50]);   /* perfect shot (bullseye ring / headshot) */
+  else vibe(20);   /* hit confirm */
   if(hit.type==='bad'||hit.type==='civ'||hit.type==='dummy'){
     /* ===== HIT-ZONE RESOLUTION: the game SHOWS where the shot landed ===== */
     var phW=hit.r*1.05*(hit.duck>0?0.76:1);
@@ -1182,6 +1184,7 @@ function fire(now){
     }
     /* head/chest, or a finisher on a wounded man: he goes down - and falls the way he was hit */
     targets.splice(targets.indexOf(hit),1);
+    vibe(25);   /* target down */
     var fvr = hitZone==='head'? (Math.random()<0.5?-1:1)*0.5 : hitZone==='legs'? (Math.random()<0.5?-1:1)*1.3 : (Math.random()<0.5?-1:1)*(2.5+Math.random()*2);
     var fvy = hitZone==='head'? 2.0 : hitZone==='legs'? 0.5 : 0; /* head: drops straight down; chest: staggers back; legs: topples off the knee */
     falling.push({x:hit.x, y:hit.y, r:hit.r, type:hit.type, kind:'person', color:hit.color, skin:hit.skin, hat:hit.hat, hatBand:hit.hatBand, headgear:hit.headgear, board:hit.board, pips:hit.pips, collar:hit.collar, chevron:hit.chevron, binocs:hit.binocs, mapcase:hit.mapcase, pants:hit.pants, kneel:hitZone==='legs'||!!hit.wounded, rot:0, vr:fvr, vy:fvy, life:0.75});
@@ -1196,6 +1199,7 @@ function fire(now){
     return;
   }
   targets.splice(targets.indexOf(hit),1);
+  vibe(25);   /* target down */
   falling.push({x:hit.x, y:hit.y, r:hit.r, type:hit.type, kind:null, color:hit.color, skin:hit.skin, rot:0, vr:(Math.random()<0.5?-1:1)*(2.5+Math.random()*2), vy:0, life:0.75}); /* spin-and-fall reaction */
   if(practiceActive && hit.type==='bull') practiceRespawn.push({at:performance.now()/1000+2.5, kind:'plate', def:{x:hit.x, y:hit.y, r:hit.r, dist:hit.dist}});
   if(storyActive){ storyResolve(hit); return; }
@@ -2102,6 +2106,7 @@ function storyResolve(hit){
 }
 function storyComplete(){
   if(storyEnded) return; storyEnded=true;
+  vibe([40,60,40]);   /* chapter complete */
   var ch=STORY_CHAPTERS[storyChapter];
   var first=!save.story.done[storyChapter];
   save.story.done[storyChapter]=true;
@@ -2171,6 +2176,7 @@ document.getElementById('btnMovieBegin').addEventListener('click',function(){
     <p>Everything lives here while you play — the range stays full-screen.</p>
     <p id="pcPackNote"></p>
     <button type="button" id="pcResume">▶ Resume</button>
+    <button type="button" id="pcFull" style="width:100%;margin-top:8px">⭐ Full Game — $6.99</button>
     <div class="pc-grid" id="pcProxies"></div>
   </div>
 </div>
@@ -2332,6 +2338,41 @@ window.FBKit=(function(){
     b.addEventListener('click',function(){
       try{localStorage.setItem(KEY,isOff()?'on':'off');}catch(e){}
       apply();label(b);
+    });
+    box.appendChild(b);
+  }
+  wire();
+  var mo=new MutationObserver(function(){wire();});
+  mo.observe(document.documentElement,{childList:true,subtree:true});
+  setTimeout(function(){mo.disconnect();},20000);
+}catch(e){}})();
+</script>
+<script id="lr-vibe-script">
+/* longshotridge — Wave 0.5 Vibration On/Off toggle (pause-menu switch next to
+   the Sound proxy / Instructions toggle; persisted in the game's own settings
+   store, save.settings.vibe, default ON) + Wave 0.6 purchase doors
+   (⭐ Full Game — $6.99 on the start screen and in the pause menu, opening
+   the existing store sheet). The guarded vibe() helper and the event hooks
+   live in the main game script. */
+(function(){try{
+  function isOn(){ try{ return !(window.save && window.save.settings && window.save.settings.vibe === false); }catch(e){ return true; } }
+  function openStore(){ if (window.SG_OPEN_STORE) window.SG_OPEN_STORE(); else { var b=document.querySelector('.sg-storebtn'); if(b) b.click(); } }
+  ['btnFull','pcFull'].forEach(function(id){
+    var d=document.getElementById(id);
+    if(d && !d.dataset.lrDoor){ d.dataset.lrDoor='1'; d.addEventListener('click', openStore); }
+  });
+  function label(b){ b.textContent='\uD83D\uDCF3 Vibration: '+(isOn()?'On':'Off'); }
+  function wire(){
+    if(document.getElementById('lrVibeBtn'))return;
+    var box=document.querySelector('#pcMenu .pc-card')||document.querySelector('#pcMenu');
+    if(!box)return;
+    var b=document.createElement('button');b.type='button';b.id='lrVibeBtn';
+    b.className=('fb-inst-btn ').trim();
+    b.style.cssText='width:100%;margin-top:8px';
+    label(b);
+    b.addEventListener('click',function(){
+      try{ if(window.save && window.save.settings){ window.save.settings.vibe = !isOn(); if(typeof window.persist==='function') window.persist(); } }catch(e){}
+      label(b);
     });
     box.appendChild(b);
   }

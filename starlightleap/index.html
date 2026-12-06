@@ -478,12 +478,14 @@ body{min-height:100dvh}
       '.sg-note{font-size:.88rem;opacity:.85;margin-top:12px;line-height:1.5}' +
       '.sg-storebtn{position:fixed;right:12px;bottom:12px;z-index:9000;background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:12px 18px;font-size:1rem;cursor:pointer;box-shadow:0 8px 22px rgba(0,0,0,.35)}' +
       '.sg-panel{position:fixed;inset:0;z-index:9500;background:rgba(8,10,20,.88);display:flex;align-items:flex-start;justify-content:center;padding:22px 14px;overflow:auto}' +
+      '.sg-panel[hidden]{display:none!important}' +   /* Wave 0 fix: display:flex defeated the hidden attribute — the sheet never visually dismissed on Close */
       '.sg-sheet{background:#171a2e;color:#f2ead8;border:1px solid #3a3f63;border-radius:18px;max-width:520px;width:100%;padding:22px 20px;font-family:inherit}' +
       '.sg-item{display:flex;gap:12px;align-items:center;justify-content:space-between;border-top:1px solid #2c3050;padding:12px 0}' +
       '.sg-item .nm{font-weight:700}.sg-item .ds{font-size:.88rem;opacity:.85;line-height:1.45}' +
       '.sg-buy{background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:10px 16px;cursor:pointer;white-space:nowrap;min-height:44px}' +
       '.sg-owned{background:#2c3050;color:#9fe8b1;font-weight:700;border:none;border-radius:999px;padding:10px 16px;white-space:nowrap}' +
       '.sg-close{background:#2c3050;color:#f2ead8;border:none;border-radius:999px;padding:10px 20px;cursor:pointer;font-weight:700}' +
+      '.sg-closetop{position:fixed;top:10px;right:10px;z-index:9601;box-shadow:0 4px 16px rgba(0,0,0,.5)}' +
       '.sg-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:9600;background:#1e3a24;color:#c9f5d2;border:1px solid #3f7a4d;border-radius:12px;padding:12px 18px;font-weight:700;box-shadow:0 10px 26px rgba(0,0,0,.4);max-width:92vw;text-align:center}';
     document.head.appendChild(css);
 
@@ -534,7 +536,7 @@ body{min-height:100dvh}
     }
     function renderPanel(){
       var sheet = panel.querySelector('.sg-sheet');
-      var html = '<h3 style="margin:.1em 0 .3em">🛒 ' + CFG.name + ' Store — upgrades, right now</h3>' +
+      var html = '<button type="button" class="sg-close sg-closetop" id="sgStoreCloseTop">\u2715 Close</button><h3 style="margin:.1em 0 .3em">🛒 ' + CFG.name + ' Store — upgrades, right now</h3>' +
         '<p style="margin:.2em 0 6px;font-size:.92rem;opacity:.9">Buy the actual upgrades with real money — no pack-opening, no waiting. <b>Everything here can also be earned by playing</b>; buying is only a shortcut, never a requirement. Consumables are repeatable — buy as many times as you want. Purchases save automatically and are never lost.</p>';
       html += sgFullCard();
       CFG.items.forEach(function(it){
@@ -547,14 +549,6 @@ body{min-height:100dvh}
           (owned ? '<button type="button" class="sg-owned" disabled>Owned ✓</button>'
                  : '<button type="button" class="sg-buy" data-sg-item="' + it.id + '">Buy — $' + it.price + '</button>') + '</div>';
       });
-      if (!unlocked){
-        html += '<p class="sg-note" style="margin-top:14px"><a href="#" id="sgOwnerLink" style="color:inherit;font-size:.82rem;opacity:.65">Owner test code</a></p>' +
-        '<div id="sgOwnerBox" hidden style="margin-top:6px">' +
-          '<input type="text" id="sgOwnerCode" placeholder="Test code" autocomplete="off" style="padding:10px 12px;border-radius:10px;border:1px solid #3a3f63;background:#10132a;color:#f2ead8;font-size:.95rem;max-width:190px"> ' +
-          '<button type="button" class="sg-close" id="sgOwnerBtn">Unlock testing</button>' +
-          '<p class="sg-note" id="sgOwnerMsg"></p>' +
-        '</div>';
-      }
       html += '<p class="sg-note" id="sgStoreNote"></p><button type="button" class="sg-close" id="sgStoreClose">Close</button>';
       sheet.innerHTML = html;
       var sgUb = sheet.querySelector('#sgUnlockBtn');
@@ -583,6 +577,7 @@ body{min-height:100dvh}
       });
 
       sheet.querySelector('#sgStoreClose').addEventListener('click', function(){ panel.hidden = true; });
+      var sgt = sheet.querySelector('#sgStoreCloseTop'); if (sgt) sgt.addEventListener('click', function(){ var sc = sheet.querySelector('#sgStoreClose'); if (sc) sc.click(); else panel.hidden = true; });
       var buys = sheet.querySelectorAll('[data-sg-item]');
       for (var i = 0; i < buys.length; i++) buys[i].addEventListener('click', function(){
         var id = this.getAttribute('data-sg-item');
@@ -636,6 +631,7 @@ function loadSave(){
   if (typeof s.settings.mute !== 'boolean') s.settings.mute = false;
   if (typeof s.settings.vol !== 'number') s.settings.vol = 0.8;
   if (typeof s.settings.amb !== 'boolean') s.settings.amb = true;
+  if (typeof s.settings.vibe !== 'boolean') s.settings.vibe = true;   /* Wave 0.5 haptics toggle (default ON) */
   if (!s.taught || typeof s.taught !== 'object') s.taught = {};
   if (!s.daily || typeof s.daily !== 'object') s.daily = { streak:0, lastKey:null, results:{} };
   if (typeof s.daily.streak !== 'number') s.daily.streak = 0;
@@ -647,6 +643,9 @@ function loadSave(){
 }
 var save = loadSave();
 function persist(){ try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch(e){} }
+/* Wave 0.5 haptics: guarded vibration helper — fails silently where the
+   API is absent (e.g. iOS web). Key events only; never on movement/frame. */
+function vibe(p){ try{ if (save && save.settings && save.settings.vibe !== false && navigator.vibrate) navigator.vibrate(p); }catch(e){} }
 function owned(id){ return !!save.meta.owned[id]; }
 
 /* FREE-TO-PLAY SPLIT: free = World 1 (Meadow, levels 1–4). Full Game
@@ -1435,6 +1434,7 @@ var coinChain = 0, coinChainT = 0;
 function collectCoin(x, y){
   coinChain++; coinChainT = 1.6;
   if (coinChain > 1) SFX.coinChain(coinChain); else SFX.coin();
+  vibe(12);   /* coin pickup */
   run.coins++;
   addScore(200, x, y - 10);
   earnStarCoins(1);
@@ -1509,6 +1509,7 @@ function hurtPlayer(){
   SFX.hurt();
   if (player.sparkleT > 0 || player.hurtT > 0 || state !== 'play') return;
   if (player.form > 0){
+    vibe([40,40,60]);   /* hurt */
     setForm(player.form - 1);
     player.hurtT = 2;
     doShake(4, 0.2);   /* small decaying shake — heavy events only */
@@ -1518,6 +1519,7 @@ function hurtPlayer(){
 function die(){
   if (state !== 'play') return;
   SFX.die();
+  vibe([40,40,60]);   /* death */
   run.lives--;
   burst(player.x + player.w / 2, player.y + player.h / 2, 18, '#ef476f', 260, 0.7, 4, 500);
   doShake(6, 0.28);
@@ -1588,6 +1590,7 @@ function startGoalRitual(){
 function levelComplete(){
   if (world.done) return;
   world.done = true;
+  vibe([40,60,40,60]);   /* level complete */
   state = 'tally';
   var L = world.def;
   var coinBonus = run.coins * 10;
@@ -1798,6 +1801,7 @@ function killEnemy(e, pts, star){
 function stompEnemy(e){
   doHitStop(0.05);   /* 3-frame hit-stop on stomp (tiered juice: heavy events only) */
   SFX.thump();   /* deep stomp thump under the classic stomp voice */
+  vibe(20);   /* enemy stomp */
   spawnRing(e.x + e.w / 2, e.y + e.h, '#ffffff');   /* ground shockwave ring */
   player.chain = Math.min(player.chain + 1, 4);
   if (e.kind === 's' && e.state === 'walk'){
@@ -2101,6 +2105,7 @@ function update(dt){
       recordShard(world.idx, sh.idx);
       earnStarCoins(5);
       SFX.shard();
+      vibe(12);   /* shard pickup */
       doSlowMo(0.4);   /* shard moment: world runs at half speed for 0.4s */
       popup(sh.x, sh.y - 18, 'STAR SHARD ' + shardCountOf(save.progress.shards[world.idx]|0) + '/3', '#ffe66d');
       burst(sh.x, sh.y, 16, '#ffe66d', 220, 0.7, 4, 200);
@@ -2130,7 +2135,7 @@ function update(dt){
     if (overlap(p, gd, 5)){
       var gstomp = p.vy > 60 && (p.y + p.h) - gd.y < 22;
       if (gstomp && gd.hurtT <= 0){
-        gd.hp--; gd.hurtT = 0.7; SFX.stomp(); SFX.thump(); bouncePlayer();
+        gd.hp--; gd.hurtT = 0.7; SFX.stomp(); SFX.thump(); vibe(20); bouncePlayer();   /* guardian stomp */
         doHitStop(0.07); doShake(6, 0.28);   /* guardian hit: 4-frame stop + small decaying shake */
         spawnRing(gd.x + gd.w / 2, gd.y + gd.h, '#ffe66d');
         flashT = 0.07;   /* one-frame impact flash */
@@ -2875,6 +2880,7 @@ function showMenu(){
   var html = '<div style="font-size:2.4rem">⭐</div><h2>Nova Jump</h2>' +
     '<p>🆓 <b>Free to play</b> — World 1 free. Run, jump, stomp!</p>' +
     '<p><button type="button" class="btn primary big" id="ovStart">▶ START</button></p>' +
+    '<p><button type="button" class="btn" id="ovFull">⭐ Full Game — $6.99</button></p>' +
     '<p>☀️ <b>Today\'s Daily Level is ready</b> — Level ' + (dspec.level + 1) + ': ' + LEVELS[dspec.level].name + '. Chase shard ' + (dspec.shard + 1) + ' of 3!' +
     (save.daily && save.daily.streak ? ' · Daily streak <b>' + save.daily.streak + '</b>' : '') + (dailyDone ? ' · <b>✓ done today</b>' : '') + '</p>' +
     '<p><button type="button" class="btn" id="ovDaily">☀️ Play Today\'s Daily Level</button></p>' +
@@ -2906,6 +2912,7 @@ function showMenu(){
   var rStrips = overlayCard.querySelectorAll('canvas[data-restore-world]');
   for (var rs = 0; rs < rStrips.length; rs++) drawRestorationStrip(rStrips[rs], parseInt(rStrips[rs].getAttribute('data-restore-world'), 10));
   document.getElementById('ovStart').addEventListener('click', function(){ SFX.init(); startRun(0, true); });
+  document.getElementById('ovFull').addEventListener('click', function(){ if (window.SG_OPEN_STORE) window.SG_OPEN_STORE(); });
   document.getElementById('ovDaily').addEventListener('click', function(){ SFX.init(); startDaily(); });
   var btns = overlayCard.querySelectorAll('[data-lvl]');
   for (var b = 0; b < btns.length; b++) btns[b].addEventListener('click', function(){ SFX.init(); startRun(parseInt(this.getAttribute('data-lvl'), 10), true); });
@@ -2930,9 +2937,11 @@ function setPause(on){
     state = 'pause';
     showOverlay('<h2>⏸ Paused</h2><p>Take a breath — the meadow waits.</p>' +
       '<p><button type="button" class="btn primary big" id="ovResume">▶ Resume</button></p>' +
+      '<p><button type="button" class="btn" id="ovFullP">⭐ Full Game — $6.99</button></p>' +
       '<p><button type="button" class="btn" id="ovHow">❓ How to play</button></p>' +
       '<p><button type="button" class="btn" id="ovRestart">↺ Restart level</button> <button type="button" class="btn" id="ovMenu3">Back to Menu</button></p>');
     document.getElementById('ovResume').addEventListener('click', function(){ setPause(false); });
+    document.getElementById('ovFullP').addEventListener('click', function(){ if (window.SG_OPEN_STORE) window.SG_OPEN_STORE(); });
     document.getElementById('ovHow').addEventListener('click', function(){ setPause(false); document.getElementById('howBtn').click(); });
     document.getElementById('ovRestart').addEventListener('click', function(){ hideOverlay(); loadLevel(run.levelIdx, 0); state = 'play'; });
     document.getElementById('ovMenu3').addEventListener('click', showMenu);
@@ -3341,6 +3350,34 @@ body.sl-calm #overlay::before{animation:none;opacity:.3}
   var mo=new MutationObserver(function(){wire();});
   mo.observe(document.documentElement,{childList:true,subtree:true});
   setTimeout(function(){mo.disconnect();},20000);
+}catch(e){}})();
+</script>
+<script id="sl-vibe-script">
+/* starlightleap — Wave 0.5 Vibration On/Off toggle: pause-menu switch next to
+   the Sound/Instructions toggles. Persisted in the game's own settings store
+   (save.settings.vibe in starlightleap-save-v1), default ON. The guarded
+   vibe() helper and the event hooks live in the main game script. */
+(function(){try{
+  function isOn(){ try{ return !(window.save && window.save.settings && window.save.settings.vibe === false); }catch(e){ return true; } }
+  function label(b){ b.textContent='\uD83D\uDCF3 Vibration: '+(isOn()?'On':'Off'); }
+  function wire(){
+    if(document.getElementById('slVibeBtn'))return;
+    var box=document.querySelector('#pcMenu .pc-sheet')||document.querySelector('#pcMenu');
+    if(!box){var oc=document.getElementById('overlayCard'); if(oc&&/Paused/.test(oc.textContent||'')) box=oc;}
+    if(!box)return;
+    var b=document.createElement('button');b.type='button';b.id='slVibeBtn';
+    b.className=('fb-inst-btn btn').trim();
+    label(b);
+    b.addEventListener('click',function(){
+      try{ if(window.save && window.save.settings){ window.save.settings.vibe = !isOn(); if(typeof window.persist==='function') window.persist(); } }catch(e){}
+      label(b);
+    });
+    box.appendChild(b);
+  }
+  wire();
+  var mo=new MutationObserver(function(){wire();});
+  mo.observe(document.documentElement,{childList:true,subtree:true});
+  setTimeout(function(){mo.disconnect();},600000);
 }catch(e){}})();
 </script>
 <script id="wa-script">

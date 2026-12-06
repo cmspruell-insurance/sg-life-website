@@ -302,6 +302,11 @@ body{min-height:100dvh}
     </div>
     <main class="stage">
       <div id="goalLine"></div>
+      <div id="walkStrip" hidden>
+        <span id="walkText"></span>
+        <span class="walk-btns"><button type="button" id="walkNext">Got it ›</button><button type="button" id="walkSkip">Skip</button></span>
+      </div>
+      <div id="teachToast" hidden></div>
       <div id="board" aria-label="Word board"></div>
       <div id="msg" aria-live="polite"></div>
       <div id="rack" aria-label="Your letter tiles"></div>
@@ -312,7 +317,6 @@ body{min-height:100dvh}
         <button type="button" class="btn" id="hintBtn">💡 Hint</button>
         <button type="button" class="btn primary" id="playBtn">PLAY</button>
       </div>
-      <div id="teachToast" hidden></div>
     </main>
   </div>
 
@@ -332,6 +336,7 @@ body{min-height:100dvh}
     <button type="button" class="mbtn" id="menuHardBtn">🎯 Hard Boards: Off</button>
     <div class="menu-group-label">Extras — all optional</div>
     <button type="button" class="mbtn" id="menuHelpBtn">? How to Play</button>
+    <button type="button" class="mbtn" id="menuFullBtn">⭐ Full Game — $6.99</button>
     <button type="button" class="mbtn" id="menuShopBtn">⬆ Upgrade Shop</button>
     <button type="button" class="mbtn" id="menuBoostBtn">⚡ Buy Runes Packs</button>
     <button type="button" class="mbtn" id="menuThemeBtn">🎨 Board Themes</button>
@@ -345,6 +350,14 @@ body{min-height:100dvh}
 
 <div class="panel" id="helpPanel" hidden>
   <h3>How to Play</h3>
+  <div id="helpSummary">
+    <p>🎯 <b>Goal:</b> Reach the target score in 12 plays to clear the board.</p>
+    <p>🔤 <b>Place:</b> This word is already on the board — you build off its letters. Tap a tile in your rack, then tap a square touching the word on the board. Your tiles go in one straight line, and every word they touch must be a real word.</p>
+    <p>⭐ <b>Score:</b> Tap PLAY — it shows your score before you commit. Bonus squares multiply letters and whole words.</p>
+    <p>🏁 <b>Clear:</b> Hit the target to clear the board and move on to the next level. Miss it and you simply retry the board.</p>
+  </div>
+  <button type="button" class="btn" id="helpReplayWalk">↻ Replay the walkthrough</button>
+  <p style="font-size:13px;">The walkthrough coaches your first play, step by step, right on the board. Replaying re-arms it — it starts again on the next board you play.</p>
   <p><b>The board never starts blank.</b> Every board opens with a word already carved through the middle — your job is to build off its letters, crossword-style.</p>
   <p><b>Play:</b> tap a tile in your rack, then tap a square to lay it. Your tiles must land in <b>one straight line</b> (one row or one column), touch the words already on the board, and every word they make — the main word <i>and</i> every little word they cross — must be a real word. Then tap <b>PLAY</b>. The PLAY button shows your score before you commit.</p>
   <p><b>Bonus squares</b> only count for tiles laid on them this turn: <b>DL</b> doubles the letter, <b>TL</b> triples it, <b>DW</b> doubles the whole word, <b>TW</b> triples it, and the centre ★ doubles the word. A blank tile (★ in your rack) can be any letter but scores 0.</p>
@@ -395,6 +408,7 @@ body{min-height:100dvh}
   <h3>🔊 Sound</h3>
   <p>Want your own music? Start it in Apple Music or Spotify, then play — our sounds won't stop it. Turn Sound Effects off for music only.</p>
   <label class="sound-opt"><input type="checkbox" id="sfxToggle"> Sound Effects</label>
+  <label class="sound-opt"><input type="checkbox" id="vibeToggle"> 📳 Vibration</label>
   <p style="margin-top:10px;"><b>Built-in music</b> — gentle loops the game makes itself, no downloads. It starts <b>Off</b> by default, so your own music is never overridden.</p>
   <label class="sound-opt"><input type="radio" name="musicOpt" value="0"> Off</label>
   <label class="sound-opt"><input type="radio" name="musicOpt" value="1"> Track 1 — Focus — Single Tones</label>
@@ -478,6 +492,7 @@ body{min-height:100dvh}
       <div id="levelMapSummary">★ 0 total</div>
     </div>
     <button type="button" class="gate-start" id="startBtn">▶ Play</button>
+    <button type="button" class="mbtn" id="gateFullBtn" style="margin-top:10px;">⭐ Full Game — $6.99</button>
     <p class="menu-hint">Tap Play to start your next level. The shelf below is optional.</p>
     <button type="button" class="mbtn" id="gateShelfBtn" style="margin-top:10px;">🏆 Best Words Shelf</button>
   </div>
@@ -675,6 +690,7 @@ body{min-height:100dvh}
       '.sg-buy{background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:10px 16px;cursor:pointer;white-space:nowrap;min-height:44px}' +
       '.sg-owned{background:#2c3050;color:#9fe8b1;font-weight:700;border:none;border-radius:999px;padding:10px 16px;white-space:nowrap}' +
       '.sg-close{background:#2c3050;color:#f2ead8;border:none;border-radius:999px;padding:10px 20px;cursor:pointer;font-weight:700}' +
+      '.sg-closetop{position:fixed;top:10px;right:10px;z-index:9601;box-shadow:0 4px 16px rgba(0,0,0,.5)}' +
       '.sg-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:9600;background:#1e3a24;color:#c9f5d2;border:1px solid #3f7a4d;border-radius:12px;padding:12px 18px;font-weight:700;box-shadow:0 10px 26px rgba(0,0,0,.4);max-width:92vw;text-align:center}';
     document.head.appendChild(css);
 
@@ -715,7 +731,7 @@ body{min-height:100dvh}
     function metaCount(f){ var s = parseObj(get(SAVE_KEY), null); if (!s || !s.meta) return 0; return s.meta[f]|0; }
     function renderPanel(){
       var sheet = panel.querySelector('.sg-sheet');
-      var html = '<h3 style="margin:.1em 0 .3em">🛒 ' + CFG.name + ' Store — upgrades, right now</h3>' +
+      var html = '<button type="button" class="sg-close sg-closetop" id="sgStoreCloseTop">\u2715 Close</button><h3 style="margin:.1em 0 .3em">🛒 ' + CFG.name + ' Store — upgrades, right now</h3>' +
         '<p style="margin:.2em 0 6px;font-size:.92rem;opacity:.9">Buy the actual upgrades with real money — no pack-opening, no waiting. <b>Everything here can also be earned by playing</b>; buying is only a shortcut, never a requirement. Consumables are repeatable — buy as many times as you want. Purchases save automatically and are never lost.</p>';
       if (!unlocked){
         html += '<div class="sg-item"><div><div class="nm">⭐ Full Game — $6.99 <span style="color:#ffd166">· one-time</span></div>' +
@@ -735,15 +751,10 @@ body{min-height:100dvh}
           (owned ? '<button type="button" class="sg-owned" disabled>Owned ✓</button>'
                  : '<button type="button" class="sg-buy" data-sg-item="' + it.id + '">Buy — $' + it.price + '</button>') + '</div>';
       });
-      html += '<p class="sg-note" id="sgStoreNote"></p><button type="button" class="sg-close" id="sgStoreClose">Close</button>' +
-        '<p class="sg-note" style="margin-top:14px"><a href="#" id="sgOwnerLink" style="color:inherit;font-size:.82rem;opacity:.65">Owner test code</a></p>' +
-        '<div id="sgOwnerBox" hidden style="margin-top:6px">' +
-          '<input type="text" id="sgOwnerCode" placeholder="Test code" autocomplete="off" style="padding:10px 12px;border-radius:10px;border:1px solid #3a3f63;background:#10132a;color:#f2ead8;font-size:.95rem;max-width:190px"> ' +
-          '<button type="button" class="sg-close" id="sgOwnerBtn">Unlock testing</button>' +
-          '<p class="sg-note" id="sgOwnerMsg"></p>' +
-        '</div>';
+      html += '<p class="sg-note" id="sgStoreNote"></p><button type="button" class="sg-close" id="sgStoreClose">Close</button>';
       sheet.innerHTML = html;
       sheet.querySelector('#sgStoreClose').addEventListener('click', function(){ panel.hidden = true; });
+      var sgt = sheet.querySelector('#sgStoreCloseTop'); if (sgt) sgt.addEventListener('click', function(){ var sc = sheet.querySelector('#sgStoreClose'); if (sc) sc.click(); else panel.hidden = true; });
       var ubtn = sheet.querySelector('[data-sg-unlock]');
       if (ubtn) ubtn.addEventListener('click', function(){
         if (STORE_LINKS.unlock){ writePending('unlock', '1'); window.location.href = STORE_LINKS.unlock; }
@@ -1306,12 +1317,15 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function loadSound(){
     try {
       var s = JSON.parse(localStorage.getItem(SOUND_KEY) || 'null');
-      if (s && typeof s === 'object') return { sfx: s.sfx !== false, music: s.music|0 };
+      if (s && typeof s === 'object') return { sfx: s.sfx !== false, music: s.music|0, vibe: s.vibe !== false };
     } catch(e){}
-    return { sfx: true, music: 0 };
+    return { sfx: true, music: 0, vibe: true };
   }
   var sound = loadSound();
   function storeSound(){ try { localStorage.setItem(SOUND_KEY, JSON.stringify(sound)); } catch(e){} }
+  /* ---------- haptics (Wave 0.5): one guarded helper + the Vibration toggle ---------- */
+  function vibeOn(){ return sound.vibe !== false; }
+  function vibe(p){ try { if (vibeOn() && navigator.vibrate) navigator.vibrate(p); } catch(e){} }
   var AC = null;
   function ac(){
     if (!AC){ try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){} }
@@ -1437,6 +1451,96 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     teachTimer = setTimeout(function(){ teachEl.hidden = true; }, 5000);
   }
   function teachHide(){ teachEl.hidden = true; clearTimeout(teachTimer); }
+
+  /* ---------- first-run guided walkthrough (P1 teaching fix) ----------
+     One short prompt at a time in #walkStrip, which lives ABOVE the board
+     in normal flow — it can never cover the rack, the board squares the
+     player must tap, or the PLAY button. Steps advance only on the game's
+     real events (rack tile selected -> tile placed -> PLAY scored), plus
+     a "Got it" tap on the two purely informational steps. No timers.
+     Persistence uses the existing taught-flag mechanism on the save:
+       save.taught.walk       — set when the walkthrough is finished or
+                                skipped; while set, it never runs again.
+       save.taught.walkArmed  — set by How to Play's "Replay the
+                                walkthrough"; re-arms it for the next board. */
+  var WALK_TEXT = {
+    1: 'This word is already on the board — you build off its letters.',
+    2: 'Tap a tile in your rack.',
+    3: 'Now tap a square touching the word on the board.',
+    4: 'Your tiles go in one straight line, and every word they touch must be a real word.',
+    5: 'Tap PLAY — it shows your score before you commit.',
+    6: 'Reach the target score in 12 plays to clear the board.'
+  };
+  var walkStep = 0, walkActive = false;
+  var walkStripEl = $('walkStrip'), walkTextEl = $('walkText'),
+      walkNextBtn = $('walkNext'), walkSkipBtn = $('walkSkip');
+  function walkPointFor(step){
+    if (step === 2) return rackEl;
+    if (step === 5) return $('playBtn');
+    if (step === 1 || step === 3 || step === 4) return boardEl;
+    return null;
+  }
+  function walkClearPoint(){
+    [boardEl, rackEl, $('playBtn')].forEach(function(el){ if (el) el.classList.remove('walk-point'); });
+  }
+  function walkShow(step){
+    walkStep = step;
+    walkTextEl.textContent = WALK_TEXT[step];
+    walkStripEl.hidden = false;
+    walkNextBtn.hidden = !(step === 1 || step === 4);
+    walkSkipBtn.textContent = step === 6 ? 'Done ✓' : 'Skip';
+    walkClearPoint();
+    var tgt = walkPointFor(step);
+    if (tgt) tgt.classList.add('walk-point');
+    if (step === 6){
+      /* closing line shown = walkthrough complete; persist at once so it
+         can never re-run on a later launch even if Done is never tapped */
+      save.taught.walk = true;
+      delete save.taught.walkArmed;
+      persist();
+    }
+  }
+  function walkHide(){
+    walkActive = false; walkStep = 0;
+    walkStripEl.hidden = true;
+    walkClearPoint();
+  }
+  function walkFinish(){
+    save.taught.walk = true;
+    delete save.taught.walkArmed;
+    persist();
+    walkHide();
+  }
+  function walkStart(){
+    if (save.taught.walk) return;
+    if (document.body.classList.contains('fb-noinst')) return;
+    walkActive = true;
+    walkShow(1);
+  }
+  function walkAfterRemake(){
+    /* a fresh board is exactly where a re-armed walkthrough belongs */
+    if (!save.taught.walk && (save.taught.walkArmed || walkActive)) walkStart();
+  }
+  function walkEvent(kind){
+    if (!walkActive) return;
+    if (kind === 'selected'){
+      if (walkStep === 1 || walkStep === 2) walkShow(3);
+    } else if (kind === 'placed'){
+      if (walkStep === 3) walkShow(4);
+    } else if (kind === 'scored'){
+      if (walkStep >= 1 && walkStep <= 5) walkShow(6);
+    }
+  }
+  walkNextBtn.addEventListener('click', function(){
+    if (!walkActive) return;
+    if (walkStep === 1) walkShow(2);
+    else if (walkStep === 4) walkShow(5);
+  });
+  walkSkipBtn.addEventListener('click', function(){
+    if (walkStep === 6){ walkHide(); return; }
+    walkFinish();
+    say('Walkthrough skipped — How to Play in the Menu can replay it any time.');
+  });
 
   /* ---------- rendering ---------- */
   var selRack = -1, swapMode = false, swapSel = {}, blankCtx = null;
@@ -1592,11 +1696,12 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var r = Math.floor(cell / SIZE), c = cell % SIZE;
     st.pending.push({ rack: rackIdx, cell: cell, r: r, c: c, letter: letter, blank: !!isBlank });
     selRack = -1;
-    sfx('place');
+    sfx('place'); vibe(10);
     teachHide();
     if (!save.taught.play) teachShow('play', 'Words must connect, in one straight line. Tap PLAY to score it.');
     var pr = premiumAt(r, c);
     if (pr && !save.taught.premium) teachShow('premium', 'Bonus square! DL/TL multiply the letter — DW/TW multiply the whole word.');
+    walkEvent('placed');
     persist(); renderAll(cell);
   }
   function removePending(cell){
@@ -1635,6 +1740,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     }
     selRack = (selRack === i) ? -1 : i;
     sfx('pick');
+    if (selRack >= 0) walkEvent('selected');
     renderAll();
   });
   /* blank picker */
@@ -1699,7 +1805,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       boardEl.classList.remove('shake');
       void boardEl.offsetWidth;
       boardEl.classList.add('shake');
-      sfx('error');
+      sfx('error'); vibe([10,30,10]);
       say(ev.msg, true);
       return;
     }
@@ -1714,7 +1820,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     st.playsLeft--; st.playsMade++;
     drawRack(st, save.meta);
     sfx(ev.bingo ? 'bingo' : 'play');
+    if (ev.bingo || ev.total >= 50) vibe([30,50,30]); else vibe(20);
     teachHide();
+    walkEvent('scored');
     say(ev.words.map(function(w){ return w.word; }).join(' + ') + ' — ' + ev.total + ' points!' + (ev.bingo ? ' BINGO! 🎉' : ''));
     afterAction(st);
   });
@@ -1749,6 +1857,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     renderAll();
   }
   function finishBoard(st, won){
+    vibe([40,60,40]);
     st.status = won ? 'won' : 'lost';
     if (!st.counted){
       st.counted = true;
@@ -1850,6 +1959,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     save.mode = 'levels';
     selRack = -1; swapMode = false; swapSel = {};
     persist(); renderAll();
+    walkAfterRemake();
   }
   function remakeDaily(attempts, freeReplay){
     var key = todayKey();
@@ -1860,6 +1970,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     save.mode = 'daily';
     selRack = -1; swapMode = false; swapSel = {};
     persist(); renderAll();
+    walkAfterRemake();
   }
 
   /* ---------- pause menu + panels ---------- */
@@ -1914,6 +2025,20 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     say('Fresh board — new tiles, same target.');
   });
   $('helpClose').addEventListener('click', function(){ $('helpPanel').hidden = true; });
+  $('helpReplayWalk').addEventListener('click', function(){
+    /* re-arm the walkthrough: clear the done flag, set the armed flag in
+       the same taught store, start it on this board now — and because the
+       armed flag stays set until it is finished or skipped, the next
+       fresh board (remakeLevels/remakeDaily) starts it again via
+       walkAfterRemake if this run was left unfinished. */
+    delete save.taught.walk;
+    save.taught.walkArmed = true;
+    persist();
+    $('helpPanel').hidden = true;
+    walkActive = false;
+    walkStart();
+    say('Walkthrough is on — follow the gold strip above the board.');
+  });
   $('proClose').addEventListener('click', function(){ $('proPanel').hidden = true; });
   $('shopClose').addEventListener('click', function(){ $('shopPanel').hidden = true; });
   $('boostClose').addEventListener('click', function(){ $('boostPanel').hidden = true; });
@@ -2003,6 +2128,15 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   $('sfxToggle').addEventListener('change', function(){
     sound.sfx = this.checked; storeSound();
     if (sound.sfx) sfx('play');
+  });
+  /* ---------- purchase door (Wave 0.6): Full Game buttons open the store sheet ---------- */
+  function openStoreSheet(){ var b = document.querySelector('.sg-storebtn'); if (b) b.click(); }
+  var gfBtn = $('gateFullBtn'); if (gfBtn) gfBtn.addEventListener('click', openStoreSheet);
+  var mfBtn = $('menuFullBtn'); if (mfBtn) mfBtn.addEventListener('click', function(){ $('pauseMenu').hidden = true; openStoreSheet(); });
+  $('vibeToggle').checked = vibeOn();
+  $('vibeToggle').addEventListener('change', function(){
+    sound.vibe = this.checked; storeSound();
+    if (sound.vibe) vibe(20);
   });
   document.querySelectorAll('input[name="musicOpt"]').forEach(function(r){
     r.checked = (+r.value === sound.music);
@@ -2203,7 +2337,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     ac();
     if (sound.music) startMusic();
     renderAll();
-    teachShow('start', 'Your first word is already on the board — build off its letters. Tap a tile, then tap a square.');
+    if (!save.taught.walk) walkStart();
+    else teachShow('start', 'Your first word is already on the board — build off its letters. Tap a tile, then tap a square.');
   });
 
   /* ---------- boot ---------- */
@@ -2728,5 +2863,42 @@ body #pauseBtn{width:auto;padding:0 12px;font-size:14px;font-weight:800;}
    its innerHTML is rewritten by its own updater — the class survives). */
 document.addEventListener('click',function(e){ var c=e.target&&e.target.closest?e.target.closest('#wsSceneCard'):null; if(c) c.classList.toggle('wsc-open'); });
 </script>
+<style>
+/* ===== P1 TEACHING FIX (2026-12-06) — placement discipline =====
+   The teach toast and the guided walkthrough live ABOVE the board, in
+   normal document flow (the toast element was moved in the DOM to sit
+   between the goal line and the board). Neither can ever render over
+   the rack, the board squares, or the PLAY button — the audit caught
+   the old fixed toast (bottom:138-150px) hiding rack tiles E/N/O.
+   These rules come last in the file so they win over every earlier
+   #teachToast rule, including the bottom:138px !important override. */
+#teachToast{
+  position:relative !important; left:auto !important; right:auto !important;
+  top:auto !important; bottom:auto !important; transform:none !important;
+  display:block; margin:6px auto 2px; max-width:96%;
+  border-radius:14px; pointer-events:none;
+}
+#teachToast[hidden]{display:none !important;}
+#walkStrip{
+  display:flex; align-items:center; gap:8px;
+  margin:6px auto 2px; max-width:min(97.5vw,540px);
+  background:var(--accent); color:var(--on-accent);
+  border-radius:14px; padding:10px 12px;
+  box-shadow:0 8px 24px rgba(0,0,0,.35);
+  font-weight:800; font-size:15.5px; line-height:1.35; text-align:left;
+}
+#walkStrip[hidden]{display:none !important;}
+#walkText{flex:1;}
+.walk-btns{display:flex; gap:6px; flex:none;}
+#walkNext,#walkSkip{
+  border:none; border-radius:999px; padding:9px 13px; min-height:44px;
+  font-family:inherit; font-size:14px; font-weight:800; cursor:pointer;
+  touch-action:manipulation;
+}
+#walkNext{background:var(--on-accent); color:var(--accent);}
+#walkNext[hidden]{display:none;}
+#walkSkip{background:rgba(255,255,255,.35); color:var(--on-accent);}
+.walk-point{outline:3px solid var(--accent) !important; outline-offset:2px; box-shadow:0 0 0 5px rgba(244,185,66,.35), 0 8px 24px rgba(0,0,0,.35) !important;}
+</style>
 </body>
 </html>

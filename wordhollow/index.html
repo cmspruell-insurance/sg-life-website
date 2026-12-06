@@ -381,6 +381,7 @@ t = Triple Letter · d = Double Letter
     <h3>🔊 Sound</h3>
     <p>Want your own music? Start it in Apple Music or Spotify, then play — our sounds won't stop it. Turn Sound Effects off for music only.</p>
     <label style="display:block;font-size:16px;margin:8px 0;"><input type="checkbox" id="sfxToggle"> Sound Effects</label>
+    <label style="display:block;font-size:16px;margin:8px 0;"><input type="checkbox" id="vibeToggle"> 📳 Vibration</label>
     <button type="button" class="btn" id="soundClose" style="margin-top:12px;">Back to Game</button>
   </div>
   <div class="panel" id="bloomPanel" hidden>
@@ -426,6 +427,7 @@ t = Triple Letter · d = Double Letter
     <button type="button" class="btn" id="dailyBtn" style="width:100%;min-height:56px;font-size:1.05rem;font-weight:800;margin:0 0 10px;">☀️ Play today's Daily Match</button>
     <div class="bloom-shelf"><h4>🌸 Bloom Shelf</h4><div data-bloom-shelf="start"></div><p class="bloom-meta" data-bloom-meta="start"></p></div>
     <button type="button" class="btn primary" id="startBtn">Start playing</button>
+    <button type="button" class="btn" id="gateFullBtn" style="width:100%;min-height:52px;font-size:1.02rem;font-weight:800;margin-top:10px;">⭐ Full Game — $6.99</button>
   </div>
 </div>
 
@@ -629,6 +631,7 @@ t = Triple Letter · d = Double Letter
       '.sg-buy{background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:10px 16px;cursor:pointer;white-space:nowrap;min-height:44px}' +
       '.sg-owned{background:#2c3050;color:#9fe8b1;font-weight:700;border:none;border-radius:999px;padding:10px 16px;white-space:nowrap}' +
       '.sg-close{background:#2c3050;color:#f2ead8;border:none;border-radius:999px;padding:10px 20px;cursor:pointer;font-weight:700}' +
+      '.sg-closetop{position:fixed;top:10px;right:10px;z-index:9601;box-shadow:0 4px 16px rgba(0,0,0,.5)}' +
       '.sg-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:9600;background:#1e3a24;color:#c9f5d2;border:1px solid #3f7a4d;border-radius:12px;padding:12px 18px;font-weight:700;box-shadow:0 10px 26px rgba(0,0,0,.4);max-width:92vw;text-align:center}';
     document.head.appendChild(css);
 
@@ -669,7 +672,7 @@ t = Triple Letter · d = Double Letter
     function metaCount(f){ var s = parseObj(get(SAVE_KEY), null); if (!s || !s.meta) return 0; return s.meta[f]|0; }
     function renderPanel(){
       var sheet = panel.querySelector('.sg-sheet');
-      var html = '<h3 style="margin:.1em 0 .3em">🛒 ' + CFG.name + ' Store — upgrades, right now</h3>' +
+      var html = '<button type="button" class="sg-close sg-closetop" id="sgStoreCloseTop">\u2715 Close</button><h3 style="margin:.1em 0 .3em">🛒 ' + CFG.name + ' Store — upgrades, right now</h3>' +
         '<p style="margin:.2em 0 6px;font-size:.92rem;opacity:.9">Buy the actual upgrades with real money — no pack-opening, no waiting. <b>Everything here can also be earned by playing</b>; buying is only a shortcut, never a requirement. Consumables are repeatable — buy as many times as you want. Purchases save automatically and are never lost.</p>';
       if (!unlocked){
         html += '<div class="sg-item"><div><div class="nm">⭐ Full Game — $6.99 <span style="color:#ffd166">· one-time</span></div>' +
@@ -689,15 +692,10 @@ t = Triple Letter · d = Double Letter
           (owned ? '<button type="button" class="sg-owned" disabled>Owned ✓</button>'
                  : '<button type="button" class="sg-buy" data-sg-item="' + it.id + '">Buy — $' + it.price + '</button>') + '</div>';
       });
-      html += '<p class="sg-note" id="sgStoreNote"></p><button type="button" class="sg-close" id="sgStoreClose">Close</button>' +
-        '<p class="sg-note" style="margin-top:14px"><a href="#" id="sgOwnerLink" style="color:inherit;font-size:.82rem;opacity:.65">Owner test code</a></p>' +
-        '<div id="sgOwnerBox" hidden style="margin-top:6px">' +
-          '<input type="text" id="sgOwnerCode" placeholder="Test code" autocomplete="off" style="padding:10px 12px;border-radius:10px;border:1px solid #3a3f63;background:#10132a;color:#f2ead8;font-size:.95rem;max-width:190px"> ' +
-          '<button type="button" class="sg-close" id="sgOwnerBtn">Unlock testing</button>' +
-          '<p class="sg-note" id="sgOwnerMsg"></p>' +
-        '</div>';
+      html += '<p class="sg-note" id="sgStoreNote"></p><button type="button" class="sg-close" id="sgStoreClose">Close</button>';
       sheet.innerHTML = html;
       sheet.querySelector('#sgStoreClose').addEventListener('click', function(){ panel.hidden = true; });
+      var sgt = sheet.querySelector('#sgStoreCloseTop'); if (sgt) sgt.addEventListener('click', function(){ var sc = sheet.querySelector('#sgStoreClose'); if (sc) sc.click(); else panel.hidden = true; });
       var ubtn = sheet.querySelector('[data-sg-unlock]');
       if (ubtn) ubtn.addEventListener('click', function(){
         if (STORE_LINKS.unlock){ writePending('unlock', '1'); window.location.href = STORE_LINKS.unlock; }
@@ -1309,12 +1307,12 @@ function tryHintEconomy(save){
 }
 var SOUND_KEY = THEME.saveKey.replace('-save-', '-sound-');
 function loadSound(){
-  var s = { sfx:true, music:0 };
+  var s = { sfx:true, music:0, vibe:true };
   try {
     var raw = null; if (typeof localStorage !== 'undefined') raw = localStorage.getItem(SOUND_KEY);
     if (!raw) return s;
     var d = JSON.parse(raw);
-    if (d && typeof d === 'object'){ if (typeof d.sfx === 'boolean') s.sfx = d.sfx; if (typeof d.music === 'number') s.music = d.music|0; }
+    if (d && typeof d === 'object'){ if (typeof d.sfx === 'boolean') s.sfx = d.sfx; if (typeof d.music === 'number') s.music = d.music|0; if (typeof d.vibe === 'boolean') s.vibe = d.vibe; }
   } catch(e){}
   return s;
 }
@@ -1356,6 +1354,12 @@ var boardEl = $('board'), rackEl = $('rack'), msgEl = $('msg'), keeperLineEl = $
 
 var save = loadSave();
 var sound = loadSound();
+/* ---------- haptics (Wave 0.5): one guarded helper + the Vibration toggle.
+   Every vibration in the game routes through vibe() — including the feel
+   pack below, which delegates via window.__sgVibe. ---------- */
+function vibeOn(){ return sound.vibe !== false; }
+function vibe(p){ try { if (vibeOn() && navigator.vibrate) navigator.vibrate(p); } catch(e){} }
+window.__sgVibe = vibe;
 var bloomState = loadBlooms(); persistBlooms(bloomState);
 var bloomView = null; /* null = current season */
 var bloomTimer = null;
@@ -1635,7 +1639,7 @@ function onCellTap(r, c){
   if (t.L === '_'){ pendingBlank = { tileId: t.id, r: r, c: c }; openLetterPicker(); return; }
   pending.push({ tileId: t.id, r: r, c: c, letter: t.L, blank: false });
   selectedTile = null;
-  dismissTeach('place'); sfx('place');
+  dismissTeach('place'); sfx('place'); vibe(10);
   teach('playbtn', 'When your word is ready, tap ▶ Play word.');
   renderAll();
 }
@@ -1652,7 +1656,7 @@ function openLetterPicker(){
         if (pendingBlank){
           pending.push({ tileId: pendingBlank.tileId, r: pendingBlank.r, c: pendingBlank.c, letter: L, blank: true });
           pendingBlank = null; selectedTile = null;
-          dismissTeach('place'); sfx('place');
+          dismissTeach('place'); sfx('place'); vibe(10);
           teach('playbtn', 'When your word is ready, tap ▶ Play word.');
         }
         $('letterPicker').hidden = true; renderAll();
@@ -1696,13 +1700,14 @@ playBtn.addEventListener('click', function(){
   if (!dictReady){ setMsg('The word list is still loading — one moment…'); return; }
   var ev = evaluatePlacement(match, 'you', pending, dict.set);
   if (!ev.ok){
-    sfx('bad'); setMsg(reasonText(ev), true);
+    sfx('bad'); vibe([10,30,10]); setMsg(reasonText(ev), true);
     pending.forEach(function(p){ var el = cellEl(p.r, p.c); el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); });
     return;
   }
   var played = pending.slice(); pending = []; selectedTile = null; hintCells = [];
   applyPlay(match, 'you', played, ev);
   dismissTeach('playbtn'); sfx('play');
+  if (ev.bingo) vibe([25,40,25]); else vibe(20);
   save.stats.words += ev.words.length;
   var pBanter = banterForPlay('you', ev);
   setMsg('✓ ' + ev.words.map(function(w){ return w.word; }).join(' + ') + ' — ' + ev.score + ' points!' + (ev.bingo ? ' BINGO!' : '') + (pBanter ? ' 🪨 ' + pBanter : ''));
@@ -1757,6 +1762,7 @@ function afterYourTurn(){
     var mv = keeperChoose(match, dict, match.rngState || Math.random);
     keeperCells = [];
     if (mv.type === 'play'){
+      if (mv.ev && mv.ev.score >= 30) vibe(25);
       applyPlay(match, 'keeper', mv.placements, mv.ev);
       keeperCells = mv.placements.map(function(p){ return [p.r, p.c]; });
       var kBanter = banterForPlay('keeper', mv.ev);
@@ -1779,6 +1785,7 @@ function afterYourTurn(){
 function endFlow(){
   if (ended || !match || !match.over) return;
   ended = true;
+  if (match.winner === 'you') vibe([40,60,40]); else if (match.winner === 'keeper') vibe([60,40,60]);
   var won = matchWonder(match);
   if (won > 0) awardWonder(save, won);
   save.wh.matches++;
@@ -1899,7 +1906,7 @@ $('modeBtn').addEventListener('click', function(){ togglePanel('modePanel'); });
 $('modeClose').addEventListener('click', closePanels);
 $('shareBtn').addEventListener('click', function(){ togglePanel('sharePanel'); });
 $('shareClose').addEventListener('click', closePanels);
-$('soundBtn').addEventListener('click', function(){ $('sfxToggle').checked = !!sound.sfx; togglePanel('soundPanel'); });
+$('soundBtn').addEventListener('click', function(){ $('sfxToggle').checked = !!sound.sfx; $('vibeToggle').checked = sound.vibe !== false; togglePanel('soundPanel'); });
 $('soundClose').addEventListener('click', closePanels);
 $('bloomBtn').addEventListener('click', function(){ bloomView = null; togglePanel('bloomPanel'); });
 $('bloomClose').addEventListener('click', closePanels);
@@ -1910,6 +1917,7 @@ $('bloomPrevBtn').addEventListener('click', function(){
 });
 $('bloomCurrentBtn').addEventListener('click', function(){ bloomView = null; renderBlooms(); });
 $('sfxToggle').addEventListener('change', function(){ sound.sfx = this.checked; storeSound(sound); if (this.checked) sfx('pick'); });
+$('vibeToggle').addEventListener('change', function(){ sound.vibe = this.checked; storeSound(sound); if (this.checked) vibe(20); });
 
 function renderBoost(){
   $('boostBank').textContent = save.meta.bank;
@@ -1977,6 +1985,8 @@ $('shareCopyBtn').addEventListener('click', function(){
 });
 
 /* ---------- start gate + init ---------- */
+/* purchase door (Wave 0.6): Full Game button on the start screen opens the store sheet */
+$('gateFullBtn').addEventListener('click', function(){ var b = document.querySelector('.sg-storebtn'); if (b) b.click(); });
 $('dailyBtn').addEventListener('click', function(){
   started = true;
   $('startGate').hidden = true;
@@ -2045,6 +2055,16 @@ renderBlooms();
     refreshHold();
   });
   card.appendChild(storeB);
+  var fullB = document.createElement('button');
+  fullB.type = 'button'; fullB.className = 'pc-menu-btn'; fullB.id = 'pcFullProxy';
+  fullB.textContent = '\u2B50 Full Game \u2014 $6.99';
+  fullB.addEventListener('click', function(){
+    closeMenu();
+    var sb = document.querySelector('.sg-storebtn');
+    if (sb) sb.click();
+    refreshHold();
+  });
+  card.appendChild(fullB);
   var bloomB = document.createElement('button');
   bloomB.type = 'button'; bloomB.className = 'pc-menu-btn'; bloomB.id = 'pcBloomProxy';
   bloomB.textContent = '\uD83C\uDF38 Bloom Shelf';
@@ -2244,7 +2264,9 @@ body.wd-armed #playBtn{background-image:var(--paper-noise),linear-gradient(165de
       boardWrap=document.getElementById('boardWrap');
   if(!board||!previewEl||!msgEl||!playBtn||!boardWrap) return;
   var reduced=false; try{ reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){}
-  function vibrate(p){ try{ if(navigator.vibrate) navigator.vibrate(p); }catch(e){} }
+  /* Wave 0.5: this pack no longer vibrates on its own — commit/bingo buzzes
+     fire once, from the game's playBtn hook, through the shared guarded
+     helper (window.__sgVibe) so the Vibration toggle governs everything. */
 
   /* ---------- live validity state (Wordle lesson: feedback instant + unambiguous) ---------- */
   var btnArmed=false, lastStateCells=[];
@@ -2343,8 +2365,7 @@ body.wd-armed #playBtn{background-image:var(--paper-noise),linear-gradient(165de
     if(bingo){
       var b=document.createElement('div'); b.className='wd-bingo'; b.textContent='\uD83C\uDF89 BINGO +50';
       document.body.appendChild(b); setTimeout(function(){ b.remove(); },2350);
-      vibrate([25,40,25]);
-    } else vibrate(18);
+    }
   }
   var lastMsg='';
   new MutationObserver(function(){

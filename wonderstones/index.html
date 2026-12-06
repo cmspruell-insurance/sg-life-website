@@ -452,7 +452,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
 @keyframes fbTwinkle{from{opacity:.22}to{opacity:.55}}
 @media (prefers-reduced-motion:reduce){#startOverlay::before{animation:none;opacity:.3}}
 </style>
-</head>
+<style id="wave-sheet-fix">.sg-panel[hidden]{display:none!important}</style></head>
 <body>
 <div class="wrap">
 
@@ -488,6 +488,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
     <p class="start-line" id="dailyStartLine">🗓️ Today's Daily Board is ready — the same stones for everyone today.<span id="dailyStreakLine"></span></p>
     <p class="start-line" id="wwBanner">✨ Wonder Week: loading this week's event…</p>
     <button type="button" id="startBtn">▶ Play</button>
+    <button type="button" class="btn sg-door-btn" style="margin-top:10px;background:#ffd166;color:#231a04;font-weight:800;">⭐ Full Game — $6.99</button>
     <p class="start-line menu-hint">Tap Play to start. Everything below is optional.</p>
     <details class="more-fold" style="margin-top:12px;text-align:left;">
       <summary style="cursor:pointer;font-weight:700;text-align:center;padding:10px;">Optional — this week's event &amp; your badges</summary>
@@ -863,6 +864,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
       '.sg-buy{background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:10px 16px;cursor:pointer;white-space:nowrap;min-height:44px}' +
       '.sg-owned{background:#2c3050;color:#9fe8b1;font-weight:700;border:none;border-radius:999px;padding:10px 16px;white-space:nowrap}' +
       '.sg-close{background:#2c3050;color:#f2ead8;border:none;border-radius:999px;padding:10px 20px;cursor:pointer;font-weight:700}' +
+      '.sg-closetop{position:fixed;top:10px;right:10px;z-index:9601;box-shadow:0 4px 16px rgba(0,0,0,.5)}' +
       '.sg-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:9600;background:#1e3a24;color:#c9f5d2;border:1px solid #3f7a4d;border-radius:12px;padding:12px 18px;font-weight:700;box-shadow:0 10px 26px rgba(0,0,0,.4);max-width:92vw;text-align:center}';
     document.head.appendChild(css);
 
@@ -903,7 +905,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
     function metaCount(f){ var s = parseObj(get(SAVE_KEY), null); if (!s || !s.meta) return 0; return s.meta[f]|0; }
     function renderPanel(){
       var sheet = panel.querySelector('.sg-sheet');
-      var html = '<h3 style="margin:.1em 0 .3em">🛒 ' + CFG.name + ' Store — upgrades, right now</h3>' +
+      var html = '<button type="button" class="sg-close sg-closetop" id="sgStoreCloseTop">\u2715 Close</button><h3 style="margin:.1em 0 .3em">🛒 ' + CFG.name + ' Store — upgrades, right now</h3>' +
         '<p style="margin:.2em 0 6px;font-size:.92rem;opacity:.9">Buy the actual upgrades with real money — no pack-opening, no waiting. <b>Everything here can also be earned by playing</b>; buying is only a shortcut, never a requirement. Consumables are repeatable — buy as many times as you want. Purchases save automatically and are never lost.</p>';
       if (!unlocked){
         html += '<div class="sg-item"><div><div class="nm">⭐ Full Game — $6.99 <span style="color:#ffd166">· one-time</span></div>' +
@@ -923,15 +925,10 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
           (owned ? '<button type="button" class="sg-owned" disabled>Owned ✓</button>'
                  : '<button type="button" class="sg-buy" data-sg-item="' + it.id + '">Buy — $' + it.price + '</button>') + '</div>';
       });
-      html += '<p class="sg-note" id="sgStoreNote"></p><button type="button" class="sg-close" id="sgStoreClose">Close</button>' +
-        '<p class="sg-note" style="margin-top:14px"><a href="#" id="sgOwnerLink" style="color:inherit;font-size:.82rem;opacity:.65">Owner test code</a></p>' +
-        '<div id="sgOwnerBox" hidden style="margin-top:6px">' +
-          '<input type="text" id="sgOwnerCode" placeholder="Test code" autocomplete="off" style="padding:10px 12px;border-radius:10px;border:1px solid #3a3f63;background:#10132a;color:#f2ead8;font-size:.95rem;max-width:190px"> ' +
-          '<button type="button" class="sg-close" id="sgOwnerBtn">Unlock testing</button>' +
-          '<p class="sg-note" id="sgOwnerMsg"></p>' +
-        '</div>';
+      html += '<p class="sg-note" id="sgStoreNote"></p><button type="button" class="sg-close" id="sgStoreClose">Close</button>';
       sheet.innerHTML = html;
       sheet.querySelector('#sgStoreClose').addEventListener('click', function(){ panel.hidden = true; });
+      var sgt = sheet.querySelector('#sgStoreCloseTop'); if (sgt) sgt.addEventListener('click', function(){ var sc = sheet.querySelector('#sgStoreClose'); if (sc) sc.click(); else panel.hidden = true; });
       var ubtn = sheet.querySelector('[data-sg-unlock]');
       if (ubtn) ubtn.addEventListener('click', function(){
         if (STORE_LINKS.unlock){ writePending('unlock', '1'); window.location.href = STORE_LINKS.unlock; }
@@ -2344,6 +2341,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var res = place(game, meta, slot, r, c, rngForRun);
     if (!res.ok){ invalidFeedback(slot); say('That spot doesn’t fit — try another.'); return; }
     wwAfterMove(res);
+    vibe(15); /* Wave 0.5: link placement confirm */
+    if (res.lines > 0 || res.linkStones > 0) vibe(25); /* melt */
+    if (res.linkStones >= 6) vibe([25,40,25]); /* Wonder Link big melt (6+) */
     teachHide('drag');
     if (res.linkStones > 0) teachShow('wonderlink', '🔗 Wonder Link! Connect 6 or more stones of one colour and the whole link melts away.');
     else if (res.falls && res.falls.length) teachShow('wonderfall', 'When stones melt away, the stones above drop down to fill the gap.');
@@ -3471,6 +3471,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   }
   function showGameOver(){
     if (runMode === 'normal' && game.score >= lvlTarget(save.lvl || 1)){
+      vibe([40,60,40]); /* Wave 0.5: level complete */
       var beaten = save.lvl || 1;
       var earned = starsForScore(game.score, lvlTarget(beaten));
       if (!save.stars) save.stars = {};
@@ -3807,8 +3808,10 @@ if (typeof module !== 'undefined' && module.exports){
     <button type="button" data-target="helpBtn">? How to Play</button>
     <button type="button" data-target="weeksBtn">✨ Weekly Event</button>
     <button type="button" data-target="soundBtn">🔊 Sound</button>
+    <button type="button" id="pcVibeBtn">📳 Vibration: On</button>
     <button type="button" data-target="profileChip">👤 Profile</button>
     <button type="button" data-target="sg-storebtn" data-pc-store="1">🛒 Store</button>
+    <button type="button" class="sg-door-btn">⭐ Full Game — $6.99</button>
   </div>
 </div>
 <script>/* PLAYCHROME */
@@ -4095,5 +4098,31 @@ body.pc-playing .hud .stat:has(#best),body.pc-playing .hud .stat:has(#bank),body
 
 .tb-sub{padding-right:112px!important}
 </style>
+<script>/* WAVE 0.5/0.6 — haptics (guarded) + Vibration toggle + purchase door */
+(function(){
+  var KEY = 'wonderstones-sound-v1'; /* the game's existing Sound settings store (SOUND_KEY) */
+  var on = true;
+  try { var d0 = JSON.parse(localStorage.getItem(KEY) || '{}'); if (d0 && typeof d0.vibe === 'boolean') on = d0.vibe; } catch(e){}
+  window.vibe = function(p){ try { if (on && navigator.vibrate) navigator.vibrate(p); } catch(e){} };
+  function paint(){ var b = document.getElementById('pcVibeBtn'); if (b) b.textContent = '📳 Vibration: ' + (on ? 'On' : 'Off'); }
+  function setVibe(v){
+    on = !!v;
+    try { var d = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; d.vibe = on; localStorage.setItem(KEY, JSON.stringify(d)); } catch(e){}
+    paint();
+  }
+  var vb = document.getElementById('pcVibeBtn');
+  if (vb) vb.addEventListener('click', function(){ setVibe(!on); });
+  paint();
+  function openStore(){
+    var menu = document.getElementById('pcMenu'), shield = document.getElementById('pcShield');
+    if (menu) menu.classList.remove('pc-open');
+    if (shield) shield.classList.remove('pc-on');
+    window.__pcHold = false;
+    var sb = document.querySelector('.sg-storebtn');
+    if (sb) sb.click();
+  }
+  document.querySelectorAll('.sg-door-btn').forEach(function(b){ b.addEventListener('click', openStore); });
+})();
+</script>
 </body>
 </html>

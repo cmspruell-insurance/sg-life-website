@@ -184,6 +184,7 @@ body{min-height:100dvh}
         <p>Climb the girders. Jump the barrels. Rescue Rosie.</p>
         <p class="sub" id="dailyLine">☀️ Daily Climb — today's climb is ready.</p>
         <button type="button" class="big-start" id="startBtn">▶ Play</button>
+        <button type="button" class="btn" id="fullBtn" style="margin-top:10px">⭐ Full Game — $6.99</button>
         <div class="controls" style="margin-top:10px">
           <button type="button" class="btn" id="titleHowBtn" onclick="document.getElementById('menuHowBtn').click()">How to Play</button>
         </div>
@@ -308,6 +309,8 @@ body{min-height:100dvh}
     <button type="button" class="pc-menu-btn pc-resume" id="pcResume">▶ Resume</button>
     <button type="button" class="pc-menu-btn" id="pcStore">🛒 Store — Rivets &amp; upgrades</button>
     <button type="button" class="pc-menu-btn" id="pcSound">🔊 Sound: On</button>
+    <button type="button" class="pc-menu-btn" id="pcVibe">📳 Vibration: On</button>
+    <button type="button" class="pc-menu-btn" id="pcFull">⭐ Full Game — $6.99</button>
     <button type="button" class="pc-menu-btn" id="pcHow">How to Play</button>
     <button type="button" class="pc-menu-btn" id="pcPoster">🎪 Circus Poster</button>
     <button type="button" class="pc-menu-btn" id="pcRestart">↺ Restart stage</button>
@@ -334,7 +337,7 @@ body{min-height:100dvh}
     saveKey: 'apexape-save-v1',
     altKeys: [],
     perks: ['Stage 2 — The Rivet Yard: conveyor girders, fire foes and falling rivets', 'Stage 3 — The Crane: the crane ride to Rosie', 'The endless Loop chase — all 3 stages looping harder every rescue', 'Yours forever on this device — one payment, no subscription. Stage 1 and the Daily Climb are always free'],
-    defaultSave: function(){ return { best:0, meta:{ bank:0, lifetime:0, owned:{} }, settings:{ mute:false }, daily:{ last:'', lastDone:'', streak:0 }, stats:{ clears:0 } }; },
+    defaultSave: function(){ return { best:0, meta:{ bank:0, lifetime:0, owned:{} }, settings:{ mute:false, vibe:true }, daily:{ last:'', lastDone:'', streak:0 }, stats:{ clears:0 } }; },
     items: [
     { id:'boots',     name:'Swift Boots',    price:'2.99', rivets:150, desc:'+8% run speed, forever — beat the barrel to the ladder, every time.', effects:[{ owned:'boots' }] },
     { id:'spring',    name:'Spring Heels',   price:'2.99', rivets:200, desc:'+10% jump height on every jump — clear two barrels in one leap.', effects:[{ owned:'spring' }] },
@@ -511,6 +514,7 @@ body{min-height:100dvh}
       '.sg-note{font-size:.88rem;opacity:.85;margin-top:12px;line-height:1.5}' +
       '.sg-storebtn{position:fixed;right:12px;bottom:12px;z-index:9000;background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:12px 18px;font-size:1rem;cursor:pointer;box-shadow:0 8px 22px rgba(0,0,0,.35)}' +
       '.sg-panel{position:fixed;inset:0;z-index:9500;background:rgba(8,10,20,.88);display:flex;align-items:flex-start;justify-content:center;padding:22px 14px;overflow:auto}' +
+      '.sg-panel[hidden]{display:none!important}' +   /* Wave 0 fix: display:flex defeated the hidden attribute — the sheet never visually dismissed on Close */
       '.sg-sheet{background:#171a2e;color:#f2ead8;border:1px solid #3a3f63;border-radius:18px;max-width:520px;width:100%;padding:22px 20px;font-family:inherit}' +
       '.sg-item{display:flex;gap:12px;align-items:center;justify-content:space-between;border-top:1px solid #2c3050;padding:12px 0}' +
       '.sg-item .nm{font-weight:700}.sg-item .ds{font-size:.88rem;opacity:.85;line-height:1.45}' +
@@ -518,6 +522,7 @@ body{min-height:100dvh}
       '.sg-buy[disabled]{opacity:.5;cursor:default}' +
       '.sg-owned{background:#2c3050;color:#9fe8b1;font-weight:700;border:none;border-radius:999px;padding:10px 16px;white-space:nowrap}' +
       '.sg-close{background:#2c3050;color:#f2ead8;border:none;border-radius:999px;padding:10px 20px;cursor:pointer;font-weight:700}' +
+      '.sg-closetop{position:fixed;top:10px;right:10px;z-index:9601;box-shadow:0 4px 16px rgba(0,0,0,.5)}' +
       '.sg-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:9600;background:#1e3a24;color:#c9f5d2;border:1px solid #3f7a4d;border-radius:12px;padding:12px 18px;font-weight:700;box-shadow:0 10px 26px rgba(0,0,0,.4);max-width:92vw;text-align:center}';
     document.head.appendChild(css);
 
@@ -557,7 +562,7 @@ body{min-height:100dvh}
     function renderPanel(){
       var sheet = panel.querySelector('.sg-sheet');
       var bank = bankNow();
-      var html = '<h3 style="margin:.1em 0 .3em">🛒 ' + CFG.name + ' Store — upgrades, right now</h3>' +
+      var html = '<button type="button" class="sg-close sg-closetop" id="sgStoreCloseTop">\u2715 Close</button><h3 style="margin:.1em 0 .3em">🛒 ' + CFG.name + ' Store — upgrades, right now</h3>' +
         '<p style="margin:.2em 0 6px;font-size:.92rem;opacity:.9">Your Rivets bank: <b>🔩 ' + bank + '</b> — it never resets. <b>Everything here can be earned by playing</b>; Rivets you collect on the girders spend right here.</p>';
       if (unlocked){
         html += '<div class="sg-item"><div><div class="nm">🔓 Full Game — Owned ✓</div><div class="ds">Stages 2 (The Rivet Yard) and 3 (The Crane) plus the endless Loop chase are open. Thank you!</div></div><button type="button" class="sg-owned" disabled>Owned ✓</button></div>';
@@ -585,11 +590,10 @@ body{min-height:100dvh}
           '<div class="ds">Straight into your bank the moment you come back from checkout — never lost, never expires.</div></div>' +
           '<button type="button" class="sg-buy" data-sg-pack="' + amt + '">Buy — $' + PACK_PRICE[amt] + '</button></div>';
       });
-      html += '<p class="sg-note" style="margin-top:16px"><a href="#" id="sgOwnerLink" style="color:inherit;font-size:.82rem;opacity:.65">Owner test code</a></p>' +
-        '<div id="sgOwnerBox" hidden style="margin-top:6px"><input type="text" id="sgOwnerCode" placeholder="Test code" autocomplete="off" style="padding:10px 12px;border-radius:10px;border:1px solid #3a3f63;background:#10132a;color:#f2ead8;font-size:.95rem;max-width:190px"> <button type="button" class="sg-close" id="sgOwnerBtn">Unlock testing</button><p class="sg-note" id="sgOwnerMsg"></p></div>';
       html += '<p class="sg-note" id="sgStoreNote"></p><button type="button" class="sg-close" id="sgStoreClose">Close</button>';
       sheet.innerHTML = html;
       sheet.querySelector('#sgStoreClose').addEventListener('click', function(){ panel.hidden = true; if (window.ApexApeStoreClosed) try { window.ApexApeStoreClosed(); } catch(e){} });
+      var sgt = sheet.querySelector('#sgStoreCloseTop'); if (sgt) sgt.addEventListener('click', function(){ var sc = sheet.querySelector('#sgStoreClose'); if (sc) sc.click(); else panel.hidden = true; });
       var sgUnlockEl = sheet.querySelector('[data-sg-unlock]');
       if (sgUnlockEl) sgUnlockEl.addEventListener('click', function(){
         if (STORE_LINKS.unlock){ writePending('unlock', '1'); window.location.href = STORE_LINKS.unlock; }
@@ -675,6 +679,7 @@ function readSave(){
   if (!s.meta.owned || typeof s.meta.owned !== 'object') s.meta.owned = {};
   if (!s.settings || typeof s.settings !== 'object') s.settings = {};
   if (typeof s.settings.mute !== 'boolean') s.settings.mute = false;
+  if (typeof s.settings.vibe !== 'boolean') s.settings.vibe = true;   /* Wave 0.5 haptics toggle (default ON) */
   if (!s.daily || typeof s.daily !== 'object') s.daily = {};
   if (typeof s.daily.last !== 'string') s.daily.last = '';       /* last day the Daily was offered/started */
   if (typeof s.daily.lastDone !== 'string') s.daily.lastDone = ''; /* last day the Daily was cleared */
@@ -691,6 +696,9 @@ function persistGame(){
   cur.best = S.best; cur.settings = S.settings; cur.daily = S.daily; cur.stats = S.stats; cur.taught = S.taught;
   writeSave(cur);
 }
+/* Wave 0.5 haptics: guarded vibration helper — fails silently where the
+   API is absent (e.g. iOS web). Key events only; never on movement/frame. */
+function vibe(p){ try{ if (S && S.settings && S.settings.vibe !== false && navigator.vibrate) navigator.vibrate(p); }catch(e){} }
 function earnRivets(n){
   if (!n) return;
   var cur = readSave();
@@ -1506,6 +1514,7 @@ function smashHazard(kind, hx, hy, golden, ember){
   burst(hx, hy, kind === 'foe' ? 14 : 11, kind === 'foe' ? ['#ef476f', '#ff8c42', '#ffd166'] : ['#b0793f', '#8a5a2b', '#d9a05b'], 190);
   hitStop = REDUCED ? 0.02 : (combo >= 3 ? 0.07 : 0.045);
   SFX.smash(combo);
+  vibe([30]);   /* hammer barrel-smash */
   if (kind === 'barrel'){ SFX.clang(); SFX.breakB(); }
   hudDirty = true;
 }
@@ -1524,6 +1533,8 @@ function hurtPlayer(){
 }
 function die(byFall){
   if (state !== 'playing') return;
+  if (byFall) vibe([30,30,50]);   /* fall */
+  else vibe([50]);   /* hit by barrel/hazard */
   state = 'dying'; deathT = byFall ? 0.15 : 0.95;
   player.dead = true;
   if (!REDUCED && !byFall){ shakeT = 0.3; shakeMag = 6; }
@@ -1669,6 +1680,7 @@ function climbMilestoneTick(){
   var pts = 50 * gained;
   score += pts;
   popup(player.x, player.y - 72, '⬆ HIGHER! +' + pts, '#ffd166');
+  vibe(15);   /* floor/girder milestone reached */
   burst(player.x, player.y - 30, 8 + gained * 3, ['#ffd166', '#f2ead8'], 130);
   SFX.rivet();
   hudDirty = true;
@@ -1681,6 +1693,7 @@ function checkGoal(){
 }
 function stageClear(){
   state = 'clear'; clearT = 2.3;
+  vibe([40,60,40,60,90]);   /* stage clear */
   score += bonus;
   var reward = 25 + cycle * 5;
   earnRivets(reward);
@@ -2800,6 +2813,25 @@ function toggleSound(){
 $('soundBtn').addEventListener('click', toggleSound);
 $('menuSoundBtn').addEventListener('click', toggleSound);
 $('pcSound').addEventListener('click', toggleSound);
+
+/* Wave 0.5 — Vibration toggle, beside Sound in the pause menu; persisted in
+   the same settings store (S.settings.vibe), default ON. */
+function syncVibeBtn(){
+  var b = $('pcVibe'); if (b) b.textContent = S.settings.vibe === false ? '📳 Vibration: Off' : '📳 Vibration: On';
+}
+function toggleVibe(){
+  S.settings.vibe = S.settings.vibe === false ? true : false;
+  persistGame();
+  syncVibeBtn();
+}
+$('pcVibe').addEventListener('click', toggleVibe);
+syncVibeBtn();
+
+/* Wave 0.6 — purchase door: ⭐ Full Game — $6.99 on the start screen and in
+   the pause menu; both open the existing store sheet. */
+function openFullStore(){ if (window.ApexApeOpenStore) window.ApexApeOpenStore(); else { var b = document.getElementById('sgStoreBtn') || document.querySelector('.sg-storebtn'); if (b) b.click(); } }
+$('fullBtn').addEventListener('click', openFullStore);
+$('pcFull').addEventListener('click', openFullStore);
 
 var helpReturn = 'title';
 function showHelp(from){
