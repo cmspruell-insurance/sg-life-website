@@ -530,6 +530,7 @@ body{min-height:100dvh}
       '.sg-note{font-size:.88rem;opacity:.85;margin-top:12px;line-height:1.5}' +
       '.sg-storebtn{position:fixed;right:12px;bottom:12px;z-index:9000;background:#ffd166;color:#231a04;font-weight:800;border:none;border-radius:999px;padding:12px 18px;font-size:1rem;cursor:pointer;box-shadow:0 8px 22px rgba(0,0,0,.35)}' +
       '.sg-panel{position:fixed;inset:0;z-index:9500;background:rgba(7,9,18,.88);display:flex;align-items:flex-start;justify-content:center;padding:22px 14px;overflow:auto;animation:mmFade .3s ease both}' +
+      '.sg-panel[hidden]{display:none !important}' + /* cleanup 2026-12-06: display:flex above defeats the hidden attribute — without this the store sheet stays on screen after Close and blocks the whole game */
       '.sg-sheet{background:#141830;color:#f2ead8;border:1px solid #2c3464;border-radius:18px;max-width:520px;width:100%;padding:22px 20px;font-family:inherit;animation:mmRise .34s cubic-bezier(.2,.7,.3,1) both}' +
       '.sg-item{display:flex;gap:12px;align-items:center;justify-content:space-between;border-top:1px solid #2c3464;padding:12px 0}' +
       '.sg-item .nm{font-weight:700}.sg-item .ds{font-size:.88rem;opacity:.85;line-height:1.45}' +
@@ -2864,10 +2865,12 @@ function startHtml(){
     '<h2>Maze Muncher</h2>' +
     '<p>Munch every dot to clear the maze — free to play.</p>' +
     '<button type="button" class="big-start" id="ovStart">▶ Play</button>' +
+    '<details class="more-fold"><summary>☀️ More ways to play</summary>' +
     dailyLineHtml() +
     '<button type="button" class="big-start secondary" id="ovDaily">☀️ Play Today\'s Daily Maze' + (dailyStore.streak > 0 ? ' · 🔥 ' + dailyStore.streak : '') + '</button>' +
     weekBannerHtml() +
     challengeHtml() +
+    '</details>' +
     '<details class="more-fold"><summary>🌀 Maze Weeks — all flags &amp; your badges</summary><div style="text-align:left;margin-top:8px;">' + weekPanelHtml() + '</div></details>' +
     '<details class="more-fold"><summary>More — Frenzy mode</summary>' +
     '<button type="button" class="big-start secondary" id="ovFrenzy">🔥 Frenzy Mode ⭐ Full Game</button></details>';
@@ -2880,9 +2883,9 @@ function gameOverHtml(){
     (gameMode === 'daily' && dailyStore.results[todayStr()] ? '<p>☀️ Daily Maze complete today — streak <b>' + dailyStore.streak + '</b>. One missed day is always forgiven.</p>' : '') +
     (gameMode === 'frenzy' ? '<p>🔥 Frenzy best: <b>' + save.frenzyBest + '</b></p>' : '') +
     (gameMode === 'daily' && challengeRun ? '<p>🤝 Friend Challenge (' + challengeRun.key + '): You scored <b>' + score + '</b>' + (challengeRun.score !== null && challengeRun.score !== undefined ? ' · Friend\'s score: <b>' + challengeRun.score + '</b>' : ' · No friend score was in this code.') + '</p>' : '') +
-    (gameMode === 'daily' ? challengeHtml() : '') +
     '<button type="button" class="big-start" id="ovStart">▶ Play Again</button>' +
-    '<button type="button" class="big-start secondary" id="ovMenu">Back to Menu</button>';
+    '<button type="button" class="big-start secondary" id="ovMenu">Back to Menu</button>' +
+    (gameMode === 'daily' ? challengeHtml() : '');
 }
 function wireOverlay(){
   var mn = $('ovMenu');
@@ -3573,6 +3576,24 @@ window.__bv={product:'mazemuncher',features:{feast:{trigger:feast,state:function
 body.pc-playing #pcStick,body.pc-playing #pcStickZone{display:none !important;}
 body.pc-playing #bv-maze-ui{display:none !important;} /* skin-picker chips sat on the maze's top-right corner during play; skin choice lives in the menu */
 body.pc-playing .hud .stat:has(#best),body.pc-playing .hud .stat:has(#bank),body.pc-playing .hud .stat:has(#gold){display:none !important;}
+</style>
+<style>
+/* CLEANUP 2026-12-06 (Christopher's simplicity pass):
+   1) The start / game-over card now scrolls INSIDE the maze frame instead of
+      spilling down the page and painting over the D-pad, message line and
+      controls — that spill was the overlapping-text mess on the first screen.
+   2) The skin chips and the teaching toast no longer paint over the card
+      while it is open (they return the moment play starts / the card closes).
+   3) The "more" folds on the card get one consistent, tappable style. */
+#bigOverlay .ov-card{max-height:100%;overflow-y:auto;width:100%;padding:6px 2px;}
+#bv-maze-host:has(#bigOverlay:not([hidden])) #bv-maze-ui{display:none !important;}
+#bv-maze-host:has(#bigOverlay:not([hidden])) #teachToast{display:none !important;}
+.ov-card details.more-fold{margin:10px 0 2px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.04);text-align:center;}
+.ov-card details.more-fold>summary{cursor:pointer;list-style:none;padding:13px 12px;font-weight:800;font-size:.98rem;min-height:48px;display:flex;align-items:center;justify-content:center;}
+.ov-card details.more-fold>summary::-webkit-details-marker{display:none;}
+.ov-card details.more-fold>summary::after{content:'▾';margin-left:8px;opacity:.7;}
+.ov-card details.more-fold[open ]>summary::after{content:'▴';}
+.ov-card details.more-fold .big-start{width:calc(100% - 20px);margin:6px 10px;}
 </style>
 </body>
 </html>
