@@ -1668,25 +1668,37 @@ function updateRotateHint(){
 }
 /* ---- SIZE PASS: dynamic fight camera — fighters read BIG, Street Fighter-style.
    Pure view transform: physics, ranges, hitboxes and stage bounds are untouched.
-   The camera zooms toward ~290 logical units of visible height when the fighters
-   are close (a standing fighter ≈ 55–65% of the play height), eases back out as
-   they separate, and rises/expands so jumps stay in frame. HUD stays screen-fixed. */
-const cam = { vh:540, cx:480, cy:0, on:false };
+   The camera frames ~290 logical units of visible height at spawn distance in
+   landscape (a standing fighter ≈ 55–65% of the play height), pans to follow
+   the fighters, and rises/expands so jumps stay in frame. HUD stays screen-fixed.
+   ZOOM HOLD (SC-FIX 2026-12-06, Christopher's report "slowly zooms in as the
+   match progresses"): the visible height is PINNED at the framing the match
+   starts with (cam.vhPin, set when the camera activates at spawn distance).
+   The old target followed fighter separation all the way down, so on a tall
+   portrait arena (aspect ≈ 0.46) the view dove from 1.37× at round start to
+   3.4–4.0× the moment the fighters engaged and stayed pushed-in, breathing
+   with every exchange. Now the camera may only pull BACK (grow vh) past the
+   pin when the fighters separate wider than the pinned frame — and it eases
+   back to the pin as they close — so it never pushes in past the match-start
+   scale and a match holds one steady framing from bell to bell. */
+const cam = { vh:540, cx:480, cy:0, on:false, vhPin:0 };
 let camLastT = 0;
 function figHOf(f){ return 132 * (f.stats ? f.stats.hScale : 1) * 1.3; }
 const CAM_PHASES = ["intro","fight","roundEnd","crumble","finisher","finisherHold","training"];
 function updateCam(t){
   const active = fighters.length === 2 && CAM_PHASES.indexOf(phase) >= 0;
-  if(!active){ cam.on = false; return; }
+  if(!active){ cam.on = false; cam.vhPin = 0; return; }
   const a = fighters[0], b = fighters[1];
   const aspect = W / H;
   const sep = Math.abs(a.x - b.x);
-  let vhT = (sep + 240) / aspect;
+  let vhNeed = (sep + 240) / aspect;
   const headTop = Math.min(a.y - figHOf(a), b.y - figHOf(b));
   const vhFit = (GROUND + 16) - (headTop - 30);
-  if(vhFit > vhT) vhT = Math.min(vhFit, 430);
-  vhT = Math.max(268, Math.min(H, vhT));
-  if(vhT * aspect > W) vhT = W / aspect;
+  if(vhFit > vhNeed) vhNeed = Math.min(vhFit, 430);
+  vhNeed = Math.max(268, Math.min(H, vhNeed));
+  if(vhNeed * aspect > W) vhNeed = W / aspect;
+  if(!cam.on){ cam.vhPin = vhNeed; }
+  const vhT = Math.max(cam.vhPin, vhNeed); /* ZOOM HOLD: never tighter than the match-start framing */
   const vw = vhT * aspect;
   let cxT = (a.x + b.x) / 2;
   cxT = vw >= W ? W / 2 : Math.max(vw / 2, Math.min(W - vw / 2, cxT));
