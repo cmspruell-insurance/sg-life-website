@@ -1076,5 +1076,79 @@ window.__tiltSharper={set:setTilt,marker:"#bv-diorama"};
 })();
 </script>
 
+
+<style id="lap-style-sharperstandard">
+/* Weekend Lap (Idea 15) — additive: a 3-stop path (Measure / Clear / Place)
+   laid across the room diorama area. Checks persist in a NEW key only. */
+.lap-wrap{max-width:1060px;margin:0 auto;padding:8px 24px 24px}
+.lap-card{background:var(--card,#fff);border:1px solid var(--line,#ddd);border-radius:16px;padding:24px;box-shadow:var(--shadow,0 2px 10px rgba(0,0,0,.06))}
+.lap-card h2{margin:0 0 8px}
+.lap-card p{margin:0 0 12px}
+.lap-path{position:relative;margin:24px 8px 8px}
+.lap-track{height:8px;border-radius:999px;background:rgba(127,127,127,.25)}
+.lap-fillbar{height:8px;border-radius:999px;background:#0e5a50;width:0;transition:width .4s ease}
+.lap-stops{display:flex;justify-content:space-between;gap:12px;margin-top:12px;flex-wrap:wrap}
+.lap-stop{display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer;padding:8px 12px;border:1px solid var(--line,#ddd);border-radius:999px;min-height:44px;background:transparent}
+.lap-stop input{width:20px;height:20px;accent-color:#0e5a50;cursor:pointer}
+.lap-stop.done{border-color:#0e5a50;color:#0e5a50}
+.lap-note{margin:12px 0 0;font-size:.92rem;min-height:1.3em}
+.lap-done-banner{display:none;margin:16px 0 0;padding:12px 16px;border-radius:12px;background:#0e5a50;color:#fff;font-weight:800}
+.lap-done-banner.on{display:block}
+</style>
+<script id="lap-script-sharperstandard">
+/* Weekend Lap — ADDITIVE ONLY. The weekend project becomes a 3-stop lap
+   (Measure / Clear / Place) shown as a small path anchored to the room
+   diorama section. Each stop is checkable in any order; checking all three
+   finishes the lap and marks the project done — finishing is the finish
+   line, there is no deadline. State: NEW localStorage key
+   'sharperstandard.lap.v1' = { checks: [bool,bool,bool], done, doneAt }.
+   No existing key, price or order content is touched. */
+(function(){
+  "use strict";
+  var KEY = "sharperstandard.lap.v1";
+  var STOPS = ["Measure", "Clear", "Place"];
+  function load(){ try{ var v = JSON.parse(localStorage.getItem(KEY) || "null"); if(v && v.checks && v.checks.length === 3) return v; }catch(e){} return { checks: [false, false, false], done: false, doneAt: null }; }
+  function save(v){ try{ localStorage.setItem(KEY, JSON.stringify(v)); }catch(e){} }
+  var st = load();
+  var sec = document.createElement("section");
+  sec.className = "lap-wrap"; sec.id = "ss-weekend-lap";
+  sec.innerHTML = '<div class="lap-card"><h2>The Weekend Lap</h2>'
+    + '<p>One room, one weekend project, three stops. Work the lap across the room above — measure it, clear it, place the pieces. There is no deadline: the lap is done when you finish it.</p>'
+    + '<div class="lap-path" aria-hidden="true"><div class="lap-track"><div class="lap-fillbar" id="ssLapFill"></div></div></div>'
+    + '<div class="lap-stops" role="group" aria-label="Weekend lap stops">'
+    + STOPS.map(function(n,i){ return '<label class="lap-stop" data-ss-lap-stop="'+i+'"><input type="checkbox" data-ss-lap-check="'+i+'"> '+n+'</label>'; }).join("")
+    + '</div>'
+    + '<p class="lap-note" id="ssLapNote" role="status"></p>'
+    + '<p class="lap-done-banner" id="ssLapDone">Weekend lap finished — project done. Nice work.</p></div>';
+  var dio = document.getElementById("bv-diorama-section");
+  if(dio && dio.parentNode){ dio.parentNode.insertBefore(sec, dio.nextSibling); }
+  else { document.body.appendChild(sec); }
+  var fill = sec.querySelector("#ssLapFill"), note = sec.querySelector("#ssLapNote"), banner = sec.querySelector("#ssLapDone");
+  var boxes = sec.querySelectorAll("[data-ss-lap-check]");
+  function render(){
+    var n = st.checks.filter(Boolean).length;
+    fill.style.width = Math.round(n/3*100) + "%";
+    boxes.forEach(function(b,i){ b.checked = !!st.checks[i]; b.closest(".lap-stop").classList.toggle("done", !!st.checks[i]); });
+    banner.classList.toggle("on", !!st.done);
+    note.textContent = st.done
+      ? "All three stops checked — the lap is finished and the project is marked done."
+      : (n === 0 ? "No stops checked yet — start with Measure whenever you are ready." : n + " of 3 stops checked. " + (3-n) + " to go — in your own time.");
+  }
+  function setStop(i, on){
+    i = parseInt(i, 10); if(isNaN(i) || i < 0 || i > 2) return { ok: false, reason: "bad-stop" };
+    st.checks[i] = !!on;
+    var wasDone = st.done;
+    st.done = st.checks.every(Boolean);
+    if(st.done && !wasDone) st.doneAt = new Date().toISOString();
+    if(!st.done) st.doneAt = null;
+    save(st); render();
+    return { ok: true, stop: STOPS[i], checked: st.checks[i], done: st.done };
+  }
+  boxes.forEach(function(b){ b.addEventListener("change", function(){ setStop(b.getAttribute("data-ss-lap-check"), b.checked); }); });
+  render();
+  window.__ssLap = { key: KEY, stops: STOPS.slice(), setStop: setStop, state: function(){ return { checks: st.checks.slice(), done: st.done, doneAt: st.doneAt, key: KEY }; } };
+})();
+</script>
+
 </body>
 </html>
