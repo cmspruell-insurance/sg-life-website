@@ -323,6 +323,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
     <p><b>Know your enemy:</b> open the 👾 <b>Field Guide</b> from the menu — every enemy's trick, and the tell that gives it away.</p>
     <p><b>Challenge a friend:</b> share your score and they fly the <i>exact same waves</i> you did. The 🗓️ <b>Daily Run</b> is one seeded sky per day, the same for everyone — finish it to build your streak (one missed day is always forgiven), and the first Daily flight of each day banks +25 bonus Stars.</p>
     <p><b>🌆 Dusk Sortie (optional):</b> the same day's sky at dusk — low fog drifts across the deck and every score pays <b>×1.5</b>. It is always optional, its results are kept separately, and it never touches your Daily streak, the normal Daily Run or Calm Sky mode.</p>
+    <p><button type="button" class="btn" id="w1ReplayTeach">↻ Replay the walkthrough</button></p>
   </div>
 
   <div class="panel" id="guidePanel" hidden>
@@ -1330,17 +1331,23 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   var teachEl = document.createElement('div');
   teachEl.id = 'teachToast'; teachEl.hidden = true;
   document.getElementById('skyWrap').appendChild(teachEl);
+  /* W1: Skip affordance on every teaching prompt (dismisses + marks taught,
+     same as performing the action). */
+  var teachSkipEl = document.createElement('button');
+  teachSkipEl.id = 'teachSkip'; teachSkipEl.type = 'button'; teachSkipEl.textContent = 'Skip ✕'; teachSkipEl.hidden = true;
+  document.getElementById('skyWrap').appendChild(teachSkipEl);
+  teachSkipEl.addEventListener('click', function(){ teachDone(); });
   var teachActive = null, teachT = 0, teachBase = 0;
   function teachShow(key, text, base){
     if (save.taught[key] || teachActive) return;
     teachActive = key; teachT = 0; teachBase = base || 0;
-    teachEl.textContent = text; teachEl.hidden = false;
+    teachEl.textContent = text; teachEl.hidden = false; teachSkipEl.hidden = false;
   }
   function teachDone(){
     if (!teachActive) return;
     save.taught[teachActive] = true;
     persistSave(save);
-    teachActive = null; teachEl.hidden = true;
+    teachActive = null; teachEl.hidden = true; teachSkipEl.hidden = true;
   }
   function teachTick(dt){
     if (teachActive){
@@ -1371,6 +1378,14 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   }
   var overlayCard = document.getElementById('overlayCard');
   var score = 0, wave = 0;
+  /* W1: walkthrough replay — clears the taught flags (existing save.taught
+     store) so the in-play prompts run again on the next run. */
+  var w1ReplayBtn = document.getElementById('w1ReplayTeach');
+  if (w1ReplayBtn) w1ReplayBtn.addEventListener('click', function(){
+    ['steer','bomb','grab','od','surge','aegis','mega','chain','shipLevel'].forEach(function(k){ delete save.taught[k]; });
+    persistSave(save);
+    w1ReplayBtn.textContent = '✓ Walkthrough will replay on your next run';
+  });
 
   function say(text){ msgEl.textContent = text; }
   function persist(){
@@ -1880,8 +1895,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   var GW = 420, GH = 640;
   function fitCanvas(){
     var stage = cv.parentElement;
-    var availW = Math.max(280, (stage ? stage.clientWidth : window.innerWidth) - 12);
-    var availH = Math.max(360, (stage ? stage.clientHeight : window.innerHeight) - 12);
+    var availW = Math.max(280, (stage ? stage.clientWidth : window.innerWidth) - 6);
+    var availH = Math.max(360, (stage ? stage.clientHeight : window.innerHeight) - 6);
     var scale = Math.min(availW / GW, availH / GH);
     cv.style.width = Math.floor(GW * scale) + 'px';
     cv.style.height = Math.floor(GH * scale) + 'px';
@@ -2065,6 +2080,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (!running || dying > 0) return;
     paused = !!v;
     teachEl.hidden = paused ? true : !teachActive; /* teaching prompts never show during pause */
+    teachSkipEl.hidden = teachEl.hidden;
     if (paused) syncInfernoRoar(0);
     document.getElementById('pauseBtn').textContent = paused ? '▶' : '⏸';
     pauseOverlayEl.hidden = !paused;
@@ -2221,9 +2237,17 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (rafId) cancelAnimationFrame(rafId);
     rafId = null;
   }
+  var _w1FxEma = 16, _w1FxSlow = 0, _w1FxFast = 0; /* W1 RENDERER DIET watcher */
   function loop(t){
     if (!running) return;
     var rawDt = Math.min(0.05, (t - lastT) / 1000 || 0.016);
+    /* W1: sustained slow frames (software renderers) switch shadowBlur off
+       via window.__w1LowFx; fast frames restore it. Look intent unchanged
+       on capable devices; gameplay/physics/timing untouched. */
+    if (rawDt > 0){ _w1FxEma = _w1FxEma * 0.94 + (rawDt * 1000) * 0.06;
+      if (_w1FxEma > 26){ if (++_w1FxSlow > 90){ window.__w1LowFx = true; _w1FxSlow = 0; } } else _w1FxSlow = 0;
+      if (window.__w1LowFx && _w1FxEma < 15){ if (++_w1FxFast > 240){ window.__w1LowFx = false; _w1FxFast = 0; } } else _w1FxFast = 0;
+    }
     lastT = t;
     if (!paused){
       if (hitStopT > 0){ hitStopT -= rawDt; /* freeze updates, render continues */ }
@@ -3013,6 +3037,10 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     runTime += dt;
     teachTick(dt); /* REFINED PHASE 4: contextual teaching prompts */
     if (hotStreakT > 0) hotStreakT -= dt; /* HOT STREAK window ticks down */
+    /* W1 SPIKE: score-milestone celebrations (existing score field only) */
+    if (score >= 1000){ var w1Mile = Math.floor(score / 1000);
+      if (w1Mile > (update._w1Mile || 0)){ update._w1Mile = w1Mile; say('⭐ ' + (w1Mile * 1000) + ' points!'); sfx('chain'); vibe(30); } }
+    else if (update._w1Mile) update._w1Mile = 0;
     if (chainT > 0){ chainT -= dt; if (chainT <= 0) breakChain(); } /* KILL CHAIN timer drains in real time */
     if (overdriveT > 0) overdriveT -= dt;
     if (surgeT > 0) surgeT -= dt;
@@ -3170,6 +3198,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
         waveState = 'intro';
         waveT = 3.2; /* FUN PASS 9.4: 3-5s breather between waves */
         sfx('clear');
+        vibe(30); /* W1 SPIKE: wave-clear celebration gets its haptic beat */
         say('Wave ' + wave + ' clear! +' + (50 * wave) + ' bonus');
         persist();
       }
@@ -3610,6 +3639,10 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
         var grzR2 = (gb.r + GRAZE_R) * (gb.r + GRAZE_R);
         if (gd2 > hitR2 && gd2 < grzR2){
           gb.grazed = true; grazeCount++; vibe(10); score += Math.round(10 * duskMult()); /* FUN PASS 9.5: graze pays run SCORE (+10) for threading gaps — never Stars or currency */
+          /* W1 SPIKE: every 5th graze pays a growing bonus with the full
+             feedback stack (message + sound + haptics) — skill only. */
+          if (grazeCount % 5 === 0){ var gBonus = 25 * (grazeCount / 5); score += Math.round(gBonus * duskMult());
+            say('⚡ GRAZE ×' + grazeCount + '! +' + gBonus + ' — threading the storm'); sfx('power'); vibe(25); }
           /* GHOST hull: grazing charges a phase shield — five near-misses bank one free hit */
           var gDef = activeShipDef(meta);
           if (gDef.grazeCharge && player){
@@ -3820,21 +3853,26 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       ctx.fillRect(0, 0, GW, GH);
     }
     if (vignetteT > 0){
-      var vg = ctx.createRadialGradient(GW/2, GH/2, GH*0.32, GW/2, GH/2, GH*0.72);
-      var va = (vignetteT / 0.45) * 0.6 * (calmNow ? 0.35 : 1); /* CALM SKY: hit vignette kept, but much softer */
-      vg.addColorStop(0, 'rgba(239,71,111,0)'); vg.addColorStop(1, 'rgba(239,35,60,' + va + ')');
-      ctx.fillStyle = vg; ctx.fillRect(0, 0, GW, GH);
+      /* W1 RENDERER DIET: gradient cached once (was re-created every frame);
+         the fade now rides globalAlpha — identical look. */
+      if (!draw._vgCache){ var vg2 = ctx.createRadialGradient(GW/2, GH/2, GH*0.32, GW/2, GH/2, GH*0.72);
+        vg2.addColorStop(0, 'rgba(239,71,111,0)'); vg2.addColorStop(1, 'rgba(239,35,60,0.6)');
+        draw._vgCache = vg2; }
+      var va = (vignetteT / 0.45) * (calmNow ? 0.35 : 1); /* CALM SKY: hit vignette kept, but much softer */
+      ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, va));
+      ctx.fillStyle = draw._vgCache; ctx.fillRect(0, 0, GW, GH); ctx.restore();
     }
   }
   function drawDuskFog(){
     /* DUSK SORTIE: dusk tint + drifting fog banks. Pure atmosphere — enemy,
        bullet and scoring behaviour are unchanged. Fog holds perfectly still
        under prefers-reduced-motion and in Calm Sky mode. */
-    var tg = ctx.createLinearGradient(0, 0, 0, GH);
-    tg.addColorStop(0, 'rgba(30,20,64,0.34)');
-    tg.addColorStop(0.55, 'rgba(90,40,90,0.16)');
-    tg.addColorStop(1, 'rgba(255,130,60,0.12)');
-    ctx.fillStyle = tg;
+    if (!drawDuskFog._tgCache){ var tg2 = ctx.createLinearGradient(0, 0, 0, GH); /* W1: cached (was per-frame) */
+      tg2.addColorStop(0, 'rgba(30,20,64,0.34)');
+      tg2.addColorStop(0.55, 'rgba(90,40,90,0.16)');
+      tg2.addColorStop(1, 'rgba(255,130,60,0.12)');
+      drawDuskFog._tgCache = tg2; }
+    ctx.fillStyle = drawDuskFog._tgCache;
     ctx.fillRect(0, 0, GW, GH);
     var still = reducedMotion() || calmNow;
     var t = still ? 0 : performance.now() * 0.001;
@@ -4696,6 +4734,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       if (score > (save.rushBest || 0)) save.rushBest = score;
       persist();
       verdict = '<p>👑 <b>Boss Rush!</b> Bosses downed: <b>' + Math.max(0, wave / 10 - 1) + '</b> · Your Boss Rush best is <b>' + save.rushBest + '</b>.</p>';
+    } else if (!wasNewBest && save.best > 0 && score > 0 && save.best - score <= Math.max(100, save.best * 0.15)){
+      /* W1 SPIKE: personal-best hook — "so close" is a reason to fly again */
+      verdict = '<p>🎯 <b>So close — only ' + (save.best - score) + ' points from your best!</b> One more wave could do it.</p>';
     }
     overlayCard.innerHTML =
       '<h2>Run over — your Stars stay banked</h2>' +
@@ -5085,10 +5126,18 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
      A saved run is offered Resume FIRST; Start playing always begins fresh.
      Daily/challenge links also wait here — the daily seed is only worked
      out when Start is tapped, so sitting at the gate never shifts it. ---- */
+  function w1ProgressLine(){
+    /* W1 progress line: real save data only */
+    if (!save.best && !save.bestWave && !meta.bank) return '<p class="w1-progress">First goal: clear Wave 1 — score 300</p>';
+    var p = 'Best ' + save.best + ' · Best wave ' + Math.max(1, save.bestWave) + ' · Bank ' + meta.bank + ' Stars';
+    if (save.daily && save.daily.streak > 0) p += ' · Daily streak ' + save.daily.streak;
+    return '<p class="w1-progress">' + p + '</p>';
+  }
   function showStartGate(onStart, noteHTML){
     overlayCard.innerHTML =
       '<h2>✈️ Sky Strike</h2>' +
       (profileBadgeHTML() ? '<p class="profile-line">' + profileBadgeHTML() + '</p>' : '') +
+      w1ProgressLine() +
       '<p>Best: <b>' + save.best + '</b> · Bank: <b>' + meta.bank + ' Stars</b> · Free to play</p>' +
       '<p>☀️ <b>Today\'s Daily Sortie is ready</b> — one seeded sky for everyone. First Daily flight of the day banks +25 Stars.' + (save.daily.streak > 0 ? ' Daily streak: <b>' + save.daily.streak + '</b> 🔥' : '') + '</p>' +
       (noteHTML || '') +
@@ -5105,6 +5154,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     overlayCard.innerHTML =
       '<h2>✈️ Sky Strike</h2>' +
       (profileBadgeHTML() ? '<p class="profile-line">' + profileBadgeHTML() + '</p>' : '') +
+      w1ProgressLine() +
       '<p>Best: <b>' + save.best + '</b> · Bank: <b>' + meta.bank + ' Stars</b></p>' +
       '<p>You left a run in the sky: <b>Wave ' + Math.max(1, savedRun.wave) + ' · Score ' + savedRun.score + '</b></p>' +
       '<button type="button" class="btn primary start-big" id="resumeRunBtn">▶ Resume — Wave ' + Math.max(1, savedRun.wave) + '</button>' +
@@ -5662,5 +5712,61 @@ body.pc-playing #pcStick{display:none !important;}
 body.pc-playing .hud .stat:has(#bank),body.pc-playing .hud .stat:has(#gunLevel),body.pc-playing .hud .stat:has(#bestHud){display:none !important;}
 body.pc-playing #teachToast{top:8px;font-size:13px;padding:6px 12px;max-width:92%;white-space:normal;text-align:center;}
 </style>
+<style id="w1-style">
+/* ===== WAVE 1 (2026-12-06): kit elements, teach Skip, spacing scale ===== */
+.w1-progress{font-size:12.5px !important;color:#b9b4a4 !important;margin:4px 0 8px !important;text-align:center}
+#teachSkip{position:absolute;top:108px;left:50%;transform:translateX(-50%);z-index:41;
+  background:rgba(16,20,32,.92);color:#b9b4a4;border:1px solid rgba(255,215,130,.45);border-radius:999px;
+  font-size:12px;font-weight:700;padding:6px 14px;min-height:32px;cursor:pointer;font-family:inherit}
+#teachSkip[hidden]{display:none}
+body.fb-noinst #teachSkip{display:none !important}
+body.pc-playing #teachSkip{top:44px}
+#skyWrap{padding:3px}
+.overlay-card{padding:24px}
+.overlay-card .btn{margin-top:8px}
+#w1Adds{background:rgba(16,20,32,.92);border:1px solid rgba(255,215,130,.45);border-radius:16px;color:#f4f1e6;padding:12px 16px;margin:0 0 12px;text-align:left}
+#w1Adds b{color:#ffd782}
+#w1Adds ul{margin:6px 0 2px;padding-left:18px;font-size:.9rem;line-height:1.5}
+</style>
+<script id="w1-script">
+/* ===== WAVE 1 — Sky Strike: renderer diet patch + unlock moment list.
+   Additive only; no save keys changed. ===== */
+(function(){ try{
+  /* RENDERER DIET: shadowBlur off under sustained slow frames (the game's
+     loop sets window.__w1LowFx); full glow on capable devices. */
+  try{
+    var proto = CanvasRenderingContext2D.prototype;
+    var desc = Object.getOwnPropertyDescriptor(proto, "shadowBlur");
+    if(desc && desc.set && desc.get && !proto.__w1Patched){
+      Object.defineProperty(proto, "shadowBlur", { configurable:true, enumerable:desc.enumerable,
+        get:function(){ return desc.get.call(this); },
+        set:function(v){ desc.set.call(this, window.__w1LowFx ? 0 : v); } });
+      proto.__w1Patched = true;
+    }
+  }catch(e){}
+  /* UNLOCK MOMENT: the first time the Store sheet opens this session, the
+     factual "what the Full Game adds" list sits at its top. Tapping Boss
+     Rush locked already routes here (existing handler) — no second popup,
+     no second checkout path. */
+  var added = false;
+  function maybeInsert(){
+    if(added) return;
+    var sheet = document.querySelector(".sg-sheet");
+    if(!sheet || !sheet.querySelector("#sgUnlockBuy")) return;
+    if(sheet.querySelector("#w1Adds")) { added = true; return; }
+    var div = document.createElement("div");
+    div.id = "w1Adds";
+    div.innerHTML = "<b>The Full Game adds:</b><ul>" +
+      "<li>👑 Boss Rush mode — the four bosses back to back</li>" +
+      "<li>Gun levels 6–10: Hexcannon Ridiculous, piercing Octo-Hose Deluxe, homing Seeker Swarm, Tempest Lightning Buffet and the OMEGA SKYHAMMER</li>" +
+      "<li>Everything else — waves, Daily sky, challenges, the Hangar — is already free</li></ul>";
+    sheet.insertBefore(div, sheet.children[1] || sheet.firstChild);
+    added = true;
+  }
+  if(typeof MutationObserver !== "undefined")
+    new MutationObserver(maybeInsert).observe(document.body, { childList:true, subtree:true });
+  maybeInsert();
+}catch(e){} })();
+</script>
 </body>
 </html>

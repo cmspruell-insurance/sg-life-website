@@ -72,6 +72,11 @@
   /* teach toast */
   #teachToast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:90;background:var(--accent);color:var(--on-accent);font-weight:800;font-size:16px;padding:12px 18px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.45);pointer-events:none;text-align:center;max-width:92vw;}
   #teachToast[hidden]{display:none;}
+  /* dopamine spike popup (human playtest pass): transient, pointer-events none, sits between board and rack so it never covers a control */
+  #spikePop{position:fixed;left:50%;bottom:202px;transform:translate(-50%,0) scale(.7);z-index:95;background:rgba(16,20,32,.92);border:1px solid rgba(255,215,130,.45);color:#ffd782;font-weight:800;font-size:19px;padding:12px 20px;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.5);pointer-events:none;opacity:0;text-align:center;max-width:92vw;}
+  #spikePop.show{opacity:1;transform:translate(-50%,0) scale(1);transition:transform .18s ease-out,opacity .18s ease-out;}
+  #spikePop.t2{font-size:23px;color:#ffe9a8;}
+  #spikePop.t3{font-size:27px;color:#fff3c4;border-color:#ffd782;box-shadow:0 0 34px rgba(255,215,130,.55);}
   /* below-fold (hidden while playing) */
   .pitch{text-align:center;font-size:15.5px;color:var(--muted);max-width:460px;margin:10px auto 4px;}
   .workshop{text-align:center;margin:14px 0 4px;}
@@ -378,6 +383,7 @@ body{min-height:100dvh}
   <p>💡 <b>Free hints on Level boards</b> <i>(Full Game unlock)</i> — with the Full Game, the 💡 Hint button never spends your Hint Stones on Level boards. The Daily Board still spends them as always.</p>
   <p>🎨 <b>Board themes</b> — four full looks for your board and tiles. Classic Slate is free; the other three come with the <i>Full Game unlock</i>.</p>
   <p>➕ <b>Extra Plays</b>, ✨ <b>Vowel Charm</b>, 💡 <b>Hint Stones</b> and 🛡 <b>Streak Shields</b> live on the upgrade shelf — buy them outright in the 🛒 Store, or with Runes in the Upgrade Shop. Everything can also be earned by playing; buying is only a shortcut.</p>
+  <button type="button" class="btn primary" id="proFullBtn">⭐ Full Game — $6.99</button>
   <button type="button" class="btn" id="proClose">Back to Game</button>
 </div>
 
@@ -409,7 +415,7 @@ body{min-height:100dvh}
   <p>Want your own music? Start it in Apple Music or Spotify, then play — our sounds won't stop it. Turn Sound Effects off for music only.</p>
   <label class="sound-opt"><input type="checkbox" id="sfxToggle"> Sound Effects</label>
   <label class="sound-opt"><input type="checkbox" id="vibeToggle"> 📳 Vibration</label>
-  <p style="margin-top:10px;"><b>Built-in music</b> — gentle loops the game makes itself, no downloads. It starts <b>Off</b> by default, so your own music is never overridden.</p>
+  <p style="margin-top:10px;"><b>Built-in music</b> — gentle loops the game makes itself, no downloads. It starts <b>On</b> by default (Track 1) — pick a track or turn it off here, and your choice is remembered.</p>
   <label class="sound-opt"><input type="radio" name="musicOpt" value="0"> Off</label>
   <label class="sound-opt"><input type="radio" name="musicOpt" value="1"> Track 1 — Focus — Single Tones</label>
   <label class="sound-opt"><input type="radio" name="musicOpt" value="2"> Track 2 — Focus — Intervals</label>
@@ -487,14 +493,18 @@ body{min-height:100dvh}
   <div class="gate-card">
     <h2>🔤 Word<span>Stones</span></h2>
     <p id="gateLine">Build words on the big stone board. Free to play.</p>
+    <p class="w1-progress" id="w1Progress"></p>
     <div id="levelMapWrap" aria-label="Level map">
       <div id="levelMapStrip"></div>
       <div id="levelMapSummary">★ 0 total</div>
     </div>
     <button type="button" class="gate-start" id="startBtn">▶ Play</button>
     <button type="button" class="mbtn" id="gateFullBtn" style="margin-top:10px;">⭐ Full Game — $6.99</button>
-    <p class="menu-hint">Tap Play to start your next level. The shelf below is optional.</p>
-    <button type="button" class="mbtn" id="gateShelfBtn" style="margin-top:10px;">🏆 Best Words Shelf</button>
+    <p class="menu-hint">Tap Play to start your next level. Everything else is optional.</p>
+    <details class="w1-more">
+      <summary>More</summary>
+      <button type="button" class="mbtn" id="gateShelfBtn" style="margin-top:10px;">🏆 Best Words Shelf</button>
+    </details>
   </div>
 </div>
 
@@ -1319,7 +1329,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       var s = JSON.parse(localStorage.getItem(SOUND_KEY) || 'null');
       if (s && typeof s === 'object') return { sfx: s.sfx !== false, music: s.music|0, vibe: s.vibe !== false };
     } catch(e){}
-    return { sfx: true, music: 0, vibe: true };
+    /* Wave 1: fresh profiles default to music ON (Track 1). A stored choice
+       — including a deliberate Off — is always respected above. */
+    return { sfx: true, music: 1, vibe: true };
   }
   var sound = loadSound();
   function storeSound(){ try { localStorage.setItem(SOUND_KEY, JSON.stringify(sound)); } catch(e){} }
@@ -1354,6 +1366,63 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     else if (kind === 'error'){ beep(150, 0, 0.18, 'sawtooth', 0.06); }
     else if (kind === 'win'){ [392,523,659,784,1046].forEach(function(f,i){ beep(f, i * 0.09, 0.16, 'triangle', 0.12); }); }
     else if (kind === 'swap'){ beep(330, 0, 0.08, 'triangle', 0.09); beep(440, 0.06, 0.08, 'triangle', 0.09); }
+  }
+  /* ---------- dopamine spikes (human playtest pass, 2026-12-06) ----------
+     Native to Word Forge: scoring-play streaks, escalating word popups,
+     premium-square callouts, a bingo near-miss callout, target milestone
+     fills and personal-best hooks (showEndOverlay). Every spike = sound
+     (the beep kit above) + vibe() + a brief non-blocking popup. Rewards
+     play only — no randomness, no gambling; the free core gets it all. */
+  var spikeStreak = 0;
+  var spikeEl = null, spikeTimer = null;
+  function spikePop(text, tier){
+    if (!spikeEl){
+      spikeEl = document.createElement('div');
+      spikeEl.id = 'spikePop'; spikeEl.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(spikeEl);
+    }
+    spikeEl.textContent = text;
+    spikeEl.className = 'show t' + (tier || 1);
+    clearTimeout(spikeTimer);
+    spikeTimer = setTimeout(function(){ spikeEl.className = ''; }, tier >= 3 ? 2100 : 1500);
+  }
+  function spikeJingle(tier){
+    if (!sound.sfx) return;
+    if (tier >= 3){ [659,784,988,1318].forEach(function(f,i){ beep(f, i * 0.06, 0.16, 'triangle', 0.12); }); }
+    else if (tier === 2){ [587,740,880].forEach(function(f,i){ beep(f, i * 0.06, 0.13, 'triangle', 0.11); }); }
+    else { beep(880, 0, 0.1, 'triangle', 0.09); beep(1174, 0.06, 0.12, 'triangle', 0.09); }
+  }
+  function spikeFire(text, tier){
+    spikePop(text, tier); spikeJingle(tier);
+    vibe(tier >= 3 ? [30,50,30,50,40] : tier === 2 ? [25,40,25] : 25);
+  }
+  function spikePremiums(pending){
+    var out = [];
+    (pending || []).forEach(function(p){ var pr = premiumAt(p.r, p.c); if (pr) out.push(pr); });
+    return out;
+  }
+  function spikeAfterPlay(st, ev, prems, tilesUsed, prevScore){
+    spikeStreak++;
+    var tgt = targetFor(st);
+    var main = ev.words[0];
+    for (var i = 1; i < ev.words.length; i++) if (ev.words[i].score > main.score) main = ev.words[i];
+    if (ev.bingo){ spikeFire('🎉 BINGO! +35 — all 7 tiles!', 3); return; }
+    if (ev.total >= 55){ spikeFire('🔥 MONSTER PLAY — ' + ev.total + ' pts!', 3); return; }
+    if (prems.indexOf('TW') >= 0){ spikeFire('✨ TRIPLE WORD! ' + ev.total + ' pts', 3); return; }
+    if (ev.total >= 38){ spikeFire('💥 HUGE play — ' + ev.total + ' pts!', 2); return; }
+    if (prems.indexOf('DW') >= 0 || prems.indexOf('ST') >= 0){ spikeFire('✨ Double Word! ' + ev.total + ' pts', 2); return; }
+    if (main && main.word.length >= 6){ spikeFire('📏 ' + main.word.length + '-letter word — ' + main.word + '!', 2); return; }
+    if (tilesUsed === 6){ spikeFire('😮 One tile from Bingo!', 2); return; }
+    if (prems.length){ spikeFire('✨ Bonus square! ' + ev.total + ' pts', 1); return; }
+    if (tgt > 0 && st.score < tgt){
+      var before = prevScore / tgt, after = st.score / tgt;
+      if (before < 0.9 && after >= 0.9){ spikeFire('🎯 ' + (tgt - st.score) + ' pts from the target!', 2); return; }
+      if (before < 0.75 && after >= 0.75){ spikeFire('🎯 Three-quarters there — ' + st.score + '/' + tgt, 1); return; }
+      if (before < 0.5 && after >= 0.5){ spikeFire('🎯 Halfway to the target!', 1); return; }
+    }
+    if (spikeStreak >= 3){ spikeFire('🔥 ' + spikeStreak + ' scoring plays in a row!', spikeStreak >= 5 ? 2 : 1); return; }
+    if (spikeStreak >= 2 && ev.total >= 15){ spikeFire('🔥 Streak ×' + spikeStreak + ' — ' + ev.total + ' pts!', 1); return; }
+    if (ev.total >= 22){ spikeFire('⭐ ' + ev.total + ' pts — ' + main.word + '!', 1); return; }
   }
   var musicTimer = null, musicStep = 0;
   var MUSIC = {
@@ -1684,8 +1753,25 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var curEl = strip.children[cur - 1];
     if (curEl && gate && !gate.hidden && strip.scrollTo) { try { strip.scrollLeft = Math.max(0, curEl.offsetLeft - strip.clientWidth / 2 + curEl.clientWidth / 2); } catch(e){} }
   }
+  /* ---------- Wave 1 progress line (start gate; real save data only) ---------- */
+  function renderW1Progress(){
+    var el = $('w1Progress'); if (!el) return;
+    var lvl = Math.max(1, save.boardLevel|0);
+    var parts = [];
+    if (!save.stats || !save.stats.played){
+      var st = current();
+      parts.push('Clear Level ' + lvl + ' — ' + targetFor(st) + ' pts in ' + playsFor(save.meta) + ' plays');
+    } else {
+      parts.push('Level ' + lvl);
+      var tot = totalStars(loadStarsMap());
+      if (tot) parts.push('★ ' + tot + ' total');
+      if (save.stats.won) parts.push(save.stats.won + ' boards cleared');
+      if (save.streak && save.streak.count) parts.push('Daily streak ' + save.streak.count);
+    }
+    el.textContent = parts.join(' · ');
+  }
   function renderAll(popCell){
-    renderHud(); renderGoal(); renderBoard(popCell); renderRack(); livePreview(); renderLevelMap();
+    renderHud(); renderGoal(); renderBoard(popCell); renderRack(); livePreview(); renderLevelMap(); renderW1Progress();
     $('statsLine').textContent = save.stats.played + ' boards played · ' + save.stats.won + ' cleared';
   }
 
@@ -1788,6 +1874,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var idxs = Object.keys(swapSel).map(Number);
     if (!idxs.length){ swapMode = false; renderAll(); return; }
     if (st.bag.length < idxs.length){ say('Only ' + st.bag.length + ' tiles left in the bag — swap fewer.', true); return; }
+    spikeStreak = 0;
     idxs.forEach(function(i){ st.bag.push(st.rack[i]); st.rack[i] = null; });
     shuffleArr(st, st.bag);
     drawRack(st, save.meta);
@@ -1809,6 +1896,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       say(ev.msg, true);
       return;
     }
+    var spikePrems = spikePremiums(st.pending);
+    var spikeTiles = st.pending.length;
+    var spikePrev = st.score;
     st.pending.forEach(function(p){
       st.grid[p.cell] = p.letter;
       st.blank[p.cell] = p.blank;
@@ -1816,6 +1906,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     });
     st.pending = [];
     st.score += ev.total;
+    spikeAfterPlay(st, ev, spikePrems, spikeTiles, spikePrev);
     recordScoredPlay(st, ev);
     st.playsLeft--; st.playsMade++;
     drawRack(st, save.meta);
@@ -1858,6 +1949,12 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   }
   function finishBoard(st, won){
     vibe([40,60,40]);
+    /* personal-best hook: snapshot the standing best board BEFORE
+       recordFinishedGame can raise it, so the overlay can compare fairly */
+    if (typeof st._prevBestBoard !== 'number'){
+      var pbRec = loadRecords().bestScore;
+      st._prevBestBoard = pbRec ? pbRec.score : 0;
+    }
     st.status = won ? 'won' : 'lost';
     if (!st.counted){
       st.counted = true;
@@ -1898,6 +1995,10 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   function showEndOverlay(st, won, payout){
     var card = $('overlayCard');
     var tgt = targetFor(st);
+    var prevBestBoard = st._prevBestBoard|0;
+    var bestLine = '';
+    if (prevBestBoard > 0 && st.score > prevBestBoard) bestLine = '<p>🏆 <b>New best board!</b> You beat your ' + prevBestBoard + '.</p>';
+    else if (prevBestBoard > 0 && prevBestBoard - st.score > 0 && prevBestBoard - st.score <= 20) bestLine = '<p>😮 <b>' + (prevBestBoard - st.score) + ' pts from your best board</b> (' + prevBestBoard + ') — one more good word would have taken it.</p>';
     if (won){
       var starHtml = '';
       if (st.mode === 'levels' && st._earnedStars){
@@ -1913,6 +2014,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       card.innerHTML = '<h2>' + (st.mode === 'daily' ? '📅 Daily Board cleared!' : '🎉 Board cleared!') + '</h2>' +
         starHtml +
         '<p>You scored <b>' + st.score + '</b> of ' + tgt + ' in ' + st.playsMade + ' plays.</p>' +
+        bestLine +
         (payout ? '<p><b>+' + payout + ' Runes</b> banked — your bank never resets.</p>' : '<p>Free replay — no Runes this time, just the fun.</p>') +
         (st.mode === 'daily'
           ? '<button type="button" class="mbtn primary" id="ovLevels">🎯 Play Levels</button><button type="button" class="mbtn" id="ovAgain">↻ Replay today\'s board (free)</button>'
@@ -1921,6 +2023,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     } else {
       card.innerHTML = '<h2>Out of plays</h2>' +
         '<p>You scored <b>' + st.score + '</b> of ' + tgt + '. So close — the next board is a fresh start.</p>' +
+        bestLine +
         '<button type="button" class="mbtn primary" id="ovAgain">↻ Try again</button>' +
         (st.mode === 'levels' ? '<button type="button" class="mbtn" id="ovLevels2">📅 Today\'s Daily Board</button>' : '<button type="button" class="mbtn" id="ovLevels">🎯 Play Levels</button>') +
         '<button type="button" class="mbtn" id="ovWordCard">🏆 Word Card</button>';
@@ -1957,6 +2060,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var starter = starterForLevel(level, save.hard, tmp);
     save.game = newBoard({ mode:'levels', level: level, hard: save.hard, seed: seed, starter: starter, meta: save.meta });
     save.mode = 'levels';
+    spikeStreak = 0;
     selRack = -1; swapMode = false; swapSel = {};
     persist(); renderAll();
     walkAfterRemake();
@@ -1968,6 +2072,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     st.freeReplay = !!freeReplay;
     save.daily = st;
     save.mode = 'daily';
+    spikeStreak = 0;
     selRack = -1; swapMode = false; swapSel = {};
     persist(); renderAll();
     walkAfterRemake();
@@ -2114,7 +2219,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       var sw = ['--bg','--board','--tile','--accent'].map(function(k){ return '<span class="sw" style="background:' + th.vars[k] + '"></span>'; }).join('');
       b.innerHTML = '<span class="tn">' + th.name + (locked ? ' 🔒' : '') + '</span>' + sw;
       b.addEventListener('click', function(){
-        if (locked){ say('That theme comes with the Full Game unlock — tap 🛒 Store.', true); return; }
+        if (locked){ openPanel('proPanel'); say('That theme comes with the Full Game unlock — here is what it adds.', true); return; }
         save.prefs.theme = th.id;
         applyTheme(th.id);
         persist(); renderThemes();
@@ -2132,6 +2237,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   /* ---------- purchase door (Wave 0.6): Full Game buttons open the store sheet ---------- */
   function openStoreSheet(){ var b = document.querySelector('.sg-storebtn'); if (b) b.click(); }
   var gfBtn = $('gateFullBtn'); if (gfBtn) gfBtn.addEventListener('click', openStoreSheet);
+  /* unlock moment: the "what the Full Game adds" panel carries the same
+     purchase door, so a locked tap lands on facts + the door in one place */
+  var pfBtn = $('proFullBtn'); if (pfBtn) pfBtn.addEventListener('click', function(){ $('proPanel').hidden = true; openStoreSheet(); });
   var mfBtn = $('menuFullBtn'); if (mfBtn) mfBtn.addEventListener('click', function(){ $('pauseMenu').hidden = true; openStoreSheet(); });
   $('vibeToggle').checked = vibeOn();
   $('vibeToggle').addEventListener('change', function(){
@@ -2899,6 +3007,23 @@ document.addEventListener('click',function(e){ var c=e.target&&e.target.closest?
 #walkNext[hidden]{display:none;}
 #walkSkip{background:rgba(255,255,255,.35); color:var(--on-accent);}
 .walk-point{outline:3px solid var(--accent) !important; outline-offset:2px; box-shadow:0 0 0 5px rgba(244,185,66,.35), 0 8px 24px rgba(0,0,0,.35) !important;}
+</style>
+<style id="w1-style">
+/* ===== WAVE 1 (2026-12-06) — progress line, gate More fold, spacing scale.
+   Kit palette for the new elements; the game's own theme is untouched. ===== */
+.w1-progress{font-size:13.5px !important;color:#b9b4a4;font-weight:600;margin:4px 0 8px !important;min-height:18px;}
+.w1-more{margin-top:12px;text-align:center;}
+.w1-more summary{cursor:pointer;list-style:none;font-weight:700;font-size:15px;color:var(--muted);padding:8px 0;min-height:24px;}
+.w1-more summary::-webkit-details-marker{display:none;}
+.w1-more summary::after{content:' ▾';}
+.w1-more[open ] summary::after{content:' ▴';}
+.w1-more .mbtn{width:100%;}
+/* spacing scale on the gate card + panels (4/8/12/16/24) */
+.gate-card{padding:24px;}
+.gate-card p{margin:8px 0;}
+#levelMapWrap{margin:16px 0 4px;}
+.panel{padding:16px;}
+.panel p{margin:8px 0;}
 </style>
 </body>
 </html>

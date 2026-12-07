@@ -1948,7 +1948,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   }
   function fxCellXY(g, r, c){ return { x: g.ox + 8 + c * (g.cw + 3) + g.cw / 2, y: g.oy + 8 + r * (g.cw + 3) + g.cw / 2 }; }
   function fxSizeCanvas(){
-    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var dpr = Math.min(1.25, window.devicePixelRatio || 1); /* W1: FX layer is soft glows/particles — 1.25x backing store keeps the look, cuts software raster ~2.5x */
     var w = fxLayer.clientWidth, h = fxLayer.clientHeight;
     if (fxCanvas.width !== Math.round(w * dpr)){ fxCanvas.width = Math.round(w * dpr); fxCanvas.height = Math.round(h * dpr); fxCanvas.style.width = w + 'px'; fxCanvas.style.height = h + 'px'; }
     fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2006,7 +2006,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       else { fxCtx.beginPath(); fxCtx.arc(0, 0, s * (0.7 + age), 0, Math.PI * 2); fxCtx.fill(); }
       fxCtx.restore();
     });
-    if (fxParts.length || fxRings.length || fxRipples.length || fxHalftones.length || fxPops.length || fxRainbow) requestAnimationFrame(fxTick);
+    if (fxParts.length || fxRings.length || fxRipples.length || fxHalftones.length || fxPops.length || fxRainbow){ var fxAction = fxRings.length || fxRipples.length || fxSweeps.length || fxHalftones.length || fxPops.length || fxRainbow || fxParts.some(function(p){ return !p.amb; }); if (fxAction) requestAnimationFrame(fxTick); else setTimeout(function(){ requestAnimationFrame(fxTick); }, 33); }
     else { fxRunning = false; fxLast = 0; fxCtx.clearRect(0, 0, fxLayer.clientWidth, fxLayer.clientHeight); }
   }
   function fxFloat(text, x, y, cls){
@@ -2570,7 +2570,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       for (var i = 0; i < 4; i++) sw += '<span class="sw" style="background:' + t.palette[i] + '"></span>';
       b.innerHTML = '<span class="tn">' + t.name + '</span>' + sw;
       b.addEventListener('click', function(){
-        if (!isOwner() && t.id !== 'default'){ say('🎨 That theme comes with the Full Game unlock — tap 🛒 Store (bottom right) to open all six themes.'); return; }
+        if (!isOwner() && t.id !== 'default'){ say('🎨 That theme comes with the Full Game unlock — opening the Store…'); if (window.__w1OpenStore) window.__w1OpenStore(); return; }
         applyTheme(t.id); persist(); renderAll();
         say('🎨 Theme: ' + t.name);
       });
@@ -2614,11 +2614,11 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   var mcb = document.getElementById('modeClassicBtn'), mgb = document.getElementById('modeGrandBtn'), mmb = document.getElementById('modeMegaBtn');
   if (mcb) mcb.addEventListener('click', function(){ pickMode('classic'); });
   if (mgb) mgb.addEventListener('click', function(){
-    if (!isOwner()){ say('👑 Grand Board comes with the Full Game unlock — tap 🛒 Store (bottom right) to open it.'); return; }
+    if (!isOwner()){ say('👑 Grand Board comes with the Full Game unlock — opening the Store…'); if (window.__w1OpenStore) window.__w1OpenStore(); return; }
     pickMode('grand');
   });
   if (mmb) mmb.addEventListener('click', function(){
-    if (!isOwner()){ say('🌋 Mega Board comes with the Full Game unlock — tap 🛒 Store (bottom right) to open it.'); return; }
+    if (!isOwner()){ say('🌋 Mega Board comes with the Full Game unlock — opening the Store…'); if (window.__w1OpenStore) window.__w1OpenStore(); return; }
     pickMode('mega');
   });
 
@@ -4124,5 +4124,203 @@ body.pc-playing .hud .stat:has(#best),body.pc-playing .hud .stat:has(#bank),body
   document.querySelectorAll('.sg-door-btn').forEach(function(b){ b.addEventListener('click', openStore); });
 })();
 </script>
+
+<style>/* WAVE 1 KIT */
+/* ===== WAVE 1 KIT (declutter progress line, teach-by-doing walkthrough,
+   unlock moment, native spike layer) — appended 2026-12-06.
+   Uses only the game's existing globals (save / taught / persistSave / THEME)
+   and its existing Wave 0 vibe() + store door. No new save keys: the
+   walkthrough flag lives inside the existing save's taught object. ===== */
+.w1-progress{margin-top:12px;font-size:13px;line-height:1.35;color:#b9b4a4;text-align:center;letter-spacing:.2px;}
+#w1Walk{position:fixed;left:50%;transform:translateX(-50%);bottom:178px;z-index:1200;max-width:94vw;background:rgba(16,20,32,.92);border:1px solid rgba(255,215,130,.45);border-radius:16px;color:#f4f1e6;padding:10px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 10px 30px rgba(0,0,0,.5);font-size:13.5px;line-height:1.3;font-weight:700;text-align:left;pointer-events:none;width:max-content;}
+#w1Walk[hidden]{display:none;}
+body.w1-walk-on #teachToast{display:none!important;}
+#w1Walk .w1-skip{pointer-events:auto;}
+#w1Walk .w1-skip{flex:0 0 auto;background:transparent;border:1px solid rgba(255,215,130,.45);color:#ffd782;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:800;cursor:pointer;min-height:36px;font-family:inherit;}
+.w1-float{position:fixed;left:50%;bottom:178px;transform:translateX(-50%) translateY(8px);z-index:1190;background:rgba(16,20,32,.92);border:1px solid rgba(255,215,130,.45);border-radius:999px;color:#ffd782;font-weight:900;font-size:17px;padding:10px 20px;pointer-events:none;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis;opacity:0;transition:opacity .18s ease,transform .18s ease;}
+.w1-float.big{font-size:22px;padding:14px 26px;border-radius:18px;}
+.w1-float.on{opacity:1;transform:translateX(-50%) translateY(0);}
+.w1-unlock-list{background:rgba(255,215,130,.08);border:1px solid rgba(255,215,130,.45);border-radius:16px;padding:12px 16px;margin:0 0 6px;color:#f4f1e6;}
+.w1-unlock-list .w1-ul-h{font-weight:900;color:#ffd782;margin-bottom:6px;}
+.w1-unlock-list ul{margin:0;padding-left:20px;line-height:1.5;font-size:.92rem;}
+.w1-besthook{margin-top:10px;font-weight:900;color:#ffd782;text-align:center;font-size:17px;}
+</style>
+<script>/* WAVE 1 KIT — wonderstones */
+(function(){
+'use strict';
+var KIND = 'blocks';
+var STEPS = ["Tap a piece to spin it — or drag it to the board.", "Place it to fill a row or column — full lines melt.", "You scored! Link 6+ of a colour to melt them all."];
+var BULLETS = ["👑 Grand Board — the bigger 10×10 board: Extra Tray Slot and Bomb Stones included, and double Wonder on everything", "🌋 Mega Board — the biggest 20×20 board with grand-size pieces: tray + bombs included, double Wonder", "🎨 Five more themes for your board and stones, beyond the free Deep Jewel"];
+function $(id){ return document.getElementById(id); }
+function saveObj(){ try { if (typeof save !== 'undefined' && save) return save; } catch(e){} try { return JSON.parse(localStorage.getItem(THEME.saveKey) || 'null'); } catch(e){ return null; } }
+function taughtObj(){ try { if (typeof taught !== 'undefined' && taught) return taught; } catch(e){} var s = saveObj(); return (s && s.taught) || {}; }
+function persistTaught(){ try { if (typeof persistSave === 'function' && typeof save !== 'undefined' && save){ save.taught = taughtObj(); persistSave(save); return; } } catch(e){} try { var s = saveObj(); if (s){ s.taught = taughtObj(); localStorage.setItem(THEME.saveKey, JSON.stringify(s)); } } catch(e){} }
+function instOff(){ return document.body.classList.contains('fb-noinst'); }
+
+/* ---------- 5. progress line (start screen, real save data only) ---------- */
+function goalInfo(){ var el = $('lvlGoal'); var t = el ? el.textContent : ''; var m = /score\s+(\d+)/i.exec(t || ''); var s = saveObj() || {}; return { lvl: Math.max(1, (s.lvl | 0) || 1), goal: m ? parseInt(m[1], 10) : 0, best: s.best | 0, streak: (s.daily && s.daily.streak) | 0 }; }
+function paintProgress(){
+  var host = document.querySelector('#startOverlay .start-card, #startGate .start-card');
+  if (!host) return;
+  var line = host.querySelector('.w1-progress');
+  if (!line){ line = document.createElement('div'); line.className = 'w1-progress'; var door = host.querySelector('.sg-door-btn'); if (door && door.parentNode === host) host.insertBefore(line, door.nextSibling); else host.appendChild(line); }
+  var g = goalInfo(), parts = [];
+  if (g.best > 0 || g.streak > 0){ parts.push('Level ' + g.lvl); if (g.best > 0) parts.push('Best ' + g.best); if (g.goal > 0) parts.push('next goal ' + g.goal); if (g.streak > 0) parts.push('daily streak ' + g.streak); line.textContent = parts.join(' · '); }
+  else line.textContent = g.goal > 0 ? ('First goal — clear Level ' + g.lvl + ': score ' + g.goal) : ('Level ' + g.lvl);
+}
+paintProgress();
+
+/* ---------- sound: tiny generative blips on the kit's own context,
+   governed by the game's existing Sound settings (sfx flag) ---------- */
+var AC = null;
+function sfxOn(){ try { var k = THEME.saveKey.replace('-save-', '-sound-'); var d = JSON.parse(localStorage.getItem(k) || '{}'); return !d || d.sfx !== false; } catch(e){ return true; } }
+function tone(f, t, dur, vol, type){ if (!AC) return; var o = AC.createOscillator(), g = AC.createGain(); o.type = type || 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + dur + 0.05); }
+function blip(kind){ if (!sfxOn()) return; try { if (!AC){ var Ctx = window.AudioContext || window.webkitAudioContext; if (!Ctx) return; AC = new Ctx(); } if (AC.state === 'suspended') AC.resume(); var t = AC.currentTime + 0.01;
+  if (kind === 'big'){ [523.25, 659.25, 783.99, 1046.5].forEach(function(f, i){ tone(f, t + i * 0.07, 0.34, 0.09, 'triangle'); }); }
+  else if (kind === 'mid'){ [440, 587.33, 739.99].forEach(function(f, i){ tone(f, t + i * 0.055, 0.26, 0.08, 'triangle'); }); }
+  else { tone(659.25, t, 0.16, 0.06, 'sine'); tone(987.77, t + 0.05, 0.18, 0.05, 'sine'); }
+} catch(e){} }
+function buzz(p){ try { if (typeof vibe === 'function') vibe(p); } catch(e){} }
+
+/* ---------- spike floats ---------- */
+var floatEl = null, floatTimer = null, lastFloatAt = 0;
+function floatSay(text, big, force){
+  var now = Date.now();
+  if (walkActiveNow()) return false;
+  if (!force && now - lastFloatAt < 2200) return false;
+  lastFloatAt = now;
+  if (!floatEl){ floatEl = document.createElement('div'); floatEl.className = 'w1-float'; document.body.appendChild(floatEl); }
+  floatEl.textContent = text; floatEl.classList.toggle('big', !!big);
+  floatEl.classList.add('on');
+  clearTimeout(floatTimer); floatTimer = setTimeout(function(){ floatEl.classList.remove('on'); }, big ? 2100 : 1500);
+  return true;
+}
+
+/* ---------- 3. teach-by-doing walkthrough (upgrades the one-shot hints:
+   a sequenced first-run coach driven by real game events) ---------- */
+var walkEl = null, walkStep = -1, walkDone = false;
+function walkActiveNow(){ return walkStep >= 0 && !walkDone; }
+function walkShow(step){
+  if (instOff()) { walkFinish(true); return; }
+  walkStep = step;
+  if (!walkEl){ walkEl = document.createElement('div'); walkEl.id = 'w1Walk'; walkEl.innerHTML = '<span class="w1-walk-text"></span><button type="button" class="w1-skip">Skip</button>'; document.body.appendChild(walkEl); walkEl.querySelector('.w1-skip').addEventListener('click', function(){ walkFinish(true); }); }
+  walkEl.querySelector('.w1-walk-text').textContent = STEPS[step];
+  walkEl.hidden = false;
+  document.body.classList.add('w1-walk-on');
+}
+function walkHide(){ if (walkEl) walkEl.hidden = true; }
+function walkFinish(skipped){
+  if (walkDone) return; walkDone = true; walkStep = -1; walkHide();
+  document.body.classList.remove('w1-walk-on');
+  var t = taughtObj(); t.walk = true; delete t.walkArmed; persistTaught();
+  if (!skipped) { floatSay('You\u2019ve got it — good luck!', false, true); }
+}
+function walkAdvance(toStep){ if (!walkActiveNow()) return; if (toStep === 2){ walkShow(2); setTimeout(function(){ if (walkActiveNow() && walkStep === 2) walkFinish(false); }, 2600); } else walkShow(toStep); }
+function walkArmed(){ var t = taughtObj(); return !instOff() && (t.walkArmed || !t.walk); }
+function walkBegin(){ if (walkDone || walkActiveNow() || !walkArmed()) return; walkShow(0); }
+var startBtn = $('startBtn');
+if (startBtn) startBtn.addEventListener('click', function(){ setTimeout(walkBegin, 450); });
+if (KIND === 'blocks'){
+  var trayEl = $('tray');
+  if (trayEl) trayEl.addEventListener('pointerdown', function(){ if (walkActiveNow() && walkStep === 0) walkAdvance(1); }, true);
+} else {
+  var boardEl0 = $('board');
+  if (boardEl0) boardEl0.addEventListener('pointerdown', function(){ if (walkActiveNow() && walkStep === 0) walkAdvance(1); }, true);
+}
+setInterval(function(){ if (walkActiveNow() && window.__pcHold) walkHide(); else if (walkActiveNow() && walkEl && walkEl.hidden && !window.__pcHold) walkEl.hidden = false; }, 600);
+/* replay entry next to the existing How to Play content */
+(function(){
+  var hp = $('helpPanel'); if (!hp || $('w1ReplayWalk')) return;
+  var b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.id = 'w1ReplayWalk'; b.textContent = '\u21bb Replay the walkthrough';
+  var note = document.createElement('p'); note.style.fontSize = '13px'; note.textContent = 'The walkthrough coaches your first plays step by step, right on the board. Replaying re-arms it for your next round.';
+  b.addEventListener('click', function(){ var t = taughtObj(); t.walk = false; t.walkArmed = true; persistTaught(); walkDone = false; hp.hidden = true; var gate = $('startOverlay') || $('startGate'); if (!gate || gate.hidden) walkBegin(); });
+  hp.appendChild(b); hp.appendChild(note);
+})();
+
+/* ---------- 6. unlock moment: factual "what it adds" list at the top of the
+   existing store sheet, once per session, reusing the Wave 0 door ---------- */
+var unlockShown = false;
+window.__w1OpenStore = function(){ var sb = document.querySelector('.sg-storebtn'); if (sb) sb.click(); };
+new MutationObserver(function(){
+  if (unlockShown) return;
+  var sheet = document.querySelector('.sg-panel .sg-sheet');
+  if (!sheet) return;
+  if (!sheet.querySelector('[data-sg-unlock], #sgUnlockBuy')) return;
+  unlockShown = true;
+  var box = document.createElement('div'); box.className = 'w1-unlock-list';
+  var h = document.createElement('div'); h.className = 'w1-ul-h'; h.textContent = 'The Full Game adds:'; box.appendChild(h);
+  var ul = document.createElement('ul');
+  BULLETS.forEach(function(txt){ var li = document.createElement('li'); li.textContent = txt; ul.appendChild(li); });
+  box.appendChild(ul);
+  var firstItem = sheet.querySelector('.sg-item');
+  if (firstItem) sheet.insertBefore(box, firstItem); else sheet.appendChild(box);
+}).observe(document.body, { childList: true, subtree: true });
+
+/* ---------- dopamine spike layer (native vocabulary, rewards play only) --- */
+var scoreEl = $('score'), lastScore = scoreEl ? (parseInt(scoreEl.textContent, 10) || 0) : 0;
+var prevBest = (saveObj() || {}).best | 0;
+var streak = 0, lastIncAt = 0, nearCoolUntil = 0;
+var milestonesHit = {};
+function thresholds(){ return KIND === 'garden' ? [100, 250, 500, 1000, 2000, 4000] : [50, 100, 200, 350, 500, 750, 1000, 1500, 2000, 3000, 5000]; }
+function onScore(newScore){
+  var now = Date.now();
+  if (newScore > lastScore){
+    streak = (now - lastIncAt < 5000) ? streak + 1 : 1; lastIncAt = now;
+    if (walkActiveNow() && walkStep === 1) walkAdvance(2);
+    if (KIND === 'blocks'){
+      if (streak === 4){ if (floatSay('\u{1F525} Streak \u00d74 — keep it rolling!')) { blip('small'); buzz(15); } }
+      else if (streak === 7){ if (floatSay('\u{1F525} Streak \u00d77 — on fire!', true)) { blip('mid'); buzz(25); } }
+      else if (streak === 11){ if (floatSay('\u{1F525} Streak \u00d711 — unstoppable!', true)) { blip('big'); buzz([20, 40, 20]); } }
+      else nearClearCheck();
+    }
+    thresholds().forEach(function(th){ if (lastScore < th && newScore >= th && !milestonesHit[th]){ milestonesHit[th] = 1; if (floatSay('\u{1F389} ' + th + (KIND === 'garden' ? ' points!' : ' points!'), true, true)) { blip('big'); buzz([20, 40, 20]); } } });
+  }
+  if (newScore < lastScore){ streak = 0; milestonesHit = {}; }
+  lastScore = newScore;
+}
+function nearClearCheck(){
+  var now = Date.now(); if (now < nearCoolUntil) return;
+  var board = $('board'); if (!board) return;
+  var cells = board.querySelectorAll('.cell'); /* board also holds tint/FX children — only .cell nodes are squares */
+  var n = Math.round(Math.sqrt(cells.length)); if (n < 4 || n * n !== cells.length) return;
+  var filled = function(el){ return el && el.classList.contains('filled'); };
+  for (var r = 0; r < n; r++){ var cnt = 0; for (var c = 0; c < n; c++) if (filled(cells[r * n + c])) cnt++; if (cnt === n - 1){ nearCoolUntil = now + 20000; if (floatSay('One away from a clear!')) { blip('small'); } return; } }
+  for (var c2 = 0; c2 < n; c2++){ var cnt2 = 0; for (var r2 = 0; r2 < n; r2++) if (filled(cells[r2 * n + c2])) cnt2++; if (cnt2 === n - 1){ nearCoolUntil = now + 20000; if (floatSay('One away from a clear!')) { blip('small'); } return; } }
+}
+if (scoreEl){ new MutationObserver(function(){ var v = parseInt(scoreEl.textContent, 10) || 0; if (v !== lastScore) onScore(v); }).observe(scoreEl, { childList: true, characterData: true, subtree: true }); }
+setInterval(function(){ if (scoreEl){ var v = parseInt(scoreEl.textContent, 10) || 0; if (v !== lastScore) onScore(v); } }, 700);
+/* personal-best hook on the results overlay */
+var overlayEl = $('overlay'), hookDoneFor = null;
+setInterval(function(){
+  if (!overlayEl || overlayEl.hidden) { hookDoneFor = null; return; }
+  if (hookDoneFor === overlayEl) return;
+  var card = $('overlayCard') || overlayEl;
+  if (!card || card.querySelector('.w1-besthook')) { hookDoneFor = overlayEl; return; }
+  hookDoneFor = overlayEl;
+  var s = saveObj() || {}; var finalScore = lastScore;
+  var line = null;
+  if (prevBest > 0 && finalScore >= prevBest) line = '\u{1F3C6} New best score!';
+  else if (prevBest > 0 && finalScore > 0 && (prevBest - finalScore) <= Math.max(10, Math.round(prevBest * 0.15))) line = 'So close — ' + (prevBest - finalScore) + ' points from your best!';
+  if (line){ var d = document.createElement('div'); d.className = 'w1-besthook'; d.textContent = line; card.appendChild(d); blip('mid'); buzz(20); }
+  if (finalScore > prevBest) prevBest = finalScore;
+}, 500);
+if (KIND === 'garden'){
+  /* flower + Petal-bank milestones, and the almost-there goal nudge */
+  var metaEl = $('gardenMeta'), bankEl = $('bank'), lastFlowers = -1, lastBank = 0, goalNudged = false;
+  setInterval(function(){
+    if (metaEl){ var m = /(\d+)\s+flowers/.exec(metaEl.textContent || ''); if (m){ var f = parseInt(m[1], 10); if (lastFlowers < 0) lastFlowers = f; else if (f > lastFlowers && f % 5 === 0){ if (floatSay('\u{1F33C} ' + f + ' flowers in your garden!')) { blip('mid'); buzz(15); } lastFlowers = f; } else if (f !== lastFlowers) lastFlowers = f; } }
+    if (bankEl){ var b = parseInt(bankEl.textContent, 10) || 0; [100, 250, 500, 1000, 2000].forEach(function(th){ if (lastBank < th && b >= th){ if (floatSay('\u{1F338} ' + th + ' Petals banked!', true, true)) { blip('big'); buzz([20, 40, 20]); } } }); if (b !== lastBank) lastBank = b; }
+    var mv = $('moves'), gl = $('lvlGoal');
+    if (mv && gl && scoreEl){ var left = parseInt(mv.textContent, 10), gm = /score\s+(\d+)/i.exec(gl.textContent || ''); var sc = parseInt(scoreEl.textContent, 10) || 0;
+      if (!goalNudged && gm && left <= 6 && left > 0 && sc >= Math.round(parseInt(gm[1], 10) * 0.8) && sc < parseInt(gm[1], 10)){ goalNudged = true; if (floatSay('Almost there — ' + (parseInt(gm[1], 10) - sc) + ' points to the goal!', true, true)) { blip('mid'); buzz(25); } }
+      if (left > 6) goalNudged = false; }
+  }, 900);
+}
+/* keep the progress line fresh when the start screen returns */
+var gateEl = $('startOverlay') || $('startGate');
+if (gateEl) new MutationObserver(function(){ if (!gateEl.hidden) paintProgress(); }).observe(gateEl, { attributes: true, attributeFilter: ['hidden'] });
+})();
+</script>
+
 </body>
 </html>

@@ -35,7 +35,7 @@
   .hud .stat small{display:block;font-size:10px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.14em;}
   .level-row{max-width:640px;margin:2px auto 6px;text-align:center;font-size:13.5px;color:var(--muted);letter-spacing:.02em;font-variant-numeric:tabular-nums;}
   .level-row b{color:var(--ink);}
-  #stage{position:relative;width:min(96vw,880px);margin:4px auto;}
+  #stage{position:relative;width:min(98vw,880px);margin:4px auto;} /* W1: menu stage widened 96vw -> 98vw */
   canvas#game{display:block;width:100%;height:auto;background:#1a1033;border-radius:14px;box-shadow:0 0 0 2px var(--line),0 12px 34px rgba(0,0,0,.5);touch-action:none;user-select:none;}
   @keyframes aaFade{from{opacity:0}to{opacity:1}}
   @keyframes aaRise{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
@@ -92,7 +92,7 @@ body.pc-playing .hud .stat small{display:none;}
 body.pc-playing .level-row{display:none !important;}
 body.pc-playing #msg{display:none !important;}
 body.pc-playing #stage{position:fixed;inset:0;width:100%;height:100%;margin:0;z-index:5000;}
-body.pc-playing canvas#game{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);width:min(100vw,calc((100vh - 150px) * 1.2632));height:auto;border-radius:0;box-shadow:none;background:#120b26;}
+body.pc-playing canvas#game{position:absolute;left:50%;top:47%;transform:translate(-50%,-50%);width:min(116vw,calc((100dvh - 120px) * 1.2632));height:auto;border-radius:0;box-shadow:none;background:#120b26;} /* W1 STAGE RESCALE: stage height 36.6% -> ~42% of a 390x844 frame */
 body.pc-playing{touch-action:none;overscroll-behavior:none;}
 #pcStick{position:fixed;z-index:5900;width:124px;height:124px;border-radius:50%;background:rgba(20,24,48,.5);border:2px solid rgba(242,234,216,.35);display:none;touch-action:none;pointer-events:none;}
 body.pc-playing.pc-state-playing #pcStick.on{display:block;}
@@ -183,6 +183,7 @@ body{min-height:100dvh}
         <h2>Apex Ape</h2>
         <p>Climb the girders. Jump the barrels. Rescue Rosie.</p>
         <p class="sub" id="dailyLine">☀️ Daily Climb — today's climb is ready.</p>
+        <p class="w1-progress" id="w1Progress"></p>
         <button type="button" class="big-start" id="startBtn">▶ Play</button>
         <button type="button" class="btn" id="fullBtn" style="margin-top:10px">⭐ Full Game — $6.99</button>
         <div class="controls" style="margin-top:10px">
@@ -212,6 +213,7 @@ body{min-height:100dvh}
         🔨 A <b>hammer</b> smashes barrels and fire foes for a few seconds (chain smashes for combos) — but you can't climb while holding it.<br><br>
         🪖 A <b>hard-hat shield</b> eats one hit. Lunchboxes and parasols on risky ledges are pure bonus. Reach <b>Rosie</b> at the top before the bonus timer runs dry.<br><br>
         🌆 Near the top of a stage the light shifts to <b>dusk gold</b> and fireflies rise in the air below — the height shows in the sky itself. Pure atmosphere: no new hazards, nothing extra to dodge.</p>
+        <button type="button" class="btn" id="w1ReplayTeach">↻ Replay the walkthrough</button>
         <button type="button" class="big-start" id="helpStartBtn">▶ Start a New Game</button>
         <div class="controls" style="margin-top:10px">
           <button type="button" class="btn" id="helpCloseBtn">← Back</button>
@@ -309,6 +311,7 @@ body{min-height:100dvh}
     <button type="button" class="pc-menu-btn pc-resume" id="pcResume">▶ Resume</button>
     <button type="button" class="pc-menu-btn" id="pcStore">🛒 Store — Rivets &amp; upgrades</button>
     <button type="button" class="pc-menu-btn" id="pcSound">🔊 Sound: On</button>
+    <button type="button" class="pc-menu-btn" id="w1MusicBtn">🎵 Music: On</button>
     <button type="button" class="pc-menu-btn" id="pcVibe">📳 Vibration: On</button>
     <button type="button" class="pc-menu-btn" id="pcFull">⭐ Full Game — $6.99</button>
     <button type="button" class="pc-menu-btn" id="pcHow">How to Play</button>
@@ -3716,5 +3719,80 @@ body.pc-playing #bv-apex-totem{display:none !important;}
 body.pc-playing #teachToast{font-size:.85rem;padding:7px 14px;}
 body.pc-playing{background:linear-gradient(180deg,#1b1035 0%,#2a1245 34%,#120b26 62%,#0a0618 100%) !important;}
 </style>
+
+<style id="w1-kit-style">
+/* ===== WAVE 1 KIT (Apex Ape) ===== */
+.w1-progress{font-size:13px;color:#b9b4a4;margin:8px 0 0;letter-spacing:.01em}
+#menuControls{display:none !important} /* W1 declutter: this row duplicated the title card's How to Play + Sound buttons exactly (the card + pause menu keep both) */
+#teachToast{pointer-events:auto;cursor:pointer}
+#teachToast .w1-skip{margin-left:10px;font-size:12px;font-weight:900;text-decoration:underline}
+.ov-card .btn{min-height:48px}
+</style>
+<script>
+/* ===== WAVE 1 KIT — Apex Ape: generative music, progress line, teach skip/replay ===== */
+(function(){
+  'use strict';
+  function musicOn(){ try{ return S.settings.music!==false && !S.settings.mute; }catch(e){ return false; } }
+  /* --- generative music: jaunty circus-lite loop on the game's own audio()
+     context — oom-pah bass + square arp, C major, 120bpm. Master <= 0.12. --- */
+  var Mus={ timer:null, step:0, bus:null,
+    ensure:function(){ var ac=(typeof audio==='function')?audio():null; if(!ac) return false; if(!this.bus){ this.bus=ac.createGain(); this.bus.gain.value=0.12; this.bus.connect(ac.destination); } return true; },
+    note:function(f,t,dur,type,g){ try{ var ac=audio(); if(!ac) return; var o=ac.createOscillator(),gn=ac.createGain(); o.type=type; o.frequency.value=f; gn.gain.setValueAtTime(0.0001,t); gn.gain.exponentialRampToValueAtTime(g,t+0.02); gn.gain.exponentialRampToValueAtTime(0.0001,t+dur); o.connect(gn); gn.connect(this.bus); o.start(t); o.stop(t+dur+0.05);}catch(e){} },
+    tick:function(){ if(!musicOn()||!this.ensure()) return; var ac=audio(); if(!ac||ac.state!=='running') return;
+      var chords=[[130.81,164.81,196],[87.31,130.81,174.61],[98,146.83,196],[130.81,164.81,196]];
+      var scale=[261.63,329.63,392,440,523.25,392,329.63,293.66];
+      var bar=Math.floor(this.step/8)%4, s8=this.step%8, t=ac.currentTime+0.04;
+      if(s8%2===0) this.note(chords[bar][0],t,0.22,'triangle',0.11);       /* oom */
+      if(s8%2===1) this.note(chords[bar][2],t,0.18,'triangle',0.07);       /* pah */
+      this.note(scale[s8]*(s8%4===3?0.5:1),t,0.16,'square',0.02);
+      this.step++; },
+    start:function(){ if(this.timer) return; var self=this; this.timer=setInterval(function(){ self.tick(); }, 250); },
+    stop:function(){ if(this.timer){ clearInterval(this.timer); this.timer=null; } }
+  };
+  window.__w1Music=Mus;
+  function syncMusicBtn(){ var b=document.getElementById('w1MusicBtn'); if(b) b.textContent='🎵 Music: '+((S.settings.music===false)?'Off':'On'); }
+  var mb=document.getElementById('w1MusicBtn');
+  if(mb) mb.addEventListener('click',function(){ try{ S.settings.music=(S.settings.music===false); persistGame(); }catch(e){} syncMusicBtn(); if(musicOn()) Mus.start(); });
+  document.addEventListener('pointerdown',function(){ if(musicOn()) Mus.start(); });
+  document.addEventListener('visibilitychange',function(){ if(document.hidden) Mus.stop(); else if(musicOn()) Mus.start(); });
+  syncMusicBtn();
+  /* --- progress line (real save data only) --- */
+  function fillProgress(){ var el=document.getElementById('w1Progress'); if(!el) return;
+    try{ var best=S.best||0, clears=(S.stats&&S.stats.clears)||0, streak=(S.daily&&S.daily.streak)||0;
+      el.textContent = best===0 ? 'Stage 1 — The Girders · first goal — climb to Rosie at the top' :
+        'Best '+best+' · '+clears+(clears===1?' rescue':' rescues')+(streak>0?' · Daily streak 🔥 '+streak:'');
+    }catch(e){ el.textContent=''; } }
+  fillProgress(); setInterval(fillProgress, 4000);
+  /* --- teach: tap toast = Skip; replay from How to Play --- */
+  var tt=document.getElementById('teachToast');
+  if(tt){ new MutationObserver(function(){ if(!tt.hidden&&tt.textContent.indexOf('Skip')<0){ var sp=document.createElement('span'); sp.className='w1-skip'; sp.textContent='Skip ✕'; tt.appendChild(sp); } }).observe(tt,{childList:true,subtree:true});
+    tt.addEventListener('click',function(){ if(typeof teachDone==='function'&&typeof teachKey!=='undefined'&&teachKey) teachDone(teachKey); }); }
+  var rp=document.getElementById('w1ReplayTeach');
+  if(rp) rp.addEventListener('click',function(){ try{ S.taught={}; persistGame(); }catch(e){} rp.textContent='✓ Walkthrough reset — it replays in your next climb'; setTimeout(function(){ rp.textContent='↻ Replay the walkthrough'; },2600); });
+})();
+</script>
+
+<script>
+/* ===== WAVE 1 HUMAN-PLAYTEST SPIKES — Apex Ape =====
+   From existing systems only (flash(), SFX, vibe, the score/girder model):
+   escalating score milestones every 500 and a halfway-up celebration per run.
+   (Barrel-jump +100, CLOSE! graze and HIGHER! row cheers already ship.) */
+(function(){
+  'use strict';
+  var nextMile=500, halfway=false;
+  setInterval(function(){
+    try{
+      if(typeof state==='undefined') return;
+      if(state==='title'||state==='over'){ nextMile=500; halfway=false; return; }
+      if(state!=='playing'&&state!=='ready') return;
+      if(typeof score!=='undefined' && score>=nextMile){ flash('★ '+nextMile+' POINTS!','#ffd166'); if(window.SFX&&SFX.pickup) SFX.pickup(); vibe(25); nextMile+=500; }
+      if(!halfway && typeof stage!=='undefined' && stage && stage.girders && typeof player!=='undefined' && player){
+        var idx=stage.girders.indexOf(player.girder);
+        if(idx>=Math.ceil(stage.girders.length/2)){ halfway=true; flash('⬆ HALFWAY UP!','#7ee8fa'); if(window.SFX&&SFX.pickup) SFX.pickup(); vibe([20,30,20]); }
+      }
+    }catch(e){}
+  },200);
+})();
+</script>
 </body>
 </html>

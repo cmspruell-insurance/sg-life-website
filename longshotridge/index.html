@@ -110,6 +110,34 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
 /* WAVE A — Duo checklist (A8): floating Store button out of the bottom zone (Modes & More entry added by wa-script) */
 .sg-storebtn{display:none !important}
 </style>
+
+<style id="w1-style">
+/* ===== WAVE 1 (2026-12-06): spacing scale 4/8/12/16/24/32 on menu/panel screens ===== */
+.modal{padding:16px}
+.card{padding:24px}
+#hud{gap:8px;padding:8px 12px}
+.bar{gap:8px;padding:8px 12px}
+#pcMenu .pc-card{padding:24px}
+#pcMenu .pc-grid{gap:8px;margin-top:12px}
+#modesModal .card button{margin-top:8px}
+/* progress line: compact one-liner, kit palette */
+.w1-progress{font-size:.92rem;color:#b9b4a4;opacity:1!important;margin-top:4px!important;min-height:1.2em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* declutter: Daily bar (Daily Target + postcards + 19-step wind picker + dusk) folds away behind one hook line */
+body.w1-daily-closed #ba-long-bar{display:none!important}
+body.pc-playing #w1DailyToggle{display:none!important}
+#w1DailyToggle{display:block;width:calc(100% - 24px);margin:8px 12px 0;text-align:left;background:rgba(16,20,32,.92);border:1px solid rgba(255,215,130,.45);border-radius:16px;color:#f4f1e6;min-height:44px;padding:8px 16px;font-weight:700}
+/* teach-by-doing strip: kit panel, bottom of the view, never over the scope centre or the FIRE/DUCK row */
+#w1Teach{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(168px + env(safe-area-inset-bottom));z-index:7000;background:rgba(16,20,32,.92);border:1px solid rgba(255,215,130,.45);border-radius:16px;color:#f4f1e6;padding:12px 16px;max-width:92vw;text-align:center;font-weight:700;line-height:1.4;box-shadow:0 12px 32px rgba(0,0,0,.5)}
+#w1Teach .w1-skip{pointer-events:auto;margin-left:12px;background:#ffd782;color:#241a02;border:none;border-radius:999px;min-height:32px;padding:4px 14px;font-weight:800}
+/* unlock moment panel: kit styling */
+#w1Unlock{position:fixed;inset:0;z-index:8000;background:rgba(5,8,5,.72);display:flex;align-items:center;justify-content:center;padding:16px}
+#w1Unlock .w1-card{background:rgba(16,20,32,.92);border:1px solid rgba(255,215,130,.45);border-radius:16px;color:#f4f1e6;max-width:480px;width:100%;padding:24px;text-align:left;line-height:1.55;max-height:92vh;overflow:auto}
+#w1Unlock .w1-card h3{color:#ffd782;margin:0 32px 8px 0}
+#w1Unlock .w1-card ul{margin:8px 0 8px 20px}
+#w1Unlock .w1-x{float:right;background:transparent;border:1px solid rgba(255,215,130,.45);color:#f4f1e6;border-radius:999px;min-height:36px;min-width:36px;padding:4px 10px}
+#w1UnlockBuy{width:100%;margin-top:12px;background:linear-gradient(180deg,#ffe08a,#f5bd45);color:#231a04;font-size:1.1rem;min-height:56px}
+#w1MusicBtn{width:100%;margin-top:8px}
+</style>
 </head>
 <body>
 <div id="wrap">
@@ -3421,6 +3449,225 @@ window.__rd.startContract=startContract; window.__rd.genContract=genContract; wi
 window.__rd.rideThreshold=rideThreshold; window.__rd.dropPx=dropPx;
 window.__rd.contractState=function(){ return { active:contractActive, c:contract, s:cState }; };
 })();
+</script>
+
+
+<script id="w1-script">
+/* ===== WAVE 1 (2026-12-06) longshotridge: declutter folds, swipe-aim teach-by-doing,
+   generative music kit, dopamine spikes, unlock moment. Preservation: no new save keys
+   (fields only inside save.settings), no Stripe changes, $6.99 contents untouched. ===== */
+(function(){try{
+function $(id){return document.getElementById(id);}
+function SV(){ try{ return window.save||null; }catch(e){ return null; } }
+function persistW(){ try{ if(typeof window.persist==='function') window.persist(); }catch(e){} }
+function instOff(){ try{ return localStorage.getItem('longshotridge.instructions.v1')==='off'; }catch(e){ return false; } }
+function pop(txt,c,sz){ try{ if(typeof window.popup==='function') window.popup(txt, window.W/2, window.H*0.30, c||'#ffd782', sz||21); }catch(e){} }
+function vib(p){ try{ if(typeof window.vibe==='function') window.vibe(p); }catch(e){} }
+function chime(n,st,v){ try{ if(window.Snd&&Snd.chime) Snd.chime(n,st,v); }catch(e){} }
+
+/* settings defaults — new fields ONLY inside the existing save.settings store */
+function ensureSettings(){ var s=SV(); if(!s||!s.settings) return false;
+  var dirty=false;
+  if(typeof s.settings.music!=='boolean'){ s.settings.music=true; dirty=true; }
+  if(typeof s.settings.w1Taught!=='boolean'){ s.settings.w1Taught=false; dirty=true; }
+  if(dirty) persistW(); return true; }
+ensureSettings();
+
+/* progress line: adopt the compact kit class (text itself is the rebuild's real-data line) */
+var pl=$('progLine'); if(pl) pl.classList.add('w1-progress');
+
+/* ---------- (1) DECLUTTER ---------- */
+/* Marks cash packs: out of the pre-shot bar, into Modes & More (findable, never deleted) */
+var sp=$('shopPacks'), modesCard=document.querySelector('#modesModal .card'), modesClose=$('btnModesClose');
+if(sp&&modesCard&&modesClose){
+  var lbl=document.createElement('p'); lbl.style.cssText='margin-top:16px;text-align:left';
+  lbl.innerHTML='<b>Marks packs</b> <span style="opacity:.85;font-size:.85rem">— optional; every Mark is earnable by playing.</span>';
+  modesCard.insertBefore(lbl, modesClose); modesCard.insertBefore(sp, modesClose);
+  sp.style.cssText='display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;background:transparent;box-shadow:none;padding:0';
+}
+/* Daily bar fold: one compact hook line stays; Daily Target detail, postcard album,
+   the 19-step wind picker and Dusk fold behind it */
+function foldDaily(){
+  var bar=$('ba-long-bar'); if(!bar||$('w1DailyToggle')) return;
+  var d=null; try{ d=window.__baLongshot&&__baLongshot.daily; }catch(e){}
+  var t=document.createElement('button'); t.type='button'; t.id='w1DailyToggle';
+  t.textContent='☀️ Daily Target'+(d?(': '+d.dist+' m · wind '+d.wind):'')+' — postcards, wind notebook & more ▸';
+  document.body.classList.add('w1-daily-closed');
+  bar.parentNode.insertBefore(t, bar);
+  t.addEventListener('click',function(){
+    var closed=document.body.classList.toggle('w1-daily-closed');
+    t.textContent='☀️ Daily Target'+(d?(': '+d.dist+' m · wind '+d.wind):'')+' — postcards, wind notebook & more '+(closed?'▸':'▾');
+  });
+}
+foldDaily(); setTimeout(foldDaily,1200);
+
+/* ---------- (3) TEACH-BY-DOING: the NEW swipe aim ---------- */
+var teachDiv=document.createElement('div'); teachDiv.id='w1Teach'; teachDiv.hidden=true;
+teachDiv.innerHTML='<span id="w1TeachTxt"></span><button type="button" class="w1-skip" id="w1TeachSkip">Skip</button>';
+document.body.appendChild(teachDiv);
+var wStep=-1, wBase=null, wDoneT=0;
+var WSTEPS=[
+ {txt:'👆 Drag on the view to aim — swipe and your aim follows', test:function(b){ return Math.hypot((window.aimTX||0)-b.x,(window.aimTY||0)-b.y)>0.05; }, snap:function(){ return {x:window.aimTX||0,y:window.aimTY||0}; }},
+ {txt:'🔍 Tap ZOOM (bottom-right) — the scope lens opens', test:function(){ return (window.zoom||2)>2; }, snap:function(){ return {}; }},
+ {txt:'🔴 Tap FIRE — or tap the view — to shoot', test:function(b){ return (window.shots||0)>b.shots; }, snap:function(){ return {shots:window.shots||0}; }},
+ {txt:'', test:function(b){ return (window.score||0)>b.score||(window.combo||0)>0; }, snap:function(){ return {score:window.score||0}; }}
+];
+function wFinish(){ var s=SV(); if(s&&s.settings){ s.settings.w1Taught=true; persistW(); } wStep=-1; teachDiv.hidden=true; }
+$('w1TeachSkip').addEventListener('click',function(){ wFinish(); });
+window.__w1Replay=function(){ var s=SV(); if(s&&s.settings){ s.settings.w1Taught=false; persistW(); } wStep=0; wBase=null;
+  if(window.state!=='play'){ var b=$('btnStart'); if(b) b.click(); } };
+/* replay entry next to How to Play content */
+var howCard=document.querySelector('#howModal .card'), howClose=$('btnHowClose');
+if(howCard&&howClose){ var rb=document.createElement('button'); rb.type='button'; rb.id='w1ReplayBtn'; rb.style.cssText='width:100%;margin-top:8px';
+  rb.textContent='↻ Replay the walkthrough'; howCard.insertBefore(rb, howClose);
+  rb.addEventListener('click',function(){ window.__w1Replay(); howClose.click(); }); }
+setInterval(function(){
+  var s=SV(); if(!s||!s.settings) return;
+  var active = window.state==='play' && !window.paused && !s.settings.w1Taught && !instOff()
+    && !window.teachActive;
+  if(!active){ if(wStep>=0) teachDiv.hidden=true; return; }
+  /* the native one-shot hint toasts teach the same first moves; while the swipe-aim
+     walkthrough runs it takes the screen (the toast state machine still advances
+     underneath on the same real actions, so nothing is lost or repeated after) */
+  var tt=$('teachToast'); if(tt) tt.hidden=true;
+  if(wStep<0){ wStep=0; wBase=null; }
+  if(wStep>=WSTEPS.length){ wFinish(); return; }
+  var st=WSTEPS[wStep];
+  if(!wBase) wBase=st.snap();
+  if(st.test(wBase)){
+    if(wStep===WSTEPS.length-1){ /* final step lands on the first hit */
+      $('w1TeachTxt').textContent='🎯 Hit! Wind pushes shots sideways — aim into it. Good hunting.';
+      teachDiv.hidden=false; vib([30,40,30]); chime([880,1174],120,0.16);
+      if(!wDoneT) wDoneT=Date.now();
+      if(Date.now()-wDoneT>2600) wFinish();
+      return;
+    }
+    wStep++; wBase=null; return;
+  }
+  if(wStep<WSTEPS.length-1){ $('w1TeachTxt').textContent=st.txt; teachDiv.hidden=false; }
+  else teachDiv.hidden=true;
+},150);
+
+/* ---------- (4) GENERATIVE MUSIC KIT (WebAudio, no files; gain <= 0.12) ---------- */
+var mus={gain:null,next:0,ch:0};
+var CHORDS=[[146.83,220.00,293.66],[123.47,185.00,246.94],[98.00,196.00,246.94],[110.00,220.00,277.18]]; /* D · Bm · G · A — field-calm */
+function musOn(){ var s=SV(); return !!(s&&s.settings&&s.settings.music!==false&&!s.settings.muted); }
+function musInit(){
+  try{
+    if(!window.Snd||!Snd.ctx||!Snd.master||mus.gain) return;
+    mus.gain=Snd.ctx.createGain(); mus.gain.gain.value=0; mus.gain.connect(Snd.master);
+    mus.next=Snd.ctx.currentTime+0.1;
+    setInterval(musTick,200);
+  }catch(e){}
+}
+function musNote(fr,t,dur,peak,type){
+  var o=Snd.ctx.createOscillator(); o.type=type||'triangle'; o.frequency.value=fr;
+  var g=Snd.ctx.createGain(); g.gain.setValueAtTime(0.0001,t);
+  g.gain.exponentialRampToValueAtTime(peak,t+Math.min(1.1,dur*0.35));
+  g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  o.connect(g); g.connect(mus.gain); o.start(t); o.stop(t+dur+0.05);
+}
+function musTick(){
+  try{
+    if(!mus.gain||!Snd.ctx) return;
+    var playing = window.state==='play' && !window.paused;
+    var target = (musOn()&&!document.hidden) ? (playing?0.55:1.0) : 0; /* musGain ceiling 0.10 */
+    mus.gain.gain.setTargetAtTime(target*0.10, Snd.ctx.currentTime, 0.4);
+    if(!musOn()) return;
+    while(mus.next < Snd.ctx.currentTime+0.7){
+      var ch=CHORDS[mus.ch%CHORDS.length], t=mus.next;
+      for(var i=0;i<ch.length;i++) musNote(ch[i],t,4.4,0.30,'triangle'); /* soft pad */
+      if(!playing){ /* menu-only gentle arpeggio layer */
+        for(var a=0;a<4;a++) musNote(ch[a%ch.length]*2, t+a*1.0, 0.9, 0.10,'sine');
+      }
+      mus.next+=4; mus.ch++;
+    }
+  }catch(e){}
+}
+document.addEventListener('pointerdown',function(){ try{ if(window.Snd) Snd.init(); musInit(); }catch(e){} },true);
+/* Music toggle in the pause menu, next to the other toggles */
+function wireMusicBtn(){
+  if($('w1MusicBtn')) return;
+  var box=document.querySelector('#pcMenu .pc-card'); if(!box) return;
+  var b=document.createElement('button'); b.type='button'; b.id='w1MusicBtn';
+  var lab=function(){ var s=SV(); b.textContent='🎵 Music: '+((s&&s.settings&&s.settings.music!==false)?'On':'Off'); };
+  lab(); b.addEventListener('click',function(){ var s=SV(); if(s&&s.settings){ s.settings.music=!(s.settings.music!==false); persistW(); } lab(); });
+  box.appendChild(b);
+}
+wireMusicBtn(); var _wm=setInterval(wireMusicBtn,800); setTimeout(function(){clearInterval(_wm);},15000);
+
+/* ---------- HUMAN PLAYTEST SPIKES (native vocabulary: Marks, groupings, streaks) ---------- */
+var P={state:'',shots:0,scoreAtShot:0,consec:0,cold:false,group3:false,streakSeen:0,bestAtStart:0,ms:{},life:-1};
+setInterval(function(){
+  try{
+    var st=window.state||'';
+    if(st==='play'&&P.state!=='play'){ var s0=SV(); P.bestAtStart=s0?(s0.best|0):0; P.cold=false; P.group3=false; P.consec=0; P.streakSeen=0; P.ms={}; P.scoreAtShot=window.score||0; P.shots=window.shots||0; }
+    if(st==='play'){
+      var sh=window.shots||0, sc=window.score||0, cb=window.combo||0;
+      if(sh>P.shots){ /* a shot resolved since last tick */
+        var delta=sc-P.scoreAtShot;
+        if(delta>0){ P.consec++;
+          if(sh===1&&!P.cold){ P.cold=true; pop('❄️ COLD BORE — first shot, on target!','#aef3ff',22); vib([40,40,80]); chime([1046,1318],120,0.16); }
+          if(delta>=150){ pop('🎯 LONG-RANGE HIT +'+delta,'#ffd166',23); vib([50,50,90]); chime([784,1046],110,0.15); }
+        } else P.consec=0;
+        P.scoreAtShot=sc; P.shots=sh;
+      }
+      if(cb===3&&!P.group3){ P.group3=true; pop('◎ TIGHT GROUPING — 3 on target in a row','#7CFC98',20); vib(25); }
+      if(cb>0&&cb%5===0&&cb!==P.streakSeen){ P.streakSeen=cb; vib([30,40,30]); chime([880,1174,1568],110,0.14); } /* native popup+bonus already fire; spike adds sound+haptics */
+      [500,1000,2000,3500,5000].forEach(function(m){ if(sc>=m&&!P.ms[m]){ P.ms[m]=1; pop('⭐ '+m+' points!','#ffd166',22); vib(30); chime([659,880],110,0.13); } });
+    }
+    if(st==='over'&&P.state==='play'){ /* personal-best hook at run end */
+      var scF=window.score||0, bF=P.bestAtStart;
+      setTimeout(function(){
+        try{ var el=$('endText'); if(!el||window.state!=='over') return;
+          var pb=$('w1PBLine');
+          if(!pb){ pb=document.createElement('p'); pb.id='w1PBLine'; pb.style.cssText='color:#ffd782;font-weight:700;margin-top:8px'; el.parentNode.insertBefore(pb, el.nextSibling); }
+          if(bF>0&&scF>bF) pb.textContent='🏆 New personal best — by '+(scF-bF)+'!';
+          else if(bF>0&&scF>0&&scF<bF) pb.textContent='🏆 '+(bF-scF)+' pts from your best ('+bF+').';
+          else pb.textContent='';
+        }catch(e){}
+      },1500);
+    }
+    var s1=SV();
+    if(s1&&s1.meta){ var lf=s1.meta.lifetime|0;
+      if(P.life>=0&&Math.floor(lf/500)>Math.floor(P.life/500)&&P.life>0){ pop('🎖 '+(Math.floor(lf/500)*500)+' career Marks banked!','#ffd166',22); vib([40,60,40]); chime([523,659,784],120,0.15); }
+      P.life=lf;
+    }
+    P.state=st;
+  }catch(e){}
+},150);
+
+/* ---------- (6) UNLOCK MOMENT (once per session, dismissible, queued off mid-action) ---------- */
+var unlockShown=false, unlockPanel=null;
+function showUnlock(){
+  if(unlockShown||window.SG_FULL_GAME) return; unlockShown=true;
+  if(!unlockPanel){
+    unlockPanel=document.createElement('div'); unlockPanel.id='w1Unlock'; unlockPanel.hidden=true;
+    unlockPanel.innerHTML='<div class="w1-card"><button type="button" class="w1-x" id="w1UnlockX" aria-label="Close">✕</button>'
+      +'<h3>⭐ The Full Game adds:</h3><ul>'
+      +'<li>📖 <b>Story Mode — The Long Way Home</b>: the full 6-chapter WWII campaign</li>'
+      +'<li>🌧 <b>The Front</b> — the live line: enemy soldiers among the plates, shooting back</li>'
+      +'<li>🌙 <b>Night Patrol</b> — flare-lit scope, glowing targets, ×1.25 score</li>'
+      +'<li>🛩 <b>Aerial Recon</b> — top-down strike mode (opens at Expert grade or with the M1 Garand)</li>'
+      +'</ul><p style="color:#b9b4a4;font-size:.9rem">The Field Range, Marks, the Bank and the Armory stay free and unlimited either way.</p>'
+      +'<button type="button" id="w1UnlockBuy">⭐ Full Game — $6.99</button></div>';
+    document.body.appendChild(unlockPanel);
+    unlockPanel.addEventListener('click',function(e){ if(e.target===unlockPanel) unlockPanel.hidden=true; });
+    unlockPanel.querySelector('#w1UnlockX').addEventListener('click',function(){ unlockPanel.hidden=true; });
+    unlockPanel.querySelector('#w1UnlockBuy').addEventListener('click',function(){ unlockPanel.hidden=true; var d=$('btnFull'); if(d) d.click(); });
+  }
+  unlockPanel.hidden=false;
+}
+document.querySelectorAll('#modeSel [data-mode]').forEach(function(b){
+  b.addEventListener('click',function(){
+    var m=b.getAttribute('data-mode');
+    if((m==='warzone'||m==='night'||m==='satellite')&&!window.SG_FULL_GAME) setTimeout(showUnlock,300);
+  });
+});
+var bsBtn=$('btnStory'); if(bsBtn) bsBtn.addEventListener('click',function(){ if(!window.SG_FULL_GAME) setTimeout(showUnlock,350); });
+
+window.__w1={ showUnlock:showUnlock, musicOn:musOn, musState:function(){ return {init:!!mus.gain, on:musOn()}; }, taught:function(){ var s=SV(); return !!(s&&s.settings&&s.settings.w1Taught); } };
+}catch(e){ try{ console.warn('w1',e); }catch(_){} } })();
 </script>
 
 </body>
