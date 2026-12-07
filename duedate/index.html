@@ -678,6 +678,7 @@ footer{padding-bottom:88px}
 <div class="art-strip" aria-hidden="true"><span class="ai" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M7.5 14.5l2.5 2.5 4.5-4.5" stroke-width="1.6"/></svg></span><span class="ai" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 3h-15z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/></svg></span><span class="ai" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg></span><span class="ai" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></span><span class="ai" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 21V4"/><path d="M5.5 4.8c4-2.3 6.5 2 12.5.2v9c-6 1.8-8.5-2.5-12.5-.2"/></svg></span></div>
 <footer>
   <div class="wrap">&copy; 2026 DateKeeper</div>
+  <div class="madeby" style="margin-top:6px;font-size:12.5px;opacity:.78;">Made by Flutter Bean LLC — one little family of apps: PawDay · CardCameo · DreamPost · DateKeeper</div>
 </footer>
 
 <script>
@@ -714,6 +715,38 @@ function parseSpoken(raw){
     }
   }
   if(!item) item = "That date";
+  // relative dates: "in 3 weeks", "next Friday", "this Friday", "tomorrow" (skipped when an explicit date is also present)
+  var namesAll = Object.keys(MONTHS).sort(function(a,b){return b.length-a.length;}).join("|");
+  var hasExplicit = /(\d{1,2}\/\d{1,2}\/\d{2,4})/.test(text) || new RegExp("\\b(" + namesAll + ")\\b", "i").test(text);
+  if(!hasExplicit){
+    var relDate = null, rm;
+    rm = text.match(/\bin\s+(\d{1,3})\s+(day|days|week|weeks|month|months)\b/);
+    if(rm){
+      var nAmt = parseInt(rm[1],10);
+      relDate = new Date(); relDate.setHours(0,0,0,0);
+      if(rm[2].charAt(0)==='d') relDate.setDate(relDate.getDate()+nAmt);
+      else if(rm[2].charAt(0)==='w') relDate.setDate(relDate.getDate()+nAmt*7);
+      else relDate.setMonth(relDate.getMonth()+nAmt);
+    }
+    if(!relDate){
+      var DAYNAMES = {sunday:0,monday:1,tuesday:2,wednesday:3,thursday:4,friday:5,saturday:6};
+      var dm = text.match(/\b(next|this)\s+(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/);
+      if(dm){
+        relDate = new Date(); relDate.setHours(0,0,0,0);
+        var dDiff = (DAYNAMES[dm[2]] - relDate.getDay() + 7) % 7;
+        if(dm[1]==='next') dDiff += 7;
+        relDate.setDate(relDate.getDate()+dDiff);
+      }
+    }
+    if(!relDate && /\btomorrow\b/.test(text)){ relDate = new Date(); relDate.setHours(0,0,0,0); relDate.setDate(relDate.getDate()+1); }
+    if(!relDate && /\btoday\b/.test(text)){ relDate = new Date(); relDate.setHours(0,0,0,0); }
+    if(relDate){
+      var rHeads = new Date(relDate.getTime()); rHeads.setDate(rHeads.getDate() - 90);
+      return { item:item, verb:verb, date:relDate, hasYear:false,
+        dateStr: MONTH_NAMES[relDate.getMonth()]+" "+relDate.getDate(),
+        headsStr: MONTH_NAMES[rHeads.getMonth()]+" "+rHeads.getDate() };
+    }
+  }
   // date extraction
   var month=null, day=null, year=null, m;
   m = text.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
