@@ -59,9 +59,6 @@ body.pc-playing #btnBeginStory{display:none!important} /* playtest fix 2026-12-0
 #pcMenu .pc-grid button,#pcMenu #pcResume{width:100%}
 #pcMenu #pcResume{background:#ffd166;color:#231a04;font-size:1.15rem;min-height:56px}
 #pcPackNote{color:#ffd166;font-weight:700;min-height:1.2em}
-#pcStick{position:fixed;left:14px;bottom:calc(92px + env(safe-area-inset-bottom));width:124px;height:124px;border-radius:50%;background:rgba(23,37,26,.35);border:2px solid rgba(238,243,228,.4);z-index:6000;display:none;touch-action:none;box-sizing:border-box}
-body.pc-playing:not(.pc-paused) #pcStick{display:block}
-#pcStickKnob{position:absolute;left:50%;top:50%;width:56px;height:56px;border-radius:50%;background:rgba(255,209,102,.85);transform:translate(-50%,-50%);pointer-events:none}
 #pcZoom{position:fixed;right:14px;bottom:calc(104px + env(safe-area-inset-bottom));width:64px;height:64px;border-radius:50%;background:#2c4630;color:#eef3e4;border:2px solid rgba(238,243,228,.4);font-weight:800;font-size:12px;z-index:6000;display:none;touch-action:none;cursor:pointer}
 body.pc-playing:not(.pc-paused) #pcZoom{display:block}
 /* PRACTICE-FIRST FLOW + STORY MOVIE (2026-11-30) */
@@ -159,6 +156,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
   <div class="card">
     <div style="font-size:2.6rem">🎯</div><h1>Sniper's Ridge</h1>
     <p>Scope the patrols. Mind the wind. Duck their fire. Get home.</p>
+    <p id="progLine" style="font-size:.92rem;opacity:.95;margin-top:2px;min-height:1.2em"></p>
     <button class="primary" id="btnStart" type="button">▶ START</button>
     <button id="btnFull" type="button" style="width:100%;margin-top:10px">⭐ Full Game — $6.99</button>
     <p style="font-size:.85rem;opacity:.9;margin-top:8px">🆓 Free to play — Field Range rounds are free.</p>
@@ -867,6 +865,17 @@ function drawMotes(t){ if(motes.length<36 && Math.random()<0.3) motes.push({x:Ma
   ctx.save(); for(var i=motes.length-1;i>=0;i--){ var m=motes[i]; m.x+=Math.sin(t*0.4+m.ph)*0.3+m.sp; m.y-=0.12; if(m.x>W+6||m.y<H*0.2){ motes.splice(i,1); continue; } ctx.globalAlpha=0.10+0.08*Math.sin(t*2+m.ph); ctx.fillStyle=curMode()==='warzone'?'#ffe9b8':'#fffbe8'; ctx.beginPath(); ctx.arc(m.x,m.y,1.6*devicePixelRatio,0,7); ctx.fill(); } ctx.restore(); ctx.globalAlpha=1; }
 function addParticle(p){ if(particles.length>=350) particles.shift(); particles.push(p); }
 
+/* ROUND CHARACTER (anti-stale pass 2026-12-06): each round of a match leans
+   a different way — target mix and movement patterns shift — and startRound
+   announces the actual lean in a one-line conditions popup. 'calm' is exactly
+   the pre-pass behaviour. No balance numbers change: same speeds, same
+   lifetimes, same values — only the mix and the movement shape vary. */
+var ROUND_FLAVORS={
+  calm:{ line:'Patrols on their rounds — steady paces out there', mover:0, pats:['pace','pace','halt'] },
+  restless:{ line:'Restless patrols — movers stop and start today', mover:0.10, pats:['pace','halt','halt','weave'] },
+  skittish:{ line:'Skittish targets — they weave, dart and drop to cover', mover:0.16, pats:['halt','weave','dart','weave'] }
+};
+var roundFlavor='calm';
 function newTarget(){
   var r=round||1;
   var roll=Math.random();
@@ -880,6 +889,12 @@ function newTarget(){
     vx: type==='vehicle' ? (Math.random()<0.5?-1:1)*(0.09+Math.random()*0.05) : type==='moving' ? (Math.random()<0.5?-1:1)*(0.02+Math.random()*0.03)*(1+(r-1)*0.4)*roundRamp : 0,
     life: type==='gold'?2.2: type==='vehicle'?9: 6+Math.random()*3, maxLife:6, cardT:0, value: type==='vehicle'?220:0};
   if(type==='soldier'){ var rk=['rifleman','rifleman','corporal','sergeant'][Math.floor(Math.random()*4)]; var cu2=cuesFor(rk); t.rank=rk; t.color='#4c5548'; t.pants='#3a4038'; t.skin='#d9a066'; t.headgear=cu2.headgear; t.board=cu2.board; t.pips=cu2.pips; t.collar=cu2.collar; t.chevron=cu2.chevron; t.binocs=cu2.binocs; t.mapcase=cu2.mapcase; t.sniper=(round>=3 && Math.random()<0.2); t.shoot=null; t.r=Math.max(16, 40-dist/14); t.life=7+Math.random()*3; t.shoot=mkShooter(t); }
+  /* MOVEMENT PATTERNS (anti-stale): the round's character picks how movers
+     travel; warzone soldiers sometimes work cover. */
+  var fl=ROUND_FLAVORS[roundFlavor]||ROUND_FLAVORS.calm;
+  if(t.type==='bull' && Math.random()<(fl.mover||0)){ t.type='moving'; t.vx=(Math.random()<0.5?-1:1)*(0.02+Math.random()*0.03)*(1+(r-1)*0.4)*roundRamp; }
+  if(t.type==='moving'){ var pool=fl.pats; t.pat=pool[Math.floor(Math.random()*pool.length)]; t.patT=Math.random()*1.2; if(t.pat==='weave') t.y0=t.y; }
+  if(t.type==='soldier' && Math.random()<0.45){ t.pat='duck'; t.patT=1+Math.random()*2.5; }
   t.maxLife=t.life; targets.push(t);
 }
 function spawnTeachTarget(stage){
@@ -900,6 +915,8 @@ function swayAt(t){ var a=swayAmp(); var sx=Math.sin(t*1.3)*a + Math.sin(t*0.7+2
 function startMatch(){ save=loadSave(); exitPractice(); storyActive=false; storyChapter=-1; hideStoryUI(); Snd.init(); if(premiumMode(curMode()) && !SG_FULL){ save.settings.mode='standard'; persist(); refreshModeUI(); popup('🔒 That ground is in the Full Game — Field Range round started', W/2, H*0.3, '#ffd166', 20); } if(curMode()==='satellite' && !satelliteUnlocked(save)){ save.settings.mode='standard'; persist(); refreshModeUI(); popup('Aerial Recon locked — needs Expert grade or the M1 Garand', W/2, H*0.3, '#ff5d5d', 20); } score=0; round=1; combo=0; shots=0; wounds=0; firstShotWide=false; breatherUsed=false; exposureT=0; ducked=false; duckAmt=0; teach = (!save.taught && save.best===0 && (save.meta.lifetime|0)===0 && curMode()==='standard'); teachActive=false; teachStage=0; teachHits=0; slowT=0; kickT=0; hitStopT=0; falling=[]; startRound(); document.getElementById('startModal').hidden=true; document.getElementById('modesModal').hidden=true; document.getElementById('endModal').hidden=true; state='play'; paused=false; }
 function startRound(){ timeLeft=60; ammo=magOf(); boltT=0; reloadT=0; breath=100; exhausted=false; targets=[]; impacts=[]; spawnT=0; gustT=5+Math.random()*5; gustActive=0; satPending=[]; roundStartScore=score; shooterShowT=performance.now()/1000; var baseWind = curMode()==='warzone' ? 8 : 6; wind=Math.round((Math.random()*baseWind-baseWind/2))*(1+round*0.5); wind=Math.max(-9,Math.min(9,wind)); if(wind===0) wind=2; windTimer=8;
   teachActive = (teach && round===1); if(teachActive){ teachStage=0; teachHits=0; wind=0; }
+  roundFlavor = teachActive ? 'calm' : (round===2 ? 'restless' : round>=3 ? 'skittish' : (Math.random()<0.5?'calm':'restless'));
+  if(!teachActive && round>1) popup('— '+(ROUND_FLAVORS[roundFlavor].line)+' —', W/2, H*0.38, '#cfe3c0', 19);
   if(curMode()==='satellite'){ satStrikes=8; ammo=satStrikes; satBuildings=[]; var nb=6+round; for(var bi=0;bi<nb;bi++) satBuildings.push({x:0.08+Math.random()*0.8,y:0.12+Math.random()*0.7,w:0.09+Math.random()*0.1,h:0.08+Math.random()*0.1}); satZones=[]; for(var zi=0;zi<2;zi++) satZones.push({x:0.15+Math.random()*0.7,y:0.2+Math.random()*0.6,r:0.055,label:'NO-STRIKE'}); for(var si=0;si<4+round;si++) newSatTarget(); }
   else if(teachActive){ spawnTeachTarget(0); }
   else for(var i=0;i<3+round;i++) newTarget(); }
@@ -910,7 +927,9 @@ function endRound(){ vibe([40,60,40]); /* round complete */ if(round>=3){ endMat
 function endMatch(){
   state='over';
   var marks=Math.floor(score/10); if(owned('goldenEye')) marks=Math.floor(marks*1.25);
+  var lvBeforeMatch=levelFor(save.meta.lifetime);
   save.meta.bank+=marks; save.meta.lifetime+=marks; if(score>save.best) save.best=score; save.taught=true; persist();
+  if(levelFor(save.meta.lifetime)>lvBeforeMatch) window._levelUpTo=levelFor(save.meta.lifetime);
   document.getElementById('endModal').hidden=false; syncHud();
   /* round-end payoff: the score tallies up, THEN the grade lands with its fanfare */
   var endEl=document.getElementById('endText');
@@ -920,7 +939,7 @@ function endMatch(){
   window._tallyInt=setInterval(function(){
     tallyTick++; var k=Math.min(1,tallyTick/30); var e=1-Math.pow(1-k,3); /* ~0.9s count-up at 30ms ticks */
     endEl.textContent='Score '+Math.round(finalScore*e)+' · +'+Math.round(finalMarks*e)+' Marks banked (bank never resets). Best: '+finalBest+' · Convert Marks to Gold in the 🏦 Bank (Store).';
-    if(k>=1){ clearInterval(window._tallyInt); window._tallyInt=null; endEl.textContent='Score '+finalScore+' · Grade: '+finalGrade+' · Career grade: '+finalCareer+' · +'+finalMarks+' Marks banked (bank never resets). Best: '+finalBest+' · Convert Marks to Gold in the 🏦 Bank (Store).'; Snd.gradeSnd(); }
+    if(k>=1){ clearInterval(window._tallyInt); window._tallyInt=null; endEl.textContent='Score '+finalScore+' · Grade: '+finalGrade+' · Career grade: '+finalCareer+' · +'+finalMarks+' Marks banked (bank never resets). Best: '+finalBest+' · Convert Marks to Gold in the 🏦 Bank (Store).'+(window._levelUpTo?' ⭐ LEVEL UP — you are now Level '+window._levelUpTo+'!':''); if(window._levelUpTo){ vibe([60,60,60,60,120]); window._levelUpTo=0; } Snd.gradeSnd(); }
   },30);
 }
 function popup(txt,x,y,c,sz){ popups.push({txt:txt,x:x,y:y,c:c||'#fff',sz:sz||22,life:1.2}); if(popups.length>12) popups.shift(); }
@@ -1576,6 +1595,11 @@ function syncHud(){
   if(curMode()==='satellite' && !storyActive) document.getElementById('hAmmo').textContent=satStrikes+' strikes';
   var skb=document.getElementById('btnSkipTeach'); if(skb) skb.hidden=!teachActive; /* the lesson's one-tap exit, offered only while it runs */
   document.getElementById('hLevel').textContent=levelFor(save.meta.lifetime);
+  var plEl=document.getElementById('progLine'); /* PROGRESSION SURFACING (2026-12-06): Level + progress + rifle Mastery on the start screen, one compact line — detail stays in the Service Record */
+  if(plEl){ var lvN=levelFor(save.meta.lifetime), lvCur=100*(lvN-1)*(lvN-1), lvNxt=100*lvN*lvN, lvPct=Math.max(0,Math.min(100,Math.round(100*(save.meta.lifetime-lvCur)/Math.max(1,lvNxt-lvCur))));
+    var rfN=curRifle(), mlN=0; try{ if(typeof curMasteryLevel==='function') mlN=curMasteryLevel(); }catch(e){}
+    var plTxt='⭐ Level '+lvN+' · '+lvPct+'% to Level '+(lvN+1)+' · 🔫 '+rfN.name+' — Mastery '+(['—','I','II','III','IV','V'][mlN]||'—');
+    if(plEl.textContent!==plTxt) plEl.textContent=plTxt; }
   document.getElementById('hBest').textContent=save.best;
   var hwEl=document.getElementById('hWounds'); if(hwEl) hwEl.textContent=(storyActive||curMode()==='warzone')?('❤️'.repeat(Math.max(0,3-wounds))+'🖤'.repeat(Math.min(3,wounds))):'';
   document.getElementById('breathBar').style.width=Math.max(0,breath)+'%';
@@ -1613,7 +1637,7 @@ function loop(now){
     else if(teachKey==='zoom' && zoom>2) teachPromptDone('zoom');
     if(!teachKey && curMode()!=='satellite'){
       if(ammo<=0 && !save.teachMap.reload) teachPrompt('reload','Tap RELOAD');
-      else if(!save.teachMap.aim && targets.length) teachPrompt('aim','Drag AIM stick to aim');
+      else if(!save.teachMap.aim && targets.length) teachPrompt('aim','Drag on the scope to aim');
       else if(!save.teachMap.fire) teachPrompt('fire','Tap FIRE');
       else if(!save.teachMap.steady) teachPrompt('steady','Stay still — your aim steadies itself');
       else if(!save.teachMap.zoom) teachPrompt('zoom','Tap 🔍 ZOOM — the scope lens opens over the scene');
@@ -1622,6 +1646,10 @@ function loop(now){
     boltT=Math.max(0,boltT-dt); reloadT=Math.max(0,reloadT-dt); if(reloadT>0&&reloadT-dt<=0) {}
     if(reloadT===0&&window._wasReloading){ ammo=magOf(); window._wasReloading=false; }
     if(reloadT>0) window._wasReloading=true;
+    /* SWIPE AIM smoothing: ease the aim point onto the input target — fast
+       enough to track a drag (rate 26/s), steady enough that slow drags make
+       sub-target fine adjustments instead of jitter. */
+    var aimK=1-Math.exp(-rawDt*26); aimX+=(aimTX-aimX)*aimK; aimY+=(aimTY-aimY)*aimK; if(Math.abs(aimTX-aimX)<0.0004) aimX=aimTX; if(Math.abs(aimTY-aimY)<0.0004) aimY=aimTY;
     var maxB=owned('bigLungs')?150:100;
     /* STEADINESS (breath folded in): stillness settles the aim; movement, firing
        and incoming fire break it. Ducked behind cover you recover fastest. */
@@ -1648,7 +1676,21 @@ function loop(now){
     if(!storyActive && !practiceActive){ spawnT-=dt; if(spawnT<=0){ spawnT=Math.max(0.7,(1.8-round*0.3)/roundRamp); if(teachActive){ if(targets.length===0) spawnTeachTarget(teachStage); } else if(targets.length<5+round) newTarget(); } }
     if(practiceActive){ var nowS2=now/1000; for(var ri=practiceRespawn.length-1;ri>=0;ri--){ if(nowS2>=practiceRespawn[ri].at){ var rp=practiceRespawn.splice(ri,1)[0]; if(rp.kind==='plate') targets.push({type:'bull', dist:rp.def.dist, x:rp.def.x, y:rp.def.y, r:rp.def.r, vx:0, life:99999, maxLife:99999, cardT:0, value:0}); else { var nd={type:'dummy', dist:rp.def.dist, x:rp.def.x, y:rp.def.y, r:rp.def.r, vx:0, life:99999, maxLife:99999, cardT:0, value:0, color:rp.def.color, hat:rp.def.hat, headgear:rp.def.headgear, board:rp.def.board, pips:rp.def.pips, collar:rp.def.collar, chevron:rp.def.chevron, binocs:rp.def.binocs, mapcase:rp.def.mapcase, rank:rp.def.rank, pshoot:!!rp.def.pshoot, skin:rp.def.skin, pants:rp.def.pants||'#3a4038', kneeled:false}; if(nd.pshoot) nd.shoot=mkShooter(nd); targets.push(nd); } } } }
     zoneFx.forEach(function(f){ f.life-=rawDt; }); zoneFx=zoneFx.filter(function(f){ return f.life>0; });
-    targets.forEach(function(tg){ tg.life-=dt; tg.x+=tg.vx*dt; if(tg.x<0.06||tg.x>0.94) tg.vx*=-1; if(tg.wob>0) tg.wob=Math.max(0,tg.wob-dt*1.4); if(tg.duck>0) tg.duck=Math.max(0,tg.duck-dt); });
+    targets.forEach(function(tg){ tg.life-=dt;
+      /* MOVEMENT PATTERNS (anti-stale pass 2026-12-06): targets carrying a pat
+         no longer metronome at one constant speed — they halt, weave, dart, or
+         (soldiers) drop to cover. The duck uses the game's own tg.duck, which
+         fire()'s hit math already matches (phS duck scale). Targets without a
+         pat — plates, story men, practice — keep the original straight bounce. */
+      var vm=1;
+      if(tg.pat && tg.vx!==0){
+        if(tg.pat==='halt'){ tg.patT=(tg.patT||0)-dt; if(tg.patT<=0){ tg.patHold=!tg.patHold; tg.patT=tg.patHold?(0.7+Math.random()*0.9):(1.2+Math.random()*1.6); } vm=tg.patHold?0:1; }
+        else if(tg.pat==='weave'){ tg.patPh=(tg.patPh||0)+dt*2.1; vm=0.72+0.28*Math.sin(tg.patPh); if(tg.y0!=null) tg.y=Math.max(0.3,Math.min(0.78, tg.y0+Math.sin(tg.patPh*0.5)*0.02)); }
+        else if(tg.pat==='dart'){ tg.patT=(tg.patT||0)-dt; if(tg.patT<=0){ tg.patBurst=!tg.patBurst; tg.patT=tg.patBurst?(0.45+Math.random()*0.4):(1.4+Math.random()*1.8); } vm=tg.patBurst?2.6:0.55; }
+      }
+      tg.x+=tg.vx*vm*dt; if(tg.x<0.06||tg.x>0.94) tg.vx*=-1;
+      if(tg.pat==='duck' && tg.type==='soldier'){ tg.patT=(tg.patT==null?1+Math.random()*2:tg.patT)-dt; if(tg.patT<=0){ if(tg.duck>0){ tg.patT=1.8+Math.random()*2.4; } else { tg.duck=1.0+Math.random()*0.6; tg.patT=0.25; } } }
+      if(tg.wob>0) tg.wob=Math.max(0,tg.wob-dt*1.4); if(tg.duck>0) tg.duck=Math.max(0,tg.duck-dt); });
     falling.forEach(function(f){ f.rot+=f.vr*dt; f.vy+=1.6*dt; f.y+=f.vy*dt; f.life-=dt; }); falling=falling.filter(function(f){ return f.life>0; });
     }
     targets=targets.filter(function(tg){ return tg.life>0; });
@@ -1660,17 +1702,38 @@ function loop(now){
   }
   draw(now);
 }
-/* input */
-function setAim(e){ var r=cv.getBoundingClientRect(); var x=(e.touches?e.touches[0].clientX:e.clientX)-r.left, y=(e.touches?e.touches[0].clientY:e.clientY)-r.top; aimX=x/r.width; aimY=y/r.height; }
-cv.addEventListener('mousemove',setAim);
-var dragAnchor=null; /* rescue: touch aim drags are RELATIVE - the view must never jump to wherever the finger happens to land */
-cv.addEventListener('touchmove',function(e){ e.preventDefault(); var t0=e.touches&&e.touches[0]; if(dragAnchor&&t0){ var r=cv.getBoundingClientRect(); var sensF=(typeof lensAmt!=='undefined'&&lensAmt>=0.5)?((save.settings.scopeSens||45)/100):1; /* S11.3: scoped drags run at the scope-sensitivity setting (default 45%), unscoped stay 1:1 */ aimX=Math.max(0,Math.min(1,dragAnchor.ax+(t0.clientX-dragAnchor.x)*sensF/Math.max(1,r.width))); aimY=Math.max(0,Math.min(1,dragAnchor.ay+(t0.clientY-dragAnchor.y)*sensF/Math.max(1,r.height))); } else setAim(e); },{passive:false});
+/* input — SWIPE AIM (Christopher 2026-12-06): the aim stick is GONE. Aim by
+   dragging anywhere on the scope view. Drags are RELATIVE (the view never
+   jumps to where the finger lands), scoped drags run at the scope-sensitivity
+   setting, and releasing the finger HOLDS the aim point — no snap-back.
+   aimTX/aimTY are the input targets; the loop eases aimX/aimY onto them
+   (light smoothing), so slow drags make sub-target fine adjustments. Touch
+   drags NEVER fire — FIRE is the dedicated button, and a drag that ends over
+   FIRE cannot fire it (the canvas touchmove is preventDefaulted, so no click
+   is synthesized). Mouse works the same: drag aims, a plain click shoots. */
+var aimTX=0.5, aimTY=0.5;
+function aimSnap(){ aimX=aimTX; aimY=aimTY; }
+function setAim(e){ var r=cv.getBoundingClientRect(); var x=(e.touches?e.touches[0].clientX:e.clientX)-r.left, y=(e.touches?e.touches[0].clientY:e.clientY)-r.top; aimTX=Math.max(0,Math.min(1,x/r.width)); aimTY=Math.max(0,Math.min(1,y/r.height)); }
+var lastTouchT=0; /* compatibility-mouse guard: some browsers fire a synthetic mousemove at the touch START point after a tap-like touch ends, which would snap the aim back to where the finger first landed. Real mouse aim never follows a touch within 800ms, so those strays are ignored. */
+cv.addEventListener('touchstart',function(){ lastTouchT=performance.now(); },{passive:true});
+cv.addEventListener('touchend',function(){ lastTouchT=performance.now(); });
+cv.addEventListener('mousemove',function(e){ if(mouseDrag) return; if(performance.now()-lastTouchT<800) return; setAim(e); });
+var dragAnchor=null; /* touch aim drags are RELATIVE - the view must never jump to wherever the finger happens to land */
+function dragSens(){ return (typeof lensAmt!=='undefined'&&lensAmt>=0.5)?((save.settings.scopeSens||45)/100):1; } /* S11.3: scoped drags run at the scope-sensitivity setting (default 45%), unscoped stay 1:1 */
+function dragTo(cx,cy){ if(!dragAnchor) return; var r=cv.getBoundingClientRect(); var sensF=dragSens(); aimTX=Math.max(0,Math.min(1,dragAnchor.ax+(cx-dragAnchor.x)*sensF/Math.max(1,r.width))); aimTY=Math.max(0,Math.min(1,dragAnchor.ay+(cy-dragAnchor.y)*sensF/Math.max(1,r.height))); }
+cv.addEventListener('touchmove',function(e){ e.preventDefault(); var t0=e.touches&&e.touches[0]; if(dragAnchor&&t0){ dragTo(t0.clientX,t0.clientY); } else setAim(e); },{passive:false});
 cv.addEventListener('touchend',function(){ dragAnchor=null; });
 cv.addEventListener('touchcancel',function(){ dragAnchor=null; });
-cv.addEventListener('pointerup',function(){ dragAnchor=null; });
+var mouseDrag=null;
+cv.addEventListener('pointermove',function(e){ if(mouseDrag && e.pointerId===mouseDrag.id){ dragTo(e.clientX,e.clientY); mouseDrag.moved=Math.max(mouseDrag.moved, Math.hypot(e.clientX-mouseDrag.x, e.clientY-mouseDrag.y)); } });
+function endMouseDrag(e){ if(!mouseDrag || (e.pointerId!=null && e.pointerId!==mouseDrag.id)) return; var md=mouseDrag; mouseDrag=null; dragAnchor=null; if(md.moved<6 && (performance.now()-md.t)<500 && curMode()!=='satellite'){ aimSnap(); fire(performance.now()); } /* a plain click still shoots; a drag never does */ }
+cv.addEventListener('pointerup',function(e){ dragAnchor=null; endMouseDrag(e); });
+cv.addEventListener('pointercancel',function(){ dragAnchor=null; mouseDrag=null; });
 cv.addEventListener('pointerdown',function(e){
-  if(e.pointerType==='touch' && curMode()!=='satellite'){ dragAnchor={x:e.clientX,y:e.clientY,ax:aimX,ay:aimY}; return; } /* anchor only: no aim jump, no fire */
-  setAim(e); if(curMode()==='satellite'){ fire(performance.now()); return; } if(e.pointerType==='mouse') fire(performance.now()); /* touch: the aim drag NEVER fires - FIRE is the dedicated button only (spec S11.3); satellite keeps tap-to-designate, its core verb, with the 0.5s delay */ });
+  if(e.pointerType==='mouse' && performance.now()-lastTouchT<800) return; /* stray compatibility event trailing a touch — not a real click */
+  if(e.pointerType==='touch' && curMode()!=='satellite'){ dragAnchor={x:e.clientX,y:e.clientY,ax:aimTX,ay:aimTY}; return; } /* anchor only: no aim jump, no fire */
+  if(e.pointerType==='mouse' && curMode()!=='satellite'){ dragAnchor={x:e.clientX,y:e.clientY,ax:aimTX,ay:aimTY}; mouseDrag={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now(),moved:0}; return; } /* drag to aim; click (no drag) fires on release */
+  setAim(e); aimSnap(); if(curMode()==='satellite'){ fire(performance.now()); return; } /* satellite keeps tap-to-designate, its core verb */ });
 addEventListener('wheel',function(){ if(state==='play') toggleZoom(); },{passive:true});
 addEventListener('keydown',function(e){
   if(e.code==='Space'){ e.preventDefault(); fire(performance.now()); }
@@ -2012,7 +2075,7 @@ function mkShooter(tg){ return {kind:shooterKindFor(tg), state:'idle', t:1.2+Mat
 function anyShooterAiming(){ for(var i=0;i<targets.length;i++){ var tg=targets[i]; if(tg.shoot&&tg.shoot.state==='aim') return true; } return false; }
 function playerWounded(){
   wounds++; woundFlashT=1; shakenT=1.2; breath=Math.min(breath,15); exposureT=0;
-  aimX=Math.max(0.02,Math.min(0.98, aimX+(Math.random()<0.5?-1:1)*0.05)); aimY=Math.max(0.02,Math.min(0.98, aimY-0.03)); /* the hit knocks your aim off the mark */
+  aimX=Math.max(0.02,Math.min(0.98, aimX+(Math.random()<0.5?-1:1)*0.05)); aimY=Math.max(0.02,Math.min(0.98, aimY-0.03)); aimTX=aimX; aimTY=aimY; /* the hit knocks your aim off the mark */
   Snd.playerHit();
   if(wounds>=3){ if(storyActive){ storyFail('wounds'); } else { popup('🚑 Three hits — medevac! The round ends.', W/2, H*0.3, '#ff5d5d', 24); wounds=0; endRound(); } return; }
   popup('💥 HIT! '+(3-wounds)+' hit'+(3-wounds===1?'':'s')+' left — DUCK between his shots!', W/2, H*0.3, '#ff5d5d', 23);
@@ -2112,13 +2175,15 @@ function storyComplete(){
   save.story.done[storyChapter]=true;
   var marks=ch.marks+storyBonusMarks; if(owned('goldenEye')) marks=Math.floor(marks*1.25);
   var gold=(first&&ch.gold)?ch.gold:0;
+  var lvBeforeStory=levelFor(save.meta.lifetime);
   save.meta.bank+=marks; save.meta.lifetime+=marks; if(gold) save.meta.gold=(save.meta.gold|0)+gold;
   persist();
+  var lvUpStory=(levelFor(save.meta.lifetime)>lvBeforeStory)?levelFor(save.meta.lifetime):0;
   logbookRecordChapter(storyChapter, {zones:storyLog.zones, bestDist:storyLog.bestDist, shots:shots, hits:storyLog.hits, firstShotHit:storyLog.firstShotHit}); /* LOGBOOK: success only — storyFail() writes no entry */
   state='over'; storyActive=false; hideStoryUI();
   document.getElementById('storyEndTitle').textContent='✅ '+ch.title+' — Cleared';
   document.getElementById('storyEndText').textContent=ch.outro;
-  document.getElementById('storyEndReward').textContent='Reward banked: +'+marks+' Marks'+(storyBonusMarks?' (includes +'+storyBonusMarks+' in rank + headshot bonuses)':'')+(gold?' + '+gold+' Gold finale bonus.':(ch.gold?' (Gold bonus pays on first clear only).':''));
+  document.getElementById('storyEndReward').textContent='Reward banked: +'+marks+' Marks'+(storyBonusMarks?' (includes +'+storyBonusMarks+' in rank + headshot bonuses)':'')+(gold?' + '+gold+' Gold finale bonus.':(ch.gold?' (Gold bonus pays on first clear only).':'')+(lvUpStory?' · ⭐ LEVEL UP — you are now Level '+lvUpStory+'!':''));
   document.getElementById('btnStoryNext').hidden=!(storyChapter<STORY_CHAPTERS.length-1);
   document.getElementById('btnStoryRetry').textContent='↻ Replay Chapter';
   document.getElementById('storyEndModal').hidden=false;
@@ -2168,7 +2233,6 @@ document.getElementById('btnMovieBegin').addEventListener('click',function(){
 });
 
 </script>
-<div id="pcStick" aria-label="Aim stick"><div id="pcStickKnob"></div></div>
 <button type="button" id="pcZoom" aria-label="Cycle zoom">🔍 ZOOM</button>
 <div id="pcMenu" role="dialog" aria-label="Pause menu">
   <div class="pc-card">
@@ -2228,43 +2292,7 @@ document.getElementById('btnMovieBegin').addEventListener('click',function(){
     if(typeof window.toggleZoom==='function') window.toggleZoom();
     else document.dispatchEvent(new KeyboardEvent('keydown',{key:'z',bubbles:true}));
   });
-  /* --- AIM stick: drags the game's aim point via synthesized canvas mousemove --- */
-  var stick=$('pcStick'), knob=$('pcStickKnob');
-  var sPid=null, sDx=0, sDy=0, baseX=0.5, baseY=0.5, rafId=null;
-  function aimNow(){ return { x:(typeof window.aimX==='number'?window.aimX:0.5), y:(typeof window.aimY==='number'?window.aimY:0.5) }; }
-  function dispatchAim(){
-    var r=cv.getBoundingClientRect();
-    if(!r || !r.width) r={left:0,top:0,width:window.innerWidth||800,height:window.innerHeight||600};
-    var nx=Math.max(0,Math.min(1, baseX + sDx*0.55)); /* rescue: 0.55 throw - one full stick push crosses the whole field from centre */
-    var ny=Math.max(0,Math.min(1, baseY + sDy*0.55));
-    var ev=new MouseEvent('mousemove',{clientX:r.left+nx*r.width, clientY:r.top+ny*r.height, bubbles:true});
-    cv.dispatchEvent(ev);
-  }
-  function aimLoop(){ if(sPid!==null){ dispatchAim(); rafId=requestAnimationFrame(aimLoop); } }
-  function updStick(e){
-    var r=stick.getBoundingClientRect(); if(!r.width) return;
-    sDx=(e.clientX-(r.left+r.width/2))/(r.width/2); sDy=(e.clientY-(r.top+r.height/2))/(r.height/2);
-    sDx=Math.max(-1,Math.min(1,sDx)); sDy=Math.max(-1,Math.min(1,sDy));
-    knob.style.transform='translate(calc(-50% + '+(sDx*32)+'px), calc(-50% + '+(sDy*32)+'px))';
-  }
-  if(stick && cv){
-    stick.addEventListener('pointerdown',function(e){
-      if(sPid!==null) return;
-      sPid=(e.pointerId!=null?e.pointerId:1);
-      try{ stick.setPointerCapture(sPid); }catch(_){}
-      var a=aimNow(); baseX=a.x; baseY=a.y;
-      updStick(e); dispatchAim(); rafId=requestAnimationFrame(aimLoop);
-      e.preventDefault();
-    });
-    stick.addEventListener('pointermove',function(e){ if(sPid!==null && (e.pointerId==null || e.pointerId===sPid)) updStick(e); });
-    function endStick(e){
-      if(sPid===null || (e.pointerId!=null && e.pointerId!==sPid)) return;
-      sPid=null; sDx=0; sDy=0; knob.style.transform='translate(-50%,-50%)';
-      if(rafId) cancelAnimationFrame(rafId);
-    }
-    stick.addEventListener('pointerup',endStick);
-    stick.addEventListener('pointercancel',endStick);
-  }
+  /* --- AIM stick REMOVED (2026-12-06): aiming is swipe/drag on the scope view itself (core input handlers in the main script). --- */
 })();
 </script>
 <script id="fb-kit-script">
@@ -2293,7 +2321,7 @@ window.FBKit=(function(){
 /* longshotridge Wave 1 — Patterns 1, 2, 5, 7, 8, 17 (additive listeners only) */
 (function(){try{
   var PRESS='.sg-btn';
-  var GLOW_IDS=["pcStick", "btnFire", "btnDuck", "btnReload"], GLOW_CLS=[];
+  var GLOW_IDS=["btnFire", "btnDuck", "btnReload"], GLOW_CLS=[];
   var store=FBKit.store('longshotridge.fbkit.v1');
   function plays(){var d=store.get();return d.day===FBKit.todayKey()?(d.plays||0):0;}
   function draw(){var r=document.getElementById('fbTodayRing');if(r)FBKit.setRing(r,plays(),3);}
@@ -3130,6 +3158,7 @@ function spawnContractField(c){
   var persons=[];
   var target=mkPerson('target', c.rank, c.spot.x, 0.47+rng()*0.1, c.dist, c.conds.indexOf('mover')>=0 ? (rng()<0.5?-1:1)*(0.02+rng()*0.02) : 0);
   persons.push(target); targets.push(target);
+  if(target.vx){ target.pat='weave'; target.y0=target.y; target.patT=0; } /* a 'mover' contract target weaves instead of walking a metronome line */
   var decoyRanks=['rifleman','corporal','sergeant','lieutenant','captain'].filter(function(r){ return r!==c.rank; });
   var nDecoy=2+Math.floor(rng()*3);
   for(var i=0;i<nDecoy;i++){
@@ -3137,6 +3166,7 @@ function spawnContractField(c){
     var dx=0.14+rng()*0.74; if(Math.abs(dx-c.spot.x)<0.13) dx+=0.2;
     var dp=mkPerson('decoy', dr, Math.min(0.9,dx), 0.44+rng()*0.18, Math.max(90, c.dist-60+Math.round(rng()*110)), rng()<0.3 ? (rng()<0.5?-1:1)*0.012 : 0);
     persons.push(dp); targets.push(dp);
+    if(dp.vx && rng()<0.6){ dp.pat='halt'; dp.patT=rng(); } /* walking decoys stop and look around — read the insignia while they stand */
   }
   var ns=mkNoShoot(rng()<0.5?'medic':'civ', 0.12+rng()*0.76, 0.5+rng()*0.14, Math.max(90, c.dist-40));
   persons.push(ns); targets.push(ns);
@@ -3250,7 +3280,9 @@ function finishContract(){
   if(primaryMet) stars=2;
   if(primaryMet && (contract.conds.length<2 || condMet(contract.conds[1], ctx)) && cState.misses===0 && ctx.elapsed<=contract.par*1.5) stars=3;
   var reward=30+25*stars+Math.round(rankMarks(contract.rank)/12);
+  var lvB4Contract=0; try{ lvB4Contract=levelFor(save.meta.lifetime); }catch(e){}
   try{ save.meta.bank+=reward; save.meta.lifetime+=reward; persist(); }catch(e){}
+  try{ var lvAftContract=levelFor(save.meta.lifetime); if(lvAftContract>lvB4Contract) ctx.levelUp=lvAftContract; }catch(e){}
   var prev=rd.contracts.stars[contract.id]||0;
   if(stars>prev) rd.contracts.stars[contract.id]=stars;
   rd.contracts.wins++; saveRd();
@@ -3307,7 +3339,8 @@ function showContractEnd(won, stars, reward, ctx){
   if(won){
     html='<h2 style="margin-top:0">📜 Contract complete</h2><div style="font-size:2rem;color:#ffd166">'+starsStr(stars)+'</div>'+
       '<p>THE '+rankName(contract.rank).toUpperCase()+' is down and you are clear.</p>'+
-      '<p style="font-size:.92rem">'+Math.round(ctx.elapsed)+'s · '+(shots)+' shot'+(shots===1?'':'s')+' · '+(cState?cState.misses:0)+' misses · <b>+'+reward+' Marks</b> banked.</p>';
+      '<p style="font-size:.92rem">'+Math.round(ctx.elapsed)+'s · '+(shots)+' shot'+(shots===1?'':'s')+' · '+(cState?cState.misses:0)+' misses · <b>+'+reward+' Marks</b> banked.</p>'+
+      (ctx.levelUp?'<p style="color:#ffd166;font-size:1.05rem"><b>⭐ LEVEL UP — you are now Level '+ctx.levelUp+'!</b></p>':'');
   } else {
     html='<h2 style="margin-top:0">📜 Contract failed</h2><p>'+(ctx.reason||'The job went wrong.')+'</p><p style="font-size:.92rem;opacity:.85">Nothing is lost — the board will still be there. Contracts never cost energy, only pride.</p>';
   }
