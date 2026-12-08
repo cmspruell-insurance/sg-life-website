@@ -173,7 +173,7 @@ body.pc-practice #w1Teach{bottom:calc(228px + env(safe-area-inset-bottom))}
     <button id="btnMute" type="button">🔊 Sound</button>
   </div>
   <div id="storyBar" hidden><span id="storyObj"></span></div>
-  <button id="btnBeginStory" type="button">▶ BEGIN THE STORY</button>
+  <button id="btnBeginStory" type="button">▶ BEGIN THE STORY — Chapter 1 free</button>
   <button id="btnSkipTeach" type="button" hidden style="position:fixed;top:calc(54px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:45;font-size:.85rem;min-height:40px;padding:8px 16px">Know the ropes? Skip the lesson ▸</button>
   <canvas id="cv"></canvas>
   <div class="bar">
@@ -1036,7 +1036,6 @@ function startPractice(){
 }
 function exitPractice(){ if(!practiceActive) return; practiceActive=false; practiceRespawn=[]; document.body.classList.remove('pc-practice'); }
 function beginStory(){
-  if(!SG_FULL){ openStory(); return; } /* free players get the story list + Full Game pitch */
   if(!save.ww2MovieSeen){ playMovie('chapter1'); return; } /* first time into the WWII story: the new movie, then Chapter 1 (western veterans see it too — ww2MovieSeen starts false) */
   openStory();
 }
@@ -2104,7 +2103,15 @@ function hideStoryUI(){ var sb=document.getElementById('storyBar'); if(sb) sb.hi
 function renderStoryList(){
   var el=document.getElementById('storyList'); if(!el) return;
   if (!SG_FULL){
-    el.innerHTML='<p style="font-size:.95rem">🔒 <b>Story Mode is in the Full Game.</b> The Long Way Home is a 6-chapter WWII campaign — you are Pvt. Tommy Reed, a lone rifleman behind the lines, and only the named targets count. Free play on the Field Range stays unlimited either way.</p><p style="font-size:.9rem;opacity:.9">Unlock it in the 🛒 Store (bottom-right) — $6.99, one payment, yours forever. The Full Game also adds The Front, Night Patrol and Aerial Recon.</p>';
+    var htmlF='<p style="font-size:.95rem">▶ <b>Chapter 1 is FREE.</b> The Long Way Home is a 6-chapter WWII campaign — you are Pvt. Tommy Reed, a lone rifleman behind the lines, and only the named targets count. Free play on the Field Range stays unlimited either way.</p>';
+    STORY_CHAPTERS.forEach(function(ch,i){
+      var doneF=!!(save.story&&save.story.done[i]);
+      if(i===0){ htmlF+='<button type="button" data-story-ch="0">'+(doneF?'✅ ':'▶ ')+ch.title+(doneF?' — cleared':'')+'</button>'; }
+      else { htmlF+='<button type="button" disabled style="opacity:.5">🔒 '+ch.title+'</button>'; }
+    });
+    htmlF+='<p style="font-size:.9rem;opacity:.9">🔒 <b>Chapters 2–6 are in the Full Game.</b> Unlock them in the 🛒 Store (bottom-right) — $6.99, one payment, yours forever. The Full Game also adds The Front, Night Patrol and Aerial Recon.</p>';
+    el.innerHTML=htmlF;
+    el.querySelectorAll('[data-story-ch]').forEach(function(b){ b.addEventListener('click',function(){ openBrief(parseInt(this.getAttribute('data-story-ch'),10)); }); });
     return;
   }
   var html='';
@@ -2174,6 +2181,7 @@ function updateEnemyFire(dt){
 }
 var storyPending=-1;
 function openBrief(i){
+  if(i>0 && !SG_FULL){ openStory(); return; } /* Chapter 1 is free; Chapters 2+ sit behind the existing $6.99 Full Game unlock — the story list carries the unlock offer */
   storyPending=i; var ch=STORY_CHAPTERS[i];
   document.getElementById('storyBriefTitle').textContent=ch.title;
   document.getElementById('storyBriefText').textContent=ch.brief;
@@ -2192,7 +2200,7 @@ function updateStoryBar(){
   if(obj) obj.textContent='📖 '+STORY_CHAPTERS[storyChapter].title+' — Target'+(left.length>1?'s':'')+': '+left.map(function(t){return t.desc+(t.wounded?' (on one knee — FINISH HIM)':'');}).join(' · ')+' — medics, surrendering men and civilians are NO-SHOOT';
 }
 function startStoryChapter(i){
-  if (!SG_FULL){ openStory(); return; }
+  if (i>0 && !SG_FULL){ openStory(); return; } /* Chapter 1 (i===0) is free for everyone; Chapters 2+ require the existing $6.99 Full Game unlock */
   save=loadSave(); exitPractice(); Snd.init();
   var ch=STORY_CHAPTERS[i];
   storyActive=true; storyChapter=i; storyDown=0; storyEnded=false; storyBonusMarks=0;
@@ -2271,7 +2279,7 @@ function storyFail(reason){
   drawCardArt('endArt'); /* and on the outcome card */
   syncHud(); Snd.buzz();
 }
-if (!SG_FULL){ var bs=document.getElementById('btnStory'); if (bs) bs.textContent += ' — 🔒 Full Game'; }
+if (!SG_FULL){ var bs=document.getElementById('btnStory'); if (bs) bs.textContent += ' — Chapter 1 free'; }
 if (SG_FULL){ var fn2=document.getElementById('freeNote'); if (fn2) fn2.hidden=true; }
 document.getElementById('btnStory').addEventListener('click',openStory);
 document.getElementById('btnLogbook').addEventListener('click',openLogbook);
@@ -2284,8 +2292,8 @@ document.getElementById('btnStoryRetry').addEventListener('click',function(){ do
 document.getElementById('btnStoryList2').addEventListener('click',function(){ document.getElementById('storyEndModal').hidden=true; renderStoryList(); document.getElementById('storyModal').hidden=false; });
 /* practice-first flow + movie buttons */
 document.getElementById('btnBeginStory').addEventListener('click',function(){ Snd.init(); beginStory(); });
-document.getElementById('btnMovie').addEventListener('click',function(){ if(!SG_FULL){ openStory(); return; } playMovie('list'); });
-document.getElementById('btnMovie2').addEventListener('click',function(){ if(!SG_FULL) return; playMovie('list'); });
+document.getElementById('btnMovie').addEventListener('click',function(){ playMovie('list'); });
+document.getElementById('btnMovie2').addEventListener('click',function(){ playMovie('list'); });
 document.getElementById('btnMatch').addEventListener('click',function(){ document.getElementById('modesModal').hidden=true; startMatch(); });
 document.getElementById('btnMovieSkip').addEventListener('click',function(){ skipMovie(); });
 document.getElementById('btnMovieBegin').addEventListener('click',function(){
@@ -3704,8 +3712,8 @@ window.__w1={ showUnlock:showUnlock, musicOn:musOn, musState:function(){ return 
 </script>
 
 <style id="lrd8-css">
-.lrd8-chip{position:fixed;left:10px;top:calc(52px + env(safe-area-inset-top));z-index:99990;background:#1d2433;color:#fff;border:2px solid #ffd76a;border-radius:999px;padding:9px 14px;font:700 14px/1.2 system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35)}
-.lrd8-panel{position:fixed;left:50%;transform:translateX(-50%);bottom:64px;width:min(94vw,440px);max-height:74vh;overflow-y:auto;z-index:99991;background:#fffdf6;color:#22242a;border:2px solid #8a6d3b;border-radius:16px;padding:14px 16px;font:400 14.5px/1.5 system-ui,sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.4)}
+.lrd8-chip{position:fixed;right:10px;left:auto;top:calc(168px + env(safe-area-inset-top));z-index:40;background:#1d2433;color:#fff;border:2px solid #ffd76a;border-radius:999px;padding:9px 14px;font:700 14px/1.2 system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.lrd8-panel{position:fixed;left:50%;transform:translateX(-50%);bottom:64px;width:min(94vw,440px);max-height:74vh;overflow-y:auto;z-index:60;background:#fffdf6;color:#22242a;border:2px solid #8a6d3b;border-radius:16px;padding:14px 16px;font:400 14.5px/1.5 system-ui,sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.4)}
 .lrd8-panel[hidden]{display:none}
 .lrd8-panel h3{margin:0 24px 6px 0;font-size:18px}
 .lrd8-panel .lrd8-x{position:absolute;top:8px;right:10px;background:none;border:none;font-size:20px;cursor:pointer;color:#555}
@@ -3717,7 +3725,7 @@ window.__w1={ showUnlock:showUnlock, musicOn:musOn, musState:function(){ return 
 .lrd8-item{background:#eef3e6;border:1.5px solid #7fae72;border-radius:10px;padding:10px 12px;font:600 14px system-ui,sans-serif;cursor:pointer;color:#234}
 .lrd8-item.done{opacity:.65}
 .lrd8-pack{background:#f3ead3;border:1.5px solid #b89b5e;border-radius:10px;padding:10px;font:600 14px system-ui,sans-serif}
-.lrd8-badge{position:fixed;top:8px;right:8px;z-index:99980;display:none;background:rgba(29,36,51,.88);color:#ffe9a8;border:1px solid #ffd76a;border-radius:999px;padding:6px 11px;font:700 12px system-ui,sans-serif;pointer-events:none}
+.lrd8-badge{position:fixed;top:calc(220px + env(safe-area-inset-top));right:10px;z-index:40;display:none;background:rgba(29,36,51,.88);color:#ffe9a8;border:1px solid #ffd76a;border-radius:999px;padding:6px 11px;font:700 12px system-ui,sans-serif;pointer-events:none}
 </style>
 <script id="lrd8-script">
 (function(){
