@@ -352,16 +352,16 @@ footer a,.foot a{display:inline-block;padding:12px 8px}
     <h3>How to Play</h3>
     <p><b>The duel:</b> you and the Hollow Keeper take turns building words on the same board, Scrabble-style. The Keeper answers every turn you take. Outscore it before the tiles run out.</p>
     <p><b>Your turn:</b> tap one of your letter tiles, then tap a board square to set it down. Your tiles must land in <b>one straight line</b> and connect with letters already on the board — the board always opens with a word across the middle, so you never start from blank. Tap a tile you placed to pick it back up, or use <b>↩ Recall</b> to take them all back. When your word is ready, tap <b>▶ Play word</b>.</p>
-    <p><b>Scoring:</b> every letter has a value (shown on the tile). Every word your play forms counts — the main word <i>and</i> any little cross-words. Bonus squares count only on the turn a tile first lands on them: <b>2×L</b> doubles the letter, <b>3×L</b> triples it, <b>2×W</b> doubles the whole word, <b>3×W</b> triples it — and a tile on a bonus counts in every word it forms that turn. Play all 7 tiles in one turn for a <b>+50 BINGO</b>.</p>
+    <p><b>Scoring:</b> every letter has a value (shown on the tile). <b>Only the tiles you place this turn score</b> — letters already on the board add nothing that turn. Every word your play forms counts — the main word <i>and</i> any little cross-words — and every one of them is checked and announced. Bonus squares count only on the turn a tile first lands on them: <b>2×L</b> doubles the letter, <b>3×L</b> triples it, <b>2×W</b> doubles the whole word, <b>3×W</b> triples it — and a tile on a bonus counts in every word it forms that turn. The Keeper scores by exactly the same rules. Play all 7 tiles in one turn for a <b>+50 BINGO</b>.</p>
     <div class="ex-board">2×L = letter ×2 · 3×L = letter ×3
 2×W = word ×2 · 3×W = word ×3
 ★ centre = word ×2</div>
     <p><b>Blank tiles</b> (the golden <b>?</b>) can be any letter you choose — they score 0.</p>
-    <p><b>Words must be real:</b> the game checks every word against its word list (the public-domain ENABLE list — 141,047 words) and gently blocks anything that isn't in it. No bluffing.</p>
+    <p><b>Words must be real:</b> words are checked against the <b>ENABLE1 word list</b> (the public-domain ENABLE list) — 141,047 words of 2–11 letters, the longest that fit the board. Anything that isn't in it is blocked when you tap Play — including cross-words your play forms. No bluffing. (ENABLE is an older list than tournament Scrabble's: a few familiar tournament words, like QI and ZA, aren't in it.)</p>
     <p><b>🔁 Swap:</b> tap Swap, tap the tiles you want to trade, then tap Swap again to trade them — it uses your turn. Tap Swap twice with no tiles chosen to pass.</p>
     <p><b>💡 Hint:</b> a hint finds a strong play for your tiles and lights up where it goes. It spends a hint token if you have one, otherwise 15 Wonder. Tokens come from the Store.</p>
-    <p><b>The end:</b> when the tile bag is empty and one side plays its last tile, the match ends — the other side's leftover tile points pass to the player who went out. If both sides swap or pass twice running, the match ends and each side loses its own leftover points. Highest score wins.</p>
-    <p><b>Earning Wonder:</b> win or lose, you bank <b>1 Wonder for every 5 points you score</b>, plus <b>25 more for a win</b>, when the match ends. Your bank <b>never resets</b>. Wonder packs are only a shortcut — everything can be earned by playing.</p>
+    <p><b>The end:</b> when the tile bag is empty and one side plays its last tile, the match ends — the other side's leftover tile points pass to the player who went out. <b>Quiet turns:</b> a swap or a pass (by either side, with no word played in between) is a quiet turn — <b>four quiet turns in a row</b> end the match. <b>Leftover tiles:</b> when a match ends on quiet turns, or when you end it early, <b>each side loses the value of the tiles still on its rack</b> — that deduction can take a score below zero. (In the 🌙 Night Words race to 150, the match ends the moment the target is reached, with no leftover deduction.) Highest final score wins.</p>
+    <p><b>Earning Wonder:</b> when a match ends, you bank <b>1 Wonder for every full 5 points of your final score</b> — the score <i>after</i> any leftover-tile deduction — plus <b>25 more for a win</b>. A final score of 0 or below banks no score Wonder (so ending a match early on 3 points with 10 points of tiles on your rack settles at −7 and banks 0). Your bank <b>never resets</b>. Wonder packs are only a shortcut — everything can be earned by playing.</p>
     <p><b>Match modes:</b> 🌙 <b>The Deep Hollow</b> and <b>Night Words</b> (a race to 150 against the Keeper at full strength) are the Full Game's deeper matches, in the Store. The standard Keeper picks from among its best plays; the deep Keepers barely hold back.</p>
     <p><b>☀️ Daily Match:</b> one seeded match a day — the same starter word and tiles for everyone. Finish it (win, lose or tie) to grow your daily streak. Miss a day? One missed day is always forgiven — the streak never punishes you.</p>
     <p><b>The stones:</b> a stone on the circle lights for every 50 points you score in a match.</p>
@@ -872,6 +872,24 @@ function otherSide(side){ return side === 'you' ? 'keeper' : 'you'; }
 
 /* ================= Placement evaluation ================= */
 function cellKey(r, c){ return r + ',' + c; }
+/* The one scoring function for a formed word (see evaluatePlacement): new
+   tiles only; blanks score 0; letter premiums on new tiles; the word
+   multiplier is the product of word premiums under new tiles in this word. */
+function scoreFormedWord(cells, pend, byId){
+  var sum = 0, wmult = 1;
+  for (var j=0;j<cells.length;j++){
+    var r2 = cells[j][0], c2 = cells[j][1];
+    var pc2 = pend[cellKey(r2, c2)];
+    if (!pc2) continue; /* a tile already on the board scores 0 this turn */
+    var tile2 = byId[pc2.tileId];
+    var v = tile2.L === '_' ? 0 : letterValue(pc2.letter);
+    var prem = premiumAt(r2, c2);
+    if (prem === 'd') v *= 2; else if (prem === 't') v *= 3;
+    if (prem === 'D' || prem === '*') wmult *= 2; else if (prem === 'T') wmult *= 3;
+    sum += v;
+  }
+  return sum * wmult;
+}
 function evaluatePlacement(m, side, placements, dictSet){
   if (m.over) return { ok:false, reason:'over' };
   if (!placements || !placements.length) return { ok:false, reason:'empty' };
@@ -934,26 +952,18 @@ function evaluatePlacement(m, side, placements, dictSet){
     cells.forEach(function(cell){ if (m.board[cell[0]][cell[1]]) connected = true; });
   });
   if (!connected) return { ok:false, reason:'connect' };
-  /* validate + score */
+  /* validate + score — THE single scoring rule for every play (player, Keeper,
+     hint): scoreFormedWord is the only place points are computed. Only tiles
+     placed THIS turn score (letters already on the board add 0); a new tile's
+     letter bonus counts in EVERY word it forms this turn; each word's word
+     multiplier applies to that word's new-tile subtotal. Every formed word —
+     main and every cross — is dictionary-checked and returned for announcement. */
   var total = 0, words = [];
   for (i=0;i<wordsCells.length;i++){
-    var cells = wordsCells[i], w = '', sum = 0, wmult = 1;
-    for (var j=0;j<cells.length;j++){
-      var r2 = cells[j][0], c2 = cells[j][1], L = letterAt(r2, c2);
-      w += L;
-      var v = 0;
-      var pc2 = pend[cellKey(r2, c2)];
-      if (pc2){
-        var tile2 = byId[pc2.tileId];
-        v = tile2.L === '_' ? 0 : letterValue(L);
-        var prem = premiumAt(r2, c2);
-        if (prem === 'd') v *= 2; else if (prem === 't') v *= 3;
-        if (prem === 'D' || prem === '*') wmult *= 2; else if (prem === 'T') wmult *= 3;
-      }
-      sum += v;
-    }
+    var cells = wordsCells[i], w = '', j;
+    for (j=0;j<cells.length;j++) w += letterAt(cells[j][0], cells[j][1]);
     if (dictSet && !dictSet.has(w)) return { ok:false, reason:'word', word: w };
-    var ws = sum * wmult;
+    var ws = scoreFormedWord(cells, pend, byId);
     total += ws;
     words.push({ word: w, score: ws, cells: cells.map(function(cell){ return [cell[0], cell[1]]; }) });
   }
@@ -999,12 +1009,12 @@ function computeHonours(plays){
   if (!best) return [];
   function who(side){ return side === 'you' ? 'You' : 'The Keeper'; }
   var lines = [];
-  lines.push({ kind: 'best', text: 'Best Word — ' + (best.word || best.longestWord || '—') + ' · ' + best.score + ' pts (' + who(best.by) + ')' });
+  lines.push({ kind: 'best', text: 'Best Word — ' + (best.word || best.longestWord || '—') + ' · ' + best.score + ' points (' + who(best.by) + ')' });
   if (longest) lines.push({ kind: 'longest', text: 'Longest Word — ' + (longest.longestWord || longest.word || '—') + ' · ' + (longest.letters | 0) + ' letters (' + who(longest.by) + ')' });
   if (bingoPlay) lines.push({ kind: 'bingo', text: 'BINGO! ' + (bingoPlay.word || bingoPlay.longestWord || '') + ' +50 (' + who(bingoPlay.by) + ')' });
-  else if (bestYou && bestKeeper) lines.push({ kind: 'pair', text: 'Your Best Play — ' + (bestYou.word || '—') + ' · ' + bestYou.score + ' pts · Highest Keeper Play — ' + (bestKeeper.word || '—') + ' · ' + bestKeeper.score + ' pts' });
-  else if (bestYou) lines.push({ kind: 'pair', text: 'Your Best Play — ' + (bestYou.word || '—') + ' · ' + bestYou.score + ' pts' });
-  else if (bestKeeper) lines.push({ kind: 'pair', text: 'Highest Keeper Play — ' + (bestKeeper.word || '—') + ' · ' + bestKeeper.score + ' pts' });
+  else if (bestYou && bestKeeper) lines.push({ kind: 'pair', text: 'Your Best Play — ' + (bestYou.word || '—') + ' · ' + bestYou.score + ' points · Highest Keeper Play — ' + (bestKeeper.word || '—') + ' · ' + bestKeeper.score + ' points' });
+  else if (bestYou) lines.push({ kind: 'pair', text: 'Your Best Play — ' + (bestYou.word || '—') + ' · ' + bestYou.score + ' points' });
+  else if (bestKeeper) lines.push({ kind: 'pair', text: 'Highest Keeper Play — ' + (bestKeeper.word || '—') + ' · ' + bestKeeper.score + ' points' });
   return lines.slice(0, 3);
 }
 function matchHonours(m){ return computeHonours(m && m.plays); }
@@ -1355,7 +1365,7 @@ if (typeof module !== 'undefined' && module.exports){
     LETTER_VALUES:LETTER_VALUES, letterValue:letterValue, TILE_COUNTS:TILE_COUNTS, RACK_SIZE:RACK_SIZE, BINGO_BONUS:BINGO_BONUS, HINT_COST:HINT_COST,
     MODES:MODES, modeOf:modeOf, PACK_LINKS:PACK_LINKS, BOOST_PACKS:BOOST_PACKS, smallestPackFor:smallestPackFor,
     mulberry32:mulberry32, seedFromString:seedFromString, shuffled:shuffled,
-    createMatch:createMatch, evaluatePlacement:evaluatePlacement, applyPlay:applyPlay, applySwap:applySwap, applyPass:applyPass,
+    createMatch:createMatch, evaluatePlacement:evaluatePlacement, scoreFormedWord:scoreFormedWord, applyPlay:applyPlay, applySwap:applySwap, applyPass:applyPass,
     finishMatch:finishMatch, matchWonder:matchWonder, rackValue:rackValue,
     buildDictIndex:buildDictIndex, generateMoves:generateMoves, keeperChoose:keeperChoose, bestMoveFor:bestMoveFor,
     serializeMatch:serializeMatch, restoreMatch:restoreMatch, FALLBACK_WORDS:FALLBACK_WORDS,
@@ -1461,6 +1471,7 @@ function spikeJingle(tier){
   var seq = tier >= 3 ? [659, 784, 988, 1318] : tier === 2 ? [587, 740, 880] : [880, 1174];
   seq.forEach(function(f, i){ setTimeout(function(){ blip(f, 0.13, 'triangle', 0.08); }, i * 70); });
 }
+function spikeClear(){ if (spikeEl) spikeEl.className = ''; clearTimeout(spikeTimer); }
 function spikeFire(text, tier, tension){
   spikePop(text, tier, tension); spikeJingle(tier);
   vibe(tension ? [40, 30, 40] : tier >= 3 ? [30, 50, 30, 50, 40] : tier === 2 ? [25, 40, 25] : 25);
@@ -1473,15 +1484,15 @@ function spikeAfterYourPlay(ev, prems, litBefore, wasBehind){
   var fired = true;
   var litAfter = Math.min(12, Math.floor(Math.max(0, match.scores.you) / 50));
   if (ev.bingo) spikeFire('🎉 BINGO! +50 — a seven-tile storm!', 3);
-  else if (litAfter > litBefore) spikeFire('🔥 Stone lit! ' + litAfter + ' of 12 — ' + match.scores.you + ' pts', 2);
-  else if (ev.score >= 40) spikeFire('💥 HUGE play — ' + ev.score + ' pts!', 3);
-  else if (prems.indexOf('T') >= 0) spikeFire('✨ TRIPLE WORD! ' + ev.score + ' pts', 3);
-  else if (prems.indexOf('D') >= 0 || prems.indexOf('*') >= 0) spikeFire('✨ Double Word! ' + ev.score + ' pts', 2);
-  else if (spikeBestPlay > 0 && ev.score > spikeBestPlay && ev.score >= 20) spikeFire('🏆 Best play of the match — ' + ev.score + ' pts!', 2);
+  else if (litAfter > litBefore) spikeFire('🔥 Stone lit! ' + litAfter + ' of 12 — ' + match.scores.you + ' points', 2);
+  else if (ev.score >= 40) spikeFire('💥 HUGE play — ' + ev.score + ' points!', 3);
+  else if (prems.indexOf('T') >= 0) spikeFire('✨ TRIPLE WORD! ' + ev.score + ' points', 3);
+  else if (prems.indexOf('D') >= 0 || prems.indexOf('*') >= 0) spikeFire('✨ Double Word! ' + ev.score + ' points', 2);
+  else if (spikeBestPlay > 0 && ev.score > spikeBestPlay && ev.score >= 20) spikeFire('🏆 Best play of the match — ' + ev.score + ' points!', 2);
   else if (wasBehind && match.scores.you > match.scores.keeper) spikeFire('⚔️ You take the lead!', 2);
-  else if (prems.length) spikeFire('✨ Bonus square! ' + ev.score + ' pts', 1);
+  else if (prems.length) spikeFire('✨ Bonus square! ' + ev.score + ' points', 1);
   else if (spikeStreak >= 3) spikeFire('🔥 ' + spikeStreak + ' scoring turns in a row!', 1);
-  else if (ev.score >= 25) spikeFire('⭐ ' + ev.score + ' pts!', 1);
+  else if (ev.score >= 25) spikeFire('⭐ ' + ev.score + ' points!', 1);
   else fired = false;
   if (ev.score > spikeBestPlay) spikeBestPlay = ev.score;
   if (!fired && !match.over){
@@ -1683,11 +1694,14 @@ function reasonText(ev){
 function renderPreview(){
   previewEl.textContent = '';
   if (!match || !pending.length || match.over) return;
-  var ev = evaluatePlacement(match, 'you', pending, dictReady ? dict.set : null);
+  if (!dictReady){ previewEl.textContent = 'Word list loading…'; return; }
+  var ev = evaluatePlacement(match, 'you', pending, dict.set);
   if (ev.ok){
-    previewEl.textContent = '✓ ' + ev.words.map(function(w){ return w.word + ' ' + w.score; }).join(' + ') + ' — ' + ev.score + ' points' + (ev.bingo ? ' (BINGO +50 included!)' : '');
-  } else if (ev.reason === 'word' && dictReady){
-    previewEl.textContent = '“' + ev.word + '” isn’t in the word list.';
+    previewEl.textContent = '✓ ' + ev.words.map(function(w){ return w.word + ' ' + w.score; }).join(' + ') + ' — ' + ev.score + (ev.score === 1 ? ' point' : ' points') + (ev.bingo ? ' (BINGO +50 included!)' : '');
+  } else if (ev.reason === 'word'){
+    /* Addendum 6 (D1): never flag a word invalid mid-build — a half-placed
+       word is not a word yet. Dictionary validation happens on Play. */
+    previewEl.textContent = 'Building… words are checked when you tap ▶ Play word.';
   } else if (ev.reason === 'connect' || ev.reason === 'gap' || ev.reason === 'not-straight' || ev.reason === 'lonely'){
     previewEl.textContent = reasonText(ev);
   }
@@ -1799,8 +1813,8 @@ playBtn.addEventListener('click', function(){
   if (ev.bingo) vibe([25,40,25]); else vibe(20);
   save.stats.words += ev.words.length;
   var pBanter = banterForPlay('you', ev);
-  setMsg('✓ ' + ev.words.map(function(w){ return w.word; }).join(' + ') + ' — ' + ev.score + ' points!' + (ev.bingo ? ' BINGO!' : '') + (pBanter ? ' 🪨 ' + pBanter : ''));
-  spikeLastYourLine = ev.words.map(function(w){ return w.word; }).join(' + ') + ' — ' + ev.score + ' pts';
+  setMsg('✓ ' + ev.words.map(function(w){ return w.word; }).join(' + ') + ' — ' + ev.score + (ev.score === 1 ? ' point!' : ' points!') + (ev.bingo ? ' BINGO!' : '') + (pBanter ? ' 🪨 ' + pBanter : ''));
+  spikeLastYourLine = ev.words.map(function(w){ return w.word; }).join(' + ') + ' — ' + ev.score + (ev.score === 1 ? ' point' : ' points');
   persistAll(); renderAll();
   afterYourTurn();
 });
@@ -1811,9 +1825,9 @@ $('hintBtn').addEventListener('click', function(){
   if (!mv){ setMsg('No play found for those tiles — a swap might help.'); return; }
   var pay = tryHintEconomy(save);
   if (!pay.ok){
-    var pack = smallestPackFor(pay.shortfall);
-    setMsg('A hint costs 15 Wonder (or a hint token) — you need ' + pay.shortfall + ' more. The smallest pack that covers it is ' + pack.amount + ' Wonder for $' + pack.price + '.', true);
-    openPanel('boostPanel'); return;
+    /* Addendum 6 (D4): plain inline message — never auto-scroll to the paid packs panel. */
+    setMsg('Hint costs 15 Wonder — you have ' + save.meta.bank + ' Wonder. Earn more by finishing matches, or use a hint token.', true);
+    return;
   }
   pending = mv.placements.map(function(p){
     var t = rackTile(p.tileId);
@@ -1858,8 +1872,8 @@ function afterYourTurn(){
       if (!kWasAhead && match.scores.keeper > match.scores.you && !match.over) spikeFire('🪨 The Keeper edges ahead — answer it!', 1, true);
       keeperCells = mv.placements.map(function(p){ return [p.r, p.c]; });
       var kBanter = banterForPlay('keeper', mv.ev);
-      keeperLineEl.textContent = '🪨 Keeper plays ' + mv.ev.words.map(function(w){ return w.word; }).join(' + ') +
-        ' for ' + mv.ev.score + '.' + (mv.ev.bingo ? ' BINGO!' : '') + (kBanter ? ' ' + kBanter : '');
+      keeperLineEl.textContent = '🪨 Keeper plays ' + mv.ev.words.map(function(w){ return w.word + ' ' + w.score; }).join(' + ') +
+        ' for ' + mv.ev.score + (mv.ev.score === 1 ? ' point.' : ' points.') + (mv.ev.bingo ? ' BINGO!' : '') + (kBanter ? ' ' + kBanter : '');
     } else if (mv.type === 'swap'){
       applySwap(match, 'keeper', mv.tileIds);
       keeperLineEl.textContent = '🪨 The Keeper swaps ' + (match.lastPlay ? match.lastPlay.swapped || 0 : 0) + ' tiles.';
@@ -1867,6 +1881,7 @@ function afterYourTurn(){
       applyPass(match, 'keeper');
       keeperLineEl.textContent = '🪨 The Keeper has no play and passes.';
     }
+    spikeClear(); /* Addendum 6 (D3): a celebration from your play is stale the moment the Keeper's answer lands */
     sfx('keeper');
     keeperBusy = false;
     persistAll(); renderAll();
@@ -1890,7 +1905,7 @@ function endFlow(){
   if (match.winner === 'you') save.wh.wins++; else if (match.winner === 'keeper') save.wh.losses++; else save.wh.ties++;
   save.wh.best = Math.max(save.wh.best, Math.max(0, match.scores.you));
   if (prevBestMatch > 0 && match.scores.you > prevBestMatch) bestMatchLine = '<p>🏆 <b>New best match!</b> You beat your ' + prevBestMatch + '.</p>';
-  else if (prevBestMatch > 0 && prevBestMatch - match.scores.you > 0 && prevBestMatch - match.scores.you <= 25) bestMatchLine = '<p>😮 <b>' + (prevBestMatch - match.scores.you) + ' pts from your best match</b> (' + prevBestMatch + ') — one more good word would have taken it.</p>';
+  else if (prevBestMatch > 0 && prevBestMatch - match.scores.you > 0 && prevBestMatch - match.scores.you <= 25) bestMatchLine = '<p>😮 <b>' + (prevBestMatch - match.scores.you)  + ' points from your best match</b> (' + prevBestMatch + ') — one more good word would have taken it.</p>';
   var dailyDoneLine = '';
   if (match.dailyKey){
     var dKey = match.dailyKey;
@@ -1986,6 +2001,22 @@ function plantBloomForWin(){
 }
 
 /* ---------- panels ---------- */
+  /* Fix-All Addendum 6 (C): direct End-Match hooks for the pause menu's own
+     End button (one tap shallower than Pause -> Match mode -> End). The
+     preview states the settle maths with the player's real numbers BEFORE
+     they confirm. */
+  window.__whSettlePreview = function(){
+    if (!match || match.over) return null;
+    var yv = rackValue(match.racks.you), kv = rackValue(match.racks.keeper);
+    var fy = match.scores.you - yv, fk = match.scores.keeper - kv;
+    return { you: match.scores.you, keeper: match.scores.keeper, rackYou: yv, rackKeeper: kv,
+             finalYou: fy, finalKeeper: fk,
+             wonder: Math.floor(Math.max(0, fy) / 5) + (fy > fk ? 25 : 0) };
+  };
+  window.__whEndMatchNow = function(){
+    if (!match || match.over) return false;
+    closePanels(); finishMatch(match, 'concede'); persistAll(); renderAll(); endFlow(); return true;
+  };
 var PANELS = ['helpPanel', 'boostPanel', 'modePanel', 'sharePanel', 'soundPanel', 'bloomPanel', 'decodePanel'];
 function openPanel(id){
   PANELS.forEach(function(p){ $(p).hidden = (p !== id); });
@@ -2066,7 +2097,7 @@ function renderModes(){
   if (match && !match.over){
     var erow = document.createElement('div'); erow.className = 'mode-row';
     var eleft = document.createElement('div');
-    eleft.innerHTML = '<div class="mn">🏳 End this match</div><div class="md">Settle now: each side loses the value of the tiles still on their rack, then the higher score wins. You bank Wonder for the points you have scored.</div>';
+    eleft.innerHTML = '<div class="mn">🏳 End this match</div><div class="md">Settle now: each side loses the value of the tiles still on their rack, then the higher score wins. You bank Wonder on your final settled score — 1 for every full 5 points (0 if it ends at 0 or below), plus 25 if you win.</div>';
     var eb = document.createElement('button');
     eb.type = 'button'; eb.className = 'btn'; eb.textContent = 'End match';
     eb.addEventListener('click', function(){ closePanels(); finishMatch(match, 'concede'); persistAll(); renderAll(); endFlow(); });
@@ -2381,9 +2412,9 @@ body.wd-armed #playBtn{background-image:var(--paper-noise),linear-gradient(165de
     if(txt.charAt(0)==='\u2713'){
       previewEl.classList.add('wd-ok');
       pend.forEach(function(el){ el.classList.add('wd-ok'); lastStateCells.push(el); });
-      var m=/(\d+) points/.exec(txt);
+      var m=/(\d+) points?/.exec(txt);
       document.body.classList.add('wd-armed');
-      playBtn.textContent='\u25B6 Play word \u00B7 '+(m?m[1]:'')+' pts'; btnArmed=true;
+      playBtn.textContent='\u25B6 Play word \u00B7 '+(m?m[1]:'')+((m&&m[1]==='1')?' point':' points'); btnArmed=true;
     } else if(txt.indexOf('in the word list')>=0){
       previewEl.classList.add('wd-warn');
       pend.forEach(function(el){ el.classList.add('wd-bad'); lastStateCells.push(el); });
@@ -2459,7 +2490,7 @@ body.wd-armed #playBtn{background-image:var(--paper-noise),linear-gradient(165de
     chip.style.left=x+'px'; chip.style.top=y+'px';
     chip.innerHTML='<span class="wd-praise"></span><span class="wd-pts"></span>';
     chip.querySelector('.wd-praise').textContent=praiseFor(pts,bingo);
-    chip.querySelector('.wd-pts').textContent='+'+pts+' points';
+    chip.querySelector('.wd-pts').textContent='+'+pts+(pts===1?' point':' points');
     document.body.appendChild(chip);
     setTimeout(function(){ chip.remove(); },1300);
     burst(x,y, bingo?26 : pts>=30?18 : pts>=15?12 : 8);
@@ -2472,7 +2503,7 @@ body.wd-armed #playBtn{background-image:var(--paper-noise),linear-gradient(165de
   new MutationObserver(function(){
     var txt=msgEl.textContent||''; if(txt===lastMsg) return; lastMsg=txt;
     if(txt.charAt(0)!=='\u2713') return;
-    var m=/(\d+) points/.exec(txt); if(!m) return;
+    var m=/(\d+) points?/.exec(txt); if(!m) return;
     celebrate(parseInt(m[1],10), txt.indexOf('BINGO')>=0);
   }).observe(msgEl,{childList:true,characterData:true,subtree:true});
 
@@ -3292,6 +3323,69 @@ document.getElementById('whd8Btn').addEventListener('click', function(){ panel.c
 document.getElementById('whd8Close').addEventListener('click', function(){ panel.classList.remove('open'); beltStop(); });
 panel.addEventListener('click', function(e){ if(e.target===panel){ panel.classList.remove('open'); beltStop(); } });
 })();
+</script>
+
+<style id="wh-fix6-style">
+/* ===== FIX-ALL ADDENDUM 6 (2026-12-08) — D3: celebration/teaching toasts dock
+   UNDER the top bar (over the goal line), never over the rack or the board;
+   they also clear the moment the Keeper's answer lands (see spikeClear). ===== */
+#spikePop{top:calc(env(safe-area-inset-top,0px) + 64px) !important;bottom:auto !important;}
+#teachToast{top:calc(env(safe-area-inset-top,0px) + 64px) !important;bottom:auto !important;}
+#bloomToast{top:calc(env(safe-area-inset-top,0px) + 126px) !important;bottom:auto !important;}
+#whEndBox{margin:8px 0;padding:12px 14px;border:1px solid rgba(255,255,255,.25);border-radius:12px;background:#262049;color:#f5efe2;font-size:.98rem;line-height:1.45;}
+#whEndBox .row{display:flex;gap:8px;margin-top:10px;}
+#whEndBox button{flex:1;min-height:48px;}
+</style>
+<script id="wh-fix6-script">
+/* ===== FIX-ALL ADDENDUM 6 (2026-12-08) =====
+   C: a direct "End this match" button in the pause menu (one tap shallower
+   than Pause -> Match mode -> End), with the settle maths shown, in real
+   numbers, BEFORE confirming. D5: a blank tile's face always shows 0. */
+(function(){ try{
+  /* ---- D5 guard: any blank face showing a non-zero value is corrected ---- */
+  function fixBlankFaces(){
+    document.querySelectorAll('#board .tileface.blankface .V').forEach(function(v){ if(v.textContent!=='0') v.textContent='0'; });
+  }
+  new MutationObserver(fixBlankFaces).observe(document.getElementById('board'), {childList:true, subtree:true});
+  fixBlankFaces();
+
+  /* ---- C: pause-menu End button with truthful settle preview ---- */
+  var card = document.querySelector('#pcMenu .pc-menu-card');
+  if (!card || document.getElementById('whEndBtn')) return;
+  var btn = document.createElement('button');
+  btn.type = 'button'; btn.id = 'whEndBtn'; btn.className = 'pc-menu-btn';
+  btn.textContent = '\uD83C\uDFF3 End this match';
+  var box = document.createElement('div');
+  box.id = 'whEndBox'; box.hidden = true;
+  var txt = document.createElement('div'); box.appendChild(txt);
+  var row = document.createElement('div'); row.className = 'row';
+  var yes = document.createElement('button'); yes.type = 'button'; yes.className = 'pc-menu-btn'; yes.textContent = 'Yes, end the match';
+  var no = document.createElement('button'); no.type = 'button'; no.className = 'pc-menu-btn'; no.textContent = 'Keep playing';
+  row.appendChild(yes); row.appendChild(no); box.appendChild(row);
+  var resume = document.getElementById('pcResume');
+  if (resume && resume.nextSibling){ card.insertBefore(btn, resume.nextSibling); card.insertBefore(box, resume.nextSibling); card.insertBefore(btn, box); }
+  else { card.appendChild(btn); card.appendChild(box); }
+  function refresh(){
+    var pv = (typeof window.__whSettlePreview === 'function') ? window.__whSettlePreview() : null;
+    btn.hidden = !pv; if (!pv) box.hidden = true;
+  }
+  btn.addEventListener('click', function(){
+    var pv = window.__whSettlePreview ? window.__whSettlePreview() : null;
+    if (!pv){ box.hidden = true; return; }
+    txt.textContent = 'Settle now? Each side loses the value of the tiles still on their rack: ' +
+      'You ' + pv.you + ' \u2212 ' + pv.rackYou + ' = ' + pv.finalYou + ' \u00B7 Keeper ' + pv.keeper + ' \u2212 ' + pv.rackKeeper + ' = ' + pv.finalKeeper + '. ' +
+      'The higher final score wins. You bank ' + pv.wonder + ' Wonder (1 per full 5 points of your final score, plus 25 for a win; 0 if your final score is 0 or below).';
+    box.hidden = false;
+  });
+  no.addEventListener('click', function(){ box.hidden = true; });
+  yes.addEventListener('click', function(){
+    box.hidden = true;
+    if (window.__whEndMatchNow) window.__whEndMatchNow();
+    var menu = document.getElementById('pcMenu'); if (menu) menu.hidden = true;
+  });
+  setInterval(refresh, 600); refresh();
+  window.__whFix6 = { refreshEnd: refresh, fixBlankFaces: fixBlankFaces };
+}catch(e){} })();
 </script>
 
 </body>
