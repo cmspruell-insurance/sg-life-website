@@ -1697,5 +1697,113 @@ footer{padding-bottom:76px}
 #appsfx-toggle{bottom:calc(14px + env(safe-area-inset-bottom,0px))}
 </style>
 
+
+<style id="hhbc-style">
+.hhbc-sec{max-width:680px;margin:24px auto;padding:0 16px}
+.hhbc-card{background:#fff;border:1.5px solid rgba(127,127,127,.3);border-radius:20px;padding:20px;text-align:left}
+.hhbc-card h3{margin:0 0 4px;font-size:1.3rem}
+.hhbc-sub{font-size:1rem;line-height:1.5;opacity:.85;margin:0 0 12px}
+.hhbc-topics{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.hhbc-topics button{min-height:48px;padding:10px 18px;border-radius:999px;border:1.5px solid rgba(127,127,127,.5);background:transparent;color:inherit;font:inherit;font-weight:800;cursor:pointer}
+.hhbc-topics button[aria-pressed="true"]{background:#1E2A44;color:#fff;border-color:#1E2A44}
+.hhbc-belt{overflow:hidden;border:1.5px dashed rgba(127,127,127,.45);border-radius:14px;padding:12px 0;background:rgba(127,127,127,.05)}
+.hhbc-track{display:flex;gap:12px;width:max-content;animation:hhbcMove 45s linear infinite}
+@keyframes hhbcMove{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.hhbc-fact{flex:none;min-height:52px;padding:12px 18px;border-radius:999px;border:1.5px solid rgba(127,127,127,.5);background:#fff;color:#1E2A44;font:inherit;font-size:1.02rem;font-weight:700;cursor:pointer}
+.hhbc-fact.hhbc-caught{background:#2E7D32;color:#fff;border-color:#2E7D32}
+.hhbc-fact.hhbc-passed{opacity:.45}
+.hhbc-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.hhbc-start{min-height:52px;padding:12px 22px;border-radius:999px;border:none;background:#1E2A44;color:#fff;font:inherit;font-weight:800;cursor:pointer}
+.hhbc-status{font-size:1.02rem;line-height:1.5;margin:12px 0 0}
+@media (prefers-reduced-motion: reduce){.hhbc-track{animation:none;flex-wrap:wrap;width:auto}}
+</style>
+<script id="hhbc-script">
+/* Dec 8 — Belt-Check Warm-Up (additive only). A 45-second conveyor of quick
+   facts rides past; tap only the ones that match today's topic. The topic is
+   detected from the page (the assignment box / Now list text) or picked from
+   the topic row. This is a warm-up only — it never gates or touches the
+   solver. State: NEW key homeworkhelper.dec8.beltcheck.v1 only. */
+(function(){
+"use strict";
+var KEY="homeworkhelper.dec8.beltcheck.v1";
+var FACTS={
+ "Math":["7 \u00d7 8 = 56","Half of 90 is 45","A triangle\u2019s angles add up to 180\u00b0","10% of 200 is 20","3\u00b2 = 9","A dozen is 12"],
+ "Science":["Water boils at 100\u00b0C at sea level","Plants make food using sunlight","The Earth orbits the Sun","Ice is water in solid form","Magnets attract iron","Sound travels through air"],
+ "History":["The Moon landing was in 1969","Ancient Egyptians built the pyramids","The printing press helped books spread widely","Roman builders paved roads across Europe","The wheel was invented thousands of years ago","Castles were built in medieval times"],
+ "English":["A noun names a person, place or thing","A verb is a doing word","A question ends with a question mark","The plural of \u2018child\u2019 is \u2018children\u2019","Every sentence ends with punctuation","\u2018Happy\u2019 is an adjective in \u2018a happy dog\u2019"],
+ "Geography":["The Pacific is the largest ocean","Africa is a continent","Rivers flow toward the sea","The equator circles the Earth\u2019s middle","A desert gets very little rain","Mountains form over millions of years"]
+};
+var TOPICS=Object.keys(FACTS);
+function detectTopic(){
+  var txt="";
+  var subj=document.getElementById("hsSubject"); if(subj) txt+=" "+subj.value;
+  var now=document.getElementById("hsNowList"); if(now) txt+=" "+now.textContent;
+  txt=txt.toLowerCase();
+  if(/math|algebra|geometry|fraction|worksheet \d|arithmetic/.test(txt)) return "Math";
+  if(/science|biology|chemistry|physics|experiment/.test(txt)) return "Science";
+  if(/history|roman|egypt|war|century/.test(txt)) return "History";
+  if(/english|essay|grammar|reading|writing|book report/.test(txt)) return "English";
+  if(/geograph|map|ocean|continent|country/.test(txt)) return "Geography";
+  return null;
+}
+function load(){ try{ var v=JSON.parse(localStorage.getItem(KEY)||"null"); if(v&&typeof v==="object") return v; }catch(e){} return {topic:null,caught:0,runs:0}; }
+function save(v){ try{ localStorage.setItem(KEY,JSON.stringify(v)); }catch(e){} }
+var st=load();
+var topic=detectTopic()||st.topic||"Math";
+var sec=document.createElement("section"); sec.className="hhbc-sec"; sec.id="hhbcWarmup";
+sec.setAttribute("aria-label","Belt-Check warm-up");
+sec.innerHTML='<div class="hhbc-card"><h3>\uD83C\uDFCB\uFE0F Belt-Check Warm-Up</h3>'
+ +'<p class="hhbc-sub">A 45-second warm-up before the real problem: quick facts ride past on the belt. Tap only the ones that match today\u2019s topic \u2014 the rest just ride on by. Warm-up only: it never blocks the solver below.</p>'
+ +'<div class="hhbc-topics" role="group" aria-label="Choose today\u2019s topic">'
+ +TOPICS.map(function(t){ return '<button type="button" data-hhbc-topic="'+t+'" aria-pressed="'+String(t===topic)+'">'+t+'</button>'; }).join("")+'</div>'
+ +'<div class="hhbc-belt"><div class="hhbc-track" id="hhbcTrack"></div></div>'
+ +'<div class="hhbc-row"><button type="button" class="hhbc-start" id="hhbcStart">Start the 45-second belt</button>'
+ +'<span id="hhbcClock" role="status" style="font-weight:800;font-size:1.05rem"></span></div>'
+ +'<p class="hhbc-status" id="hhbcStatus" role="status">Topic: '+topic+(detectTopic()?" (spotted from your assignment list)":"")+'. Press start when you are ready.</p></div>';
+var anchor=document.getElementById("answers")||document.getElementById("snap");
+if(anchor&&anchor.parentNode) anchor.parentNode.insertBefore(sec, anchor); else document.body.appendChild(sec);
+var track=sec.querySelector("#hhbcTrack"), status=sec.querySelector("#hhbcStatus"), clock=sec.querySelector("#hhbcClock"), startBtn=sec.querySelector("#hhbcStart");
+var running=false, timer=null, secsLeft=45, caught=0, totalMatch=0;
+function buildBelt(){
+  var mine=FACTS[topic].map(function(f){ return {text:f,match:true}; });
+  var others=[]; TOPICS.forEach(function(t){ if(t!==topic) FACTS[t].slice(0,3).forEach(function(f){ others.push({text:f,match:false,from:t}); }); });
+  var all=mine.concat(others);
+  for(var i=all.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var tmp=all[i]; all[i]=all[j]; all[j]=tmp; }
+  totalMatch=mine.length; caught=0;
+  var doubled=all.concat(all);
+  track.innerHTML=doubled.map(function(f,i){ return '<button type="button" class="hhbc-fact" data-hhbc-match="'+(f.match?"1":"0")+'" data-hhbc-from="'+(f.from||topic)+'">'+f.text.replace(/</g,"&lt;")+'</button>'; }).join("");
+  track.querySelectorAll(".hhbc-fact").forEach(function(b){
+    b.addEventListener("click", function(){
+      if(!running||b.classList.contains("hhbc-caught")||b.classList.contains("hhbc-passed")) return;
+      if(b.getAttribute("data-hhbc-match")==="1"){ b.classList.add("hhbc-caught"); caught++; status.textContent="Caught "+caught+" of "+totalMatch+" "+topic+" facts. Keep watching the belt\u2026"; }
+      else { b.classList.add("hhbc-passed"); status.textContent="That one is "+b.getAttribute("data-hhbc-from")+" \u2014 it rides on by. Only "+topic+" facts count."; }
+    });
+  });
+}
+function finish(){
+  running=false; if(timer){ clearInterval(timer); timer=null; }
+  clock.textContent="Time.";
+  st.topic=topic; st.caught=caught; st.runs=(st.runs||0)+1; save(st);
+  status.textContent="Warm-up done \u2014 you caught "+caught+" of "+totalMatch+" "+topic+" facts. Head to the solver below whenever you are ready; the warm-up never blocks it.";
+  startBtn.textContent="Run the belt again";
+}
+startBtn.addEventListener("click", function(){
+  buildBelt(); running=true; secsLeft=45; clock.textContent="45s";
+  track.style.animation="none"; void track.offsetWidth; track.style.animation="";
+  status.textContent="Belt running \u2014 tap only the "+topic+" facts.";
+  if(timer) clearInterval(timer);
+  timer=setInterval(function(){ secsLeft--; clock.textContent=secsLeft+"s"; if(secsLeft<=0) finish(); },1000);
+});
+sec.querySelectorAll("[data-hhbc-topic]").forEach(function(b){
+  b.addEventListener("click", function(){ topic=b.getAttribute("data-hhbc-topic");
+    sec.querySelectorAll("[data-hhbc-topic]").forEach(function(x){ x.setAttribute("aria-pressed", String(x===b)); });
+    if(running){ if(timer) clearInterval(timer); running=false; clock.textContent=""; }
+    buildBelt(); status.textContent="Topic: "+topic+". Press start when you are ready."; });
+});
+buildBelt();
+window.__hhbc={key:KEY,topic:function(){return topic;},state:function(){ return JSON.parse(JSON.stringify(st)); },facts:FACTS};
+})();
+</script>
+
 </body>
 </html>
