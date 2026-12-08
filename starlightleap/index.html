@@ -3800,5 +3800,72 @@ body.pc-playing #teachSkip{top:calc(46px + env(safe-area-inset-top) + 44px)}
   maybeInsert();
 }catch(e){} })();
 </script>
+<style id="sld8-css">
+.sld8-chip{position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:99990;background:#1d2433;color:#fff;border:2px solid #ffd76a;border-radius:999px;padding:9px 14px;font:700 14px/1.2 system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.sld8-panel{position:fixed;left:50%;transform:translateX(-50%);bottom:64px;width:min(94vw,440px);max-height:74vh;overflow-y:auto;z-index:99991;background:#fffdf6;color:#22242a;border:2px solid #8a6d3b;border-radius:16px;padding:14px 16px;font:400 14.5px/1.5 system-ui,sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.4)}
+.sld8-panel[hidden]{display:none}
+.sld8-panel h3{margin:0 24px 6px 0;font-size:18px}
+.sld8-panel .sld8-x{position:absolute;top:8px;right:10px;background:none;border:none;font-size:20px;cursor:pointer;color:#555}
+.sld8-panel button.sld8-btn{background:#2e7d4f;color:#fff;border:none;border-radius:10px;padding:9px 14px;font:700 14px system-ui,sans-serif;cursor:pointer;margin:4px 4px 4px 0}
+.sld8-panel button.sld8-btn.alt{background:#e8e2d2;color:#333}
+.sld8-note{font-size:13px;color:#5a5344}
+
+.sld8-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0}
+.sld8-tile{height:56px;display:flex;align-items:center;justify-content:center;font-size:26px;background:#1d2433;color:#5b6480;border-radius:10px;border:1.5px solid #39415a}
+.sld8-tile.on{background:linear-gradient(160deg,#2b3a67,#4a2b67);color:#fff;border-color:#ffd76a}
+.sld8-hang{margin:6px 0;padding:8px;background:#eef2ff;border-radius:10px}
+</style>
+<script id="sld8-script">
+(function(){
+"use strict";
+try{
+var P="sld8";
+function todayKey(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function load(k,fb){try{var v=JSON.parse(localStorage.getItem(k)||"null");return (v&&typeof v==="object")?v:fb;}catch(e){return fb;}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+var chip=document.createElement("button");chip.type="button";chip.className=P+"-chip";chip.textContent='🌟 Star Picture';
+var panel=document.createElement("section");panel.className=P+"-panel";panel.hidden=true;panel.setAttribute("role","dialog");panel.setAttribute("aria-label",'Nova Jump — Constellation Picture Pieces');
+panel.innerHTML='<button type="button" class="sld8-x" aria-label="Close">×</button><h3>🌟 Constellation Picture</h3><p class="sld8-note">Each daily completion reveals one piece of a 12-piece star picture. <b>The pieces ARE the picture</b> — this is not a new currency: there is nothing to spend, buy, or trade. Finished pictures hang in the sky gallery below.</p><div class="sld8-grid" id="sld8Grid"></div><p class="sld8-note" id="sld8Msg" role="status"></p><h3>🖼️ Sky Gallery</h3><div id="sld8Gallery"><p class="sld8-note">No finished pictures yet — your first completed constellation will hang here.</p></div>';
+document.body.appendChild(chip);document.body.appendChild(panel);
+function open(){panel.hidden=false;} function close(){panel.hidden=true;}
+chip.addEventListener("click",function(){panel.hidden=!panel.hidden;});
+var x=panel.querySelector("."+P+"-x"); if(x) x.addEventListener("click",close);
+if(/dec8open/.test(location.hash||"")) open();
+
+var KEY='starlightleap.dec8.picture.v1';
+var st=load(KEY,{seen:0,gallery:[]});
+if(!Array.isArray(st.gallery)) st.gallery=[];
+var TILES=['⭐','🌙','☄️','🪐','✨','🌟','🔭','🌌','💫','🛸','🌠','👩‍🚀'];
+var NAMES=['The Little Dipper','Orion\u2019s Belt','The Wandering Comet','The Ringed Giant','The First Star Chart','The Moon Garden'];
+var grid=panel.querySelector('#sld8Grid'), msg=panel.querySelector('#sld8Msg'), gal=panel.querySelector('#sld8Gallery');
+function dailyCount(){
+  try{ var sv=JSON.parse(localStorage.getItem('starlightleap-save-v1')||'{}');
+    if(sv && sv.daily && sv.daily.results) return Object.keys(sv.daily.results).length;
+  }catch(e){}
+  return 0;
+}
+function sync(){
+  var n=dailyCount();
+  var full=Math.floor(n/12), cur=n-full*12;
+  while(st.gallery.length<full){ st.gallery.push(NAMES[st.gallery.length%NAMES.length]); }
+  if(n!==st.seen){ st.seen=n; save(KEY,st); }
+  var filled=(n>0 && cur===0)?12:cur;
+  grid.innerHTML='';
+  for(var i=0;i<12;i++){
+    var d=document.createElement('span'); d.className='sld8-tile'+(i<filled?' on':'');
+    d.textContent=i<filled?TILES[i]:'·'; grid.appendChild(d);
+  }
+  msg.textContent=n===0?'No pieces yet — clear today\u2019s Daily Level to reveal the first piece of the picture.':
+    ('Picture '+(full+1)+' — '+filled+' of 12 pieces revealed ('+n+' daily completion'+(n===1?'':'s')+' so far).');
+  if(st.gallery.length){
+    gal.innerHTML=st.gallery.map(function(name,i){ return '<div class="sld8-hang">🖼️ <b>'+name+'</b> — completed constellation picture '+(i+1)+'</div>'; }).join('');
+  }
+}
+sync(); setInterval(sync,3000);
+
+window["__"+P]={open:open,close:close,panel:panel,chip:chip};
+}catch(e){ if(window.console) console.warn("sld8 dec8 module off:",e); }
+})();
+</script>
 </body>
 </html>
