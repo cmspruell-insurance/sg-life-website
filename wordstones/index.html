@@ -3025,5 +3025,98 @@ document.addEventListener('click',function(e){ var c=e.target&&e.target.closest?
 .panel{padding:16px;}
 .panel p{margin:8px 0;}
 </style>
+<!-- DEC8 Idea 21: Word Belt Daily (additive standalone panel) -->
+<style>
+#wstd8Btn{position:fixed;right:10px;bottom:86px;z-index:9990;background:#274435;color:#e6f4e9;border:2px solid #7fb069;border-radius:999px;padding:9px 14px;font-weight:700;font-size:14px;box-shadow:0 3px 10px rgba(0,0,0,.4);cursor:pointer}
+#wstd8Panel{position:fixed;inset:0;z-index:9991;background:rgba(6,14,9,.74);display:none;align-items:center;justify-content:center;padding:14px}
+#wstd8Panel.open{display:flex}
+.wstd8-card{background:#12241a;color:#e6f4e9;border:2px solid #7fb069;border-radius:16px;max-width:440px;width:100%;max-height:88vh;overflow:auto;padding:16px;font-family:inherit}
+.wstd8-card h3{margin:0 0 6px;font-size:19px}
+.wstd8-note{font-size:13px;opacity:.85;margin:4px 0 10px}
+.wstd8-slots{display:flex;gap:6px;justify-content:center;margin:10px 0;flex-wrap:wrap}
+.wstd8-slot{width:36px;height:44px;border-radius:8px;border:2px dashed #7fb069;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;text-transform:uppercase}
+.wstd8-slot.on{border-style:solid;background:#7fb069;color:#12241a}
+.wstd8-belt{overflow:hidden;background:#0a1710;border-radius:10px;border:2px solid #35543f;padding:10px 0;position:relative}
+.wstd8-track{display:flex;gap:10px;width:max-content;animation:wstd8move 24s linear infinite}
+#wstd8Panel.paused .wstd8-track{animation-play-state:paused}
+@keyframes wstd8move{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.wstd8-chip{flex:0 0 auto;width:52px;height:58px;border-radius:10px;border:2px solid #a3c585;background:linear-gradient(160deg,#3c5a43,#22392a);color:#e6f4e9;font-size:26px;font-weight:800;text-transform:uppercase;cursor:pointer}
+.wstd8-chip.got{opacity:.28;border-style:dotted}
+.wstd8-chip.shake{animation:wstd8shk .3s}
+@keyframes wstd8shk{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.wstd8-status{font-size:14px;font-weight:700;margin:10px 0 2px;text-align:center}
+.wstd8-row{display:flex;gap:8px;margin-top:10px}
+.wstd8-row button{flex:1;background:#7fb069;color:#12241a;border:0;border-radius:999px;padding:9px;font-weight:800;cursor:pointer}
+.wstd8-row button.alt{background:#35543f;color:#e6f4e9}
+</style>
+<div id="wstd8Panel" role="dialog" aria-label="Word Belt Daily">
+  <div class="wstd8-card">
+    <h3>🎠 Word Belt Daily</h3>
+    <p class="wstd8-note">Today's word rides the belt one letter at a time. Tap the letters <b>in word order</b> as they pass. Missed one? It just comes round again — <b>there is no fail state</b>. This is a standalone daily extra; the main game is untouched.</p>
+    <div class="wstd8-slots" id="wstd8Slots"></div>
+    <div class="wstd8-belt"><div class="wstd8-track" id="wstd8Track"></div></div>
+    <div class="wstd8-status" id="wstd8Status"></div>
+    <div class="wstd8-row">
+      <button type="button" class="alt" id="wstd8Pause">⏸ Pause belt</button>
+      <button type="button" id="wstd8Close">Close</button>
+    </div>
+  </div>
+</div>
+<button type="button" id="wstd8Btn">🎠 Word Belt</button>
+<script>
+(function(){
+'use strict';
+var STORE='wordstones.dec8.belt.v1';
+var FALLBACK=['stone','forge','anvil','ember','quill','rune','slate','ingot','hammer','bellows'];
+function todayKey(){ var d=new Date(); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
+function hash(s){ var h=2166136261; for(var i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619); } return h>>>0; }
+function dailyWord(){
+  try{ if(window.__ws&&__ws.current){ var st=__ws.current(); if(st&&st.mode==='daily'&&st.starter&&/^[a-z]+$/i.test(st.starter)) return {word:String(st.starter).toLowerCase(), src:'today\u2019s daily starter word from the main game'}; } }catch(e){}
+  return {word:FALLBACK[hash('wordstones-belt:'+todayKey())%FALLBACK.length], src:'the belt\u2019s own daily word'};
+}
+function load(){ try{ return JSON.parse(localStorage.getItem(STORE)||'null')||{}; }catch(e){ return {}; } }
+function save(s){ try{ localStorage.setItem(STORE, JSON.stringify(s)); }catch(e){} }
+var W=dailyWord(), word=W.word, letters=word.split(''), next=0, done=false;
+var order=letters.map(function(ch,i){ return {ch:ch,i:i}; });
+for(var i=order.length-1;i>0;i--){ var j=hash('wst8:'+todayKey()+':'+i)%(i+1); var t=order[i]; order[i]=order[j]; order[j]=t; }
+if(order.map(function(o){return o.ch;}).join('')===word){ order.reverse(); }
+function paintSlots(){
+  var el=document.getElementById('wstd8Slots'); el.innerHTML='';
+  letters.forEach(function(ch,i){ var s=document.createElement('div'); s.className='wstd8-slot'+(i<next?' on':''); s.textContent=i<next?ch:'?'; el.appendChild(s); });
+  document.getElementById('wstd8Status').textContent=done?('🎉 Word complete: '+word.toUpperCase()+' — belt done for today. See you tomorrow!'):('Tap the letters of '+word.toUpperCase()+' in order — next letter: '+letters[next].toUpperCase()+' · word source: '+W.src+'.');
+}
+function buildBelt(){
+  var track=document.getElementById('wstd8Track'); track.innerHTML='';
+  [0,1].forEach(function(copy){
+    order.forEach(function(o){
+      var b=document.createElement('button'); b.type='button'; b.className='wstd8-chip'; b.textContent=o.ch; b.setAttribute('data-i', o.i);
+      b.addEventListener('click', function(){ tap(b, o); });
+      track.appendChild(b);
+    });
+    var sp=document.createElement('div'); sp.style.width='30px'; track.appendChild(sp);
+  });
+}
+function tap(btn, o){
+  if(done) return;
+  if(o.i===next){
+    next++;
+    document.querySelectorAll('#wstd8Track .wstd8-chip[data-i="'+o.i+'"]').forEach(function(c){ c.classList.add('got'); });
+    if(next>=letters.length){ done=true; var s=load(); s[todayKey()]={done:true, word:word}; save(s); }
+    paintSlots();
+  } else {
+    btn.classList.remove('shake'); void btn.offsetWidth; btn.classList.add('shake');
+  }
+}
+var s0=load(); if(s0[todayKey()]&&s0[todayKey()].done){ next=letters.length; done=true; }
+buildBelt(); paintSlots();
+if(done) document.querySelectorAll('#wstd8Track .wstd8-chip').forEach(function(c){ c.classList.add('got'); });
+var panel=document.getElementById('wstd8Panel');
+document.getElementById('wstd8Btn').addEventListener('click', function(){ panel.classList.add('open'); });
+document.getElementById('wstd8Close').addEventListener('click', function(){ panel.classList.remove('open'); });
+panel.addEventListener('click', function(e){ if(e.target===panel) panel.classList.remove('open'); });
+document.getElementById('wstd8Pause').addEventListener('click', function(){ panel.classList.toggle('paused'); this.textContent=panel.classList.contains('paused')?'▶ Resume belt':'⏸ Pause belt'; });
+})();
+</script>
+
 </body>
 </html>
