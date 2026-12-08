@@ -676,9 +676,11 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
 <div class="panel" id="helpPanel" hidden>
     <h3>How to Play</h3>
     <p>🎵 <b>Your music:</b> Want your own music? Start it in Apple Music or Spotify, then play — our sounds won't stop it. Turn Sound Effects off for music only (see 🔊 Sound).</p>
+    <p><b>✨ Power-ups — earned in play only, never sold:</b> 🔀 <b>Extra Reroll</b> — a fully free reroll that costs no Glow and doesn't use your free one; earn it with a 2+ line clear or a chain. ↩ <b>Undo Token</b> — takes back your last placement (same rules as Undo); earn it with a 3+ line clear, a ×2 chain. 🧲 <b>Gem Magnet</b> — arm it, then make a clear: it pulls the nearest loose stone into a line that is one stone short and completes it for full pay. Earn it by clearing a golden stone or a 4+ line clear. 🧊 <b>Chaser Freeze</b> (Chaser mode) — freezes the Chaser for your next 3 placements; earn it by clearing a line in Chaser mode. Your stock sits in the boost bar with counts; an armed or running effect shows in the ✨ line under it. Finishing the Daily board now pays a bonus of 75 + 15 per streak day (up to 180), score milestones pay bonus Glow, and ending a survival run pays a bonus of 10% of your score (at least 25).</p>
+
     <p><b>Tap a piece</b> below the board to pick it up (or drag it), then <b>tap the board</b> where it should land. Fill a whole row or column to clear it.</p>
     <p><b>Spin a piece:</b> tapping a piece only picks it up — it never turns it. To spin, tap <b>🔄 Transform</b> (or press R), then tap the piece: it turns 90°. A piece that won't fit one way often fits turned — and a row you complete <b>bursts</b> off the board.</p>
-    <p><b>🏆 The endless run:</b> the main board (10×10) has no level to finish — play until the board fills up and chase your highest score. Pieces start small and easy, then bigger and trickier pieces join in as your score climbs through the stages (Easy Trail → Warming Up → Getting Tricky → Rocky Ground → Hard Stretch → Expert Country). Score milestones are celebrated along the way.</p>
+    <p><b>🏆 The endless run:</b> the main board (10×10) has no level to finish — play until the board fills up and chase your highest score. Pieces start small and easy, then bigger and trickier pieces join in as your score climbs through the stages (Easy Trail → Warming Up → Getting Tricky → Rocky Ground → Hard Stretch → Expert Country → Master Quarry (2,400) → Legend Depths (3,400)). Score milestones are celebrated along the way.</p>
     <p><b>🧡 The little Muse:</b> she lives on your board — cheering your clears, scurrying out of the way of pieces and falling stones. If the board fills up, she gets squished… that's the moment the run is in trouble.</p>
     <p><b>Boosts — earned in play, never sold:</b> clear <b>2 lines at once</b> (or start a chain) to earn a 🎨 <b>Recolour boost</b>; clear <b>3+ lines at once</b> (or a ×2 chain) to earn a 💣 <b>Bomb boost</b>. You can hold up to 3 of each. <b>Bomb:</b> tap the boost, then tap the board — it blasts a 3×3 area clear and the stones above tumble down. <b>Recolour:</b> pick a tray piece (its colour is the paint), tap the boost, then tap a stone to repaint it — line up colour groups and golden stones. Boosts also work as a squish-save when no moves are left.</p>
     <p><b>Scoring:</b> 1 point per stone placed, 10 per line cleared — clearing 2 or 3 lines at once multiplies the line points ×2 or ×3.</p>
@@ -1196,6 +1198,34 @@ MEGA_SHAPES.forEach(function(s){ MEGA_POOL.push(s); MEGA_POOL.push(s); });
 function pickShapeMega(rng){
   return MEGA_POOL[Math.floor(rng() * MEGA_POOL.length)];
 }
+
+/* ================= PHASE 2: MASTER / LEGEND piece pools =================
+   Dealt only inside the Master Quarry (score 2400+) and Legend Depths
+   (3400+) ramp stages, through the same randomPiece pipeline. */
+var P2_MASTER_DEFS = [
+  ['XX.','.XX','..X'], ['..X','.XX','XX.'], ['XXXX','.X..','.X..'],
+  ['XXX.','..XX'], ['X...','X...','XXXX'], ['.XX.','XXXX']
+];
+var P2_LEGEND_DEFS = [
+  ['XXXXX','X....','X....'], ['..X..','XXXXX','..X..'], ['X..X','.XX.','X..X'],
+  ['XXXX','.XX.','..X.'], ['XX.XX','XXXXX']
+];
+function p2ShapesFromDefs(defs){
+  return defs.map(function(def){
+    var cells = [];
+    for (var r = 0; r < def.length; r++)
+      for (var c = 0; c < def[r].length; c++)
+        if (def[r][c] === 'X') cells.push([r, c]);
+    return { cells: cells, h: def.length, w: def[0].length };
+  });
+}
+var P2_MASTER_SHAPES = p2ShapesFromDefs(P2_MASTER_DEFS);
+var P2_LEGEND_SHAPES = p2ShapesFromDefs(P2_LEGEND_DEFS);
+function p2StageShape(rng, stage){
+  var pool = stage.pool === 'legend' ? P2_LEGEND_SHAPES : P2_MASTER_SHAPES;
+  return pool[Math.floor(rng() * pool.length)];
+}
+
 /* Empty cells of every row/column within 1-2 stones of full — the gaps a
    player is trying to fill. Returns [{r, c}, ...], deduped. */
 function nearLineGaps(board){
@@ -1333,7 +1363,7 @@ var SHOP = [
 function shopItem(id){ for (var i=0;i<SHOP.length;i++) if (SHOP[i].id===id) return SHOP[i]; return null; }
 
 /* ================= Meta (persistent bank & upgrades) ================= */
-function newMeta(){ return { bank:0, lifetime:0, owned:{}, undoTokens:0, boosts:{ bomb:0, color:0 } }; }
+function newMeta(){ return { bank:0, lifetime:0, owned:{}, undoTokens:0, boosts:{ bomb:0, color:0, reroll:0, undo:0, magnet:0, freeze:0, hold:0 } }; }
 function loadSave(){
   var fallback = { best:0, meta:newMeta(), lvl:1, stars:{}, daily:{ lastKey:null, streak:0, results:{} }, game:null, run:null, prefs:{ boardMode:'classic', theme:'default' }, chaserLvl:1, taught:{} };
   try {
@@ -1346,7 +1376,7 @@ function loadSave(){
     if (data.meta) {
       meta.bank = data.meta.bank|0; meta.lifetime = data.meta.lifetime|0;
       meta.undoTokens = data.meta.undoTokens|0; meta.owned = data.meta.owned || {};
-      if (data.meta.boosts && typeof data.meta.boosts === 'object') meta.boosts = { bomb: data.meta.boosts.bomb|0, color: data.meta.boosts.color|0 };
+      if (data.meta.boosts && typeof data.meta.boosts === 'object') meta.boosts = { bomb: data.meta.boosts.bomb|0, color: data.meta.boosts.color|0, reroll: data.meta.boosts.reroll|0, undo: data.meta.boosts.undo|0, magnet: data.meta.boosts.magnet|0, freeze: data.meta.boosts.freeze|0, hold: data.meta.boosts.hold|0 };
     }
     var daily = { lastKey:null, streak:0, results:{} };
     if (data.daily){
@@ -1561,6 +1591,9 @@ function buyUpgrade(meta, id){
   if (id === 'undoPack') meta.undoTokens += 3; else meta.owned[id] = true;
   return { ok:true };
 }
+/* PHASE 2: daily-board completion bonus — paid once per day on the first
+   finished Daily board: 75 + 15 per streak day, streak counted to 7 (max 180). */
+function dailyBonusFor(streak){ return 75 + 15 * Math.min(7, Math.max(1, streak | 0)); }
 function secondChanceCost(meta){ return meta.owned.secondCharm ? 0 : SECOND_CHANCE_PRICE; }
 function rerollCost(meta){ return meta.owned.rerollCharm ? 20 : 40; }
 
@@ -1574,12 +1607,14 @@ function rerollCost(meta){ return meta.owned.rerollCharm ? 20 : 40; }
    the standard tiers (classic 8x8 and the medium 10x10 main board) don't. */
 function isBigBoard(game){ return !!game && (game.boardMode === 'grand' || game.boardMode === 'mega'); }
 var RAMP_STAGES = [
-  { at: 0,    name: 'Easy Trail',     big: 0    },  /* gentle open: small, simple pieces only */
+  { at: 0,    name: 'Easy Trail',     big: 0    },
   { at: 150,  name: 'Warming Up',     big: 0.25 },
   { at: 350,  name: 'Getting Tricky', big: 0.5  },
   { at: 600,  name: 'Rocky Ground',   big: 0.75 },
   { at: 1000, name: 'Hard Stretch',   big: 0.9  },
-  { at: 1600, name: 'Expert Country', big: 1    }   /* full pool at today's mix */
+  { at: 1600, name: 'Expert Country', big: 1    },
+  { at: 2400, name: 'Master Quarry',  big: 1, pool: 'master' },
+  { at: 3400, name: 'Legend Depths',  big: 1, pool: 'legend' }
 ];
 function rampStageFor(score){
   var st = RAMP_STAGES[0];
@@ -1587,7 +1622,7 @@ function rampStageFor(score){
   return st;
 }
 /* Score milestones are celebrated (never a level promise). */
-var MILESTONES = [50, 100, 200, 350, 500, 750, 1000, 1500, 2000, 3000, 5000];
+var MILESTONES = [50, 100, 200, 350, 500, 750, 1000, 1500, 2000, 3000, 5000, 6500, 8000, 10000];
 function nextMilestone(score){
   for (var i = 0; i < MILESTONES.length; i++) if (score < MILESTONES[i]) return MILESTONES[i];
   var last = MILESTONES[MILESTONES.length - 1];
@@ -1596,7 +1631,8 @@ function nextMilestone(score){
 function milestonesPassed(score){
   var n = 0;
   for (var i = 0; i < MILESTONES.length; i++) if (score >= MILESTONES[i]) n++;
-  if (score >= 5000) n += Math.floor((score - 5000) / 2500);
+  var last = MILESTONES[MILESTONES.length - 1];
+  if (score >= last) n += Math.floor((score - last) / 2500);
   return n;
 }
 /* Retries (Addendum 8 point 5, generalising the 120-Glow Second Chance):
@@ -1638,6 +1674,7 @@ function randomPiece(rng, meta, grand, gentle, mega, stage){
        share climbs. stage null = today's original mix (other modes). */
     shape = EASY_SHAPES[Math.floor(rng() * EASY_SHAPES.length)];
   }
+  else if (stage && stage.pool && rng() < 0.55) shape = p2StageShape(rng, stage);
   else shape = pickShape(rng);
   var color = 1 + Math.floor(rng() * THEME.palette.length);
   return { shape: shape, color: color, bomb: false, golden: rng() < 0.05 };
@@ -1809,13 +1846,13 @@ function settleBoard(game, meta, opts){
     out.chains++;
     if (opts.pay){
       out.scoreGain += 10 * lines.count * lines.count;
-      var lp = 25 * lines.count * lines.count;
+      var lp = 40 * lines.count * lines.count;
       if (lines.count >= 2 && meta.owned.comboCharm) lp = Math.round(lp * 1.5);
       if (opts.chainMult && step >= 2) lp *= step;   /* chain bonus: step 2 pays ×2, step 3 ×3 */
       var sg = 0;
       if (game.goldenCells){ cells.forEach(function(cell){ var k = cell[0] + ',' + cell[1]; if (game.goldenCells[k]){ sg++; delete game.goldenCells[k]; } }); }
       out.goldenHit += sg;
-      lp += 50 * sg;
+      lp += 80 * sg;
       out.linePoints += lp;
     } else if (game.goldenCells){
       cells.forEach(function(cell){ delete game.goldenCells[cell[0] + ',' + cell[1]]; });
@@ -1870,7 +1907,7 @@ function place(game, meta, slot, r, c, rng){
         if (game.goldenCells) delete game.goldenCells[rr + ',' + cc];
       }
     }
-    var bombPts = removed * 2;
+    var bombPts = removed * 3;
     var bombScore = removed;
     /* The blast drops the stones above it — and a drop can finish lines,
        which pay into the bomb's points and score (chains ×2, ×3). */
@@ -1895,7 +1932,7 @@ function place(game, meta, slot, r, c, rng){
   }
   if (piece.golden){ game.goldenCells = game.goldenCells || {}; placedCells.forEach(function(cell){ game.goldenCells[cell[0] + ',' + cell[1]] = true; }); }
   var scoreGain = piece.shape.cells.length;
-  var pointsGain = 1; /* 1 per piece placed */
+  var pointsGain = 2; /* 2 per piece placed (Phase 2 raise; was 1) */
   var goldenHit = 0;
   var lines = findLines(game.board);
   var clearedCells = [];
@@ -1903,10 +1940,10 @@ function place(game, meta, slot, r, c, rng){
   if (lines.count > 0){
     clearedCells = clearLineCells(game, lines);
     scoreGain += 10 * lines.count * lines.count;      /* 10/line, ×2/×3 combo multiplier */
-    var linePoints = 25 * lines.count * lines.count;  /* 25/line, combo pays 50/75+ per line */
+    var linePoints = 40 * lines.count * lines.count;  /* 25/line, combo pays 50/75+ per line */
     if (lines.count >= 2 && meta.owned.comboCharm) linePoints = Math.round(linePoints * 1.5);
     if (game.goldenCells){ clearedCells.forEach(function(cell){ var k = cell[0] + ',' + cell[1]; if (game.goldenCells[k]){ goldenHit++; delete game.goldenCells[k]; } }); }
-    if (goldenHit) linePoints += 50 * goldenHit;
+    if (goldenHit) linePoints += 80 * goldenHit;
     pointsGain += linePoints;
     totalLines = lines.count;
     /* TUMBLE: the stones above the clear drop down — and a drop that
@@ -2453,7 +2490,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
         fxBurst(xy.x, xy.y, GOLD_SET, 14, { delay: 95, by: by, speed: 210, up: 150, size: 8, life: 850 });
       });
       fxRing(goldCells[0].x, goldCells[0].y, '#ffd94d', g.cw * 1.9, 520);
-      fxFloat('+' + (50 * res.goldenHit), goldCells[0].x, goldCells[0].y - g.cw * 0.5, 'gold');
+      fxFloat('+' + (80 * res.goldenHit), goldCells[0].x, goldCells[0].y - g.cw * 0.5, 'gold');
     }
     fxReactBg(g);
   }
@@ -2880,7 +2917,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       if (res.bomb) fxBombBlast(r, c);
       else if (res.lines > 0) fxOnClear(res, preColors, preGolden, color);
       if (res.chains > 0) fxChainAmbience(res.chains + 1);
-    if (res.goldenHit){ sfx('clear'); say('✨ Golden stone cleared! +' + (50 * res.goldenHit) + ' bonus ' + THEME.currency + ' — quarry gold!'); }
+    if (res.goldenHit){ sfx('clear'); say('✨ Golden stone cleared! +' + (80 * res.goldenHit) + ' bonus ' + THEME.currency + ' — quarry gold!'); }
       popPlacedCells(entry, r, c);
       comboSfx(res);
       maybeSurprise(res);
@@ -3538,6 +3575,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       vibe([40,60,40,60]);
       return;
     }
+    if (typeof window.__p2FreezeTick === 'function' && window.__p2FreezeTick()) return;
     var mv = chaserStepOn(game.board, ch.r, ch.c, ch.gemR, ch.gemC);
     ch.r = mv.r; ch.c = mv.c; ch.steps++;
     if (mv.smashed){ vibe(30); say('🐺 The Chaser smashed through a stone to get closer!'); }
@@ -3631,6 +3669,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (!prev){
       save.daily.streak = dailyStreakNext(save.daily.lastKey, save.daily.streak, key);
       save.daily.lastKey = key;
+      var p2db = dailyBonusFor(save.daily.streak); meta.bank += p2db; meta.lifetime += p2db;
     }
     if (!prev || game.score > prev.score)
       save.daily.results[key] = { score: game.score, lines: runLines, level: levelInfo(meta.lifetime).level };
@@ -4043,9 +4082,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
      moves off those). Boosts are earned in play only and live in
      meta.boosts next to the undo tokens; Transform is an explicit mode,
      never a side effect of selecting. */
-  if (!meta.boosts || typeof meta.boosts !== 'object') meta.boosts = { bomb: 0, color: 0 };
-  meta.boosts.bomb = meta.boosts.bomb | 0; meta.boosts.color = meta.boosts.color | 0;
-  var BOOST_CAPS = { bomb: 3, color: 3 };
+  if (!meta.boosts || typeof meta.boosts !== 'object') meta.boosts = { bomb: 0, color: 0, reroll: 0, undo: 0, magnet: 0, freeze: 0, hold: 0 };
+  meta.boosts.bomb = meta.boosts.bomb | 0; meta.boosts.color = meta.boosts.color | 0; meta.boosts.reroll = meta.boosts.reroll | 0; meta.boosts.undo = meta.boosts.undo | 0; meta.boosts.magnet = meta.boosts.magnet | 0; meta.boosts.freeze = meta.boosts.freeze | 0; meta.boosts.hold = meta.boosts.hold | 0;
+  var BOOST_CAPS = { bomb: 3, color: 3, reroll: 3, undo: 3, magnet: 2, freeze: 2, hold: 2 };
   var CHAR_SVG = '<svg viewBox="0 0 48 48" aria-hidden="true"><line x1="24" y1="14" x2="24" y2="7" stroke="#b57f1f" stroke-width="2" stroke-linecap="round"/><path d="M24 2l1.6 3.2 3.5.5-2.5 2.5.6 3.5L24 10.2 20.8 11.7l.6-3.5-2.5-2.5 3.5-.5z" fill="#f4b942"/><ellipse cx="24" cy="29" rx="13" ry="12" fill="#d97757"/><ellipse cx="24" cy="34" rx="7" ry="6" fill="#f7e8d5"/><ellipse cx="12.5" cy="30" rx="3" ry="4.5" fill="#d97757"/><ellipse cx="35.5" cy="30" rx="3" ry="4.5" fill="#d97757"/><circle cx="19" cy="27" r="2.1" fill="#2b2118"/><circle cx="29" cy="27" r="2.1" fill="#2b2118"/><circle cx="19.7" cy="26.3" r="0.7" fill="#fff"/><circle cx="29.7" cy="26.3" r="0.7" fill="#fff"/><path d="M20.5 32.5Q24 35.5 27.5 32.5" stroke="#2b2118" stroke-width="1.8" fill="none" stroke-linecap="round"/><circle cx="15.8" cy="31" r="2.2" fill="#f0a183" opacity=".85"/><circle cx="32.2" cy="31" r="2.2" fill="#f0a183" opacity=".85"/><ellipse cx="18" cy="41.5" rx="3.4" ry="1.8" fill="#b85c38"/><ellipse cx="30" cy="41.5" rx="3.4" ry="1.8" fill="#b85c38"/></svg>';
   var charEl = null, charBubbleEl = null, charCell = null, charFinalSquished = false, charBubbleTimer = null;
   function charInit(){
@@ -4140,6 +4179,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var got = [];
     if ((res.lines >= 3 || (res.chains || 0) >= 2) && meta.boosts.bomb < BOOST_CAPS.bomb){ meta.boosts.bomb++; got.push('\uD83D\uDCA3 Bomb boost'); }
     if (((res.lines === 2) || (res.chains || 0) === 1) && meta.boosts.color < BOOST_CAPS.color){ meta.boosts.color++; got.push('\uD83C\uDFA8 Recolour boost'); }
+    p2AfterPlace(res);
+    p2EarnBoosts(res, got);
     if (got.length){ say(got.join(' + ') + ' earned! (Boosts are earned in play — never sold.)'); }
     renderBoostBar();
   }
@@ -4164,7 +4205,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       if (rr >= 0 && rr < N && cc >= 0 && cc < N && game.board[rr][cc] !== 0){ game.board[rr][cc] = 0; removed++; if (game.goldenCells) delete game.goldenCells[rr + ',' + cc]; }
     }
     var st = settleBoard(game, meta, { pay: true, chainMult: true, firstStep: 1 });
-    var pts = removed * 2 + st.linePoints, sc = removed + st.scoreGain;
+    var pts = removed * 3 + st.linePoints, sc = removed + st.scoreGain;
     if (isBigBoard(game)) pts *= 2;
     game.score += sc; awardPoints(game, meta, pts);
     runLines += st.lines;
@@ -4218,6 +4259,225 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     });
     renderBoostBar();
   })();
+
+
+  /* ================= PHASE 2: REWARDS & POWER-UPS =================
+     Extra Reroll / Undo Token / Gem Magnet in both games, Chaser Freeze
+     (Tumble) and Hold-Piece Swap (Wonder). All stock lives in meta.boosts,
+     is earned in play only, and is spent from the boost bar. Timed/armed
+     effects show in the #p2Fx indicator line under the boost bar. */
+  var P2_IS_WONDER = (typeof findLinkGroups === 'function');
+  var p2MagnetArmed = false, p2FreezeLeft = 0, p2PrevScore = 0, p2MsPaid = {}, p2Held = null, p2HeldGame = null, p2HoldLocked = false, p2LockMove = null;
+  function p2MilestoneBonus(m){ return m < 500 ? 25 : m < 1500 ? 50 : m < 3000 ? 100 : m < 5000 ? 150 : 200; }
+  function p2RunEndBonus(){
+    if (runMode !== 'normal' || !game || !(game.score > 0) || game.__p2EndPaid) return;
+    game.__p2EndPaid = true;
+    var b = Math.max(25, Math.round(game.score / 10 / 5) * 5);
+    awardPoints(game, meta, b);
+    setTimeout(function(){ say('\uD83C\uDFC6 Run bonus: +' + b + ' ' + THEME.currency + ' (10% of your score) banked!'); }, 850);
+  }
+  function p2EarnBoosts(res, got){
+    if (!meta.boosts) return;
+    if ((res.lines >= 2 || (res.chains || 0) >= 1 || (res.linkStones || 0) >= 6) && meta.boosts.reroll < BOOST_CAPS.reroll){ meta.boosts.reroll++; got.push('\uD83D\uDD00 Extra Reroll'); }
+    if ((res.lines >= 3 || (res.chains || 0) >= 2 || (res.linkStones || 0) >= 10) && meta.boosts.undo < BOOST_CAPS.undo){ meta.boosts.undo++; got.push('\u21A9 Undo Token'); }
+    if (!P2_IS_WONDER){
+      if (((res.goldenHit || 0) > 0 || res.lines >= 4) && meta.boosts.magnet < BOOST_CAPS.magnet){ meta.boosts.magnet++; got.push('\uD83E\uDDF2 Gem Magnet'); }
+      if (runMode === 'chaser' && res.lines >= 1 && meta.boosts.freeze < BOOST_CAPS.freeze){ meta.boosts.freeze++; got.push('\uD83E\uDDCA Chaser Freeze'); }
+    } else {
+      if ((res.linkStones || 0) >= 6 && meta.boosts.magnet < BOOST_CAPS.magnet){ meta.boosts.magnet++; got.push('\uD83E\uDDF2 Gem Magnet'); }
+      if (res.lines === 2 && meta.boosts.hold < BOOST_CAPS.hold){ meta.boosts.hold++; got.push('\uD83E\uDD32 Hold-Piece Swap'); }
+    }
+    renderP2Bar();
+  }
+  function p2AfterPlace(res){
+    /* milestone payouts (per run) */
+    if (game && typeof game.score === 'number'){
+      if (game.score < p2PrevScore) p2MsPaid = {};
+      var p2Base = game.score - (res.scoreGain || 0);
+      if (p2PrevScore < p2Base){ for (var bi = 0; bi < MILESTONES.length; bi++) if (MILESTONES[bi] <= p2Base) p2MsPaid[MILESTONES[bi]] = 1; p2PrevScore = p2Base; }
+      for (var i = 0; i < MILESTONES.length; i++){
+        var m = MILESTONES[i];
+        if (p2PrevScore < m && game.score >= m && !p2MsPaid[m]){
+          p2MsPaid[m] = 1;
+          var mb = p2MilestoneBonus(m);
+          awardPoints(game, meta, mb);
+          setTimeout((function(mm, bb){ return function(){ say('\uD83C\uDF89 Milestone ' + mm + ' — +' + bb + ' bonus ' + THEME.currency + '!'); }; })(m, mb), 60);
+        }
+      }
+      p2PrevScore = game.score;
+    }
+    /* Gem Magnet trigger */
+    if (p2MagnetArmed && (res.lines > 0 || (res.linkStones || 0) > 0)){
+      if (P2_IS_WONDER) p2MagnetWonder(); else p2MagnetTumble();
+    }
+    renderP2Bar();
+  }
+  function p2MagnetTumble(){
+    var N = boardN(), r, c, i, target = null;
+    for (r = 0; r < N && !target; r++){ var gaps = []; for (c = 0; c < N; c++) if (!game.board[r][c]) gaps.push(c); if (gaps.length === 1) target = { kind: 'row', idx: r, gap: gaps[0] }; }
+    for (c = 0; c < N && !target; c++){ var gaps2 = []; for (r = 0; r < N; r++) if (!game.board[r][c]) gaps2.push(r); if (gaps2.length === 1) target = { kind: 'col', idx: c, gap: gaps2[0] }; }
+    if (!target) return; /* stays armed until a line is one stone short */
+    var gr = target.kind === 'row' ? target.idx : target.gap, gc = target.kind === 'row' ? target.gap : target.idx;
+    var best = null, bestD = 1e9;
+    for (r = 0; r < N; r++) for (c = 0; c < N; c++){
+      if (!game.board[r][c]) continue;
+      if (target.kind === 'row' && r === target.idx) continue;
+      if (target.kind === 'col' && c === target.idx) continue;
+      var d = Math.abs(r - gr) + Math.abs(c - gc);
+      if (d < bestD){ bestD = d; best = { r: r, c: c }; }
+    }
+    if (!best) return;
+    var col = game.board[best.r][best.c], gk = best.r + ',' + best.c, tk = gr + ',' + gc, wasGolden = !!(game.goldenCells && game.goldenCells[gk]);
+    game.board[best.r][best.c] = 0; game.board[gr][gc] = col;
+    if (game.goldenCells){ delete game.goldenCells[gk]; if (wasGolden) game.goldenCells[tk] = true; }
+    meta.boosts.magnet--; p2MagnetArmed = false;
+    var st = settleBoard(game, meta, { pay: true, chainMult: true, firstStep: 1 });
+    var pts = st.linePoints, sc = 10 + st.scoreGain;
+    if (isBigBoard(game)) pts *= 2;
+    game.score += sc; awardPoints(game, meta, pts); runLines += st.lines;
+    game.lastMove = null; afterMove(game);
+    persist(); renderAll(null, null, fallsMapOf(st.falls));
+    say('\uD83E\uDDF2 Gem Magnet pulled a stone in — line complete! +' + pts + ' ' + THEME.currency);
+  }
+  function p2MagnetWonder(){
+    var N = boardN(), seen = {}, bestComp = null, r, c;
+    for (r = 0; r < N; r++) for (c = 0; c < N; c++){
+      var v = game.board[r][c];
+      if (!v || v === PRISM_VAL || seen[r + ',' + c]) continue;
+      var stack = [[r, c]], cells = []; seen[r + ',' + c] = true;
+      while (stack.length){
+        var cur = stack.pop(); cells.push(cur);
+        [[1,0],[-1,0],[0,1],[0,-1]].forEach(function(d){
+          var nr = cur[0] + d[0], nc = cur[1] + d[1], k = nr + ',' + nc;
+          if (nr >= 0 && nr < N && nc >= 0 && nc < N && !seen[k] && game.board[nr][nc] === v){ seen[k] = true; stack.push([nr, nc]); }
+        });
+      }
+      if (cells.length >= 4 && cells.length < 6 && (!bestComp || cells.length > bestComp.length)) bestComp = cells;
+    }
+    if (!bestComp) return; /* stays armed until a 4-5 stone group exists */
+    bestComp.forEach(function(cell){ game.board[cell[0]][cell[1]] = 0; });
+    meta.boosts.magnet--; p2MagnetArmed = false;
+    var melted = bestComp.length;
+    var st = settleWonder(game, meta);
+    var pts = 5 * melted + st.linePoints, sc = 2 * melted + st.scoreGain;
+    if (isBigBoard(game)) pts *= 2;
+    game.score += sc; awardPoints(game, meta, pts); runLines += st.lines;
+    game.lastMove = null; afterMove(game);
+    persist(); renderAll(null, null, fallsMapOf(st.falls));
+    say('\uD83E\uDDF2 Gem Magnet pulled the group together — ' + melted + ' stones melted! +' + pts + ' ' + THEME.currency);
+  }
+  window.__p2FreezeTick = function(){
+    if (p2FreezeLeft <= 0) return false;
+    p2FreezeLeft--;
+    if (p2FreezeLeft === 0) setTimeout(function(){ say('\uD83E\uDDCA The Chaser thawed — it moves again!'); }, 30);
+    renderP2Bar();
+    return true;
+  };
+  function renderP2Bar(){
+    if (!meta.boosts) return;
+    var rb = document.getElementById('p2RerollBtn'), ub = document.getElementById('p2UndoBtn'), mb = document.getElementById('p2MagnetBtn'), fb = document.getElementById('p2FreezeBtn'), hb = document.getElementById('p2HoldBtn'), fx = document.getElementById('p2Fx');
+    if (rb) rb.textContent = '\uD83D\uDD00 Extra Reroll \u00D7' + (meta.boosts.reroll | 0);
+    if (ub) ub.textContent = '\u21A9 Undo Token \u00D7' + (meta.boosts.undo | 0);
+    if (mb){ mb.textContent = '\uD83E\uDDF2 Gem Magnet \u00D7' + (meta.boosts.magnet | 0) + (p2MagnetArmed ? ' (ARMED)' : ''); mb.classList.toggle('armed', p2MagnetArmed); }
+    if (fb) fb.textContent = '\uD83E\uDDCA Chaser Freeze \u00D7' + (meta.boosts.freeze | 0);
+    if (hb) hb.textContent = '\uD83E\uDD32 Hold Swap \u00D7' + (meta.boosts.hold | 0) + (p2Held ? ' (holding a piece)' : '');
+    if (fx){
+      var parts = [];
+      if (p2MagnetArmed) parts.push('\uD83E\uDDF2 Magnet ARMED — your next clear/melt triggers it');
+      if (p2FreezeLeft > 0) parts.push('\uD83E\uDDCA Chaser frozen — ' + p2FreezeLeft + (p2FreezeLeft === 1 ? ' placement' : ' placements') + ' left');
+      if (P2_IS_WONDER && p2Held) parts.push('\uD83E\uDD32 Holding a piece — tap a tray piece, then Hold Swap to trade');
+      if (game && runMode === 'normal' && typeof rampStageFor === 'function'){
+        var stg = rampStageFor(game.score);
+        if (stg.pool) parts.push('\uD83C\uDFC4 ' + stg.name + ' — new ' + (stg.pool === 'legend' ? 'Legend' : 'Master') + ' pieces in the deals!');
+      }
+      fx.textContent = parts.length ? '\u2728 ' + parts.join(' · ') : '';
+      fx.hidden = !parts.length;
+    }
+    if (game && runMode === 'normal' && typeof rampStageFor === 'function'){
+      var st2 = rampStageFor(game.score);
+      document.body.classList.toggle('p2-stage-master', st2.pool === 'master');
+      document.body.classList.toggle('p2-stage-legend', st2.pool === 'legend');
+    }
+  }
+  (function buildP2Bar(){
+    var bar = document.getElementById('boostBar');
+    if (!bar || document.getElementById('p2RerollBtn')) return;
+    var st = document.createElement('style');
+    st.textContent = 'body.p2-stage-master #board{background:linear-gradient(160deg,#2a1a3e,#16233a);}body.p2-stage-legend #board{background:linear-gradient(160deg,#3e2a10,#241a05);}#p2Fx{font-size:12.5px;font-weight:700;text-align:center;padding:2px 8px;color:var(--accent);}';
+    document.head.appendChild(st);
+    function mk(id, label){
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn boost-btn'; b.id = id; b.textContent = label;
+      bar.appendChild(b); return b;
+    }
+    mk('p2RerollBtn', 'Extra Reroll'); mk('p2UndoBtn', 'Undo Token'); mk('p2MagnetBtn', 'Gem Magnet');
+    if (!P2_IS_WONDER) mk('p2FreezeBtn', 'Chaser Freeze'); else mk('p2HoldBtn', 'Hold Swap');
+    var fx = document.createElement('div'); fx.id = 'p2Fx'; fx.hidden = true;
+    bar.parentNode.insertBefore(fx, bar.nextSibling);
+    document.getElementById('p2RerollBtn').addEventListener('click', function(){
+      if (gamePaused() || game.over) return;
+      if ((meta.boosts.reroll | 0) <= 0){ say('No Extra Rerolls in stock — clear 2+ lines at once (or start a chain) to earn one.'); return; }
+      var keepUsed = game.rerollsUsed, keepBank = meta.bank;
+      var res = useReroll(game, meta, rngForRun);
+      if (!res.ok){ say('Nothing to reroll right now.'); return; }
+      meta.bank = keepBank; game.rerollsUsed = keepUsed; /* fully free: any cost/free-use the normal reroll recorded is rolled back */
+      meta.boosts.reroll--;
+      selected = -1; persist(); renderAll(); renderP2Bar();
+      say('\uD83D\uDD00 Extra Reroll used — a fresh hand, completely free!');
+      if (game.over) showGameOver(); else if (game.pendingSecond) showSecondChance();
+    });
+    document.getElementById('p2UndoBtn').addEventListener('click', function(){
+      if (gamePaused() || game.over || game.pendingSecond) return;
+      if ((meta.boosts.undo | 0) <= 0){ say('No Undo Tokens in stock — clear 3+ lines at once to earn one.'); return; }
+      meta.undoTokens++;
+      var res = useUndo(game, meta);
+      if (!res.ok){ meta.undoTokens--; say(res.reason === 'cleared' ? 'Undo can\u2019t take back a placement that cleared.' : 'Nothing to undo right now.'); return; }
+      meta.boosts.undo--;
+      persist(); renderAll(); renderP2Bar();
+      say('\u21A9 Undo Token used — piece is back in your tray.');
+    });
+    document.getElementById('p2MagnetBtn').addEventListener('click', function(){
+      if (gamePaused() || game.over || game.pendingSecond) return;
+      if (p2MagnetArmed){ p2MagnetArmed = false; renderP2Bar(); say('Gem Magnet disarmed.'); return; }
+      if ((meta.boosts.magnet | 0) <= 0){ say(P2_IS_WONDER ? 'No Gem Magnets in stock — melt a Wonder Link (6+ stones) to earn one.' : 'No Gem Magnets in stock — clear a golden stone (or a 4+ line clear) to earn one.'); return; }
+      p2MagnetArmed = true; renderP2Bar();
+      say(P2_IS_WONDER ? '\uD83E\uDDF2 Gem Magnet armed — your next melt or clear pulls a 4\u20135 stone group together!' : '\uD83E\uDDF2 Gem Magnet armed — your next clear pulls a stone into any line that is one short!');
+    });
+    var fzb = document.getElementById('p2FreezeBtn');
+    if (fzb) fzb.addEventListener('click', function(){
+      if (gamePaused() || game.over) return;
+      if (runMode !== 'chaser'){ say('Chaser Freeze only works in \uD83D\uDC3A Chaser mode.'); return; }
+      if ((meta.boosts.freeze | 0) <= 0){ say('No Chaser Freezes in stock — clear a line in Chaser mode to earn one.'); return; }
+      if (p2FreezeLeft > 0){ say('The Chaser is already frozen (' + p2FreezeLeft + ' placements left).'); return; }
+      meta.boosts.freeze--; p2FreezeLeft = 3;
+      persist(); renderP2Bar();
+      say('\uD83E\uDDCA Chaser frozen for your next 3 placements!');
+    });
+    var hb2 = document.getElementById('p2HoldBtn');
+    if (hb2) hb2.addEventListener('click', function(){
+      if (gamePaused() || game.over || game.pendingSecond) return;
+      if ((meta.boosts.hold | 0) <= 0 && !p2Held){ say('No Hold-Piece Swaps in stock — clear 2 lines at once to earn one.'); return; }
+      if (p2HoldLocked){ say('Hold Swap is locked — place a piece before you can swap again.'); return; }
+      if (selected < 0 || !game.tray[selected] || game.tray[selected].used){ say('Tap a tray piece first, then tap Hold Swap.'); return; }
+      var entry = game.tray[selected], held = p2Held;
+      p2Held = entry.piece; p2HoldLocked = true; p2LockMove = game.lastMove;
+      meta.boosts.hold = Math.max(0, (meta.boosts.hold | 0) - 1);
+      if (held){ entry.piece = held; entry.used = false; entry.holdEmpty = false; }
+      else { entry.used = true; entry.holdEmpty = true; if (game.tray.every(function(x){ return x.used; })) dealTray(game, meta, rngForRun); }
+      selected = held ? selected : -1;
+      persist(); renderAll(); renderP2Bar();
+      say(held ? '\uD83E\uDD32 Swapped — the held piece is back in your tray.' : '\uD83E\uDD32 Stashed in the hold slot — place a piece before you can swap again.');
+    });
+    renderP2Bar();
+  })();
+  setInterval(function(){
+    if (P2_IS_WONDER){
+      if (game !== p2HeldGame){ p2HeldGame = game; p2Held = null; p2HoldLocked = false; }
+      if (p2HoldLocked && game && game.lastMove !== p2LockMove) p2HoldLocked = false;
+    }
+    renderP2Bar();
+  }, 700);
+  window.__p2 = { boosts: function(){ return meta.boosts; }, magnetArmed: function(){ return p2MagnetArmed; }, freezeLeft: function(){ return p2FreezeLeft; }, held: function(){ return p2Held; }, armMagnet: function(){ p2MagnetArmed = true; renderP2Bar(); }, setFreeze: function(n){ p2FreezeLeft = n | 0; renderP2Bar(); } };
 
   /* ---- overlays ---- */
   function showSecondChance(){
@@ -4330,6 +4590,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     showGameOverCard();
   }
   function showGameOverCard(){
+    p2RunEndBonus();
 
     persist();
     if (runMode === 'daily') recordDaily();
@@ -4451,7 +4712,7 @@ if (typeof module !== 'undefined' && module.exports){
     randomPiece: randomPiece, afterMove: afterMove,
     isBigBoard: isBigBoard, RAMP_STAGES: RAMP_STAGES, rampStageFor: rampStageFor, MILESTONES: MILESTONES, nextMilestone: nextMilestone, milestonesPassed: milestonesPassed, MAX_RETRIES: MAX_RETRIES, RETRY_COSTS: RETRY_COSTS, retryCost: retryCost, retriesLeft: retriesLeft, pieceSig: pieceSig,
     traySize: traySize, emptyBoard: emptyBoard,
-    mulberry32: mulberry32, seedFromString: seedFromString, dateKeyLocal: dateKeyLocal, dailyStreakNext: dailyStreakNext,
+    dailyBonusFor: dailyBonusFor, P2_MASTER_SHAPES: P2_MASTER_SHAPES, P2_LEGEND_SHAPES: P2_LEGEND_SHAPES, mulberry32: mulberry32, seedFromString: seedFromString, dateKeyLocal: dateKeyLocal, dailyStreakNext: dailyStreakNext,
     loadSave: loadSave, starsForScore: starsForScore, totalStars: totalStars, STAR_RATIOS: STAR_RATIOS,
     loadProfile: loadProfile, storeProfile: storeProfile, PROFILE_KEY: PROFILE_KEY,
     loadSound: loadSound, storeSound: storeSound, SOUND_KEY: SOUND_KEY,

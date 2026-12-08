@@ -569,6 +569,7 @@ body{min-height:100dvh}
     <p><b>Tap a stone, then tap a neighbor</b> (or swipe) to swap them. Line up <b>3 or more</b> of a kind and they bloom away. Stones fall, new ones drop in, and chains multiply your score — the longer the cascade, the more each stone pays.</p>
     <p><b>Your garden is real:</b> every match plants a flower in the garden strip above the board. Flowers you win <b>stay planted between visits</b> — come back tomorrow and your garden is still there, growing. Milestones at 10, 25, 50 and 100 flowers pay bonus Petals and grow your garden's name.</p>
     <p><b>Rare Bloom:</b> about 1 cascade in 50 turns golden — a golden flower joins your garden and pays a big Petal bonus with its own special chime. Big cascades (chain 4+) ring a soft wind-chime arpeggio.</p>
+    <p><b>✨ Power-ups — earned in play only, never sold:</b> 🌋 <b>Bloom Burst</b> — tap the button, then tap the board: every stone in a 3×3 burst blooms at once and cascades follow (earn it with a ×3 cascade). 🔀 <b>Garden Shuffle</b> — a fresh, playable board, same score and moves (earn it with a 5+ stone match). ➕ <b>+5 Moves</b> — five extra moves right now (earn it by completing a level). 🌈 <b>Colour Bloom</b> — tap the button, then tap a stone: every stone of the board's most common colour turns to that stone's colour, and the matches bloom (earn it when a Rare Bloom turns golden). Your stock shows on the power-up bar under the board. Finishing the Daily board pays a Petal bonus that grows with your streak, finishing a level pays 50 + 10 per level, and <b>Chapter 2: The Moonlit Terrace</b> (Levels 11–15) waits past Level 10.</p>
     <p><b>Petals</b> are earned from every match and banked <b>forever — they never reset</b>. Each patch gives you 30 moves (35 with the Extra Moves Charm); when they run out, the garden simply replants a fresh set — your score, flowers and Petals keep counting. Play as long as you like — there are no lives, no timers and no energy, ever. Undo and hints are always free.</p>
     <p><b>The Garden Shop</b> sells real help with Petals: the Extra Moves Charm, Bloom Bombs that clear a whole color, Reroll tokens that reshuffle the board, and Undo tokens that take back your last swap.</p>
     <p><b>Challenge a friend:</b> share your score and they play the <i>exact same board</i> you started from. The 🗓️ <b>Daily</b> board is one seeded garden per day, the same for everyone — finish it whenever you visit to grow your streak — it never resets, and a missed day costs nothing.</p>
@@ -707,7 +708,7 @@ body{min-height:100dvh}
     altKeys: ['gardenstones-profile-v1', 'gardenstones-sound-v1'],
     perks: ['Free to play — the whole game, every level, the Daily board and challenges', 'Unlimited play, forever — no lives, no energy, no timers', 'Your progress, items and purchases save automatically', 'One payment, yours forever on this device — no subscription, no ads, no timers'],
     fullDesc: 'the deepest garden — every level, the Daily board and challenges, all six garden tiers up to the Eternal Garden, and the full upgrade shelf below.',
-    defaultSave: function(){ return { best:0, meta:{ bank:0, lifetime:0, owned:{}, undoTokens:0, rerollTokens:0, bombs:0 }, garden:[], golden:0, lvl:1, daily:{ lastKey:null, streak:0, results:{} } }; },
+    defaultSave: function(){ return { best:0, meta:{ bank:0, lifetime:0, owned:{}, undoTokens:0, rerollTokens:0, bombs:0, boosts:{ radius:0, shuffle:0, moves:0, bloom:0 } }, garden:[], golden:0, lvl:1, daily:{ lastKey:null, streak:0, results:{} } }; },
     items: [
     { id:'extraMoves', name:'Extra Moves Charm', price:'3.99', desc:'+5 moves in every round, forever (30 → 35).', effects:[{ owned:'extraMoves' }] },
     { id:'bombPack', name:'Bloom Bomb ×1', price:'0.99', desc:'One Bloom Bomb. Tap 💣 Bloom Bomb, then tap any stone — every stone of that color blooms at once and cascades follow.', repeatable:true, effects:[{ meta:'bombs', add:1 }] },
@@ -999,7 +1000,7 @@ var STONE_GLYPHS = ['✿', '✧', '❀', '♣', '✦', '❁'];
 var FLOWER_EMOJI = ['🌹', '🌼', '🌷', '🍀', '💜', '🌺'];
 var GOLDEN_FLOWER = '🌟';
 var RARE_BLOOM_CHANCE = 0.02;
-var RARE_BLOOM_BONUS = 50;
+var RARE_BLOOM_BONUS = 80;
 var BASE_MOVES = 30;
 var GARDEN_MILESTONES = [10, 25, 50, 100, 200, 400];
 var GARDEN_NAMES = ['Sprout Patch', 'Bloom Bed', 'Flower Walk', 'Rose Arbor', 'Enchanted Garden', 'Golden Meadow', 'Eternal Garden'];
@@ -1043,7 +1044,7 @@ function nextMilestone(count){
 }
 
 /* ================= Meta & shop ================= */
-function newMeta(){ return { bank:0, lifetime:0, owned:{}, undoTokens:0, rerollTokens:0, bombs:0 }; }
+function newMeta(){ return { bank:0, lifetime:0, owned:{}, undoTokens:0, rerollTokens:0, bombs:0, boosts:{ radius:0, shuffle:0, moves:0, bloom:0 } }; }
 var SHOP = [
   { id:'extraMoves', name:'Extra Moves Charm', price:600, perm:true,
     desc:'+5 moves in every round, forever (30 → 35).' },
@@ -1085,6 +1086,7 @@ function loadSave(){
       meta.bank = data.meta.bank|0; meta.lifetime = data.meta.lifetime|0;
       meta.undoTokens = data.meta.undoTokens|0; meta.rerollTokens = data.meta.rerollTokens|0;
       meta.bombs = data.meta.bombs|0; meta.owned = data.meta.owned || {};
+      if (data.meta.boosts && typeof data.meta.boosts === 'object') meta.boosts = { radius: data.meta.boosts.radius|0, shuffle: data.meta.boosts.shuffle|0, moves: data.meta.boosts.moves|0, bloom: data.meta.boosts.bloom|0 };
     }
     var garden = [];
     if (Array.isArray(data.garden))
@@ -1451,8 +1453,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var after = save.garden.length;
     for (var i = 0; i < GARDEN_MILESTONES.length; i++){
       if (before < GARDEN_MILESTONES[i] && after >= GARDEN_MILESTONES[i]){
-        meta.bank += 25; meta.lifetime += 25;
-        say('🌿 Garden milestone — ' + GARDEN_MILESTONES[i] + ' flowers! Your ' + gardenName(after) + ' pays +25 bonus Petals.');
+        meta.bank += 40; meta.lifetime += 40;
+        say('🌿 Garden milestone — ' + GARDEN_MILESTONES[i] + ' flowers! Your ' + gardenName(after) + ' pays +40 bonus Petals.');
         sfx('milestone');
       }
     }
@@ -2443,6 +2445,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
          for Garden, no streak loss is absolute.) */
       save.daily.streak = (save.daily.streak|0) + 1;
       save.daily.lastKey = key;
+      var gdb = 40 + 10 * Math.min(6, save.daily.streak|0); meta.bank += gdb; meta.lifetime += gdb;
     }
     if (!prev || round.score > prev.score)
       save.daily.results[key] = { score: round.score, flowers: round.flowersThisRound, level: levelInfo(meta.lifetime).level };
@@ -2455,11 +2458,19 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   var CASCADE_POP_MS = 180;     /* step total 280ms — §3 spec 200-300ms per cascade step */
   function awardCascade(m, chain, golden){
     round.score += m.count * 10 * chain;
-    var petals = m.count + (chain - 1) * 2 + (golden ? RARE_BLOOM_BONUS : 0);
+    var petals = m.count + (chain - 1) * 3 + (golden ? RARE_BLOOM_BONUS : 0);
     round.roundPetals += petals;
     meta.bank += petals; meta.lifetime += petals;
     var types = m.groups.map(function(g){ return g.type - 1; });
     plantFlowers(types, golden);
+    if (meta.boosts){
+      var gEarned = [];
+      if (chain >= 3 && meta.boosts.radius < 2){ meta.boosts.radius++; gEarned.push('🌋 Bloom Burst'); }
+      if (m.count >= 5 && meta.boosts.shuffle < 2){ meta.boosts.shuffle++; gEarned.push('🔀 Garden Shuffle'); }
+      if (golden && meta.boosts.bloom < 2){ meta.boosts.bloom++; gEarned.push('🌈 Colour Bloom'); }
+      if (gEarned.length) say(gEarned.join(' + ') + ' earned! (Power-ups are earned in play — never sold.)');
+      if (typeof renderGardenBoostBar === 'function') renderGardenBoostBar();
+    }
     if (isDuskHour(new Date().getHours()) && rngForRun() < 0.03 && save.garden.indexOf(-2) === -1){
       save.garden.push(-2); renderGarden(); sfx('golden'); fxMoonBloom();
       say('🌙 A Moon Bloom opened in your garden! It only blooms at dusk — after 6 PM.');
@@ -2643,6 +2654,18 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
         var tc = start.cell[1] + (Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 1 : -1) : 0);
         if (tr >= 0 && tr < BOARD_SIZE && tc >= 0 && tc < BOARD_SIZE) end = [tr, tc];
       }
+    }
+    if (window.__gsRadiusArmed){
+      var targetR = end || start.cell;
+      window.__gsRadiusArmed = false;
+      fireRadiusBurst(targetR[0], targetR[1]);
+      return;
+    }
+    if (window.__gsBloomArmed){
+      var targetB = end || start.cell;
+      window.__gsBloomArmed = false;
+      fireColourBloom(targetB[0], targetB[1]);
+      return;
     }
     if (bombArmed){
       var target = end || start.cell;
@@ -2888,7 +2911,17 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
      2026-11-30: board grew 8x8 -> 10x10 and goals were scaled x1.5 (L1 450, L2 1130, L3 1280).
      2026-12-04: board reverted to 8x8 (world-best rebuild) but the x1.5 goals stayed — a mismatch.
      2026-12-06 (Wave 0): goals restored to the intended 8x8 pairing — L1 300, L2 750, L3 850. */
+  /* ================= PHASE 2 CHAPTER: THE MOONLIT TERRACE =================
+     Levels 1-10 are The Home Garden. Chapter 2 adds five named levels
+     (11-15) with explicit targets continuing the existing curve
+     (formula would give 3000 / 2750(dip) / 3500 / 3750 / 3400(dip); the
+     chapter smooths the dips into a steady climb), then the formula
+     resumes from Level 16. Reachable by normal progression: completing
+     Level 10 unlocks it, exactly like every level before it. */
+  var CHAPTER_LEVELS = { 11: 3000, 12: 3300, 13: 3600, 14: 3950, 15: 4300 };
+  function chapterForLevel(n){ return n >= 11 ? { num: 2, name: 'The Moonlit Terrace' } : { num: 1, name: 'The Home Garden' }; }
   function lvlTarget(n){
+    if (CHAPTER_LEVELS[n]) return CHAPTER_LEVELS[n];
     var t;
     if (n <= 1) t = 300;
     else {
@@ -2901,6 +2934,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var chip = document.getElementById('lvlChip'), goal = document.getElementById('lvlGoal');
     var n = save.lvl || 1;
     if (chip) chip.textContent = 'Lv ' + n;
+    if (chip && runMode === 'normal' && n >= 11) chip.textContent = 'Lv ' + n + ' · 🌙 ' + chapterForLevel(n).name;
     if (goal) goal.textContent = runMode === 'normal' ? '🎯 Level ' + n + ' goal: score ' + lvlTarget(n) + ' — moves replant when they run out, no rush' : '';
   }
   function crumbleBoard(done){
@@ -2924,10 +2958,15 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       if (typeof window !== 'undefined' && window.GardenBorder) window.GardenBorder.earn('bloom');
       var beaten = save.lvl || 1;
       save.lvl = beaten + 1; persist(); sfx('levelcomplete'); vibe([40,60,40,60]); /* Wave 0.5: level complete */
+      var lvlBonus = 50 + 10 * beaten + (beaten === 15 ? 150 : 0); /* Phase 2 level bonus (+ chapter-completion bonus on L15) */
+      meta.bank += lvlBonus; meta.lifetime += lvlBonus;
+      if (meta.boosts && meta.boosts.moves < 3) meta.boosts.moves++; /* Phase 2: completing a level earns a +5 Moves token */
+      persist();
       crumbleBoard(function(){
         overlayCard.innerHTML =
           '<h2>💥 Level ' + beaten + ' complete!</h2>' +
           '<p>You scored <b>' + round.score + '</b> — past the goal of ' + lvlTarget(beaten) + '. The whole garden board crumbled away… and rebuilt itself for the next level!</p>' +
+          '<p>🎁 Level bonus: <b>+' + lvlBonus + ' Petals</b> banked!' + (beaten === 10 ? ' You finished <b>The Home Garden</b> — <b>Chapter 2: The Moonlit Terrace</b> begins at Level 11!' : beaten === 15 ? ' <b>🌙 Chapter 2: The Moonlit Terrace — complete!</b>' : (beaten >= 11 && beaten < 15 ? ' <b>🌙 Chapter 2: The Moonlit Terrace</b> — level ' + (beaten - 10) + ' of 5 done.' : '')) + ' A ➕ +5 Moves token was added to your power-ups.</p>' +
           '<p><b>Level ' + save.lvl + ' — new challenge:</b> reach <b>' + lvlTarget(save.lvl) + '</b> at your own pace — moves replant as you go, and chains pay ×chain.</p>' +
           '<button type="button" class="btn primary" id="lvlNextBtn">▶ Start Level ' + save.lvl + '</button>' +
           '<p style="margin-top:12px;">⚡ Heading into Level ' + save.lvl + ' — Petal packs are the fast path if you want extra Bloom Bombs or Undo tokens ready. Bought Petals spend exactly like earned ones.</p>' +
@@ -2994,6 +3033,117 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       overlayEl.hidden = true; startRun('normal', newSeed()); document.getElementById('startGate').hidden = false;
     });
   }
+
+
+  /* ================= PHASE 2: GARDEN POWER-UPS =================
+     Bloom Burst (3x3 radius clear) / Garden Shuffle / +5 Moves /
+     Colour Bloom. Stock lives in meta.boosts, earned in play only
+     (see awardCascade + the level-complete branch), spent from the
+     bar under the board. Armed targeted powers show in #gsFx. */
+  function renderGardenBoostBar(){
+    if (!meta.boosts) return;
+    var a = document.getElementById('gsRadiusBtn'), b = document.getElementById('gsShuffleBtn'), c = document.getElementById('gsMovesBtn'), d = document.getElementById('gsBloomBtn'), fx = document.getElementById('gsFx');
+    if (a) a.textContent = '🌋 Bloom Burst (' + (meta.boosts.radius | 0) + ')';
+    if (b) b.textContent = '🔀 Garden Shuffle (' + (meta.boosts.shuffle | 0) + ')';
+    if (c) c.textContent = '➕ +5 Moves (' + (meta.boosts.moves | 0) + ')';
+    if (d) d.textContent = '🌈 Colour Bloom (' + (meta.boosts.bloom | 0) + ')';
+    if (fx){
+      var parts = [];
+      if (window.__gsRadiusArmed) parts.push('🌋 Bloom Burst ARMED — tap the board where it should burst');
+      if (window.__gsBloomArmed) parts.push('🌈 Colour Bloom ARMED — tap a stone to pick its colour');
+      fx.textContent = parts.length ? '✨ ' + parts.join(' · ') : '';
+      fx.hidden = !parts.length;
+    }
+  }
+  function fireRadiusBurst(r, c){
+    if (!meta.boosts || (meta.boosts.radius | 0) <= 0){ say('No Bloom Bursts in stock — reach a ×3 cascade to earn one.'); renderGardenBoostBar(); return; }
+    meta.boosts.radius--;
+    round.lastSwap = takeSnapshot(); undoStack.push(round.lastSwap);
+    round.movesLeft = Math.max(0, round.movesLeft - 1);
+    busy = true;
+    var cells = [], typesSeen = {}, centerType = round.board[r][c] ? round.board[r][c] - 1 : 0;
+    for (var rr = Math.max(0, r - 1); rr <= Math.min(BOARD_SIZE - 1, r + 1); rr++)
+      for (var cc = Math.max(0, c - 1); cc <= Math.min(BOARD_SIZE - 1, c + 1); cc++)
+        if (round.board[rr][cc]){ cells.push([rr, cc]); typesSeen[round.board[rr][cc] - 1] = true; round.board[rr][cc] = 0; }
+    round.score += cells.length * 10;
+    round.roundPetals += cells.length;
+    meta.bank += cells.length; meta.lifetime += cells.length;
+    plantFlowers(Object.keys(typesSeen).map(function(k){ return +k; }), false);
+    spawnPetals(cells, centerType, false);
+    fxBurst(cells, centerType, false, true);
+    sfx('special'); vibe([30, 50, 30]);
+    say('🌋 Bloom Burst! ' + cells.length + ' stones bloomed at once.');
+    collapseBoard(round.board, rngForRun);
+    persist(); renderAll(); renderGardenBoostBar();
+    stepResolve(0);
+  }
+  function fireColourBloom(r, c){
+    var type = round.board[r][c];
+    if (!type){ say('Tap a stone to pick its colour.'); renderGardenBoostBar(); return; }
+    if (!meta.boosts || (meta.boosts.bloom | 0) <= 0){ say('No Colour Blooms in stock — a golden Rare Bloom earns one.'); renderGardenBoostBar(); return; }
+    var counts = {}, most = 0, mostN = 0;
+    for (var rr = 0; rr < BOARD_SIZE; rr++) for (var cc = 0; cc < BOARD_SIZE; cc++){
+      var v = round.board[rr][cc]; if (v && v !== type){ counts[v] = (counts[v] || 0) + 1; if (counts[v] > mostN){ mostN = counts[v]; most = v; } }
+    }
+    if (!most){ say('Nothing to repaint — every stone already matches.'); renderGardenBoostBar(); return; }
+    meta.boosts.bloom--;
+    round.lastSwap = takeSnapshot(); undoStack.push(round.lastSwap);
+    round.movesLeft = Math.max(0, round.movesLeft - 1);
+    busy = true;
+    for (var r2 = 0; r2 < BOARD_SIZE; r2++) for (var c2 = 0; c2 < BOARD_SIZE; c2++)
+      if (round.board[r2][c2] === most) round.board[r2][c2] = type;
+    sfx('special'); vibe(20);
+    say('🌈 Colour Bloom! ' + mostN + ' stones turned to match — watch them bloom.');
+    persist(); renderAll(); renderGardenBoostBar();
+    stepResolve(0);
+  }
+  (function buildGardenBoostBar(){
+    var controls = document.querySelector('.controls');
+    if (!controls || document.getElementById('gsRadiusBtn')) return;
+    var bar = document.createElement('div'); bar.id = 'gsBoostBar';
+    bar.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:6px auto;max-width:520px;position:relative;z-index:70;';
+    bar.innerHTML = '<button type="button" class="btn" id="gsRadiusBtn">🌋 Bloom Burst (0)</button>' +
+                    '<button type="button" class="btn" id="gsShuffleBtn">🔀 Garden Shuffle (0)</button>' +
+                    '<button type="button" class="btn" id="gsMovesBtn">➕ +5 Moves (0)</button>' +
+                    '<button type="button" class="btn" id="gsBloomBtn">🌈 Colour Bloom (0)</button>';
+    controls.parentNode.insertBefore(bar, controls.nextSibling); /* after the controls row: inserting before it left the bar under the board box at phone size (hit-tested) */
+    var fx = document.createElement('div'); fx.id = 'gsFx'; fx.hidden = true;
+    fx.style.cssText = 'font-size:12.5px;font-weight:700;text-align:center;padding:2px 8px;';
+    bar.parentNode.insertBefore(fx, bar.nextSibling);
+    document.getElementById('gsRadiusBtn').addEventListener('click', function(){
+      if (round.over || busy) return;
+      if (window.__gsRadiusArmed){ window.__gsRadiusArmed = false; renderGardenBoostBar(); say('Bloom Burst put away.'); return; }
+      if (!meta.boosts || (meta.boosts.radius | 0) <= 0){ say('No Bloom Bursts in stock — reach a ×3 cascade to earn one.'); return; }
+      window.__gsBloomArmed = false; window.__gsRadiusArmed = true; renderGardenBoostBar();
+      say('🌋 Bloom Burst armed — tap the board where it should burst.');
+    });
+    document.getElementById('gsBloomBtn').addEventListener('click', function(){
+      if (round.over || busy) return;
+      if (window.__gsBloomArmed){ window.__gsBloomArmed = false; renderGardenBoostBar(); say('Colour Bloom put away.'); return; }
+      if (!meta.boosts || (meta.boosts.bloom | 0) <= 0){ say('No Colour Blooms in stock — a golden Rare Bloom earns one.'); return; }
+      window.__gsRadiusArmed = false; window.__gsBloomArmed = true; renderGardenBoostBar();
+      say('🌈 Colour Bloom armed — tap a stone to pick its colour.');
+    });
+    document.getElementById('gsShuffleBtn').addEventListener('click', function(){
+      if (round.over || busy) return;
+      if (!meta.boosts || (meta.boosts.shuffle | 0) <= 0){ say('No Garden Shuffles in stock — match 5+ stones at once to earn one.'); return; }
+      meta.boosts.shuffle--;
+      round.board = fillBoard(rngForRun);
+      selected = null;
+      persist(); renderAll(); renderGardenBoostBar();
+      say('🔀 Garden Shuffle! A fresh, playable board — same score, same moves.');
+    });
+    document.getElementById('gsMovesBtn').addEventListener('click', function(){
+      if (round.over) return;
+      if (!meta.boosts || (meta.boosts.moves | 0) <= 0){ say('No +5 Moves tokens in stock — complete a level to earn one.'); return; }
+      meta.boosts.moves--;
+      round.movesLeft += 5;
+      persist(); renderAll(); renderGardenBoostBar();
+      say('➕ +5 Moves! You now have ' + round.movesLeft + ' moves.');
+    });
+    renderGardenBoostBar();
+  })();
+  window.__gsBoosts = { state: function(){ return meta.boosts; }, render: renderGardenBoostBar, fireRadius: fireRadiusBurst, fireBloom: fireColourBloom, chapterForLevel: chapterForLevel, lvlTarget: lvlTarget };
 
   /* ---- dusk mode & fireflies (after 6pm local) ---- */
   function applyDusk(){
