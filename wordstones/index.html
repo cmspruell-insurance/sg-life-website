@@ -340,7 +340,7 @@ footer a,.foot a,.workshop-main a{display:inline-block;padding:12px 8px}
       <div class="actions">
         <button type="button" class="btn" id="recallBtn">↩ Recall</button>
         <button type="button" class="btn" id="shuffleBtn">🔀 Shuffle</button>
-        <button type="button" class="btn" id="swapBtn">🔁 Swap</button>
+        <button type="button" class="btn" id="swapBtn">🔁 Swap · 1 play</button>
         <button type="button" class="btn" id="hintBtn">💡 Hint</button>
         <button type="button" class="btn primary" id="playBtn">PLAY</button>
       </div>
@@ -1711,10 +1711,15 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (swapMode){
       var n = Object.keys(swapSel).length;
       playBtn.textContent = 'PLAY';
-      $('swapBtn').textContent = n ? ('🔁 Swap ✓ (' + n + ')') : '🔁 Swap';
+      /* FIX-ALL A7 D3: in swap mode the button IS the toggle \u2014 with nothing
+         picked it reads Cancel (tap again to exit, free); with tiles picked
+         it is the confirm and still states the cost before it is spent. */
+      $('swapBtn').textContent = n ? ('🔁 Swap ✓ (' + n + ') \u00B7 costs 1 play') : '🔁 Cancel swap';
+      $('swapBtn').classList.add('swap-on');
       return;
     }
-    $('swapBtn').textContent = '🔁 Swap';
+    $('swapBtn').textContent = '🔁 Swap \u00B7 1 play';
+    $('swapBtn').classList.remove('swap-on');
     if (!st.pending.length){ playBtn.textContent = 'PLAY'; return; }
     var ev = evaluatePlay(st.grid, st.blank, st.pending);
     if (ev.ok){
@@ -1822,7 +1827,11 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (!cellEl) return;
     var idx = +cellEl.dataset.idx;
     var st = current();
-    if (st.status !== 'playing' || swapMode) return;
+    if (st.status !== 'playing') return;
+    if (swapMode){
+      if (!st.grid[idx] && !pendingAt(st, idx)){ swapMode = false; swapSel = {}; say('Swap cancelled \u2014 no play spent.'); renderAll(); }
+      return;
+    }
     if (pendingAt(st, idx)){ removePending(idx); sfx('pick'); return; }
     if (st.grid[idx]) return;
     if (selRack < 0){ say('Pick a tile from your rack first, then tap a square.'); return; }
@@ -1890,11 +1899,11 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (!swapMode){
       if (st.pending.length){ say('Recall your tiles first, then swap.'); return; }
       swapMode = true; swapSel = {}; selRack = -1;
-      say('Tap the tiles you want to trade, then tap Swap ✓. A swap costs one play.');
+      say('Swap costs one play. Tap the tiles to trade, then tap Swap ✓ to confirm \u2014 or tap Cancel swap to back out free.');
       renderAll(); return;
     }
     var idxs = Object.keys(swapSel).map(Number);
-    if (!idxs.length){ swapMode = false; renderAll(); return; }
+    if (!idxs.length){ swapMode = false; swapSel = {}; say('Swap cancelled \u2014 no play spent.'); renderAll(); return; }
     if (st.bag.length < idxs.length){ say('Only ' + st.bag.length + ' tiles left in the bag — swap fewer.', true); return; }
     spikeStreak = 0;
     idxs.forEach(function(i){ st.bag.push(st.rack[i]); st.rack[i] = null; });
@@ -2449,11 +2458,21 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     }
   });
   (function(){
+    /* FIX-ALL A7 D1: the gate line must name the starter of the board Play
+       actually opens. It used to always quote dailyStarterFor(key) even when
+       save.mode was 'levels', so the gate said SUMMER while the Level board
+       was seeded with a different starter (e.g. TRAIN). Single source of
+       truth: read current() \u2014 the very board object the board renders. */
+    var st = current();
     var key = todayKey();
-    var done = save.dailyResults[key] && save.dailyResults[key].cleared;
-    $('gateLine').textContent = done
-      ? 'Today\'s Daily Board is cleared ✓ — the Levels are waiting.'
-      : '📅 Today\'s Daily Board is ready — starter word ' + dailyStarterFor(key) + '. Free to play.';
+    if (st.mode === 'daily'){
+      var done = save.dailyResults[key] && save.dailyResults[key].cleared;
+      $('gateLine').textContent = done
+        ? 'Today\u2019s Daily Board is cleared \u2713 \u2014 starter word ' + st.starter + '. The Levels are waiting.'
+        : '\uD83D\uDCC5 Today\u2019s Daily Board is ready \u2014 starter word ' + st.starter + '. Free to play.';
+    } else {
+      $('gateLine').textContent = '\uD83C\uDFAF Level ' + st.level + ' is ready \u2014 starter word ' + st.starter + '. Free to play.';
+    }
   })();
   $('gateShelfBtn').addEventListener('click', function(){
     $('startGate').hidden = true;
@@ -2940,8 +2959,17 @@ body #pauseBtn{width:auto;padding:0 12px;font-size:14px;font-weight:800;}
   }
   function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
   function renderLine(line, word){
-    var who=line.split(':')[0], rest=line.slice(line.indexOf(':')+1);
-    var re=new RegExp('\\b('+word+')\\b','i');
+    /* FIX-ALL A7 D2: spacing was carried only by whatever whitespace happened
+       to sit in the source string / around the <b> split, so the speaker
+       colon and the target word could render glued ("Theo:Ourtrainleaves",
+       "thattrain"). Normalise here: exactly one space after the speaker
+       colon, the rest trimmed, and EVERY occurrence of the target word
+       highlighted with its surrounding spaces left in the text flow. */
+    var cut=line.indexOf(':');
+    var who=cut>=0?line.slice(0,cut):'';
+    var rest=cut>=0?line.slice(cut+1):line;
+    rest=' '+rest.replace(/^\s+/,'').replace(/\s+$/,'');
+    var re=new RegExp('\\b('+word+')\\b','gi');
     var html=esc(rest).replace(re,'<b>$1</b>');
     return '<div class="wsc-line"><span class="wsc-who">'+esc(who)+':</span>'+html+'</div>';
   }
@@ -3140,5 +3168,44 @@ document.getElementById('wstd8Pause').addEventListener('click', function(){ pane
 })();
 </script>
 
+<style id="a7-fix-style">
+/* ===== FIX-ALL ADDENDUM 7 (2026-12-08) =====
+   D3: swap mode carries a visible on-state on its button.
+   D4: score toasts (spike popup + combo popup) dock in the goal-line band
+   under the topbar \u2014 never over the board, rack or buttons \u2014
+   the same dock-off-the-play-area pattern as the Word Hollow toast fix. */
+.btn.swap-on{outline:3px solid var(--bad);outline-offset:1px;}
+/* Docked in the goal-line band under the topbar (left side, clear of the
+   Word Belt pill at top-right): never over board, rack or control row. */
+#spikePop{top:calc(env(safe-area-inset-top,0px) + 64px) !important;bottom:auto !important;left:50% !important;transform:translate(-50%,0) scale(.7) !important;max-width:96vw !important;white-space:nowrap !important;font-size:17px !important;padding:10px 14px !important;}
+#spikePop.show{transform:translate(-50%,0) scale(1) !important;}
+#spikePop.t2{font-size:19px !important;}
+#spikePop.t3{font-size:21px !important;}
+.wa-combo-pop{top:calc(env(safe-area-inset-top,0px) + 64px) !important;bottom:auto !important;left:50% !important;transform:translate(-50%,0) scale(.6) !important;font-size:26px !important;max-width:96vw !important;white-space:nowrap !important;}
+.wa-combo-pop.on{transform:translate(-50%,0) scale(1) !important;}
+</style>
+<script id="a7-fix-script">
+/* FIX-ALL A7 D4: score toasts expire on the next state change \u2014 a tap on
+   the board, rack or control row, a mode change, or opening the pause menu
+   clears them at once instead of lingering over play. (Their own short
+   timers remain as a backstop.) Hiding runs on pointerdown, so a tap that
+   makes a NEW play clears the old toast before the new one can appear. */
+(function(){
+  function hideScoreToasts(){
+    var sp=document.getElementById('spikePop');
+    if(sp) sp.classList.remove('show');
+    document.querySelectorAll('.wa-combo-pop.on').forEach(function(el){ el.classList.remove('on'); });
+  }
+  window.__a7HideScoreToasts=hideScoreToasts;
+  document.addEventListener('pointerdown',function(e){
+    var t=e.target;
+    if(t && t.closest && t.closest('#board,#rack,.actions,#goalLine,#pauseBtn,#pauseMenu,#startGate')) hideScoreToasts();
+  },true);
+  document.addEventListener('click',function(e){
+    var t=e.target;
+    if(t && t.closest && t.closest('#pauseBtn,#menuModeBtn')) hideScoreToasts();
+  },true);
+})();
+</script>
 </body>
 </html>
