@@ -3177,5 +3177,106 @@ body.pc-playing .playbar .btn.big{min-height:48px;font-size:16.5px;padding:10px 
   if(gate0 && gate0.hidden && walkArmWanted() && !instrOff()) wStart();
 }catch(e){} })();
 </script>
+<!-- DEC8 Ideas 22+23: Tidy-the-Library Quote + Belt-of-Clues Margin (additive panels) -->
+<style>
+#whd8Btn{position:fixed;right:10px;bottom:86px;z-index:9990;background:#3b2d4d;color:#f0e8ff;border:2px solid #a78bca;border-radius:999px;padding:9px 14px;font-weight:700;font-size:14px;box-shadow:0 3px 10px rgba(0,0,0,.4);cursor:pointer}
+#whd8Panel{position:fixed;inset:0;z-index:9991;background:rgba(12,8,20,.74);display:none;align-items:flex-start;justify-content:center;padding:12px;overflow:auto}
+#whd8Panel.open{display:flex}
+.whd8-card{background:#1d1529;color:#f0e8ff;border:2px solid #a78bca;border-radius:16px;max-width:460px;width:100%;padding:16px;font-family:inherit;margin:auto 0}
+.whd8-card h3{margin:0 0 6px;font-size:19px}
+.whd8-card h4{margin:16px 0 4px;font-size:16px}
+.whd8-note{font-size:13px;opacity:.85;margin:4px 0 10px}
+.whd8-spines{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;min-height:86px}
+.whd8-spine{width:44px;height:84px;border-radius:5px 5px 3px 3px;border:2px solid rgba(255,255,255,.25);color:#fff;font-weight:800;cursor:pointer;display:flex;flex-direction:column;align-items:center;padding:5px 2px;gap:3px}
+.whd8-spine b{font-size:17px}
+.whd8-spine span{writing-mode:vertical-rl;font-size:10px;letter-spacing:.5px;max-height:56px;overflow:hidden}
+.whd8-spine.shake{animation:whd8shk .3s}
+@keyframes whd8shk{25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+.whd8-shelf{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;min-height:20px;border-bottom:8px solid #6d5433;padding-bottom:6px}
+.whd8-quote{font-size:16px;font-weight:700;text-align:center;min-height:24px;margin-top:10px;font-style:italic}
+.whd8-beltwrap{overflow:hidden;background:#120c1e;border:2px solid #4c3a66;border-radius:10px;padding:12px 0}
+.whd8-belt{display:flex;gap:10px;justify-content:center;transition:transform .8s ease}
+.whd8-clue{flex:0 0 62%;background:#2a1f3f;border:2px solid #4c3a66;border-radius:10px;padding:10px;text-align:center;opacity:.45;transform:scale(.92);transition:all .8s ease}
+.whd8-clue.centre{opacity:1;transform:scale(1);border-color:#d9b45b;background:#3a2a18}
+.whd8-clue b{display:block;font-size:16px;letter-spacing:2px}
+.whd8-clue span{font-size:13px}
+.whd8-close{background:#a78bca;color:#1d1529;border:0;border-radius:999px;padding:9px 18px;font-weight:800;cursor:pointer;width:100%;margin-top:14px}
+</style>
+<div id="whd8Panel" role="dialog" aria-label="Library extras">
+  <div class="whd8-card">
+    <h3>📚 Tidy the Library</h3>
+    <p class="whd8-note">Today's quote hides among shuffled book spines. Tap the spines in <b>alphabetical order by first letter</b> to shelve them — as the shelf tidies, the quote line is revealed underneath. No timer, no fail: a wrong spine just wiggles. Warm-up only; the duel is untouched.</p>
+    <div class="whd8-spines" id="whd8Spines"></div>
+    <div class="whd8-shelf" id="whd8Shelf"></div>
+    <div class="whd8-quote" id="whd8Quote"></div>
+    <h4>🎞️ Belt of Clues</h4>
+    <p class="whd8-note">Clue cards for a set of library words ride a slow margin belt; the centred card is the largest. Honest note: this belt cycles on its own to browse — it is <b>not</b> linked to the word you are duelling on.</p>
+    <div class="whd8-beltwrap"><div class="whd8-belt" id="whd8Belt"></div></div>
+    <button type="button" class="whd8-close" id="whd8Close">Close</button>
+  </div>
+</div>
+<button type="button" id="whd8Btn">📚 Library</button>
+<script>
+(function(){
+'use strict';
+var STORE='wordhollow.dec8.library.v1';
+var FALLBACK=[{text:'Knowledge is power',by:'Francis Bacon'},{text:'Hope springs eternal',by:'Alexander Pope'},{text:'Fortune favors the bold',by:'a Latin proverb'},{text:'Actions speak louder than words',by:'a well-known proverb'}];
+var CLUES=[['STONE','Hard piece of rock, forged into walls'],['RIVER','It flows downhill to the sea'],['EMBER','A small glowing piece of a dying fire'],['LANTERN','It carries a light through the dark'],['HOLLOW','Empty inside, like this library\u2019s heart'],['QUILL','A feather that writes'],['SHADOW','It follows you on sunny days'],['GARDEN','Where words — and roses — grow']];
+function todayKey(){ var d=new Date(); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
+function hash(s){ var h=2166136261; for(var i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619); } return h>>>0; }
+function load(){ try{ return JSON.parse(localStorage.getItem(STORE)||'null')||{}; }catch(e){ return {}; } }
+function save(s){ try{ localStorage.setItem(STORE, JSON.stringify(s)); }catch(e){} }
+var quotes=FALLBACK;
+try{ if(window.__wordDecode&&__wordDecode.quotes&&__wordDecode.quotes.length) quotes=__wordDecode.quotes; }catch(e){}
+var Q=quotes[hash('wordhollow-library:'+todayKey())%quotes.length];
+var words=Q.text.split(/\s+/).filter(Boolean);
+var COLORS=['#7a4a56','#4a5d7a','#4a7a5d','#7a6a3a','#5d4a7a','#7a523a','#3a6a7a','#6a3a5d'];
+var items=words.map(function(w,i){ return {w:w, letter:w.charAt(0).toUpperCase(), i:i, color:COLORS[i%COLORS.length]}; });
+var shuffled=items.slice();
+for(var i=shuffled.length-1;i>0;i--){ var j=hash('whd8:'+todayKey()+':'+i)%(i+1); var t=shuffled[i]; shuffled[i]=shuffled[j]; shuffled[j]=t; }
+var sorted=[], remaining=shuffled.slice();
+function minLetter(){ var m=null; remaining.forEach(function(it){ if(m===null||it.letter<m) m=it.letter; }); return m; }
+function paint(){
+  var sp=document.getElementById('whd8Spines'); sp.innerHTML='';
+  remaining.forEach(function(it){
+    var b=document.createElement('button'); b.type='button'; b.className='whd8-spine'; b.style.background=it.color;
+    b.innerHTML='<b></b><span></span>'; b.querySelector('b').textContent=it.letter; b.querySelector('span').textContent=it.w;
+    b.addEventListener('click', function(){
+      if(it.letter===minLetter()){
+        remaining.splice(remaining.indexOf(it),1); sorted.push(it);
+        if(remaining.length===0){ var s=load(); s[todayKey()]={done:true}; save(s); }
+        paint();
+      } else { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); }
+    });
+    sp.appendChild(b);
+  });
+  var sh=document.getElementById('whd8Shelf'); sh.innerHTML='';
+  sorted.forEach(function(it){ var d=document.createElement('div'); d.className='whd8-spine'; d.style.background=it.color; d.style.height='52px'; d.innerHTML='<b></b>'; d.querySelector('b').textContent=it.letter; sh.appendChild(d); });
+  var q=document.getElementById('whd8Quote');
+  if(remaining.length===0) q.textContent='\u201C'+Q.text+'\u201D — '+Q.by+'  ✔ Library tidied!';
+  else q.textContent=sorted.length?('Revealing… '+sorted.map(function(it){return it.w;}).join(' ')+' …'):'The quote is hidden until the shelf is tidy.';
+}
+var st0=load(); if(st0[todayKey()]&&st0[todayKey()].done){ sorted=items.slice().sort(function(a,b){ return a.letter<b.letter?-1:a.letter>b.letter?1:a.i-b.i; }); remaining=[]; }
+paint();
+/* belt of clues: stepping belt, centred card highlighted in turn */
+var belt=document.getElementById('whd8Belt'), centre=0, beltTimer=null;
+CLUES.forEach(function(c){ var d=document.createElement('div'); d.className='whd8-clue'; d.innerHTML='<b></b><span></span>'; d.querySelector('b').textContent=c[0]; d.querySelector('span').textContent=c[1]; belt.appendChild(d); });
+function beltStep(){
+  var cards=belt.children; if(!cards.length) return;
+  for(var k=0;k<cards.length;k++) cards[k].classList.toggle('centre', k===centre);
+  var card=cards[centre], wrap=belt.parentElement;
+  var shift=(wrap.clientWidth/2)-(card.offsetLeft+card.offsetWidth/2);
+  belt.style.transform='translateX('+shift+'px)';
+  centre=(centre+1)%cards.length;
+}
+function beltStart(){ if(beltTimer) return; beltStep(); beltTimer=setInterval(beltStep, 3000); }
+function beltStop(){ if(beltTimer){ clearInterval(beltTimer); beltTimer=null; } }
+var panel=document.getElementById('whd8Panel');
+document.getElementById('whd8Btn').addEventListener('click', function(){ panel.classList.add('open'); beltStart(); });
+document.getElementById('whd8Close').addEventListener('click', function(){ panel.classList.remove('open'); beltStop(); });
+panel.addEventListener('click', function(e){ if(e.target===panel){ panel.classList.remove('open'); beltStop(); } });
+})();
+</script>
+
 </body>
 </html>
