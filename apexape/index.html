@@ -34,6 +34,10 @@
   .hud .stat{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:12px;padding:6px 11px;font-size:14px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.3);font-variant-numeric:tabular-nums;}
   .hud .stat small{display:block;font-size:10px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.14em;}
   .level-row{max-width:640px;margin:2px auto 6px;text-align:center;font-size:13.5px;color:var(--muted);letter-spacing:.02em;font-variant-numeric:tabular-nums;}
+  /* POWER-UPS 2026-12-08: active-effects bar — every running effect, named, with seconds left */
+  #puBar{text-align:center;margin:2px auto 4px;font-size:13.5px;font-weight:800;color:var(--accent);letter-spacing:.02em;min-height:20px;}
+  #puBar[hidden]{display:none;}
+  body.pc-playing #puBar{position:fixed;top:calc(env(safe-area-inset-top,0px) + 48px);left:50%;transform:translateX(-50%);z-index:5500;background:rgba(10,12,28,.82);border:1px solid rgba(255,209,102,.5);border-radius:999px;padding:4px 14px;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis;}
   .level-row b{color:var(--ink);}
   #stage{position:relative;width:min(100%,880px);margin:4px auto;} /* C3 fix 2026-12-08: 98vw ignored the padded parent and clipped 4px off the right edge on phones */ /* W1: menu stage widened 96vw -> 98vw */
   canvas#game{display:block;width:100%;height:auto;background:#1a1033;border-radius:14px;box-shadow:0 0 0 2px var(--line),0 12px 34px rgba(0,0,0,.5);touch-action:none;user-select:none;}
@@ -180,6 +184,7 @@ body{min-height:100dvh}
     <div class="stat"><small>Lives</small><span id="hudLives">🪖🪖🪖</span></div>
     <div class="stat bonus-stat"><small>Time Bonus</small><span id="hudBonus">3000</span></div>
   </div>
+  <div id="puBar" hidden></div>
   <div class="level-row" id="levelRow"><b>Stage 1 — The Girders</b> · Loop 1</div>
 
   <div id="stage">
@@ -218,7 +223,7 @@ body{min-height:100dvh}
     <div class="overlay" id="helpOverlay" hidden>
       <div class="ov-card">
         <h2>How to Play</h2>
-        <p class="example">🏃 <b>Run</b> with the stick (left thumb — it appears wherever your thumb lands on the left side of the screen) or the arrow keys / WASD. Push <b>up / down</b> on a ladder to climb — you can jump off a ladder any time.<br><br>⌨️ <b>Keyboard:</b> arrows / WASD run &amp; climb · <b>Space</b> or <b>K</b> jump · <b>J</b> or <b>X</b> swing · <b>P</b> or <b>Esc</b> pause. On touch, <b>JUMP</b> and <b>SWING</b> are the big buttons at the bottom right.<br><br>⏱️ The <b>Time Bonus</b> in the top bar counts down from 3000 while you climb — reach Rosie fast to bank what's left. It only starts ticking once you can move.<br><br>
+        <p class="example">🏃 <b>Run</b> with the stick (left thumb — it appears wherever your thumb lands on the left side of the screen) or the arrow keys / WASD. Push <b>up / down</b> on a ladder to climb — you can jump off a ladder any time.<br><br>⌨️ <b>Keyboard:</b> arrows / WASD run &amp; climb · <b>Space</b> or <b>K</b> jump · <b>J</b> or <b>X</b> swing · <b>P</b> or <b>Esc</b> pause. On touch, <b>JUMP</b> and <b>SWING</b> are the big buttons at the bottom right.<br><br>⏱️ The <b>Time Bonus</b> in the top bar counts down from 3000 while you climb — reach Rosie fast to bank what's left. It only starts ticking once you can move.<br><br>⚡ <b>Power-ups</b> drop onto the girders while you climb — walk through one to grab it: 🪖 <b>Hard Hat</b> blocks one hit that would cost you a life · ☕ <b>Coffee Break</b> — run faster for 10 seconds · 🧲 <b>Magnet Belt</b> — loose rivets fly to you for 12 seconds · ✖️ <b>Double Time</b> — 2× points on everything for 15 seconds (rivets themselves still count one-for-one) · 🪢 <b>Safety Line</b> — freezes the Time Bonus countdown for 10 seconds. Whatever is running shows at the top of the screen with its seconds left.<br><br>
         🛢️ <b>Jump a barrel</b> for +100. Graze one mid-jump for a CLOSE! bonus. Barrels sometimes drop down ladders — watch the rungs.<br><br>🔥 From <b>Loop 2</b>, Bruno throws <b>ember barrels</b> — faster, trailing flame, worth more. Smash or jump them the same way.<br><br>
         🔨 A <b>hammer</b> smashes barrels and fire foes for a few seconds (chain smashes for combos) — but you can't climb while holding it.<br><br>
         🪖 A <b>hard-hat shield</b> eats one hit. Lunchboxes and parasols on risky ledges are pure bonus. Reach <b>Rosie</b> at the top before the bonus timer runs dry.<br><br>
@@ -1086,6 +1091,93 @@ var stageIdx = 0, cycle = 1, dailyMode = false;
 var score = 0, lives = 3, bonus = 3000, stageTime = 0;
 var runClears = 0, lastWindAt = -1;
 var runRivets = 0;   /* B7 fix 2026-12-08: Rivets earned THIS run (pickups +5, smashes +2, clear reward) — the game-over summary reports this, not the lifetime bank */
+/* ---------- POWER-UPS (2026-12-08): five tower-crew boosts that drop onto
+   the girders during play. Timed effects live in puT (seconds left); the
+   Hard Hat rides the existing shield flag. Effects reset on death, are
+   never saved, and DOUBLE TIME doubles POINTS only — Rivets earned are
+   counted one-for-one, so the B7 run accounting reconciles under 2x. --- */
+var PU_DEFS = {
+  hat:    { icon:'🪖', name:'HARD HAT',     dur:0  },
+  coffee: { icon:'☕', name:'COFFEE BREAK', dur:10 },
+  magnet: { icon:'🧲', name:'MAGNET BELT',  dur:12 },
+  double: { icon:'✖️', name:'DOUBLE TIME',  dur:15 },
+  safety: { icon:'🪢', name:'SAFETY LINE',   dur:10 }
+};
+var PU_KEYS = ['hat', 'coffee', 'magnet', 'double', 'safety'];
+var puT = { coffee:0, magnet:0, double:0, safety:0 };
+var puDrops = [], puSpawnT = 6.5;
+var bonusTime = 0;   /* time-bonus clock: runs only while playing AND no Safety Line is active */
+function puActive(k){ return puT[k] > 0; }
+function addScore(n){ var a = puActive('double') ? n * 2 : n; score += a; return a; }
+function spawnPowerup(type, nearPlayer){
+  if (!stage || !player) return null;
+  type = type || PU_KEYS[(rng() * PU_KEYS.length) | 0];
+  var gi, x;
+  if (nearPlayer){
+    gi = girderIndexOf(player.girder);
+    if (gi < 0) gi = stage.start.girder;
+    var gg = stage.girders[gi];
+    x = Math.max(gg.x1 + 50, Math.min(gg.x2 - 50, player.x + 60));
+  } else {
+    var cand = [];
+    for (var i = 0; i < stage.girders.length; i++){ if (i !== stage.rosie.girder && i !== stage.bruno.girder) cand.push(i); }
+    gi = cand[(rng() * cand.length) | 0];
+    var g2 = stage.girders[gi];
+    x = g2.x1 + 50 + rng() * Math.max(10, (g2.x2 - g2.x1) - 100);
+  }
+  x = Math.max(76, Math.min(VIEW_W - 76, x));
+  var d = { type:type, x:x, girder:gi, phase: rng() * 6 };
+  puDrops.push(d);
+  return d;
+}
+function collectPowerup(d){
+  var y = yAt(stage.girders[d.girder], d.x) - 64;
+  if (d.type === 'hat'){ player.shield = true; popup(d.x, y, '🪖 HARD HAT — blocks one hit!', '#37d67a'); }
+  else if (d.type === 'coffee'){ puT.coffee = PU_DEFS.coffee.dur; popup(d.x, y, '☕ COFFEE BREAK — speed up! 10s', '#ff8c42'); }
+  else if (d.type === 'magnet'){ puT.magnet = PU_DEFS.magnet.dur; popup(d.x, y, '🧲 MAGNET BELT — rivets fly to you! 12s', '#7ee8fa'); }
+  else if (d.type === 'double'){ puT.double = PU_DEFS.double.dur; popup(d.x, y, '✖️ DOUBLE TIME — 2× points! 15s', '#ffd166'); }
+  else if (d.type === 'safety'){ puT.safety = PU_DEFS.safety.dur; popup(d.x, y, '🪢 SAFETY LINE — bonus timer frozen! 10s', '#37d67a'); }
+  burst(d.x, y + 30, 10, ['#ffd166', '#f2ead8'], 140);
+  SFX.pickup();
+  hudDirty = true;
+}
+function tickPowerups(dt){
+  var k;
+  for (k in puT){ if (puT[k] > 0) puT[k] = Math.max(0, puT[k] - dt); }
+  puSpawnT -= dt;
+  if (puSpawnT <= 0){
+    puSpawnT = 9 + rng() * 5;          /* a fresh drop every ~9–14s, one at a time */
+    if (!puDrops.length) spawnPowerup();
+  }
+  for (var i = puDrops.length - 1; i >= 0; i--){
+    var d = puDrops[i];
+    var dy = yAt(stage.girders[d.girder], d.x) - 18;
+    if (Math.abs(player.x - d.x) < 34 && Math.abs(player.y - dy) < 54){
+      puDrops.splice(i, 1);
+      collectPowerup(d);
+    }
+  }
+}
+function drawPowerups(){
+  for (var i = 0; i < puDrops.length; i++){
+    var d = puDrops[i], def = PU_DEFS[d.type], g = stage.girders[d.girder];
+    var y = yAt(g, d.x) - 24 + Math.sin(ambientT * 3 + d.phase) * 3;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(10,10,24,.8)';
+    ctx.beginPath(); ctx.arc(d.x, y, 19, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.font = '21px system-ui, sans-serif';
+    ctx.fillText(def.icon, d.x, y + 7);
+    ctx.font = '800 11px system-ui, sans-serif';
+    var nw = ctx.measureText(def.name).width;
+    ctx.fillStyle = 'rgba(10,10,24,.8)';
+    ctx.fillRect(d.x - nw / 2 - 4, y + 24, nw + 8, 15);
+    ctx.fillStyle = '#ffd166';
+    ctx.fillText(def.name, d.x, y + 36);
+    ctx.restore();
+  }
+}
 var stage = null;               /* runtime stage */
 var D = null;                   /* difficulty snapshot for the current stage */
 var rng = Math.random;
@@ -1193,7 +1285,7 @@ function buildStage(idx){
   st.hammers.forEach(function(h){ pickups.push({ kind:'hammer', x:h.x, girder:h.girder, taken:false, phase: rng() * 6 }); });
   st.items.forEach(function(it){ pickups.push({ kind:it.kind, x:it.x, girder:it.girder, taken:false, phase: rng() * 6 }); });
   st.rivets.forEach(function(r){ pickups.push({ kind:'rivet', x:r[0], girder:r[1], taken:false, phase: rng() * 6 }); });
-  barrels = []; foes = []; falls = []; popups = [];
+  barrels = []; foes = []; falls = []; popups = []; puDrops = [];
   crane = null;
   if (st.crane){
     crane = { def: st.crane, x: st.crane.x0, y: st.crane.yTop, prevX: st.crane.x0, t: rng() * 6,
@@ -1265,7 +1357,7 @@ function loadStage(idx){
   stage = buildStage(idx);
   D = difficulty();
   D.foeCap = (stage.foes || 0) + (cycle - 1);
-  bonus = 3000; stageTime = 0;
+  bonus = 3000; stageTime = 0; bonusTime = 0; puSpawnT = 6.5;
   player = newPlayer(stage.girders[stage.start.girder]);
   player.x = stage.start.x;
   player.y = yAt(stage.girders[stage.start.girder], player.x);
@@ -1282,9 +1374,10 @@ function loadStage(idx){
 }
 function respawn(){
   barrels = []; falls = []; popups = []; clearFlash();   /* B5 fix 2026-12-08: no popup survives a respawn */
+  puDrops = []; puT.coffee = puT.magnet = puT.double = puT.safety = 0; puSpawnT = 6.5;   /* power-up effects reset on death */
   foes = [];
   if (stage.foes) for (var i = 0; i < stage.foes; i++) foes.push(newFoe(stage.foeGirders[i % stage.foeGirders.length], 200 + i * 260));
-  bonus = 3000; stageTime = 0; combo = 0; comboT = 0;
+  bonus = 3000; stageTime = 0; bonusTime = 0; combo = 0; comboT = 0;
   player = newPlayer(stage.girders[stage.start.girder]);
   player.x = stage.start.x;
   player.y = yAt(stage.girders[stage.start.girder], player.x);
@@ -1370,7 +1463,7 @@ function updateBarrel(b, dt){
 
 /* ---------------- player ---------------- */
 var RUN = 238, CLIMB = 178, GRAV_UP = 1500, GRAV_FALL = 2050, JUMP_V = 655, MAX_FALL = 830;
-function runSpeed(){ return RUN * (perk('boots') ? 1.08 : 1); }
+function runSpeed(){ return RUN * (perk('boots') ? 1.08 : 1) * (puActive('coffee') ? 1.35 : 1); }   /* COFFEE BREAK: +35% speed while active */
 function jumpVel(){ return JUMP_V * (perk('spring') ? Math.sqrt(1.1) : 1); }
 
 function tryJump(){
@@ -1546,9 +1639,9 @@ function smashHazard(kind, hx, hy, golden, ember){
   combo++; comboT = 2;
   var mult = Math.min(combo, 5);
   var pts = 100 * mult + (golden ? 200 : 0) + (ember ? 150 : 0);   /* golden / ember smash bonuses */
-  score += pts;
+  var got = addScore(pts);   /* DOUBLE TIME doubles the points; the 2 Rivets below never double */
   earnRivets(2);
-  popup(hx, hy - 18, '+' + pts + (combo > 1 ? ' ×' + combo : '') + (ember ? ' 🔥' : ''), ember ? '#ff8c42' : '#ffd166');
+  popup(hx, hy - 18, '+' + got + (combo > 1 ? ' ×' + combo : '') + (ember ? ' 🔥' : ''), ember ? '#ff8c42' : '#ffd166');
   burst(hx, hy, kind === 'foe' ? 14 : 11, kind === 'foe' ? ['#ef476f', '#ff8c42', '#ffd166'] : ['#b0793f', '#8a5a2b', '#d9a05b'], 190);
   hitStop = REDUCED ? 0.02 : (combo >= 3 ? 0.07 : 0.045);
   SFX.smash(combo);
@@ -1602,15 +1695,16 @@ function updateHazards(dt){
       var dx = b.x - p.x;
       if (!b.jumped && Math.abs(dx) < 15 && p.y < b.y - 16 && p.vy > -80){
         b.jumped = true;
-        if (b.golden){ score += 300; popup(p.x, p.y - 66, '✨ GOLDEN JUMP +300', '#ffd166'); }
-        else if (b.ember){ score += 200; popup(p.x, p.y - 66, '🔥 EMBER JUMP +200', '#ff8c42'); }
-        else { score += 100; popup(p.x, p.y - 66, 'JUMP +100', '#f2ead8'); }
+        var jgot = addScore(b.golden ? 300 : b.ember ? 200 : 100);
+        if (b.golden){ popup(p.x, p.y - 66, '✨ GOLDEN JUMP +' + jgot, '#ffd166'); }
+        else if (b.ember){ popup(p.x, p.y - 66, '🔥 EMBER JUMP +' + jgot, '#ff8c42'); }
+        else { popup(p.x, p.y - 66, 'JUMP +' + jgot, '#f2ead8'); }
         hudDirty = true;
       }
       var ddx = b.x - p.x, ddy = (b.y) - (p.y - 20);
       var dist = Math.sqrt(ddx * ddx + ddy * ddy);
       if (!b.grazed && dist < 50 && dist > 26){
-        b.grazed = true; score += 50; popup(p.x, p.y - 66, 'CLOSE! +50', '#ffd166'); SFX.graze(); hudDirty = true;
+        b.grazed = true; var ggot = addScore(50); popup(p.x, p.y - 66, 'CLOSE! +' + ggot, '#ffd166'); SFX.graze(); hudDirty = true;
       }
     }
     if (hazardHit(b.x, b.y, 13)){ hurtPlayer(); if (state !== 'playing') return; }
@@ -1654,14 +1748,18 @@ function updateHazards(dt){
     if (fr.y > VIEW_H + 20) falls.splice(k, 1);
   }
   /* pickups */
-  var grabR = p.reachT > 0 || perk('magnet') ? 52 : 27;
+  var magPU = puActive('magnet');
+  var grabR = magPU ? 92 : (p.reachT > 0 || perk('magnet') ? 52 : 27);
   for (var m = 0; m < pickups.length; m++){
     var pk = pickups[m];
     if (pk.taken) continue;
     var py = pickupY(pk);
     var pxx = pk.x;
-    if (perk('magnet') && pk.kind === 'rivet' && Math.abs(p.x - pxx) < 52 && Math.abs(p.y - py) < 52){
-      /* magnet drift is visual in draw; collection radius below handles the grab */
+    /* MAGNET BELT (and the Magnet Gloves perk): loose rivets within reach
+       slide along their girder toward Sal, then the wider grab radius lands them. */
+    if ((magPU || perk('magnet')) && pk.kind === 'rivet' && Math.abs(p.x - pxx) < 115 && Math.abs(p.y - py) < 72){
+      pk.x += Math.max(-175 * dt, Math.min(175 * dt, p.x - pxx));
+      pxx = pk.x;
     }
     if (Math.abs(p.x - pxx) < grabR && Math.abs(p.y - py) < 48){
       pk.taken = true;
@@ -1678,21 +1776,21 @@ function collectPickup(pk, x, y){
     popup(x, y - 26, '🔨 HAMMER!', '#ff8c42');
     SFX.pickup();
   } else if (pk.kind === 'rivet'){
-    earnRivets(5);
-    score += 25;
+    earnRivets(5);   /* rivets never double under DOUBLE TIME — points only */
+    addScore(25);
     popup(x, y - 22, '+5 🔩', '#ffd166');
     SFX.rivet();
   } else if (pk.kind === 'shield'){
     p.shield = true;
-    popup(x, y - 26, '🪖 SHIELD!', '#37d67a');
+    popup(x, y - 26, '🪖 HARD HAT — blocks one hit!', '#37d67a');
     SFX.pickup();
   } else if (pk.kind === 'lunch'){
-    score += 500;
-    popup(x, y - 26, 'LUNCHBOX +500', '#f2ead8');
+    var lgot = addScore(500);
+    popup(x, y - 26, 'LUNCHBOX +' + lgot, '#f2ead8');
     SFX.pickup();
   } else if (pk.kind === 'parasol'){
-    score += 300;
-    popup(x, y - 26, 'PARASOL +300', '#f2ead8');
+    var pgot = addScore(300);
+    popup(x, y - 26, 'PARASOL +' + pgot, '#f2ead8');
     SFX.pickup();
   }
   hudDirty = true;
@@ -1717,8 +1815,8 @@ function climbMilestoneTick(){
   var gained = r - stage.bestRank;
   stage.bestRank = r;
   var pts = 50 * gained;
-  score += pts;
-  popup(player.x, player.y - 72, '⬆ HIGHER! +' + pts, '#ffd166');
+  var mgot = addScore(pts);
+  popup(player.x, player.y - 72, '⬆ HIGHER! +' + mgot, '#ffd166');
   vibe(15);   /* floor/girder milestone reached */
   burst(player.x, player.y - 30, 8 + gained * 3, ['#ffd166', '#f2ead8'], 130);
   SFX.rivet();
@@ -1733,7 +1831,7 @@ function checkGoal(){
 function stageClear(){
   state = 'clear'; clearT = 2.3;
   vibe([40,60,40,60,90]);   /* stage clear */
-  score += bonus;
+  var clearGot = addScore(bonus);   /* the banked time bonus, doubled under DOUBLE TIME like everything else */
   var reward = 25 + cycle * 5;
   earnRivets(reward);
   S.stats.clears++;
@@ -1747,7 +1845,7 @@ function stageClear(){
   for (var dx = 0; dx < 5; dx++) burst(120 + dx * 180 + rng() * 60, 600 - dx * 90, 4, ['#b8a888', '#8a93a6'], 80);
   SFX.clear();
   burst(stage.rosie.x, yAt(stage.girders[stage.rosie.girder], stage.rosie.x) - 40, 26, ['#ffd166', '#ef476f', '#37d67a', '#f2ead8'], 240);
-  flash('RESCUED! +' + bonus + ' bonus', '#37d67a');
+  flash('RESCUED! +' + clearGot + ' bonus', '#37d67a');
   hudDirty = true;
 }
 function completeDaily(){
@@ -1851,7 +1949,7 @@ function update(dt){
   if (state === 'ready'){
     readyT -= dt;
     updateCrane(dt);
-    if (readyT <= 0){ state = 'playing'; stageTime = 0; bonus = 3000; hudDirty = true; }   /* B6 fix 2026-12-08: the time-bonus countdown starts only when the player can move */
+    if (readyT <= 0){ state = 'playing'; stageTime = 0; bonusTime = 0; bonus = 3000; hudDirty = true; }   /* B6 fix 2026-12-08: the time-bonus countdown starts only when the player can move */
     draw();
     return;
   }
@@ -1891,7 +1989,9 @@ function update(dt){
     else if (!S.taught.jump) teach('jump', 'Tap JUMP over a barrel');
     else if (!S.taught.swing && player && player.hammer > 0) teach('swing', 'Tap SWING with the hammer');
   }
-  bonus = Math.max(0, 3000 - Math.floor(stageTime * 30));
+  if (!puActive('safety')) bonusTime += dt;   /* SAFETY LINE: the time-bonus countdown freezes while it runs */
+  bonus = Math.max(0, 3000 - Math.floor(bonusTime * 30));
+  tickPowerups(dt);
   updateCrane(dt);
   updatePlayer(dt);
   if (state !== 'playing'){ draw(); return; }   /* died by falling */
@@ -2801,6 +2901,7 @@ function draw(){
   drawSky(pal);
   drawStage();
   drawPickups();
+  drawPowerups();
   var i;
   for (i = 0; i < barrels.length; i++) drawBarrel(barrels[i]);
   for (i = 0; i < foes.length; i++) drawFoe(foes[i]);
@@ -2831,6 +2932,15 @@ function updateHUD(){
   var b = $('hudBonus');
   b.textContent = bonus;
   b.parentNode.style.color = (state === 'playing' && bonus <= 600) ? '#ef476f' : '';
+  /* POWER-UPS: active-effects indicator — name + seconds left, never unexplained */
+  var pu = [];
+  if (player && player.shield) pu.push('🪖 Hard Hat');
+  if (puActive('coffee')) pu.push('☕ Coffee Break ' + Math.ceil(puT.coffee) + 's');
+  if (puActive('magnet')) pu.push('🧲 Magnet Belt ' + Math.ceil(puT.magnet) + 's');
+  if (puActive('double')) pu.push('✖️ Double Time ' + Math.ceil(puT.double) + 's');
+  if (puActive('safety')) pu.push('🪢 Safety Line ' + Math.ceil(puT.safety) + 's');
+  var bar = $('puBar');
+  if (bar){ bar.hidden = !pu.length; bar.textContent = pu.join('  ·  '); }
 }
 function hudTick(dt){
   hudTimer -= dt;
@@ -2972,6 +3082,9 @@ window.AA = {
   get score(){ return score; },
   get lives(){ return lives; },
   get runRivets(){ return runRivets; },
+  get puT(){ return puT; },
+  get puDrops(){ return puDrops; },
+  spawnPowerup: function(type){ return spawnPowerup(type, true); },
   get bonus(){ return bonus; },
   get player(){ return player; },
   get stage(){ return stage; },
