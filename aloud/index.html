@@ -6806,5 +6806,231 @@ window.__aloudAutoClean={panel:"aloudAutoCleanPanel",key:KEY,marker:"#aloudAutoC
 })();
 </script>
 
+<!-- ===== Dec 8, 2026 — Aloud additive modules (Ideas 16, 17, 18) =====
+     ADDITIVE ONLY. The paced read-along engine is never modified, called to
+     change state, or reimplemented: these modules only READ window.S
+     (book / sents / idx) and observe the .sent.hl / .kd-sent.kd-hl highlight
+     classes the engine already sets. New storage keys ONLY:
+     aloud.dec8.puzzlecover.v1, aloud.dec8.tidy.v1, aloud.dec8.belt.v1.
+     No existing aloud.* key is renamed or touched. -->
+<style id="d8-style-aloud">
+#d8Puzzle,#d8Tidy{margin:0 0 14px;padding:16px 18px;border:1px solid var(--line,#ddd);border-radius:16px;background:var(--card,#fff)}
+#d8Puzzle h3,#d8Tidy h3{margin:0 0 6px;font-size:1.25rem;line-height:1.3}
+#d8Puzzle p,#d8Tidy p{font-size:1.02rem;line-height:1.5}
+.d8-cover{position:relative;width:220px;max-width:70vw;aspect-ratio:4/3;margin:10px auto;border-radius:14px;overflow:hidden;border:2px solid var(--line,#ccc)}
+.d8-cover svg{position:absolute;inset:0;width:100%;height:100%}
+.d8-piece{position:absolute;width:50%;height:50%;background:repeating-linear-gradient(45deg,#d9d2c4,#d9d2c4 10px,#cfc6b4 10px,#cfc6b4 20px);display:flex;align-items:center;justify-content:center;font-size:1.6rem;font-weight:900;color:#7a6f5c;transition:opacity .6s ease;z-index:2}
+.d8-piece.earned{opacity:0;pointer-events:none}
+.d8-p0{left:0;top:0}.d8-p1{left:50%;top:0}.d8-p2{left:0;top:50%}.d8-p3{left:50%;top:50%}
+.d8-note{min-height:1.4em;font-weight:700;text-align:center}
+.d8-shelf{display:flex;gap:10px;overflow-x:auto;padding:8px 2px;min-height:10px}
+.d8-mini{flex:0 0 auto;width:74px;text-align:center;font-size:.72rem;font-weight:700;line-height:1.25}
+.d8-mini .d8-mini-art{height:52px;border-radius:8px;border:1px solid var(--line,#ccc);display:flex;align-items:center;justify-content:center;font-size:1.5rem;background:linear-gradient(180deg,#ffe9a8,#bfe6ff)}
+.d8-shelf-empty{font-size:.95rem;opacity:.7}
+#d8Tidy .d8-shelves{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}
+.d8-shelfzone{min-height:86px;border:2px dashed #b9a888;border-radius:12px;padding:8px;text-align:center;background:rgba(255,243,214,.5)}
+.d8-shelfzone .d8-shelf-name{font-weight:900;font-size:1rem;display:block;margin-bottom:6px}
+.d8-shelfzone.d8-over{outline:3px solid #e9a13b}
+.d8-shelfzone .d8-placed{font-size:1.7rem;margin:2px}
+#d8Tidy .d8-floor{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;min-height:70px;padding:10px;border-radius:12px;background:rgba(127,127,127,.08)}
+.d8-item{font-size:2.2rem;line-height:1;padding:12px 14px;border-radius:14px;border:2px solid var(--line,#ccc);background:#fff;cursor:pointer;min-width:64px;min-height:64px}
+.d8-item[aria-pressed="true"]{outline:4px solid #e9a13b;outline-offset:2px}
+.d8-item small{display:block;font-size:.78rem;font-weight:800;margin-top:4px}
+#d8Belt{position:sticky;bottom:8px;z-index:30;display:none;margin:12px 0;padding:10px 12px;border-radius:14px;border:1px solid var(--line,#ccc);background:rgba(255,250,238,.97);box-shadow:0 4px 18px rgba(0,0,0,.18);overflow:hidden}
+#d8Belt.on{display:block}
+#d8Belt .d8-belt-track{display:flex;align-items:center;gap:10px}
+#d8Belt .d8-belt-prev,#d8Belt .d8-belt-next{flex:1 1 22%;font-size:.86rem;line-height:1.35;opacity:.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#d8Belt .d8-belt-next{text-align:left}
+#d8Belt .d8-belt-prev{text-align:right}
+#d8Belt .d8-belt-cur{flex:2 1 56%;font-size:1.12rem;font-weight:800;line-height:1.4;text-align:center}
+#d8Belt .d8-belt-head{display:flex;justify-content:space-between;align-items:center;font-size:.82rem;font-weight:900;letter-spacing:.04em;text-transform:uppercase;opacity:.75;margin-bottom:4px}
+#d8Belt .d8-belt-hide{font-size:.82rem;font-weight:800;padding:8px 12px;border-radius:999px;border:1px solid var(--line,#ccc);background:#fff;cursor:pointer;min-height:40px}
+#d8BeltShow{display:none;margin:10px 0;padding:12px 18px;border-radius:999px;border:1px solid var(--line,#ccc);background:#fff;font-weight:800;cursor:pointer;min-height:48px;font-size:1rem}
+#d8BeltShow.on{display:inline-block}
+@media (max-width:640px){#d8Belt .d8-belt-cur{font-size:1.02rem}#d8Belt .d8-belt-prev,#d8Belt .d8-belt-next{font-size:.78rem}}
+</style>
+<script id="d8-script-aloud">
+(function(){
+"use strict";
+function $(id){return document.getElementById(id);}
+function dayStr(d){return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);}
+function load(k){try{var v=JSON.parse(localStorage.getItem(k)||"null");return v&&typeof v==="object"?v:null;}catch(e){return null;}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+
+/* ---------- Idea 18: Read-Along Belt (read-only) ---------- */
+var BELT_KEY="aloud.dec8.belt.v1";
+var beltState=load(BELT_KEY)||{hidden:false};
+var reader=$("reader");
+var belt=null,beltCur=null,beltPrev=null,beltNext=null,beltShow=null,lastBeltIdx=-2,lastBeltBook="";
+if(reader){
+  belt=document.createElement("div"); belt.id="d8Belt"; belt.setAttribute("aria-label","Read-along belt: the sentence being read");
+  belt.innerHTML='<div class="d8-belt-head"><span>Read-along belt</span><button type="button" class="d8-belt-hide" id="d8BeltHide">Hide belt</button></div>'
+    +'<div class="d8-belt-track"><div class="d8-belt-prev"></div><div class="d8-belt-cur">…</div><div class="d8-belt-next"></div></div>';
+  var frame=$("bookframe");
+  if(frame&&frame.parentNode===reader) reader.insertBefore(belt,frame.nextSibling); else reader.appendChild(belt);
+  beltCur=belt.querySelector(".d8-belt-cur"); beltPrev=belt.querySelector(".d8-belt-prev"); beltNext=belt.querySelector(".d8-belt-next");
+  beltShow=document.createElement("button"); beltShow.type="button"; beltShow.id="d8BeltShow"; beltShow.textContent="Show the read-along belt";
+  belt.parentNode.insertBefore(beltShow,belt.nextSibling);
+  belt.querySelector("#d8BeltHide").addEventListener("click",function(){beltState.hidden=true;save(BELT_KEY,beltState);renderBeltVisibility();});
+  beltShow.addEventListener("click",function(){beltState.hidden=false;save(BELT_KEY,beltState);renderBeltVisibility();});
+}
+function beltIdxFromHighlight(){
+  var hl=document.querySelector(".sent.hl");
+  if(hl){var all=document.querySelectorAll(".sent");for(var i=0;i<all.length;i++)if(all[i]===hl)return i;}
+  var kd=document.querySelector(".kd-sent.kd-hl");
+  if(kd){var n=parseInt(kd.getAttribute("data-i"),10);if(!isNaN(n))return n;}
+  return -1;
+}
+function renderBeltVisibility(){
+  if(!belt)return;
+  var S=window.S, open=!!(S&&S.book&&S.sents&&S.sents.length);
+  belt.classList.toggle("on",open&&!beltState.hidden);
+  beltShow.classList.toggle("on",open&&!!beltState.hidden);
+}
+function beltTick(){
+  if(!belt)return;
+  renderBeltVisibility();
+  var S=window.S;
+  if(!S||!S.book||!S.sents||!S.sents.length)return;
+  var idx=(typeof S.idx==="number")?S.idx:beltIdxFromHighlight();
+  var bookKey=(S.book.id||S.book.title||"");
+  if(idx===lastBeltIdx&&bookKey===lastBeltBook)return;
+  lastBeltIdx=idx; lastBeltBook=bookKey;
+  beltCur.textContent=S.sents[idx]?S.sents[idx].text:"";
+  beltPrev.textContent=idx>0?S.sents[idx-1].text:"";
+  beltNext.textContent=idx<S.sents.length-1?S.sents[idx+1].text:"";
+}
+/* Belt follows the engine's own highlight changes; polling is a gentle backup. Neither writes to the engine. */
+try{
+  var mo=new MutationObserver(function(){lastBeltIdx=-2;beltTick();});
+  mo.observe(document.body,{subtree:true,attributes:true,attributeFilter:["class"]});
+}catch(e){}
+setInterval(beltTick,500);
+
+/* ---------- Idea 16: Morning Puzzle-Cover Story ---------- */
+var PUZ_KEY="aloud.dec8.puzzlecover.v1";
+var puz=load(PUZ_KEY);
+if(!puz||typeof puz.date!=="string")puz={date:"",bookKey:"",title:"",maxPct:0,done:false,shelf:[]};
+if(!Array.isArray(puz.shelf))puz.shelf=[];
+var puzPanel=null,puzNote=null,puzPieces=[];
+if(reader){
+  puzPanel=document.createElement("div"); puzPanel.id="d8Puzzle";
+  puzPanel.innerHTML='<h3>🧩 Morning Puzzle-Cover Story</h3>'
+    +'<p>The first story you open today has a picture cover in 4 pieces. Listening or reading through each quarter of the story completes one piece. When the cover is whole, it goes on your shelf below. Pieces come only from listening — they are never sold, and there is no hurry.</p>'
+    +'<div class="d8-cover" role="img" aria-label="Puzzle cover picture: a sunny morning scene with a tree, a house and a boat">'
+    +'<svg viewBox="0 0 200 150" aria-hidden="true"><rect width="200" height="150" fill="#bfe6ff"/><circle cx="34" cy="30" r="17" fill="#ffd94d"/><rect y="104" width="200" height="46" fill="#8fd18a"/><circle cx="168" cy="62" r="24" fill="#5aa469"/><rect x="160" y="74" width="6" height="30" fill="#8a5a2b"/><rect x="62" y="66" width="52" height="40" fill="#fff3d6"/><path d="M56 68 L88 44 L120 68 Z" fill="#e2604f"/><rect x="82" y="84" width="14" height="22" fill="#8a5a2b"/><path d="M126 128 L188 128 L176 142 L138 142 Z" fill="#1d6fb8"/><rect x="152" y="112" width="4" height="16" fill="#8a5a2b"/><path d="M156 112 L172 122 L156 122 Z" fill="#fff"/></svg>'
+    +'<div class="d8-piece d8-p0">1</div><div class="d8-piece d8-p1">2</div><div class="d8-piece d8-p2">3</div><div class="d8-piece d8-p3">4</div></div>'
+    +'<p class="d8-note" id="d8PuzNote" role="status"></p>'
+    +'<p style="font-weight:900;margin:10px 0 2px">🏆 Finished covers shelf</p><div class="d8-shelf" id="d8PuzShelf"></div>';
+  reader.insertBefore(puzPanel,reader.firstChild);
+  puzNote=puzPanel.querySelector("#d8PuzNote");
+  puzPieces=[].slice.call(puzPanel.querySelectorAll(".d8-piece"));
+}
+function renderPuzzle(){
+  if(!puzPanel)return;
+  var today=dayStr(new Date());
+  var pieces=puz.date===today?Math.min(4,Math.floor((puz.maxPct||0)*4)+(puz.done?4:0)):0;
+  if(puz.date===today&&puz.done)pieces=4;
+  puzPieces.forEach(function(el,i){el.classList.toggle("earned",i<pieces);});
+  if(puz.date!==today){puzNote.textContent="Open the first story of the day and its cover puzzle begins.";}
+  else if(puz.done){puzNote.textContent="Cover complete for “"+puz.title+"” — it is on the shelf. Lovely listening.";}
+  else{puzNote.textContent="“"+puz.title+"” — "+pieces+" of 4 cover pieces found. Keep listening!";}
+  var shelf=puzPanel.querySelector("#d8PuzShelf");
+  if(!puz.shelf.length){shelf.innerHTML='<span class="d8-shelf-empty">No finished covers yet — your first completed morning cover will sit here.</span>';}
+  else{shelf.innerHTML=puz.shelf.slice(-12).map(function(s){return '<div class="d8-mini"><div class="d8-mini-art">🌅</div>'+esc(s.title)+'<br>'+esc(s.date)+'</div>';}).join("");}
+}
+function puzzleTick(){
+  var S=window.S;
+  if(!S||!S.book||!S.sents||!S.sents.length||S.book.noSpeak)return;
+  var today=dayStr(new Date());
+  var key=S.book.id||S.book.title||"";
+  if(puz.date!==today){puz={date:today,bookKey:key,title:S.book.title||"Today's story",maxPct:0,done:false,shelf:puz.shelf||[]};}
+  if(puz.bookKey!==key)return; /* only the morning (first) story of the day builds its cover */
+  var pct=(S.idx+1)/S.sents.length;
+  var prog=document.getElementById("progress");
+  if(prog&&/^Finished/.test(prog.textContent||""))pct=1;
+  if(pct>(puz.maxPct||0))puz.maxPct=pct;
+  if(puz.maxPct>=0.999&&!puz.done){
+    puz.done=true;
+    var already=puz.shelf.some(function(s){return s.date===today&&s.title===puz.title;});
+    if(!already)puz.shelf.push({date:today,title:puz.title});
+  }
+  save(PUZ_KEY,puz);
+  renderPuzzle();
+}
+setInterval(puzzleTick,500);
+renderPuzzle();
+
+/* ---------- Idea 17: Tidy-the-Storybook Page (no fail, optional) ---------- */
+var TIDY_KEY="aloud.dec8.tidy.v1";
+var tidy=load(TIDY_KEY)||{placed:[]};
+if(!Array.isArray(tidy.placed))tidy.placed=[];
+var ITEMS=[
+  {id:"moon",icon:"🌙",name:"Moon",shelf:"night"},
+  {id:"star",icon:"⭐",name:"Star",shelf:"night"},
+  {id:"boat",icon:"⛵",name:"Boat",shelf:"water"},
+  {id:"fish",icon:"🐟",name:"Fish",shelf:"water"},
+  {id:"bear",icon:"🧸",name:"Bear",shelf:"toy"},
+  {id:"kite",icon:"🪁",name:"Kite",shelf:"toy"}
+];
+var SHELVES=[{id:"night",name:"🌌 Night shelf"},{id:"water",name:"🌊 Water shelf"},{id:"toy",name:"🧺 Toy shelf"}];
+var tidyHost=$("kids")||$("library");
+var selected=null,tidyMsg=null,tidyFloor=null;
+if(tidyHost){
+  var tp=document.createElement("div"); tp.id="d8Tidy";
+  tp.innerHTML='<h3>🧺 Tidy-the-Storybook Page</h3>'
+    +'<p>A calm little tidy-up between stories. Tap a story thing, then tap its shelf — or drag it there. There is no score, no timer and no way to get it wrong for long: a gentle hint just points to the right shelf. Play for a moment, or skip straight to any story above — tidying never blocks picking a story.</p>'
+    +'<div class="d8-shelves">'+SHELVES.map(function(s){return '<div class="d8-shelfzone" data-shelf="'+s.id+'"><span class="d8-shelf-name">'+s.name+'</span><span class="d8-zone-items"></span></div>';}).join("")+'</div>'
+    +'<div class="d8-floor" id="d8TidyFloor"></div>'
+    +'<p class="d8-note" id="d8TidyMsg" role="status"></p>'
+    +'<p style="text-align:center"><button type="button" class="d8-item" id="d8TidyReset" style="font-size:1rem;min-height:52px">↺ Scatter them again</button></p>';
+  var shelfEl=$("kidsShelf");
+  if(shelfEl&&shelfEl.parentNode===tidyHost)tidyHost.insertBefore(tp,shelfEl.nextSibling);else tidyHost.appendChild(tp);
+  tidyMsg=tp.querySelector("#d8TidyMsg"); tidyFloor=tp.querySelector("#d8TidyFloor");
+  function renderTidy(){
+    tidyFloor.innerHTML="";
+    ITEMS.forEach(function(it){
+      if(tidy.placed.indexOf(it.id)>=0)return;
+      var b=document.createElement("button"); b.type="button"; b.className="d8-item"; b.draggable=true;
+      b.setAttribute("aria-pressed",selected===it.id?"true":"false");
+      b.setAttribute("aria-label",it.name);
+      b.innerHTML=it.icon+"<small>"+it.name+"</small>";
+      b.addEventListener("click",function(){selected=(selected===it.id?null:it.id);renderTidy();});
+      b.addEventListener("dragstart",function(ev){selected=it.id;try{ev.dataTransfer.setData("text/plain",it.id);}catch(e){}});
+      tidyFloor.appendChild(b);
+    });
+    if(!tidyFloor.children.length)tidyFloor.innerHTML='<span style="font-size:1.05rem;font-weight:800">The floor is clear — everything is home. 🎉</span>';
+    tp.querySelectorAll(".d8-shelfzone").forEach(function(z){
+      var zone=z.querySelector(".d8-zone-items"); zone.innerHTML="";
+      ITEMS.forEach(function(it){if(it.shelf===z.getAttribute("data-shelf")&&tidy.placed.indexOf(it.id)>=0){var s=document.createElement("span");s.className="d8-placed";s.textContent=it.icon;s.title=it.name;zone.appendChild(s);}});
+    });
+    tidyMsg.textContent=tidy.placed.length>=ITEMS.length?"All tidy! Pick any story whenever you are ready.":(selected?"Now tap the shelf where the "+(ITEMS.filter(function(x){return x.id===selected;})[0]||{}).name+" belongs.":"Tap a story thing to pick it up.");
+  }
+  function tryPlace(shelfId){
+    if(!selected)return;
+    var it=ITEMS.filter(function(x){return x.id===selected;})[0]; if(!it)return;
+    if(it.shelf===shelfId){
+      tidy.placed.push(it.id); selected=null; save(TIDY_KEY,tidy); renderTidy();
+      if(tidy.placed.length<ITEMS.length)tidyMsg.textContent="The "+it.name+" is home. Lovely tidying.";
+    }else{
+      var right=SHELVES.filter(function(s){return s.id===it.shelf;})[0];
+      tidyMsg.textContent="The "+it.name+" rests on the "+(right?right.name:"")+" — try that shelf. No hurry.";
+      renderTidy(); tidyMsg.textContent="The "+it.name+" rests on the "+(right?right.name:"")+" — try that shelf. No hurry.";
+    }
+  }
+  tp.querySelectorAll(".d8-shelfzone").forEach(function(z){
+    z.addEventListener("click",function(){tryPlace(z.getAttribute("data-shelf"));});
+    z.addEventListener("dragover",function(ev){ev.preventDefault();z.classList.add("d8-over");});
+    z.addEventListener("dragleave",function(){z.classList.remove("d8-over");});
+    z.addEventListener("drop",function(ev){ev.preventDefault();z.classList.remove("d8-over");tryPlace(z.getAttribute("data-shelf"));});
+  });
+  tp.querySelector("#d8TidyReset").addEventListener("click",function(){tidy.placed=[];selected=null;save(TIDY_KEY,tidy);renderTidy();tidyMsg.textContent="Scattered again — tidy at your own pace, or just pick a story.";});
+  renderTidy();
+}
+window.__aloudDec8={puzzleKey:PUZ_KEY,tidyKey:TIDY_KEY,beltKey:BELT_KEY,state:function(){return{puzzle:load(PUZ_KEY),tidy:load(TIDY_KEY),belt:load(BELT_KEY)};}};
+})();
+</script>
+
 </body>
 </html>
