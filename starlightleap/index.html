@@ -132,6 +132,12 @@ body.pc-playing .level-row{display:none!important}
    in the pause menu and shop, never over the play field (the 9-pill row
    overflowed off-screen and crowded out the view). */
 body.pc-playing header .hud .stat:has(#hudBest),body.pc-playing header .hud .stat:has(#hudTime),body.pc-playing header .hud .stat:has(#hudLevel),body.pc-playing header .hud .stat:has(#hudBank),body.pc-playing header .hud .stat:has(#hudGold),body.pc-playing header .hud .stat:has(#hudShards){display:none!important}
+/* C3 (2026-12-08): in a Daily run the HUD shows the same progress elements a regular Level 1 run presents — the Shards counter and the Leap Level progress pill — not just the slim Score/Coins/Lives line. The teach toast and the Star Picture chip step down so nothing stacks. */
+body.pc-playing.sl-daily header .hud .stat:has(#hudShards){display:block!important}
+body.pc-playing.sl-daily .level-row{display:block!important}
+body.pc-playing.sl-daily #teachToast{top:calc(104px + env(safe-area-inset-top))}
+body.pc-playing.sl-daily #teachSkip{top:calc(104px + env(safe-area-inset-top) + 44px)}
+body.sl-daily .sld8-chip{top:calc(152px + env(safe-area-inset-top))}
 /* Teach prompts: small, tucked under the HUD in the sky zone — never a
    giant pill in the middle of the play field. */
 body.pc-playing #teachToast{top:calc(46px + env(safe-area-inset-top));font-size:.85rem;padding:7px 14px;max-width:76vw}
@@ -193,6 +199,12 @@ body{min-height:100dvh}
 #overlay{flex-direction:column;align-items:center;justify-content:flex-start;overflow-y:auto}
 #overlay>.overlay-card{margin-top:auto}
 </style>
+<style id="pu-style">
+/* POWER-UPS (Addendum 5, 2026-12-08): the active-effects bar docks in the top-left sky zone directly under the Star Picture chip (and steps down with it in a Daily run) — clear of the HUD line, the teach toast, the stick zone and the JUMP / ACTION buttons; it hides with the chip while any overlay card is up. */
+#puHud{position:fixed;left:10px;top:calc(141px + env(safe-area-inset-top));z-index:6490;display:none;max-width:72vw;background:rgba(13,17,35,.82);color:#fff;border:1.5px solid rgba(255,215,106,.65);border-radius:999px;padding:5px 11px;font:700 12px/1.35 system-ui,sans-serif;pointer-events:none;box-shadow:0 4px 12px rgba(0,0,0,.3)}
+body.sl-daily #puHud{top:calc(197px + env(safe-area-inset-top))}
+body:has(#overlay:not([hidden])) #puHud{display:none!important}
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -241,6 +253,7 @@ body{min-height:100dvh}
   <div class="panel" id="howPanel" hidden>
     <h3>❓ How to play — Nova Jump</h3>
     <p><b>Run &amp; jump</b> with ← → (or A / D). <b>Jump</b> with Space, ↑ or W — hold it to jump higher, tap it for a hop. On a touch screen the game goes full-screen: run with the <b>left-thumb stick</b> (it appears where your thumb lands), jump with the big <b>A button</b>, and use <b>✦ ACTION</b> to toss embers or hold it to sprint. Reach the <b>goal banner</b> at the end of each level — touching it raises the fireworks, and finishing before par time earns a bonus. <b>Star Hop:</b> tap JUMP once more while airborne for a mid-air second jump — landing, a stomp bounce or a spring refreshes it.</p>
+    <p><b>Power-ups:</b> glowing orbs appear on the course while you play — run or jump into one to grab it. 🧲 <b>Star Magnet</b> pulls nearby coins and shards to you for 10 seconds. 🪲 <b>Slow Fall</b> caps your fall speed for 8 seconds. 🪽 <b>Double Jump Charge</b> banks an extra mid-air jump (spent after your Star Hop). 🛡️ <b>Star Shield</b> blocks one hit — but not a pit. The pill under the 🌟 Star Picture button shows what is active and how long is left. Power-ups are earned in play only — never sold — and they reset when a level restarts.</p>
     <p><b>Secrets:</b> some blocks are <b>invisible</b> — jump and bump the empty air where a coin arc looks broken. A leaf-marked block grows a <b>sky vine</b>: hold JUMP to climb to a bonus strip overhead. <b>Brick blocks shatter</b> for points — and a few hide coins. Secrets are never needed to finish a level.</p>
     <p><b>Bump Glow Blocks from below</b> for coins and power-ups: a <b>Sun Berry</b> makes Nova big (one extra hit), an <b>Ember Flower</b> lets big Nova throw bouncing embers with <b>X</b> or <b>F</b>, and a <b>Moon Sparkle</b> makes her untouchable for a few seconds. Big Nova smashes brick blocks by bumping them.</p>
     <p><b>Worked example:</b> tap JUMP again right as you land on a Pebble Pup to bounce twice as high — chain stomps like that to reach high coins. Stomp a Shellback Snail twice and its shell flies off bowling through every critter in its path.</p>
@@ -870,6 +883,7 @@ function startDaily(){
   var spec = dailyLevelSpec();
   startRun(spec.level, true);
   if (run) run.dailyKey = spec.key;
+  if (run) document.body.classList.add('sl-daily');   /* C3: daily play shows the progress pill + shard counter */
 }
 function completionPct(){
   var pts = 0;
@@ -1560,6 +1574,13 @@ function growVine(){
 function hurtPlayer(){
   SFX.hurt();
   if (player.sparkleT > 0 || player.hurtT > 0 || state !== 'play') return;
+  if (PU.shield){   /* STAR SHIELD power-up: blocks one hit (a pit still claims its life — pits call die() directly) */
+    PU.shield = false; player.hurtT = 2; vibe([30, 30, 30]);
+    popup(player.x + player.w / 2, player.y - 12, '\uD83D\uDEE1\uFE0F SHIELD BLOCKED IT!', '#8affc1');
+    burst(player.x + player.w / 2, player.y + player.h / 2, 14, '#8affc1', 200, 0.5, 3, 300);
+    puHudSync();
+    return;
+  }
   if (player.form > 0){
     vibe([40,40,60]);   /* hurt */
     setForm(player.form - 1);
@@ -1586,6 +1607,64 @@ function die(){
   state = 'play';
 }
 
+/* ===== POWER-UPS (Addendum 5, 2026-12-08): earned in play only — never sold,
+   no save writes. Glowing labelled orbs spawn on the course ahead of Nova
+   (first at ~6s, then about every 16s, one uncollected orb at a time,
+   rotating types). Collection is announced by icon + name; the #puHud bar
+   under the Star Picture chip shows what is active with its countdown.
+   Effects live in memory only and reset on every level load (death,
+   restart, next level). */
+var PU_TYPES = [
+  { id:'magnet', icon:'\uD83E\uDDF2', name:'STAR MAGNET', dur:10, color:'#ff8fa3' },
+  { id:'slow', icon:'\uD83E\uDE82', name:'SLOW FALL', dur:8, color:'#7ee8fa' },
+  { id:'djump', icon:'\uD83E\uDEBD', name:'DOUBLE JUMP CHARGE', dur:0, color:'#ffd166' },
+  { id:'shield', icon:'\uD83D\uDEE1\uFE0F', name:'STAR SHIELD', dur:0, color:'#8affc1' }
+];
+var PU = { magnet:0, slow:0, shield:false, jumps:0, spawnT:6, next:0 };
+var puHudEl = null, puHudLast = '';
+function puHudSync(){
+  if (!puHudEl){ puHudEl = document.createElement('div'); puHudEl.id = 'puHud'; document.body.appendChild(puHudEl); }
+  var parts = [];
+  if (PU.magnet > 0) parts.push('\uD83E\uDDF2 Star Magnet ' + Math.ceil(PU.magnet) + 's');
+  if (PU.slow > 0) parts.push('\uD83E\uDE82 Slow Fall ' + Math.ceil(PU.slow) + 's');
+  if (PU.jumps > 0) parts.push('\uD83E\uDEBD Extra jump \u00D7' + PU.jumps);
+  if (PU.shield) parts.push('\uD83D\uDEE1\uFE0F Shield up');
+  var txt = parts.join('  \u00B7  ');
+  if (txt !== puHudLast){ puHudLast = txt; puHudEl.textContent = txt; puHudEl.style.display = txt ? 'block' : 'none'; }
+}
+function puReset(){ PU.magnet = 0; PU.slow = 0; PU.shield = false; PU.jumps = 0; PU.spawnT = 6; puHudSync(); }
+function puSpawn(forceId){
+  if (!world || !player) return;
+  var t = null;
+  if (forceId){ for (var fi = 0; fi < PU_TYPES.length; fi++) if (PU_TYPES[fi].id === forceId) t = PU_TYPES[fi]; }
+  if (!t){ t = PU_TYPES[PU.next % PU_TYPES.length]; PU.next++; }
+  var x = Math.max(60, Math.min(player.x + 560, world.w * TILE - 90));
+  world.items.push({ kind:'pu-' + t.id, puType:t.id, x:x, y:10 * TILE - 52, w:30, h:30, vx:0, vy:0, emerge:0, onGround:false, dir:1, float:true });
+}
+function puCollect(type, x, y){
+  var t = null; for (var i = 0; i < PU_TYPES.length; i++) if (PU_TYPES[i].id === type) t = PU_TYPES[i];
+  if (!t) return;
+  if (type === 'magnet') PU.magnet = t.dur;
+  else if (type === 'slow') PU.slow = t.dur;
+  else if (type === 'djump') PU.jumps = Math.min(2, PU.jumps + 1);
+  else if (type === 'shield') PU.shield = true;
+  popup(x, y - 8, t.icon + ' ' + t.name + '!', t.color);
+  puHudSync();
+}
+function puTick(dt){
+  if (PU.magnet > 0) PU.magnet = Math.max(0, PU.magnet - dt);
+  if (PU.slow > 0) PU.slow = Math.max(0, PU.slow - dt);
+  PU.spawnT -= dt;
+  var live = false;
+  for (var i = world.items.length - 1; i >= 0; i--){
+    var it = world.items[i];
+    if (it.kind.indexOf('pu-') === 0){ if (it.x < player.x - 720) world.items.splice(i, 1); else live = true; }
+  }
+  if (PU.spawnT <= 0){ if (!live) puSpawn(); PU.spawnT = 16; }
+  puHudSync();
+}
+window.__pu = { state: PU, types: PU_TYPES, spawn: puSpawn, collect: puCollect, reset: puReset };
+
 /* ---------- level flow ---------- */
 var w1GroundY = 0, w1CloseCall = false, w1StartY = 0, w1NextH = 240;   /* W1 SPIKE trackers (in-memory only) */
 function loadLevel(idx, keepForm){
@@ -1594,6 +1673,7 @@ function loadLevel(idx, keepForm){
   if (world.def.world !== fadeWorld){ fadeWorld = world.def.world; fadeStartT = timeNow; }
   elapsed = 0;
   player = newPlayer(world.spawn.x, world.spawn.y, keepForm || 0);
+  puReset();   /* power-ups: effects never carry across a level load (death, restart, next level) */
   w1GroundY = player.y; w1StartY = player.y; w1NextH = 240; w1CloseCall = false;   /* W1: reset spike trackers per level */
   if (keepForm) setForm(keepForm);
   cam.x = Math.max(0, Math.min(player.x + player.w / 2 - VIEW_W * 0.32, world.w * TILE - VIEW_W));
@@ -1602,6 +1682,7 @@ function loadLevel(idx, keepForm){
 }
 function startRun(idx, skipIntro){
   document.body.classList.remove('w1-menu');   /* W1 declutter: controls row returns once play begins */
+  document.body.classList.remove('sl-daily');   /* C3: the daily HUD extras (below) belong to Daily runs only */
   if (idx >= FREE_LEVEL_COUNT && !SG_FULL){ showMenu(); if (window.SG_OPEN_STORE) window.SG_OPEN_STORE(); return; }
   run = { levelIdx:idx, score:0, coins:0, lives: 3 + (owned('heart') ? 1 : 0) + (owned('heart2') ? 1 : 0) };
   loadLevel(idx, 0);
@@ -1909,6 +1990,7 @@ function throwEmbers(){
 
 function update(dt){
   elapsed += dt;
+  puTick(dt);   /* power-ups: timers, spawner, effects HUD */
   /* teaching prompts: dismiss on the correct action, then offer the next */
   teachTick(dt);
   if (teachKey === 'move' && (keys.left || keys.right)) teachDone('move');
@@ -1916,9 +1998,9 @@ function update(dt){
   else if (teachKey === 'hop' && player.dblUsed) teachDone('hop');
   else if (teachKey === 'coin' && run && run.coins > 0) teachDone('coin');
   if (!teachKey){
-    if (!save.taught.move) teach('move', 'Push the stick to run');
-    else if (!save.taught.jump && player.onGround) teach('jump', 'Tap JUMP to hop');
-    else if (!save.taught.hop && !player.onGround && !player.dblUsed) teach('hop', 'Tap JUMP again — Star Hop!');
+    if (!save.taught.move) teach('move', TOUCH_UI ? 'Push the stick to run' : 'Run with \u2190 \u2192 (or A / D)');
+    else if (!save.taught.jump && player.onGround) teach('jump', TOUCH_UI ? 'Tap JUMP to hop' : 'Press Space (or \u2191 / W) to hop');
+    else if (!save.taught.hop && !player.onGround && !player.dblUsed) teach('hop', TOUCH_UI ? 'Tap JUMP again \u2014 Star Hop!' : 'Press Space again mid-air \u2014 Star Hop!');
     /* W1: the walkthrough's final step lands on the first scoring event —
        the first coin — instead of the sprint prompt (ACTION is covered in
        How to Play). 4 steps total: run → jump → Star Hop → coin. */
@@ -1977,6 +2059,15 @@ function update(dt){
     p.jumpBuf = 0; p.jumpCut = false; p.dblUsed = true;
     burst(p.x + p.w / 2, p.y + p.h, 7, '#ffd166', 110, 0.35, 2, 220);
   }
+  /* DOUBLE JUMP CHARGE power-up: a banked extra mid-air jump, spent only
+     after the Star Hop has been used */
+  if (p.jumpBuf > 0 && !p.onGround && p.coyote <= 0 && p.dblUsed && PU.jumps > 0 && p.vy > -260){
+    p.vy = -690;
+    SFX.jump();
+    p.jumpBuf = 0; p.jumpCut = false; PU.jumps--; puHudSync();
+    burst(p.x + p.w / 2, p.y + p.h, 9, '#ffd166', 120, 0.35, 2, 220);
+    popup(p.x + p.w / 2, p.y - 10, 'EXTRA JUMP!', '#ffd166');
+  }
   /* SKY VINE climbing: while Nova overlaps a grown vine she clings —
      hold JUMP to climb, let go to slide down slowly. Landing, stomps and
      springs still refresh the Star Hop from a climb. */
@@ -2006,6 +2097,7 @@ function update(dt){
     if (Math.random() < 0.35) spawnP(p.x + p.w / 2, p.y + p.h, -p.face * 30, 20, 0.4, 3, '#cfe8ff', 0);
   }
   if (p.vy > MAX_FALL) p.vy = MAX_FALL;
+  if (PU.slow > 0 && p.vy > 120){ p.vy = 120; if (Math.random() < 0.3) spawnP(p.x + p.w / 2, p.y + p.h, -p.face * 20, 10, 0.4, 2.5, '#7ee8fa', 0); }   /* SLOW FALL power-up: fall speed capped while it lasts */
   var vyBefore = p.vy, wasGround = p.onGround;
   var mv = moveEntity(p, dt, true);
   if (mv.hitHead) bumpBlock(mv.hitHead.tx, mv.hitHead.ty);
@@ -2081,7 +2173,7 @@ function update(dt){
     if (cn.taken) return;
     var cx = cn.bx + cn.ox, cy = cn.by + cn.oy;
     var dx = pcx - cx, dy = pcy - cy, d = Math.sqrt(dx * dx + dy * dy);
-    if ((owned('magnet') || owned('crystalMagnet')) && d < (owned('crystalMagnet') ? 130 : 66) && d > 1){ cn.ox += dx / d * 260 * dt; cn.oy += dy / d * 260 * dt; cx = cn.bx + cn.ox; cy = cn.by + cn.oy; d = Math.sqrt((pcx - cx) * (pcx - cx) + (pcy - cy) * (pcy - cy)); }
+    if ((owned('magnet') || owned('crystalMagnet') || PU.magnet > 0) && d < (PU.magnet > 0 ? 150 : (owned('crystalMagnet') ? 130 : 66)) && d > 1){   /* STAR MAGNET power-up widens the pull while it lasts */ cn.ox += dx / d * 260 * dt; cn.oy += dy / d * 260 * dt; cx = cn.bx + cn.ox; cy = cn.by + cn.oy; d = Math.sqrt((pcx - cx) * (pcx - cx) + (pcy - cy) * (pcy - cy)); }
     if (d < 30){ cn.taken = true; collectCoin(cx, cy); }
   });
   /* power-up items */
@@ -2097,6 +2189,7 @@ function update(dt){
     }
     if (overlap(p, it, 2)){
       SFX.power();
+      if (it.kind.indexOf('pu-') === 0) puCollect(it.puType, pcx, p.y);   /* power-up orb collected */
       if (it.kind === 'glide'){ p.glideT = 12; popup(pcx, p.y - 8, 'FEATHER GLIDE!', '#cfe8ff'); }
       if (it.kind === 'berry'){ if (p.form === 0){ setForm(1); popup(pcx, p.y - 8, 'BIG!', '#ffb703'); } else addScore(500, pcx, p.y); }
       if (it.kind === 'flower'){ setForm(2); popup(pcx, p.y - 8, 'EMBER POWER!', '#ff9f43'); }
@@ -2173,6 +2266,7 @@ function update(dt){
   /* Star Shards */
   world.shards.forEach(function(sh){
     if (sh.taken) return;
+    if (PU.magnet > 0){ var mdx = pcx - sh.x, mdy = pcy - sh.y, md = Math.sqrt(mdx * mdx + mdy * mdy); if (md < 150 && md > 1){ sh.x += mdx / md * 260 * dt; sh.y += mdy / md * 260 * dt; } }   /* STAR MAGNET power-up: shards drift to Nova too */
     var sdx = pcx - sh.x, sdy = pcy - sh.y;
     if (sdx * sdx + sdy * sdy < 38 * 38){
       sh.taken = true;
@@ -2811,6 +2905,17 @@ function drawItem(it){
   } else if (it.kind === 'glide'){
     ctx.fillStyle = '#cfe8ff'; ctx.beginPath(); ctx.ellipse(cx, cy + Math.sin(timeNow * 3) * 3, 15, 6, -0.4, 0, 7); ctx.fill();
     ctx.fillStyle = '#6ec3ff'; ctx.beginPath(); ctx.ellipse(cx + 4, cy + 3 + Math.sin(timeNow * 3) * 3, 10, 4, -0.4, 0, 7); ctx.fill();
+  } else if (it.kind.indexOf('pu-') === 0){
+    var pt2 = null; for (var pi = 0; pi < PU_TYPES.length; pi++) if ('pu-' + PU_TYPES[pi].id === it.kind) pt2 = PU_TYPES[pi];
+    var bob2 = Math.sin(timeNow * 3) * 3;
+    ctx.save();
+    ctx.fillStyle = 'rgba(10,14,34,.72)'; ctx.beginPath(); ctx.arc(cx, cy + bob2, 16, 0, 7); ctx.fill();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = pt2 ? pt2.color : '#ffd166'; ctx.stroke();
+    ctx.font = '15px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(pt2 ? pt2.icon : '?', cx, cy + bob2 + 1);
+    ctx.font = '700 8.5px system-ui, sans-serif'; ctx.fillStyle = '#ffffff'; ctx.shadowColor = 'rgba(0,0,0,.75)'; ctx.shadowBlur = 3;
+    ctx.fillText(pt2 ? pt2.name : '', cx, cy + bob2 + 26);
+    ctx.restore();
   } else if (it.kind === 'shardlet'){
     var shy2 = Math.sin(timeNow * 3) * 2;
     drawStar(cx, cy + shy2, 11, '#ffe66d');
@@ -2962,14 +3067,16 @@ function draw(){
    ============================================================================ */
 var overlay = document.getElementById('overlay');
 var overlayCard = document.getElementById('overlayCard');
-function showOverlay(html){ overlayCard.innerHTML = html; overlay.hidden = false; }
-function hideOverlay(){ overlay.hidden = true; }
+function showOverlay(html){ overlayCard.innerHTML = html; overlay.hidden = false; if (typeof teachEl !== 'undefined' && teachEl){ teachEl.hidden = true; if (teachSkipEl) teachSkipEl.hidden = true; } }   /* N-2: a live teach toast never sits on top of a card */
+function hideOverlay(){ overlay.hidden = true; if (typeof teachEl !== 'undefined' && teachEl && typeof teachKey !== 'undefined' && teachKey){ teachEl.hidden = false; if (teachSkipEl) teachSkipEl.hidden = false; } }
 /* REFINED TEACHING — one-shot contextual prompts inside play. Shown once
    per mechanic, dismissed by the player's next correct action (or after
    ~4s), persisted in save.taught. Never blocks input, never stacks. */
 var teachEl = document.getElementById('teachToast');
 var teachSkipEl = document.getElementById('teachSkip');
 var teachKey = null, teachT = 0;
+/* C4 (2026-12-08): tutorial prompts name the controls this device actually shows — the stick / JUMP button on touch screens, the keys on keyboard devices (How to Play lists both schemes). */
+var TOUCH_UI = false; try { TOUCH_UI = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); } catch(e){}
 function teach(key, text){ if (!teachEl || teachKey || !save.taught || save.taught[key]) return; teachKey = key; teachT = 4; teachEl.textContent = text; teachEl.hidden = false; if (teachSkipEl) teachSkipEl.hidden = false; }
 function teachDone(key){ if (teachKey !== key) return; save.taught[key] = true; persist(); teachKey = null; if (teachEl) teachEl.hidden = true; if (teachSkipEl) teachSkipEl.hidden = true; }
 if (teachSkipEl) teachSkipEl.addEventListener('click', function(){ if (teachKey) teachDone(teachKey); });
@@ -2996,6 +3103,7 @@ function showMenu(){
     '<p><button type="button" class="btn" id="ovHow">❓ How to play</button></p>' +
     '<p>☀️ <b>Today\'s Daily Level is ready</b> — Level ' + (dspec.level + 1) + ': ' + LEVELS[dspec.level].name + '. Chase shard ' + (dspec.shard + 1) + ' of 3!' +
     (save.daily && save.daily.streak ? ' · Daily streak <b>' + save.daily.streak + '</b>' : '') + (dailyDone ? ' · <b>✓ done today</b>' : '') + '</p>' +
+    '<p style="font-size:13px">☀️ The Daily Level is <b>open to everyone</b> — it never needs an unlock, even when the World Map shows that level with a 🔒.</p>' +
     '<p><button type="button" class="btn" id="ovDaily">☀️ Play Today\'s Daily Level</button></p>' +
     '<details class="more-fold" style="margin-top:10px;text-align:left"><summary style="cursor:pointer;font-weight:700;padding:8px 0">Choose a Level — World Map &amp; Your Progress</summary>' +
     '<p>Best <b>' + save.best + '</b> · Bank <b>' + save.meta.bank + ' Star Coins</b> · <b>' + save.meta.gold + ' Gold</b> · Leap Level <b>' + li.level + '</b> · Shards <b>' + totalShards() + '/36</b></p>' +
@@ -3812,7 +3920,9 @@ body.pc-playing #teachSkip{top:calc(46px + env(safe-area-inset-top) + 44px)}
 }catch(e){} })();
 </script>
 <style id="sld8-css">
-.sld8-chip{position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:99990;background:#1d2433;color:#fff;border:2px solid #ffd76a;border-radius:999px;padding:9px 14px;font:700 14px/1.2 system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.sld8-chip{position:fixed;left:10px;top:calc(96px + env(safe-area-inset-top));z-index:6490;background:#1d2433;color:#fff;border:2px solid #ffd76a;border-radius:999px;padding:9px 14px;font:700 14px/1.2 system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+/* PILL DOCK FIX (2026-12-08, audit N-1): the Dec-8 pill used to sit bottom-left at z-99990, covering how-to card text, the pause card's corner and the left-thumb stick landing zone. It now docks top-left in the sky zone, below the one-line HUD and the teach toast and well above the stick zone, at z-6490 — below #overlay (6500) and the pause panels (6600) — and it hides entirely while any overlay card is up (title, how-to, pause, win, lose), so it can never cover a card, the character (ground level), the touch controls (bottom corners) or the HUD. It stays tappable during play as the module's entry point. */
+body:has(#overlay:not([hidden])) .sld8-chip{display:none}
 .sld8-panel{position:fixed;left:50%;transform:translateX(-50%);bottom:64px;width:min(94vw,440px);max-height:74vh;overflow-y:auto;z-index:99991;background:#fffdf6;color:#22242a;border:2px solid #8a6d3b;border-radius:16px;padding:14px 16px;font:400 14.5px/1.5 system-ui,sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.4)}
 .sld8-panel[hidden]{display:none}
 .sld8-panel h3{margin:0 24px 6px 0;font-size:18px}
