@@ -6272,5 +6272,94 @@ body.fighting #fightHint{font-size:13px !important;line-height:1.3;padding:6px 1
   }, 300);
 }catch(e){} })();
 </script>
+<style id="ncd8-css">
+.ncd8-chip{position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:99990;background:#1d2433;color:#fff;border:2px solid #ffd76a;border-radius:999px;padding:9px 14px;font:700 14px/1.2 system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.ncd8-panel{position:fixed;left:50%;transform:translateX(-50%);bottom:64px;width:min(94vw,440px);max-height:74vh;overflow-y:auto;z-index:99991;background:#fffdf6;color:#22242a;border:2px solid #8a6d3b;border-radius:16px;padding:14px 16px;font:400 14.5px/1.5 system-ui,sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.4)}
+.ncd8-panel[hidden]{display:none}
+.ncd8-panel h3{margin:0 24px 6px 0;font-size:18px}
+.ncd8-panel .ncd8-x{position:absolute;top:8px;right:10px;background:none;border:none;font-size:20px;cursor:pointer;color:#555}
+.ncd8-panel button.ncd8-btn{background:#2e7d4f;color:#fff;border:none;border-radius:10px;padding:9px 14px;font:700 14px system-ui,sans-serif;cursor:pointer;margin:4px 4px 4px 0}
+.ncd8-panel button.ncd8-btn.alt{background:#e8e2d2;color:#333}
+.ncd8-note{font-size:13px;color:#5a5344}
+
+.ncd8-belt{position:relative;height:64px;overflow:hidden;background:linear-gradient(#2b2f3a,#1d2433);border-radius:10px;margin:10px 0}
+.ncd8-belt:before{content:'';position:absolute;left:0;right:0;top:50%;height:6px;margin-top:-3px;background:repeating-linear-gradient(90deg,#ffd76a 0 18px,#8a6d3b 18px 36px);opacity:.7}
+.ncd8-track{position:absolute;inset:0}
+.ncd8-card{position:absolute;top:8px;left:0;transform:translateX(110%);background:#fffdf6;border:2px solid #ffd76a;border-radius:10px;padding:8px 10px;font:700 13px system-ui,sans-serif;color:#222;white-space:nowrap;opacity:0}
+.ncd8-track.run .ncd8-card{animation:ncd8ride 1.15s linear forwards}
+@keyframes ncd8ride{0%{transform:translateX(105%);opacity:0}8%{opacity:1}92%{opacity:1}100%{transform:translateX(-110%);opacity:0}}
+</style>
+<script id="ncd8-script">
+(function(){
+"use strict";
+try{
+var P="ncd8";
+function todayKey(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function load(k,fb){try{var v=JSON.parse(localStorage.getItem(k)||"null");return (v&&typeof v==="object")?v:fb;}catch(e){return fb;}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+var chip=document.createElement("button");chip.type="button";chip.className=P+"-chip";chip.textContent='🥋 Opponent Tells';
+var panel=document.createElement("section");panel.className=P+"-panel";panel.hidden=true;panel.setAttribute("role","dialog");panel.setAttribute("aria-label",'Shadow Clash — Belt-Read Opponent Tells');
+panel.innerHTML='<button type="button" class="ncd8-x" aria-label="Close">×</button><h3>🥋 Belt-Read — Today’s Opponent Tells</h3><p class="ncd8-note">In the Daily Trial, your opponent’s three tells ride the belt past <b>once, at fight speed</b>. Remembering them is the edge. Replay is <b>free and unlimited</b> — watch as often as you like. Display only: nothing about the fight, its speed, or its outcome changes.</p><div class="ncd8-belt"><div class="ncd8-track" id="ncd8Track"></div></div><p class="ncd8-note" id="ncd8Opp" role="status"></p><button type="button" class="ncd8-btn" id="ncd8Replay">▶ Run the belt</button><button type="button" class="ncd8-btn alt" id="ncd8Again">↻ Replay (free)</button>';
+document.body.appendChild(chip);document.body.appendChild(panel);
+function open(){panel.hidden=false;} function close(){panel.hidden=true;}
+chip.addEventListener("click",function(){panel.hidden=!panel.hidden;});
+var x=panel.querySelector("."+P+"-x"); if(x) x.addEventListener("click",close);
+if(/dec8open/.test(location.hash||"")) open();
+
+function todaysTells(){
+  var tells=null, oppName='';
+  try{
+    var api=window.__baNinja;
+    var def=null;
+    if(api && typeof api.opponentFor==='function') def=api.opponentFor();
+    if(!def && typeof ROSTER!=='undefined' && ROSTER.length){
+      var h=2166136261, k=todayKey(), s='ninjaclash-ba-daily:'+k;
+      for(var i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619); }
+      def=ROSTER[(h>>>0)%ROSTER.length];
+    }
+    if(def){
+      oppName=def.name||'';
+      var names=[];
+      (def.combos||[]).forEach(function(c){ if(c && c.name) names.push(c.name); });
+      var sig='';
+      if(api && typeof api.signatureOf==='function') sig=api.signatureOf(def)||'';
+      tells=[];
+      if(sig) tells.push('👀 Watch for: '+sig);
+      if(names.length) tells.push('🥋 Favourite chain: '+names[0]);
+      if(def.specialName) tells.push('💥 Special incoming: '+def.specialName);
+      if(names.length>1) tells.push('👣 Second chain: '+names[1]);
+      tells=tells.slice(0,3);
+    }
+  }catch(e){}
+  if(!tells || tells.length<3){
+    tells=['👀 Watch for: a shoulder dip before the heavy strike','🥋 Favourite chain: the signature combo','💥 Special incoming: the named special move'];
+  }
+  return {tells:tells, opp:oppName};
+}
+var track=panel.querySelector('#ncd8Track'), oppEl=panel.querySelector('#ncd8Opp');
+function runBelt(){
+  var d=todaysTells();
+  oppEl.textContent=d.opp?('Today\u2019s Daily Trial opponent: '+d.opp+'. Three tells coming past — eyes open.'):'Three tells coming past — eyes open.';
+  track.innerHTML='';
+  d.tells.forEach(function(t,i){
+    var c=document.createElement('div'); c.className='ncd8-card'; c.style.animationDelay=(i*1.25)+'s'; c.textContent=t;
+    track.appendChild(c);
+  });
+  track.classList.remove('run'); void track.offsetWidth; track.classList.add('run');
+}
+panel.querySelector('#ncd8Replay').addEventListener('click',runBelt);
+panel.querySelector('#ncd8Again').addEventListener('click',runBelt);
+var introSeen=false;
+setInterval(function(){
+  var ic=document.getElementById('baIntroCard');
+  if(ic && !ic.hidden && !introSeen){ introSeen=true; open(); runBelt(); }
+  if(ic && ic.hidden) introSeen=false;
+},600);
+runBelt();
+
+window["__"+P]={open:open,close:close,panel:panel,chip:chip};
+}catch(e){ if(window.console) console.warn("ncd8 dec8 module off:",e); }
+})();
+</script>
 </body>
 </html>
