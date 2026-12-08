@@ -5768,5 +5768,108 @@ body.pc-playing #teachSkip{top:44px}
   maybeInsert();
 }catch(e){} })();
 </script>
+<!-- DEC8 Idea 24: Cargo Belt Briefing (additive pre-sortie ritual panel) -->
+<style>
+#spd8Btn{position:fixed;right:10px;bottom:86px;z-index:9990;background:#1d3550;color:#e3f0ff;border:2px solid #6fa8dc;border-radius:999px;padding:9px 14px;font-weight:700;font-size:14px;box-shadow:0 3px 10px rgba(0,0,0,.4);cursor:pointer}
+#spd8Panel{position:fixed;inset:0;z-index:9991;background:rgba(5,10,18,.76);display:none;align-items:center;justify-content:center;padding:14px}
+#spd8Panel.open{display:flex}
+.spd8-card{background:#0f2036;color:#e3f0ff;border:2px solid #6fa8dc;border-radius:16px;max-width:440px;width:100%;max-height:88vh;overflow:auto;padding:16px;font-family:inherit}
+.spd8-card h3{margin:0 0 6px;font-size:19px}
+.spd8-note{font-size:13px;opacity:.85;margin:4px 0 10px}
+.spd8-order{display:flex;gap:8px;justify-content:center;margin:10px 0;flex-wrap:wrap}
+.spd8-slot{width:56px;height:56px;border-radius:10px;border:2px dashed #6fa8dc;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:24px}
+.spd8-slot small{font-size:9px;font-weight:700}
+.spd8-slot.on{border-style:solid;background:#1d4e79}
+.spd8-belt{overflow:hidden;background:#081627;border-radius:10px;border:2px solid #2c4a6b;padding:10px 0}
+.spd8-track{display:flex;gap:12px;width:max-content;animation:spd8move 18s linear infinite}
+#spd8Panel.paused .spd8-track{animation-play-state:paused}
+@keyframes spd8move{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.spd8-chip{flex:0 0 auto;width:60px;height:60px;border-radius:12px;border:2px solid #9fc3e8;background:linear-gradient(160deg,#274b6d,#12293f);font-size:30px;cursor:pointer}
+.spd8-chip.got{opacity:.25;border-style:dotted}
+.spd8-chip.shake{animation:spd8shk .3s}
+@keyframes spd8shk{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.spd8-status{font-size:14px;font-weight:700;margin:10px 0 2px;text-align:center}
+.spd8-timer{text-align:center;font-size:13px;opacity:.85}
+.spd8-row{display:flex;gap:8px;margin-top:10px}
+.spd8-row button{flex:1;background:#6fa8dc;color:#0f2036;border:0;border-radius:999px;padding:9px;font-weight:800;cursor:pointer}
+.spd8-row button.alt{background:#2c4a6b;color:#e3f0ff}
+</style>
+<div id="spd8Panel" role="dialog" aria-label="Cargo Belt Briefing">
+  <div class="spd8-card">
+    <h3>🧳 Cargo Belt Briefing</h3>
+    <p class="spd8-note">A 20-second pre-flight ritual for the start screen: cargo rides the belt — tap the loadout items <b>in briefing order</b>. A wrong tap just recirculates; nothing is ever failed or lost. <b>Cosmetic ritual only</b> — difficulty, scoring and your sortie are untouched.</p>
+    <div class="spd8-order" id="spd8Order"></div>
+    <div class="spd8-belt"><div class="spd8-track" id="spd8Track"></div></div>
+    <div class="spd8-status" id="spd8Status"></div>
+    <div class="spd8-timer" id="spd8Timer"></div>
+    <div class="spd8-row">
+      <button type="button" class="alt" id="spd8Pause">⏸ Pause belt</button>
+      <button type="button" id="spd8Close">Close</button>
+    </div>
+  </div>
+</div>
+<button type="button" id="spd8Btn">🧳 Cargo Briefing</button>
+<script>
+(function(){
+'use strict';
+var STORE='skypatrol.dec8.cargo.v1';
+var POOL=[['⛽','Fuel'],['🧰','Medkit'],['📻','Radio'],['🪂','Chute'],['🔧','Tools'],['🗺️','Map'],['🔋','Cells'],['🧯','Foam']];
+function todayKey(){ var d=new Date(); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
+function hash(s){ var h=2166136261; for(var i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619); } return h>>>0; }
+function load(){ try{ return JSON.parse(localStorage.getItem(STORE)||'null')||{}; }catch(e){ return {}; } }
+function save(s){ try{ localStorage.setItem(STORE, JSON.stringify(s)); }catch(e){} }
+var pool=POOL.slice();
+for(var i=pool.length-1;i>0;i--){ var j=hash('spd8:'+todayKey()+':'+i)%(i+1); var t=pool[i]; pool[i]=pool[j]; pool[j]=t; }
+var loadout=pool.slice(0,4);
+var beltOrder=loadout.slice();
+for(var k=beltOrder.length-1;k>0;k--){ var m=hash('spd8belt:'+todayKey()+':'+k)%(k+1); var u=beltOrder[k]; beltOrder[k]=beltOrder[m]; beltOrder[m]=u; }
+if(beltOrder.join()===loadout.join()) beltOrder.reverse();
+var next=0, done=false, secs=20, timer=null;
+function paint(){
+  var el=document.getElementById('spd8Order'); el.innerHTML='';
+  loadout.forEach(function(it,idx){ var s=document.createElement('div'); s.className='spd8-slot'+(idx<next?' on':''); s.innerHTML=it[0]+'<small>'+it[1]+'</small>'; el.appendChild(s); });
+  document.getElementById('spd8Status').textContent=done?'✔ Loadout ready — good flying, pilot!':('Briefing order: '+loadout.map(function(it){return it[1];}).join(' → ')+' · next: '+loadout[next][1]);
+}
+function buildBelt(){
+  var track=document.getElementById('spd8Track'); track.innerHTML='';
+  [0,1].forEach(function(copy){
+    beltOrder.forEach(function(it){
+      var b=document.createElement('button'); b.type='button'; b.className='spd8-chip'; b.textContent=it[0]; b.title=it[1]; b.setAttribute('data-name', it[1]);
+      b.addEventListener('click', function(){
+        if(done) return;
+        if(it[1]===loadout[next][1]){
+          next++;
+          document.querySelectorAll('#spd8Track .spd8-chip[data-name="'+it[1]+'"]').forEach(function(c){ c.classList.add('got'); });
+          if(next>=loadout.length){ done=true; var s=load(); var tk=todayKey(); s[tk]={done:true}; s.total=(s.total||0)+1; save(s); stopTimer(); document.getElementById('spd8Timer').textContent='Briefing complete — loadout stowed.'; }
+          paint();
+        } else { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); }
+      });
+      track.appendChild(b);
+    });
+    var sp=document.createElement('div'); sp.style.width='30px'; track.appendChild(sp);
+  });
+}
+function stopTimer(){ if(timer){ clearInterval(timer); timer=null; } }
+function startTimer(){
+  stopTimer(); secs=20;
+  var el=document.getElementById('spd8Timer');
+  el.textContent='Briefing window: 20s';
+  timer=setInterval(function(){
+    secs--;
+    if(secs<=0){ stopTimer(); el.textContent=done?'Briefing complete — loadout stowed.':'Briefing window over — no penalty. The belt keeps rolling; finish loading whenever you\u2019re ready.'; }
+    else el.textContent='Briefing window: '+secs+'s';
+  }, 1000);
+}
+var s0=load(); if(s0[todayKey()]&&s0[todayKey()].done){ next=loadout.length; done=true; }
+buildBelt(); paint();
+if(done) document.querySelectorAll('#spd8Track .spd8-chip').forEach(function(c){ c.classList.add('got'); });
+var panel=document.getElementById('spd8Panel');
+document.getElementById('spd8Btn').addEventListener('click', function(){ panel.classList.add('open'); if(!done) startTimer(); else document.getElementById('spd8Timer').textContent='Briefing already completed today — belt is here if you want another run-through.'; });
+document.getElementById('spd8Close').addEventListener('click', function(){ panel.classList.remove('open'); stopTimer(); });
+panel.addEventListener('click', function(e){ if(e.target===panel){ panel.classList.remove('open'); stopTimer(); } });
+document.getElementById('spd8Pause').addEventListener('click', function(){ panel.classList.toggle('paused'); this.textContent=panel.classList.contains('paused')?'▶ Resume belt':'⏸ Pause belt'; });
+})();
+</script>
+
 </body>
 </html>
