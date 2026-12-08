@@ -39,9 +39,15 @@
   canvas#game{display:block;width:100%;height:auto;background:#1a1033;border-radius:14px;box-shadow:0 0 0 2px var(--line),0 12px 34px rgba(0,0,0,.5);touch-action:none;user-select:none;}
   @keyframes aaFade{from{opacity:0}to{opacity:1}}
   @keyframes aaRise{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
-  .overlay{position:absolute;inset:0;background:rgba(7,8,18,.88);display:flex;align-items:center;justify-content:center;border-radius:14px;z-index:5;padding:16px;animation:aaFade .35s ease both;overflow:auto;}
+  .overlay{position:absolute;inset:0;background:rgba(7,8,18,.88);display:flex;align-items:center;justify-content:center;border-radius:14px;z-index:5;padding:16px;animation:aaFade .35s ease both;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--accent) var(--panel);}
+  .overlay::-webkit-scrollbar{width:10px;}
+  .overlay::-webkit-scrollbar-track{background:var(--panel);border-radius:8px;}
+  .overlay::-webkit-scrollbar-thumb{background:var(--accent);border-radius:8px;border:2px solid var(--panel);}
   .overlay[hidden]{display:none;}
-  .ov-card{text-align:center;max-width:430px;width:100%;animation:aaRise .38s cubic-bezier(.2,.7,.3,1) both;}
+  /* B3 fix 2026-12-08: margin:auto (not align-items centering) so a card taller
+     than the overlay starts at the top and every line stays scroll-reachable —
+     flex centering clipped the card's top/bottom outside the scroll range. */
+  .ov-card{text-align:center;max-width:430px;width:100%;margin:auto;animation:aaRise .38s cubic-bezier(.2,.7,.3,1) both;}
   .ov-card h2{font-size:1.7rem;margin:.1em 0 .25em;font-weight:900;letter-spacing:.01em;}
   .ov-card p{font-size:.95rem;color:var(--ink);margin:.35em 0;line-height:1.5;}
   .ov-card p.example{background:var(--panel2);border-radius:12px;padding:9px 12px;font-size:.9rem;text-align:left;}
@@ -89,6 +95,9 @@ body.pc-playing .controls{display:none !important;}
 body.pc-playing .hud{position:fixed;top:calc(env(safe-area-inset-top,0px) + 6px);left:50%;transform:translateX(-50%);z-index:5500;pointer-events:none !important;margin:0;flex-wrap:nowrap;max-width:calc(100vw - 84px);}
 body.pc-playing .hud .stat{padding:2px 8px !important;font-size:.82rem !important;white-space:nowrap;}
 body.pc-playing .hud .stat small{display:none;}
+/* B6 fix 2026-12-08: the time-bonus countdown keeps its label while playing —
+   an unlabelled ticking number read as a mystery score. */
+body.pc-playing .hud .stat.bonus-stat small{display:block;font-size:8px;letter-spacing:.08em;}
 body.pc-playing .level-row{display:none !important;}
 body.pc-playing #msg{display:none !important;}
 body.pc-playing #stage{position:fixed;inset:0;width:100%;height:100%;margin:0;z-index:5000;}
@@ -169,7 +178,7 @@ body{min-height:100dvh}
     <div class="stat"><small>Best</small><span id="hudBest">0</span></div>
     <div class="stat"><small>Rivets</small>🔩 <span id="hudBank">0</span></div>
     <div class="stat"><small>Lives</small><span id="hudLives">🪖🪖🪖</span></div>
-    <div class="stat"><small>Bonus</small><span id="hudBonus">3000</span></div>
+    <div class="stat bonus-stat"><small>Time Bonus</small><span id="hudBonus">3000</span></div>
   </div>
   <div class="level-row" id="levelRow"><b>Stage 1 — The Girders</b> · Loop 1</div>
 
@@ -182,6 +191,7 @@ body{min-height:100dvh}
         <div style="font-size:2.6rem">🦍</div>
         <h2>Apex Ape</h2>
         <p>Climb the girders. Jump the barrels. Rescue Rosie.</p>
+        <p class="sub">🕹️ <b>Touch:</b> hold the left side of the screen — the stick appears under your thumb — and tap <b>JUMP</b> / <b>SWING</b> at the bottom right.<br>⌨️ <b>Keyboard:</b> arrow keys or WASD to run &amp; climb · <b>Space</b> jump · <b>J</b> / <b>X</b> swing · <b>P</b> pause.</p>
         <p class="sub" id="dailyLine">☀️ Daily Climb — today's climb is ready.</p>
         <p class="w1-progress" id="w1Progress"></p>
         <button type="button" class="big-start" id="startBtn">▶ Play</button>
@@ -208,7 +218,7 @@ body{min-height:100dvh}
     <div class="overlay" id="helpOverlay" hidden>
       <div class="ov-card">
         <h2>How to Play</h2>
-        <p class="example">🏃 <b>Run</b> with the stick (left thumb) or arrow keys. Push <b>up / down</b> on a ladder to climb — you can jump off a ladder any time.<br><br>
+        <p class="example">🏃 <b>Run</b> with the stick (left thumb — it appears wherever your thumb lands on the left side of the screen) or the arrow keys / WASD. Push <b>up / down</b> on a ladder to climb — you can jump off a ladder any time.<br><br>⌨️ <b>Keyboard:</b> arrows / WASD run &amp; climb · <b>Space</b> or <b>K</b> jump · <b>J</b> or <b>X</b> swing · <b>P</b> or <b>Esc</b> pause. On touch, <b>JUMP</b> and <b>SWING</b> are the big buttons at the bottom right.<br><br>⏱️ The <b>Time Bonus</b> in the top bar counts down from 3000 while you climb — reach Rosie fast to bank what's left. It only starts ticking once you can move.<br><br>
         🛢️ <b>Jump a barrel</b> for +100. Graze one mid-jump for a CLOSE! bonus. Barrels sometimes drop down ladders — watch the rungs.<br><br>🔥 From <b>Loop 2</b>, Bruno throws <b>ember barrels</b> — faster, trailing flame, worth more. Smash or jump them the same way.<br><br>
         🔨 A <b>hammer</b> smashes barrels and fire foes for a few seconds (chain smashes for combos) — but you can't climb while holding it.<br><br>
         🪖 A <b>hard-hat shield</b> eats one hit. Lunchboxes and parasols on risky ledges are pure bonus. Reach <b>Rosie</b> at the top before the bonus timer runs dry.<br><br>
@@ -707,6 +717,7 @@ function earnRivets(n){
   var cur = readSave();
   cur.meta.bank += n; cur.meta.lifetime += n;   /* earned only — bought packs credit bank alone (module) */
   writeSave(cur);
+  if (typeof runRivets === 'number') runRivets += n;   /* B7 fix 2026-12-08: per-run earnings, so the game-over summary can reconcile with play */
   hudDirty = true;
 }
 function bankNow(){ return readSave().meta.bank; }
@@ -1074,6 +1085,7 @@ var paused = false;
 var stageIdx = 0, cycle = 1, dailyMode = false;
 var score = 0, lives = 3, bonus = 3000, stageTime = 0;
 var runClears = 0, lastWindAt = -1;
+var runRivets = 0;   /* B7 fix 2026-12-08: Rivets earned THIS run (pickups +5, smashes +2, clear reward) — the game-over summary reports this, not the lifetime bank */
 var stage = null;               /* runtime stage */
 var D = null;                   /* difficulty snapshot for the current stage */
 var rng = Math.random;
@@ -1108,11 +1120,33 @@ function flash(text, color){
   f.textContent = text;
   f.style.color = color || '';
   f.style.opacity = '1';
+  flash._at = Date.now();
   clearTimeout(flash._t);
   flash._t = setTimeout(function(){ f.style.opacity = '0'; }, 900);
 }
+/* B5 fix 2026-12-08: flashes/popups must never outlive their moment — cleared
+   on every state change, and a frame-loop watchdog force-hides a flash whose
+   fade timer was throttled or lost. */
+function clearFlash(){
+  var f = $('flashMsg');
+  if (f){ f.style.opacity = '0'; f.textContent = ''; }
+  clearTimeout(flash._t);
+  flash._at = 0;
+}
 function msg(text){ $('msg').textContent = text || ''; }
-function popup(x, y, text, color){ popups.push({ x:x, y:y, text:text, color:color || '#ffd166', t:0 }); }
+function popup(x, y, text, color){
+  /* B4 fix 2026-12-08: clamp the centre x so the whole message stays on the
+     canvas (long notes near an edge were clipped, e.g. "POSTER SCRA…"). */
+  var px = x;
+  try {
+    if (typeof ctx !== 'undefined' && ctx){
+      ctx.font = '800 20px system-ui, sans-serif';
+      var w = ctx.measureText(text).width;
+      px = Math.max(w / 2 + 10, Math.min(VIEW_W - w / 2 - 10, x));
+    }
+  } catch(e){}
+  popups.push({ x:px, y:y, text:text, color:color || '#ffd166', t:0, w:Date.now() });
+}
 var dawnBannerShown = false;   /* DAWN REWARD: toast fires once per run, at loop-5 start */
 function showDawnBanner(){
   var el = $('teachToast');
@@ -1215,6 +1249,7 @@ function girderIndexOf(g){
 function startRun(daily){
   dailyMode = !!daily;
   score = 0; lives = 3; cycle = 1; stageIdx = 0; runClears = 0; lastWindAt = -1; dawnBannerShown = false;
+  runRivets = 0; popups = []; clearFlash();   /* B5/B7 fix 2026-12-08 */
   rng = dailyMode ? mulberry32(dailySeed()) : Math.random;
   if (dailyMode) S.daily.last = dayStr();
   loadStage(0);
@@ -1246,7 +1281,7 @@ function loadStage(idx){
   hudDirty = true;
 }
 function respawn(){
-  barrels = []; falls = [];
+  barrels = []; falls = []; popups = []; clearFlash();   /* B5 fix 2026-12-08: no popup survives a respawn */
   foes = [];
   if (stage.foes) for (var i = 0; i < stage.foes; i++) foes.push(newFoe(stage.foeGirders[i % stage.foeGirders.length], 200 + i * 260));
   bonus = 3000; stageTime = 0; combo = 0; comboT = 0;
@@ -1538,6 +1573,7 @@ function die(byFall){
   if (state !== 'playing') return;
   if (byFall) vibe([30,30,50]);   /* fall */
   else vibe([50]);   /* hit by barrel/hazard */
+  popups = []; clearFlash();   /* B5 fix 2026-12-08: popups/flashes die with the player */
   state = 'dying'; deathT = byFall ? 0.15 : 0.95;
   player.dead = true;
   if (!REDUCED && !byFall){ shakeT = 0.3; shakeMag = 6; }
@@ -1732,7 +1768,7 @@ function freeComplete(){
   if (score > S.best){ S.best = score; }
   persistGame();
   $('overTitle').textContent = '🏗️ Free climb complete — you rescued Rosie!';
-  $('overStats').innerHTML = 'Score <b>' + score + '</b> · Best <b>' + S.best + '</b><br>That was Stage 1 (The Girders) — free, always. The <b>Full Game</b> unlock ($6.99, in the 🛒 Store) adds Stage 2 — The Rivet Yard, Stage 3 — The Crane, and the endless Loop chase.<br>Rivets banked: 🔩 ' + bankNow();
+  $('overStats').innerHTML = 'Score <b>' + score + '</b> · Best <b>' + S.best + '</b><br>That was Stage 1 (The Girders) — free, always. The <b>Full Game</b> unlock ($6.99, in the 🛒 Store) adds Stage 2 — The Rivet Yard, Stage 3 — The Crane, and the endless Loop chase.<br>Rivets earned this run: 🔩 ' + runRivets + ' · Bank total: 🔩 ' + bankNow();
   $('overOverlay').hidden = false;
   SFX.clear();
   hudDirty = true;
@@ -1750,11 +1786,15 @@ function advanceStage(){
 }
 function gameOver(){
   state = 'over';
+  popups = []; clearFlash();   /* B5 fix 2026-12-08 */
   $('overTitle').textContent = 'The tower wins… this time';
   document.body.classList.remove('pc-state-playing');
   if (score > S.best){ S.best = score; }
   persistGame();
-  $('overStats').innerHTML = 'Score <b>' + score + '</b> · Best <b>' + S.best + '</b><br>Stages cleared: ' + runClears + ' · Rivets banked: 🔩 ' + bankNow();
+  /* B7 fix 2026-12-08: report THIS run's earnings (reconciles with the pickups
+     and smashes the player actually made) alongside the lifetime bank total —
+     the old line showed only the bank, which includes earlier runs and packs. */
+  $('overStats').innerHTML = 'Score <b>' + score + '</b> · Best <b>' + S.best + '</b><br>Stages cleared: ' + runClears + ' · Rivets earned this run: 🔩 ' + runRivets + ' · Bank total: 🔩 ' + bankNow();
   $('overOverlay').hidden = false;
   SFX.over();
   hudDirty = true;
@@ -1811,7 +1851,7 @@ function update(dt){
   if (state === 'ready'){
     readyT -= dt;
     updateCrane(dt);
-    if (readyT <= 0) state = 'playing';
+    if (readyT <= 0){ state = 'playing'; stageTime = 0; bonus = 3000; hudDirty = true; }   /* B6 fix 2026-12-08: the time-bonus countdown starts only when the player can move */
     draw();
     return;
   }
@@ -1821,7 +1861,10 @@ function update(dt){
     if (deathT <= 0){
       lives--;
       hudDirty = true;
-      if (lives < 0) gameOver();
+      /* B1/B2 fix 2026-12-08: lives are attempts, not spares — the old
+         lives<0 check respawned the player at 0 lives (HUD showed "—") for
+         one more cycle before game over. At 0 the run ends, directly. */
+      if (lives <= 0){ lives = 0; gameOver(); }
       else respawn();
     }
     draw();
@@ -2648,8 +2691,15 @@ function drawFx(){
   ctx.textAlign = 'center';
   for (i = 0; i < popups.length; i++){
     var pu = popups[i];
+    if (pu.w && Date.now() - pu.w > 2600) continue;   /* B5 fix 2026-12-08: wall-clock expiry, even if the sim clock froze (pause/ready) */
     ctx.globalAlpha = Math.max(0, 1 - pu.t / 1.05);
     ctx.font = '800 20px system-ui, sans-serif';
+    /* B4 fix 2026-12-08: dark backing plate so gold text stays readable over
+       the orange/red sunset sky. */
+    var tw = ctx.measureText(pu.text).width;
+    ctx.fillStyle = 'rgba(10,10,24,.74)';
+    if (ctx.roundRect){ ctx.beginPath(); ctx.roundRect(pu.x - tw / 2 - 9, pu.y - 21, tw + 18, 29, 8); ctx.fill(); }
+    else ctx.fillRect(pu.x - tw / 2 - 9, pu.y - 21, tw + 18, 29);
     ctx.fillStyle = pu.color;
     ctx.fillText(pu.text, pu.x, pu.y);
   }
@@ -2777,7 +2827,7 @@ function updateHUD(){
   $('hudBank').textContent = bankNow();
   var hats = '';
   for (var i = 0; i < Math.min(Math.max(lives, 0), 6); i++) hats += '🪖';
-  $('hudLives').textContent = hats || '—';
+  $('hudLives').textContent = hats || '0';   /* B2 fix 2026-12-08: show the true count at 0 lives, never a dash */
   var b = $('hudBonus');
   b.textContent = bonus;
   b.parentNode.style.color = (state === 'playing' && bonus <= 600) ? '#ef476f' : '';
@@ -2910,6 +2960,7 @@ function frame(ts){
   var dt = Math.min(0.033, lastTs ? (ts - lastTs) / 1000 : 0.016);
   lastTs = ts;
   if (document.hidden) return;
+  if (typeof flash !== 'undefined' && flash._at && Date.now() - flash._at > 2600) clearFlash();   /* B5 watchdog 2026-12-08 */
   update(dt);
   hudTick(dt);
 }
@@ -2920,6 +2971,7 @@ window.AA = {
   get state(){ return state; },
   get score(){ return score; },
   get lives(){ return lives; },
+  get runRivets(){ return runRivets; },
   get bonus(){ return bonus; },
   get player(){ return player; },
   get stage(){ return stage; },
@@ -3785,7 +3837,7 @@ body.pc-playing{background:linear-gradient(180deg,#1b1035 0%,#2a1245 34%,#120b26
       if(typeof state==='undefined') return;
       if(state==='title'||state==='over'){ nextMile=500; halfway=false; return; }
       if(state!=='playing'&&state!=='ready') return;
-      if(typeof score!=='undefined' && score>=nextMile){ flash('★ '+nextMile+' POINTS!','#ffd166'); if(window.SFX&&SFX.pickup) SFX.pickup(); vibe(25); nextMile+=500; }
+      if(state==='playing' && typeof score!=='undefined' && score>=nextMile){ flash('★ '+nextMile+' POINTS!','#ffd166'); if(window.SFX&&SFX.pickup) SFX.pickup(); vibe(25); nextMile+=500; }   /* B5 fix 2026-12-08: milestone flash only while playing, never held over a respawn */
       if(!halfway && typeof stage!=='undefined' && stage && stage.girders && typeof player!=='undefined' && player){
         var idx=stage.girders.indexOf(player.girder);
         if(idx>=Math.ceil(stage.girders.length/2)){ halfway=true; flash('⬆ HALFWAY UP!','#7ee8fa'); if(window.SFX&&SFX.pickup) SFX.pickup(); vibe([20,30,20]); }
