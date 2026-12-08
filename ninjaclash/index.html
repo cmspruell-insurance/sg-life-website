@@ -459,6 +459,12 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
       · <b>Perfect Ward</b> — start guarding within a heartbeat (140 ms) before a strike lands and your guard becomes a parry: no damage, no chip, no pushback, a quarter Spirit segment back, and you're free to strike back at once. Grabs still beat it.</p>
       <h3>🩹 The first-aid kit</h3>
       <p>Once a round, a first-aid kit drops onto the stage out of nowhere. Whoever touches it first regains 20% health.</p>
+      <h3>⚡ Fight power-ups</h3>
+      <p>While a fight is on, a glowing badge drops onto the stage with its name on it — whoever touches it first takes it. They are <b>earned in play only</b> — never sold — and they end when the round does:<br>
+      · ⚔️ <b>Double Strike</b> — your hits deal <b>double damage</b> for 10 seconds.<br>
+      · 🌑 <b>Shadow Dash</b> — for 8 seconds every roll becomes a long <b>invulnerable dash</b> (you dash once the moment you grab it).<br>
+      · 💚 <b>Heal</b> — restores <b>25% of your max health</b> at once.<br>
+      Whatever is running shows under the health bars with its seconds left.</p>
       <h3>Controls — Player 1</h3>
       <p>Keyboard: <b>A/D</b> move · <b>W</b> jump · <b>S</b> guard/down · <b>F</b> punch · <b>G</b> kick · <b>H</b> sword · <b>J</b> special · <b>K</b> ward · <b>L</b> breaking strike.</p>
       <p>Touch — <b>the stick</b> (bottom left): roll it to walk, push <b>↓</b> to crouch-guard, flick <b>↑</b> to jump. Holding ◀ or ▶ only walks — guard is <b>down</b>, never a hold-away. Power moves the easy way: hold <b>▶ + tap an attack button</b> from range for your bolt, hold <b>↓ + attack</b> for the rising strike, hold <b>↓+◀ + attack</b> for Art II — and a quick <b>tap on the stick itself</b> fires your Signature (half meter) and Special (full meter). The classic roll motions (↓ ↘ ▶ + attack and friends) still work too. Double-tap ◀ or ▶ on the stick to roll; tap <b>KICK + SWORD</b> together (or double-tap <b>↓</b>) for a Breaking Strike. Every power move, with its exact input, is in the ⏸ pause menu → <b>Move list</b>.</p>
@@ -468,7 +474,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
       <h3>Control schemes</h3>
       <p><b>Traditional</b>: motion specials at full power; the one-button SPECIAL lands at 80%. <b>Swift</b>: the SPECIAL button is full power too — motions still work. Switch any time from the main menu.</p>
       <h3>🏅 Honor</h3>
-      <p>Land hits, combos and wins to earn Honor. It banks forever on this device — it never resets.</p>
+      <p>Land hits (+4), named combos (+20), K.O.s (+80), finishers (+200) and finished matches (+200) to earn Honor — and finishing the <b>Daily Trial</b> adds a <b>+150 daily bonus</b>. It banks forever on this device — it never resets.</p>
       <button class="bigbtn backBtn" data-close="howOv">← Back</button>
     </div>
   </div>
@@ -501,7 +507,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
   <div class="overlay" id="beltOv">
     <div class="sheet">
       <div class="closeRow"><h2>🥋 The Dojo Belt Wall</h2><button class="xbtn" data-close="beltOv">✕</button></div>
-      <p>Every finished match earns <b>scrolls</b> — <b>3 for a win, 1 for a loss</b>, because a lesson is a scroll too. Scrolls raise your belt. <b>Belts are honour, never power:</b> a belt is a cosmetic title only — it changes no stat, unlocks nothing, gates nothing, and is never sold.</p>
+      <p>Every finished match earns <b>scrolls</b> — <b>5 for a win, 2 for a loss</b>, because a lesson is a scroll too. Scrolls raise your belt. <b>Belts are honour, never power:</b> a belt is a cosmetic title only — it changes no stat, unlocks nothing, gates nothing, and is never sold.</p>
       <p class="center" id="beltWallSummary">White Belt · 0 scrolls</p>
       <div class="beltBar"><div id="beltWallFill" style="width:0%"></div></div>
       <p class="center mini" id="beltWallNext">0/10 scrolls to Yellow Belt</p>
@@ -1199,7 +1205,7 @@ if(typeof save.timerOff !== "boolean") save.timerOff = false;
 
 /* ================= DOJO BELT WALL — honour, never power =================
    Lifetime scrolls from finished matches raise a cosmetic belt title.
-   Wins earn 3 scrolls, losses earn 1 ("a lesson is a scroll too").
+   Wins earn 5 scrolls, losses earn 2 ("a lesson is a scroll too").
    Belts change NO stat, gate NO content and are never sold. State lives
    in its own localStorage key; the main save's shape is never touched. */
 const BELT_KEY = "ninjaclash.belts.v1";
@@ -1237,7 +1243,7 @@ function beltProgressPct(st){
 function persistBelts(){ try{ localStorage.setItem(BELT_KEY, JSON.stringify(beltState)); }catch(e){} }
 function awardBelts(playerWon){
   const before = beltRankFor(beltState.scrolls);
-  const gained = playerWon ? 3 : 1;
+  const gained = playerWon ? 5 : 2;   /* PHASE 2 rewards raise: belt scrolls 3/1 -> 5/2 */
   beltState.scrolls += gained;
   beltState.matchesPlayed += 1;
   if(playerWon) beltState.matchesWon += 1;
@@ -1803,6 +1809,45 @@ let forks = [], finZoom = 0;
 const PARTICLE_CAP = 350;
 let _armW = 8, _bulk = 0;
 let kit = null, kitSpawnAt = -1, kitUsed = false;
+/* ================= FIGHT POWER-UPS (Phase 2, Addendum 5 set) =================
+   Three boosts drop onto the stage during a fight (never in Training):
+   ⚔️ DOUBLE STRIKE — your hits deal double damage for 10 seconds.
+   🌑 SHADOW DASH — for 8 seconds every roll becomes a long, fully
+   invulnerable shadow dash (and you dash once the moment you grab it).
+   💚 HEAL — restores 25% of your max health at once.
+   One drop at a time, falling like the first-aid kit; whoever touches it
+   first takes it. Effects live on the fighter (puDoubleT / puShadowT),
+   tick down in trackInput, draw as labelled pills under the health bars,
+   and reset whenever fighters are rebuilt (round end / K.O. / death).
+   Earned in play only — nothing is sold, nothing is saved. */
+let puDrop = null, puSpawnAt = -1, puCycle = 0;
+const PU_TYPES = [
+  { id:"double", icon:"\u2694\uFE0F", name:"DOUBLE STRIKE", color:"#ffd23e", dur:10000 },
+  { id:"shadow", icon:"\uD83C\uDF11", name:"SHADOW DASH", color:"#b388ff", dur:8000 },
+  { id:"heal",   icon:"\uD83D\uDC9A", name:"HEAL", color:"#7dff8a", dur:0 }
+];
+function puApply(f, def){
+  if(def.id === "double"){ f.puDoubleT = def.dur; SFX.special(); banner = { text:def.icon + " " + def.name + "!", sub:f.def.name + " \u2014 hits deal double damage, 10s", t:0, ttl:1300, color:def.color }; }
+  else if(def.id === "shadow"){ f.puShadowT = def.dur; SFX.special(); banner = { text:def.icon + " " + def.name + "!", sub:f.def.name + " \u2014 rolls are invulnerable dashes, 8s", t:0, ttl:1300, color:def.color }; if(!fighterBusy(f) && f.state !== "ko") startRoll(f, f.face); }
+  else if(def.id === "heal"){ const amt = Math.round(f.maxHp * 0.25); f.hp = Math.min(f.maxHp, f.hp + amt); SFX.kit(); sparks(f.x, f.y - 60, "#7dff8a", 16, 180); banner = { text:def.icon + " " + def.name + "! +" + amt, sub:f.def.name + " recovers a chunk of health", t:0, ttl:1300, color:def.color }; }
+  sparks(f.x, f.y - 80, def.color, 12, 200);
+}
+function puTick(dt){
+  if(mode === "training"){ puDrop = null; return; }
+  if(!puDrop && puSpawnAt > 0){
+    puSpawnAt -= dt;
+    if(puSpawnAt <= 0){ const def = PU_TYPES[puCycle % PU_TYPES.length]; puCycle++; puDrop = { def:def, x:140 + Math.random()*(W-280), y:-30, vy:0, landed:false, sparkle:0 }; }
+  }
+  if(puDrop){
+    puDrop.sparkle += dt;
+    if(!puDrop.landed){ puDrop.vy += 900*dt/1000; puDrop.y += puDrop.vy*dt/1000; if(puDrop.y >= GROUND-14){ puDrop.y = GROUND-14; puDrop.landed = true; dust(puDrop.x, GROUND, 5); } }
+    else {
+      for(const f of fighters){
+        if(f.state !== "ko" && Math.abs(f.x - puDrop.x) < 38 && f.y >= GROUND-40){ const def = puDrop.def; puDrop = null; puSpawnAt = 11000 + Math.random()*6000; puApply(f, def); break; }
+      }
+    }
+  }
+}
 let round = 1, roundsWon = [0, 0], level = 1, timer = 300, versusT = 0;
 let announce = null, shake = 0, timeScale = 1, slowT = 0;
 let matchHonor = 0, banner = null, finisherCtx = null;
@@ -2055,7 +2100,9 @@ function onDirTap(f, foe, dir){
 }
 function startRoll(f, dirSign){
   if(phase!=="fight" || fighterBusy(f) || f.state==="ko") return;
-  f.state = "roll"; f.stateT = 0; f.atk = "roll"; f.vx = dirSign * 640; f.invulnT = 300; SFX.roll(); dust(f.x, GROUND, 6);
+  const shadowDash = f.puShadowT > 0;   /* Phase 2: SHADOW DASH turns rolls into long invulnerable dashes */
+  f.state = "roll"; f.stateT = 0; f.atk = "roll"; f.vx = dirSign * (shadowDash ? 1180 : 640); f.invulnT = shadowDash ? 750 : 300; SFX.roll(); dust(f.x, GROUND, shadowDash ? 14 : 6);
+  if(shadowDash) sparks(f.x, f.y-70, "#b388ff", 14, 220);
 }
 function startRush(f){
   if(f.winded || f.spirit < SPIRIT_COST.rush) { showToast("Not enough Spirit to Rush"); return; }
@@ -2078,7 +2125,7 @@ function makeFighter(charIdx, side, isCPU, aiMul, mods){
     mods:md, powerIds:md.ids, powerIcons:md.icons, spiritMul:md.spiritMul, brands:md.brands,
     brand:null, brandT:0, brandDotT:0, finPose:null,
     state:"idle", stateT:0, atk:null, atkId:0, atkHitDone:false, atkDmgMul:1, armor:0,
-    blocking:false, blockStartT:0, warding:false, wardStartT:0, blockStunT:0, invulnT:0, rushT:0, rushBuffT:0,
+    blocking:false, blockStartT:0, warding:false, wardStartT:0, blockStunT:0, invulnT:0, rushT:0, rushBuffT:0, puDoubleT:0, puShadowT:0,
     jumps:0, flipRot:0, flipping:false, buffer:[], bufferT:[], comboHits:0, comboT:0,
     _lean:0, _landT:0, _landMag:0, _landDur:260, _koFall:0, _jumpT:0, _breath:(FIGHT_SEQ * 1.71) % 6.28,
     grabbedBy:null, grabT:0, _grabFamily:null, _grabFoe:null, _grabSlammed:false, _grabRange:0, _heldLift:0, _grabTilt:0,
@@ -2417,7 +2464,7 @@ function endFinisher(){
   banner = { text:"FINISH!", sub: atk.def.name + " — " + atk.def.finisher, t:0, ttl:1800, color:"#ffd98a" };
   spawnComicBurst(def.x, def.y-84, { word:"K.O.!", color:"#ffd98a", scale:2.1, ttl:900 }); spawnDebris(def.x, def.y-40, atk.def.color);
   slowmo(0.25, 900); shake = 14; SFX.ko();
-  addHonor(100); matchHonor += 100;
+  addHonor(200); matchHonor += 200;   /* PHASE 2 rewards raise: finisher 100 -> 200 Honor */
   roundsWon[atk.side]++;
   phase = "finisherHold";
   setTimeout(()=>{ if(phase==="finisherHold"){ finisherCtx = null; endMatch(atk.side, true); } }, 1500);
@@ -2556,7 +2603,7 @@ function applyHit(att, def, moveKey){
     (perfect ? SFX.perfectParry() : SFX.ward()); sparks(def.x - att.face*16, def.y-80, "#7aa2ff", perfect ? 18 : 10, 180);
     def.spirit = Math.min(SPIRIT_MAX, def.spirit + 55);
     att.vx = -att.face * 120;
-    if(perfect){ slowmo(0.3, 300); spawnShockwave(def.x - att.face*16, def.y-80, "#bfe6ff"); spawnHitSparks(def.x - att.face*16, def.y-80, "#bfe6ff", 12); sparks(def.x - att.face*16, def.y-80, "#ffffff", 14, 260); triggerHitStop(45, 3); banner = { text:"PERFECT WARD!", sub: def.def.name + " reads it perfectly", t:0, ttl:900, color:"#7aa2ff" }; if(!def.isCPU) addHonor(5); }
+    if(perfect){ slowmo(0.3, 300); spawnShockwave(def.x - att.face*16, def.y-80, "#bfe6ff"); spawnHitSparks(def.x - att.face*16, def.y-80, "#bfe6ff", 12); sparks(def.x - att.face*16, def.y-80, "#ffffff", 14, 260); triggerHitStop(45, 3); banner = { text:"PERFECT WARD!", sub: def.def.name + " reads it perfectly", t:0, ttl:900, color:"#7aa2ff" }; if(!def.isCPU) addHonor(10); }   /* PHASE 2 rewards raise: perfect ward 5 -> 10 Honor */
     return;
   }
   const guarding = (def.blocking || def.warding) && def.y >= GROUND && def.state!=="attack";
@@ -2583,7 +2630,7 @@ function applyHit(att, def, moveKey){
   }
   if(def.winded && guarding){ /* winded guard leaks — handled below */ }
   const savedMul = att.dmgMul;
-  att.dmgMul = savedMul * (att.atkDmgMul || 1) * (att.rushBuffT > 0 ? 1.25 : 1);
+  att.dmgMul = savedMul * (att.atkDmgMul || 1) * (att.rushBuffT > 0 ? 1.25 : 1) * (att.puDoubleT > 0 ? 2 : 1);   /* Phase 2: DOUBLE STRIKE doubles this hit */
   const dmg = applyTakenMods(calcDamage(moveKey, att, def, blocking && !def.winded), def.mods, blocking && !def.winded);
   att.dmgMul = savedMul;
   if(blocking && def.winded){ def.hp = Math.max(0, def.hp - Math.max(1, Math.round(dmg * 0.35))); }
@@ -2654,7 +2701,7 @@ function applyHit(att, def, moveKey){
       if(isHuman(att)) vibe(_hv ? [35] : 12);   /* light / heavy hit landed */
       if(isHuman(def)) vibe(20); }              /* hit taken */
     att.comboHits++; att.comboT = 1100;
-    if(!att.isCPU && phase!=="training"){ addHonor(2); matchHonor += 2; if(att.atkComboName){ addHonor(10); matchHonor += 10; } }
+    if(!att.isCPU && phase!=="training"){ addHonor(4); matchHonor += 4; if(att.atkComboName){ addHonor(20); matchHonor += 20; }   /* PHASE 2 rewards raise: hit 2 -> 4, named combo 10 -> 20 Honor */ }
     if(att.rushBuffT > 0) att.rushBuffT = 0;
   }
   /* Grandmaster Second Wind: from ladder level 8, a CPU rival cheats death once per round */
@@ -2702,7 +2749,7 @@ function koFighter(att, def){
   spawnSpeedLines(def.x, def.y-70, att.def.color, 18); zoomPunchT = 90; chromaT = 160;
   slowmo(0.25, 850); triggerHitStop(200, 14); shake = 14; SFX.hurt(true); SFX.ko(); vibe([50,60,80]); /* §8.4: K.O. freeze 200 ms = 12 f (spec band 12–20 f), then the slow-mo carries it */
   roundsWon[att.side]++;
-  addHonor(40); matchHonor += 40;
+  addHonor(80); matchHonor += 80;   /* PHASE 2 rewards raise: K.O. 40 -> 80 Honor */
   setTimeout(()=>{ if(phase==="fight") endRound(att.side); }, 1250);
 }
 /* ================= CPU AI ================= */
@@ -2804,6 +2851,7 @@ function buildFighters(){
   if(mode==="training"){ fighters[1].dummy = true; fighters[1].x = 640; }
   projectiles = []; particles = []; arcs = []; comicBursts = []; shockwaves = []; cracks = []; inkSplashes = []; forks = []; hitStopT = 0; kit = null; kitUsed = false; zones = [];
   kitSpawnAt = 15000 + Math.random()*60000;
+  puDrop = null; puSpawnAt = 8000 + Math.random()*7000; puCycle = 0;   /* Phase 2: power-ups reset every round (fighters are rebuilt here) */
   timer = timerLimitSec(save.timerOff);
 }
 function beginRound(){
@@ -2833,6 +2881,7 @@ function skipToFight(){
   return false;
 }
 window.__ninjaSkipToFight = skipToFight;
+window.__ncPU = { types: PU_TYPES, spawn: function(id){ const def = PU_TYPES.find(x => x.id === id) || PU_TYPES[0]; puDrop = { def:def, x: fighters && fighters[0] ? fighters[0].x + 30 : 300, y: GROUND-14, vy:0, landed:true, sparkle:0 }; return puDrop; }, state: function(){ return { drop: puDrop ? puDrop.def.id : null, p1: fighters && fighters[0] ? { double: fighters[0].puDoubleT, shadow: fighters[0].puShadowT, hp: fighters[0].hp, maxHp: fighters[0].maxHp } : null }; } };   /* Phase 2 QA hook, same spirit as __ninjaSkipToFight */
 function setupRound(){ buildFighters(); beginRound(); }
 function endRound(winnerSide){
   if(mode==="training") return;
@@ -2849,10 +2898,10 @@ function endMatch(winnerSide, byFinisher){
   fighters[winnerSide].winPose = true;
   if(p1Won) save.wins++; else save.losses++;
   if(mode==="cpu" && p1Won && level > save.bestLevel) save.bestLevel = level;
-  addHonor(120); matchHonor += 120;
+  addHonor(200); matchHonor += 200;   /* PHASE 2 rewards raise: finished match 120 -> 200 Honor */
   persist();
   /* DOJO BELT WALL: every finished match vs a real opponent earns scrolls —
-     3 for the win, 1 for the loss. Training never reaches endMatch, and
+     5 for the win, 2 for the loss. Training never reaches endMatch, and
      there is no CPU-vs-CPU/demo mode; the isCPU guard keeps it that way. */
   const beltRes = (fighters[0] && !fighters[0].isCPU && mode !== "training") ? awardBelts(p1Won) : null;
   document.getElementById("endTitle").textContent = byFinisher ? "FINISH!" : (p1Won ? "🏆 You win!" : (mode==="cpu" ? "Defeated" : "🏆 Player 2 wins!"));
@@ -2916,6 +2965,8 @@ function trackInput(f, foe, inp, dt){
   if(f.blockStunT > 0) f.blockStunT -= dt;
   if(f.invulnT > 0) f.invulnT -= dt;
   if(f.rushBuffT > 0) f.rushBuffT -= dt;
+  if(f.puDoubleT > 0) f.puDoubleT -= dt;   /* Phase 2 power-ups tick down here */
+  if(f.puShadowT > 0) f.puShadowT -= dt;
   spiritRegen(f, dt);
 }
 function stepFighter(f, foe, inp, dt){
@@ -3215,6 +3266,7 @@ function update(dt){
       }
     }
   }
+  if(phase === "fight") puTick(dt);   /* Phase 2: power-up drops live only while the fight is on */
   // inputs
   if(a.isCPU) aiControl(a, b, dt); if(b.isCPU && !b.dummy) aiControl(b, a, dt);
   const inpA = a.isCPU ? (a._aiInp || blankInput()) : in1;
@@ -4187,6 +4239,40 @@ function drawArena(t){
     ctx.globalAlpha = 1;
   }
 }
+function drawPuDrop(t){
+  if(!puDrop) return;
+  const d = puDrop, def = d.def;
+  ctx.save(); ctx.translate(d.x, d.y);
+  if(d.landed && Math.floor(t/300)%2===0){ ctx.strokeStyle = def.color; ctx.globalAlpha = 0.85; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, -8, 27 + Math.sin(t/200)*3, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
+  ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.beginPath(); ctx.ellipse(0, 15, 20, 5, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = "#171138"; ctx.strokeStyle = "#f4a93b"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, -8, 21, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.font = "19px system-ui"; ctx.textAlign = "center"; ctx.fillText(def.icon, 0, 0);
+  const label = def.icon + " " + def.name;
+  ctx.font = "800 11px system-ui"; const tw = ctx.measureText(label).width + 12;
+  ctx.fillStyle = "rgba(10,8,32,0.88)"; roundRect(ctx, -tw/2, 16, tw, 16, 6); ctx.fill();
+  ctx.fillStyle = def.color; ctx.fillText(label, 0, 28);
+  ctx.restore();
+  if(Math.random() < 0.5) particles.push({ kind:"spark", x:d.x+(Math.random()*24-12), y:d.y-16, vx:0, vy:-30, t:0, ttl:300, color:def.color });
+}
+function drawPuBar(){
+  /* Phase 2: active-effects indicator — one labelled pill per running
+     effect, P1 left / P2 right, drawn inside the canvas under the health
+     bars so the portrait framing fix (raised floor) is untouched. */
+  fighters.forEach((f, i) => {
+    const parts = [];
+    if(f.puDoubleT > 0) parts.push("\u2694\uFE0F DOUBLE STRIKE " + Math.ceil(f.puDoubleT/1000) + "s");
+    if(f.puShadowT > 0) parts.push("\uD83C\uDF11 SHADOW DASH " + Math.ceil(f.puShadowT/1000) + "s");
+    if(!parts.length) return;
+    const txt = parts.join("  ·  ");
+    ctx.save(); ctx.font = "800 16px system-ui";
+    const tw = ctx.measureText(txt).width + 18;
+    const x = i === 0 ? 18 : W - 18 - tw, y = 166;
+    ctx.fillStyle = "rgba(10,8,32,0.85)"; roundRect(ctx, x, y, tw, 26, 8); ctx.fill();
+    ctx.strokeStyle = "rgba(244,169,59,0.75)"; ctx.lineWidth = 1.5; roundRect(ctx, x, y, tw, 26, 8); ctx.stroke();
+    ctx.fillStyle = "#ffd98a"; ctx.textAlign = "left"; ctx.fillText(txt, x + 9, y + 17);
+    ctx.restore();
+  });
+}
 function drawKit(t){
   if(!kit) return;
   ctx.save(); ctx.translate(kit.x, kit.y);
@@ -4327,7 +4413,7 @@ function render(t){
   }
   updateCam(t); const camOn = applyCam();
   drawArena(t);
-  drawKit(t);
+  drawKit(t); drawPuDrop(t); drawPuBar();
   if(!_shadowPool){ _shadowPool = document.createElement("canvas"); _shadowPool.width = 128; _shadowPool.height = 128; const _pc = _shadowPool.getContext("2d"); const _pg = _pc.createRadialGradient(64, 64, 4, 64, 64, 62); _pg.addColorStop(0, "rgba(0,0,0,0.55)"); _pg.addColorStop(0.55, "rgba(0,0,0,0.30)"); _pg.addColorStop(1, "rgba(0,0,0,0)"); _pc.fillStyle = _pg; _pc.fillRect(0, 0, 128, 128); }
   for(const f of fighters){ const _hgt = Math.max(0, GROUND - f.y); const _ss = Math.max(0.45, 1 - _hgt/420); /* soft contact shadow shrinks and fades as the fighter rises */
     const _pw = 168 * (f.stats ? f.stats.wScale : 1) * _ss, _ph = 30 * _ss; ctx.globalAlpha = 0.55 * _ss; ctx.drawImage(_shadowPool, f.x - _pw/2, GROUND + 8 - _ph/2, _pw, _ph); ctx.globalAlpha = 1; /* GRAPHICS STANDARD: ambient pool grounds the fighter; the tight ellipse below stays the contact core */
@@ -5176,8 +5262,9 @@ window.FBKit=(function(){
     if(open && !endSeen && window.__baDailyOpponent != null){
       endSeen = true;
       var s = recordDailyComplete();
+      if(typeof addHonor === "function") addHonor(150);   /* PHASE 2: Daily Trial completion bonus — +150 Honor, awarded by this same once-per-bout end-screen watch that records the streak */
       var sub = document.getElementById('endSub');
-      if(sub && s) sub.textContent = (sub.textContent ? sub.textContent + ' · ' : '') + '\uD83C\uDF05 Daily Trial complete \u2014 streak ' + s + ' day' + (s === 1 ? '' : 's') + ' (a missed day is always forgiven)';
+      if(sub && s) sub.textContent = (sub.textContent ? sub.textContent + ' · ' : '') + '\uD83C\uDF05 Daily Trial complete \u2014 streak ' + s + ' day' + (s === 1 ? '' : 's') + ' (a missed day is always forgiven) · +150 🏅 daily bonus';
     }
     if(!open) endSeen = false;
   }, 600);
@@ -5514,10 +5601,19 @@ try { localStorage.setItem("ninjaclash.bv.v1", JSON.stringify({ installed: Date.
     bolt:"Mistfire Bolt", risingName:"Phantom Rising", dashName:"Nine-Tail Vanish",
     combos:[{seq:["punch","punch","kick"],move:"comboA",name:"Fog Stitch"},{seq:["kick","kick","sword"],move:"comboB",name:"Wispfire Leap"},{seq:["punch","kick","special"],move:"signature",name:"Hall of Nine Mirrors",sig:true}],
     finisher:"The Last Fog" };
-  var BOSS_IDS={}; [BOSS1,BOSS2,BOSS3].forEach(function(b){ BOSS_IDS[b.id]=b; });
+  var BOSS4={ id:"tsukiyomi", name:"TSUKIYOMI", title:"The Moon-Bell Warden", element:"fox", species:"fox", scale:1.9, telegraphMs:210,
+    color:"#cfe0ff", color2:"#0a1030", skin:"#f2c9a4", ht:326, wt:228, weapon:"orbs", weaponName:"Moonfall Orbs",
+    gear:"band", outfit:"Pale-blue moon-weave gi, fox ears crowned in silver bells, nine tails of cold moonlight",
+    speed:1.08, power:1.22, reach:1.02, specialId:"mirror", specialName:"Crescent Mirage",
+    arena:{ name:"The Moon Bell Court", mood:"silver dark, cold bells", tint:"radial-gradient(ellipse at 50% 0%,rgba(180,200,255,.26),rgba(4,6,24,.14) 60%,transparent)" }, summon:null,
+    specialDesc:"Leaves a moonlit decoy to take the hit and strikes from the blind side \u2014 the Warden of the second bell.",
+    bolt:"Moonfire Bolt", risingName:"Crescent Ascendant", dashName:"Silver Vanish",
+    combos:[{seq:["punch","punch","kick"],move:"comboA",name:"Pale Stitch"},{seq:["kick","kick","sword"],move:"comboB",name:"Bellfall Crush"},{seq:["punch","kick","special"],move:"signature",name:"Court of the Second Bell",sig:true}],
+    finisher:"The Second Tolling" };
+  var BOSS_IDS={}; [BOSS1,BOSS2,BOSS3,BOSS4].forEach(function(b){ BOSS_IDS[b.id]=b; });
   try{ ART2.kagetora={id:"tigerrend",name:"Tyrant Rend"}; ART2.oroka={id:"venomspit",name:"Imperial Spit"}; ART2.yakumo={id:"wispbarrage",name:"Mist Barrage"};
-       GRAB_NAME.kagetora="Tyrant Maul"; GRAB_NAME.oroka="Empress Coil"; GRAB_NAME.yakumo="Phantom Trip"; }catch(e){}
-  var TAUNT={ kagetora:"\u201CLittle climber. The gate eats climbers.\u201D", oroka:"\u201CKneel early, darling. The coil is patient.\u201D", yakumo:"\u201CYou have been fighting my fog all along. Now fight its face.\u201D" };
+       GRAB_NAME.kagetora="Tyrant Maul"; GRAB_NAME.oroka="Empress Coil"; GRAB_NAME.yakumo="Phantom Trip"; ART2.tsukiyomi={id:"moonfall",name:"Moonfall Barrage"}; GRAB_NAME.tsukiyomi="Crescent Snare"; }catch(e){}
+  var TAUNT={ kagetora:"\u201CLittle climber. The gate eats climbers.\u201D", oroka:"\u201CKneel early, darling. The coil is patient.\u201D", yakumo:"\u201CYou have been fighting my fog all along. Now fight its face.\u201D", tsukiyomi:"\u201CThe dawn was only the first bell, climber. Ring the second \u2014 if your hands still remember how.\u201D" };
 
   /* ---------------- CHAPTER DATA (append new chapters here) ---------------- */
   var CHAPTERS=[
@@ -5565,7 +5661,19 @@ try { localStorage.setItem("ninjaclash.bv.v1", JSON.stringify({ installed: Date.
      ],
      boss:BOSS3,
      bossPre:["The fog opens like a curtain. YAKUMO is the Third Shard \u2014 the Mist poured itself into a fox's shape around it, long ago.","Ring this Shard, and the Dawn Bell rings whole. End the Mist's long night, climber."],
-     payoff:["THE DAWN BELL RINGS WHOLE \u2014 three Shards, one voice, and the Mist tears apart like fog at sunrise. Below, in dojo and garden and court, every last Mark fades, and thirteen fighters look up at a clear sky.","YAKUMO's smile is the last of the fog to go. \u201CA bell, a climber, a morning,\u201D it whispers. \u201C...Well climbed.\u201D","THE STORY SO FAR IS COMPLETE \u2014 the tower stands open, the bell rings at dawn, and the ladder remembers your name. New chapters will rise here when the tower calls again. Until then: climb it again, faster."] }
+     payoff:["THE DAWN BELL RINGS WHOLE \u2014 three Shards, one voice, and the Mist tears apart like fog at sunrise. Below, in dojo and garden and court, every last Mark fades, and thirteen fighters look up at a clear sky.","YAKUMO's smile is the last of the fog to go. \u201CA bell, a climber, a morning,\u201D it whispers. \u201C...Well climbed.\u201D","THE STORY SO FAR IS COMPLETE \u2014 the tower stands open, the bell rings at dawn, and the ladder remembers your name. New chapters will rise here when the tower calls again. Until then: climb it again, faster."] },
+   { title:"The Moon Bell", teaser:"The Dawn Bell rang \u2014 and far below the tower, a second bell answered. The Moon Bell's echoes wear familiar faces.",
+     crewNote:"\uD83C\uDF19 Crew: the Moon Echoes \u2014 GOROU, IKAZUCHI, KON, SHIMO and AKARI, freed fighters whose echoes the second bell kept. They remember you. That is the problem.",
+     rungs:[
+      { char:"gorou", pre:["Below the tower, the Moon Bell tolls once \u2014 and GOROU's echo steps out of the silver dark, wearing the Mountain's shape and none of his mercy.","The echo remembers being freed. It resents the bell that kept its shape. Move the Mountain again, climber."], post:["The echo folds like mist off a ridge. Somewhere below, the real GOROU laughs in his sleep \u2014 and the Moon Bell tolls again, annoyed."] },
+      { char:"ikazuchi", pre:["Black lightning walks the moon court now \u2014 IKAZUCHI's echo, the storm the second bell refused to let go.","Outrun the storm a second time, and the court's silver starts to crack."], post:["The echo bursts into harmless sparks. \u201CStruck twice,\u201D it sighs as it fades, \u201Cand free both times.\u201D"] },
+      { char:"kon", pre:["Nine KONs bow in the moonlight \u2014 and every one of them is wearing YOUR face this time.","The echo kept her mirrors and borrowed your reflection. Give it back. Again."], post:["All the KONs bow at once, and your face slips off them like water. \u201CSecond verse,\u201D they sing, \u201Csame as the first \u2014 almost.\u201D"] },
+      { char:"shimo", pre:["SHIMO's echo is the moon court's frozen heart \u2014 colder than the original, because the bell froze the moment BEFORE she thawed.","Melt through the echo, and only the Warden remains."], post:["Ice sings as it cracks. \u201CShe is not afraid of the top of the tower,\u201D the echo whispers, melting. \u201CShe is afraid of what rings BELOW it.\u201D"] },
+      { char:"akari", pre:["The last echo runs the moon court's errands at knife-speed \u2014 AKARI, the Crimson Flash, twice as fast and half as kind.","Catch the Flash one more time, climber, and the Warden's door stands open."], post:["Breathing hard, the echo grins with AKARI's grin. \u201CFaster than the bell, climber. The Warden heard every step.\u201D"] }
+     ],
+     boss:BOSS4,
+     bossPre:["The moon court stills. TSUKIYOMI descends on tails of cold light, the Moon Bell itself hanging silent above the mat \u2014 the second bell, and its Warden is its clapper.","Ring the Moon Bell, climber, and both bells will sing the tower awake."],
+     payoff:["THE MOON BELL RINGS \u2014 silver over gold, the Dawn Bell answering from the tower top, two bells in one chord and every echo in the court bowing as it fades.","TSUKIYOMI's smile is the last of the moonlight to go. \u201CTwo bells, one climber, one morning,\u201D it whispers. \u201C...Well climbed. Twice.\u201D","THE STORY SO FAR IS COMPLETE \u2014 the tower stands open, both bells ring at dawn, and the ladder remembers your name. New chapters will rise here when the tower calls again. Until then: climb it again, faster."] }
   ];
 
   /* Flatten chapters -> global rung list (fight number = index+1 = ladder level) */
@@ -5770,9 +5878,18 @@ try { localStorage.setItem("ninjaclash.bv.v1", JSON.stringify({ installed: Date.
   }
 
   /* ---------------- Fight flow ---------------- */
+  /* PHASE 2: a save cleared against a SHORTER ladder (the pre-Moon-Bell
+     tower was 15 fights) resumes at the first new rung instead of
+     restarting — new chapters stay reachable for players who already
+     finished. A save that cleared the CURRENT full ladder still replays
+     from rung 0, exactly as before. */
+  function clearedResumeRung(d){
+    var clearedAt = d.clearedRungs || 15;
+    return (clearedAt < RUNGS.length) ? clearedAt : 0;
+  }
   function startRungFight(){
     var d=store(); curRung=Math.min(d.rung||0, RUNGS.length-1);
-    if(d.cleared){ d=saveStore({cleared:false, rung:0, runMs:0}); curRung=0; }
+    if(d.cleared){ var rr=clearedResumeRung(d); d=saveStore({cleared:false, rung:rr, runMs:0}); curRung=rr; }
     if(curRung===0 && !(d.rung>0)) saveStore({runMs:0});
     active=true; endHandled=false; fightStartAt=Date.now();
     beat.hidden=true;
@@ -5789,7 +5906,7 @@ try { localStorage.setItem("ninjaclash.bv.v1", JSON.stringify({ installed: Date.
   document.getElementById('baLadClose').addEventListener('click',function(){ try{ openOv('menuOv'); }catch(e){ ov.classList.remove('open'); } });
   document.getElementById('baLadPick').addEventListener('click',function(){ try{ openSelect('cpu'); }catch(e){} });
   document.getElementById('baLadFight').addEventListener('click',function(){
-    var d=store(); if(d.cleared){ saveStore({cleared:false, rung:0, runMs:0}); }
+    var d=store(); if(d.cleared){ saveStore({cleared:false, rung:clearedResumeRung(d), runMs:0}); }
     curRung=Math.min(store().rung||0, RUNGS.length-1);
     try{ openOv(null); }catch(e){}
     showBeat('pre');
@@ -5816,7 +5933,7 @@ try { localStorage.setItem("ninjaclash.bv.v1", JSON.stringify({ installed: Date.
             var d=store(), runMs=(d.runMs||0)+(Date.now()-fightStartAt);
             if(r.boss && r.chap>=CHAPTERS.length-1){
               var best=d.bestMs?Math.min(d.bestMs,runMs):runMs;
-              saveStore({completions:(d.completions||0)+1, bestMs:best, cleared:true, rung:RUNGS.length, runMs:0});
+              saveStore({completions:(d.completions||0)+1, bestMs:best, cleared:true, clearedRungs:RUNGS.length, rung:RUNGS.length, runMs:0});
               showBeat('payoff');
             } else if(r.boss){
               saveStore({rung:curRung+1, runMs:runMs});
@@ -5838,7 +5955,7 @@ try { localStorage.setItem("ninjaclash.bv.v1", JSON.stringify({ installed: Date.
     var menu=document.querySelector('#menuOv .sheet'); if(!menu) return;
     var b0=document.getElementById('baLadMenuBtn');
     if(b0){ var d=store(), sp=b0.querySelector('span');
-      var txt = d.cleared ? 'Tower cleared \u2014 the Dawn Bell rings! Climb again, faster. Completions: '+(d.completions||0)+'.' : 'The Three Shards: 3 chapters, 15 fights, 3 bosses. You are on fight '+Math.min((d.rung||0)+1,RUNGS.length)+' of '+RUNGS.length+'. Your climb saves itself.';
+      var txt = d.cleared ? 'Tower cleared \u2014 the Dawn Bell rings! Climb again, faster. Completions: '+(d.completions||0)+'.' : 'The Three Shards \u2014 and the Moon Bell after: 4 chapters, 21 fights, 4 bosses. You are on fight '+Math.min((d.rung||0)+1,RUNGS.length)+' of '+RUNGS.length+'. Your climb saves itself.';
       if(sp && sp.textContent!==txt) sp.textContent=txt; /* only mutate when changed \u2014 re-setting textContent would retrigger our own MutationObserver forever */
       return; }
     var b=document.createElement('button'); b.type='button'; b.className='bigbtn'; b.id='baLadMenuBtn';
