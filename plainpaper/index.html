@@ -963,5 +963,92 @@ window.__ls={ product:"plainpaper", features:{ listen:{ supported:function(){ret
   ['baStory','bvWrap','wb-pp-sec'].forEach(function(id){ var el=document.getElementById(id); if(el) det.appendChild(el); });
 })();
 </script>
+
+<style id="pptd-style">
+.pptd-sec{max-width:680px;margin:24px auto;padding:0 16px}
+.pptd-card{background:#FFF8EC;border:1.5px solid #EAE1D0;border-radius:20px;padding:20px;text-align:left;color:#1E2A44}
+.pptd-card h3{margin:0 0 4px;font-size:1.3rem;font-family:Georgia,serif}
+.pptd-sub{font-size:1rem;line-height:1.5;color:#44506A;margin:0 0 16px}
+.pptd-desk{display:grid;gap:14px}
+.pptd-item{background:#FFFDF8;border:1.5px solid #D8CFC0;border-radius:12px;padding:14px 16px;box-shadow:0 4px 12px rgba(0,0,0,.08);transition:transform .35s ease}
+.pptd-item .pptd-when{font-size:.8rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#8A94A9}
+.pptd-item .pptd-what{font-weight:800;font-size:1.08rem;margin:2px 0}
+.pptd-item .pptd-detail{font-size:.98rem;line-height:1.45;color:#44506A}
+.pptd-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.pptd-actions button{min-height:48px;padding:10px 18px;border-radius:999px;border:1.5px solid #1E2A44;background:transparent;color:#1E2A44;font:inherit;font-weight:800;cursor:pointer}
+.pptd-actions button[aria-pressed="true"]{background:#1E2A44;color:#fff}
+.pptd-badge{display:none;font-weight:800;font-size:.9rem;margin-top:8px}
+.pptd-item.pptd-sorted .pptd-badge{display:block}
+.pptd-clean{display:none;margin:16px 0 0;padding:14px 16px;border-radius:12px;background:#1E2A44;color:#fff;font-weight:800;font-size:1.05rem;line-height:1.45}
+.pptd-clean.on{display:block}
+@media (prefers-reduced-motion: reduce){.pptd-item{transition:none}}
+</style>
+<script id="pptd-script">
+/* Dec 8 — Tidy-the-Desk Digest (additive only). The digest's summary cards
+   (read read-only from the .ba-item letters already on this page) start
+   slightly scattered; tapping Read / Later / Done on a card (or swiping it)
+   settles it into line. When every card is sorted the desk is clean. No
+   score, no fail. Tidy state: NEW key plainpaper.dec8.tidy.v1 only. */
+(function(){
+"use strict";
+var KEY="plainpaper.dec8.tidy.v1";
+function load(){ try{ var v=JSON.parse(localStorage.getItem(KEY)||"null"); if(v&&v.states) return v; }catch(e){} return {states:{}}; }
+function save(v){ try{ localStorage.setItem(KEY,JSON.stringify(v)); }catch(e){} }
+function esc(t){ var d=document.createElement("div"); d.textContent=t; return d.innerHTML; }
+function letters(){
+  return Array.prototype.map.call(document.querySelectorAll(".ba-item"), function(el){
+    var w=el.querySelector(".ba-what"), d=el.querySelector(".ba-detail"), when=el.querySelector(".ba-when");
+    return { subject:w?w.textContent.trim():"Letter", detail:d?d.textContent.trim():"", when:when?when.textContent.replace("Newest","").trim():"" };
+  });
+}
+var ls=letters(); if(!ls.length) return;
+var st=load();
+var sec=document.createElement("section"); sec.className="pptd-sec"; sec.id="pptdDesk";
+sec.setAttribute("aria-label","Tidy-the-desk digest");
+var tilts=[[-2.2,-6,4],[1.8,5,-3],[-1.4,7,2],[2.4,-4,-5],[-2.6,3,6],[1.2,-7,-2]];
+var cards=ls.map(function(l,i){
+  var sorted=!!st.states[l.subject];
+  var t=sorted?"none":"rotate("+tilts[i%tilts.length][0]+"deg) translate("+tilts[i%tilts.length][1]+"px,"+tilts[i%tilts.length][2]+"px)";
+  return '<article class="pptd-item'+(sorted?" pptd-sorted":"")+'" data-pptd-subject="'+esc(l.subject)+'" style="transform:'+t+'">'
+   +'<div class="pptd-when">'+esc(l.when||"Digest")+'</div><div class="pptd-what">'+esc(l.subject)+'</div>'
+   +(l.detail?'<div class="pptd-detail">'+esc(l.detail)+'</div>':"")
+   +'<div class="pptd-actions" role="group" aria-label="Sort this summary">'
+   +["read","later","done"].map(function(k){ return '<button type="button" data-pptd-act="'+k+'" aria-pressed="'+String(st.states[l.subject]===k)+'">'+k[0].toUpperCase()+k.slice(1)+'</button>'; }).join("")
+   +'</div><p class="pptd-badge" role="status">'+(sorted?("Sorted: "+st.states[l.subject]):"")+'</p></article>';
+}).join("");
+sec.innerHTML='<div class="pptd-card"><h3>\uD83D\uDCEC Tidy-the-Desk Digest</h3>'
+ +'<p class="pptd-sub">Today\u2019s summaries, as they landed on the desk \u2014 a little scattered. Tap Read, Later or Done on each one (or swipe a card) and watch the desk tidy itself. No score, no fail \u2014 done when it looks calm.</p>'
+ +'<div class="pptd-desk">'+cards+'</div>'
+ +'<p class="pptd-clean" id="pptdClean">\u2728 Clean desk \u2014 every summary is sorted. That\u2019s the digest, tidied.</p></div>';
+var anchor=document.getElementById("ptToday")||document.getElementById("bvWrap")||document.querySelector(".watch-demo");
+if(anchor&&anchor.parentNode) anchor.parentNode.insertBefore(sec, anchor.nextSibling); else document.body.appendChild(sec);
+var cleanEl=sec.querySelector("#pptdClean");
+function refresh(){
+  var items=sec.querySelectorAll(".pptd-item"), sortedCount=0;
+  items.forEach(function(it){
+    var subj=it.getAttribute("data-pptd-subject"), state=st.states[subj];
+    if(state){ sortedCount++; it.classList.add("pptd-sorted"); it.style.transform="none";
+      it.querySelector(".pptd-badge").textContent="Sorted: "+state; }
+    it.querySelectorAll("[data-pptd-act]").forEach(function(b){ b.setAttribute("aria-pressed", String(state===b.getAttribute("data-pptd-act"))); });
+  });
+  cleanEl.classList.toggle("on", sortedCount===items.length && items.length>0);
+  return sortedCount;
+}
+function sortCard(it, act){
+  var subj=it.getAttribute("data-pptd-subject"); if(!subj) return;
+  st.states[subj]=act; save(st); refresh();
+}
+sec.querySelectorAll(".pptd-item").forEach(function(it){
+  it.querySelectorAll("[data-pptd-act]").forEach(function(b){ b.addEventListener("click", function(){ sortCard(it, b.getAttribute("data-pptd-act")); }); });
+  var x0=null;
+  it.addEventListener("pointerdown", function(e){ x0=e.clientX; });
+  it.addEventListener("pointerup", function(e){ if(x0===null) return; var dx=e.clientX-x0; x0=null;
+    if(dx>56) sortCard(it,"done"); else if(dx<-56) sortCard(it,"later"); });
+});
+refresh();
+window.__pptd={key:KEY,state:function(){ return JSON.parse(JSON.stringify(st)); },sorted:refresh};
+})();
+</script>
+
 </body>
 </html>
