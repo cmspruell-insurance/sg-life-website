@@ -3729,5 +3729,86 @@ body.pc-playing #stage,body.pc-playing #bv-maze-host{margin-top:26px} /* the bv 
   },200);
 })();
 </script>
+<style id="mmd8-css">
+.mmd8-chip{position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:99990;background:#1d2433;color:#fff;border:2px solid #ffd76a;border-radius:999px;padding:9px 14px;font:700 14px/1.2 system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.mmd8-panel{position:fixed;left:50%;transform:translateX(-50%);bottom:64px;width:min(94vw,440px);max-height:74vh;overflow-y:auto;z-index:99991;background:#fffdf6;color:#22242a;border:2px solid #8a6d3b;border-radius:16px;padding:14px 16px;font:400 14.5px/1.5 system-ui,sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.4)}
+.mmd8-panel[hidden]{display:none}
+.mmd8-panel h3{margin:0 24px 6px 0;font-size:18px}
+.mmd8-panel .mmd8-x{position:absolute;top:8px;right:10px;background:none;border:none;font-size:20px;cursor:pointer;color:#555}
+.mmd8-panel button.mmd8-btn{background:#2e7d4f;color:#fff;border:none;border-radius:10px;padding:9px 14px;font:700 14px system-ui,sans-serif;cursor:pointer;margin:4px 4px 4px 0}
+.mmd8-panel button.mmd8-btn.alt{background:#e8e2d2;color:#333}
+.mmd8-note{font-size:13px;color:#5a5344}
+
+.mmd8-dot{display:inline-block;width:16px;height:16px;border-radius:50%;vertical-align:-3px;border:2px solid #555}
+.mmd8-belt{position:relative;height:96px;overflow:hidden;background:linear-gradient(#263238,#141c20);border-radius:10px;margin:10px 0}
+.mmd8-belt:before{content:'';position:absolute;left:0;right:0;bottom:10px;height:6px;background:repeating-linear-gradient(90deg,#ffd76a 0 16px,#666 16px 32px);opacity:.6}
+.mmd8-muncher{position:absolute;left:8px;top:34px;font-size:28px;transition:top .25s;z-index:2}
+.mmd8-pellet{position:absolute;right:-30px;width:24px;height:24px;border-radius:50%;border:2px solid rgba(255,255,255,.75);cursor:pointer;animation:mmd8ride 3.4s linear forwards;z-index:1}
+@keyframes mmd8ride{from{transform:translateX(0)}to{transform:translateX(-460px)}}
+</style>
+<script id="mmd8-script">
+(function(){
+"use strict";
+try{
+var P="mmd8";
+function todayKey(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function load(k,fb){try{var v=JSON.parse(localStorage.getItem(k)||"null");return (v&&typeof v==="object")?v:fb;}catch(e){return fb;}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+var chip=document.createElement("button");chip.type="button";chip.className=P+"-chip";chip.textContent='🟡 Pellet Belt';
+var panel=document.createElement("section");panel.className=P+"-panel";panel.hidden=true;panel.setAttribute("role","dialog");panel.setAttribute("aria-label",'Maze Muncher — Pellet Belt Interlude');
+panel.innerHTML='<button type="button" class="mmd8-x" aria-label="Close">×</button><h3>🟡 Pellet Belt Interlude</h3><p class="mmd8-note">A little palate cleanser between Daily Mazes. Pellets ride the belt — tap <b>only</b> the pellet that matches the colour Muncher is craving. Any other pellet just rides on by. Catch 5 matching pellets to earn a <b>cosmetic trail only</b> — this interlude never adds, removes, or changes any score.</p><p class="mmd8-note">Muncher is craving: <span class="mmd8-dot" id="mmd8Target"></span> <b id="mmd8TargetName"></b> · Caught: <b id="mmd8Count">0</b>/5</p><div class="mmd8-belt" id="mmd8Belt"><span class="mmd8-muncher" id="mmd8Muncher">🟡</span></div><p class="mmd8-note" id="mmd8Msg" role="status"></p><button type="button" class="mmd8-btn" id="mmd8Start">▶ Start the belt</button>';
+document.body.appendChild(chip);document.body.appendChild(panel);
+function open(){panel.hidden=false;} function close(){panel.hidden=true;}
+chip.addEventListener("click",function(){panel.hidden=!panel.hidden;});
+var x=panel.querySelector("."+P+"-x"); if(x) x.addEventListener("click",close);
+if(/dec8open/.test(location.hash||"")) open();
+
+var KEY='mazemuncher.dec8.belt.v1';
+var st=load(KEY,{trail:false,plays:0});
+var COLORS=[{id:'pink',name:'pink',css:'#ff5da2'},{id:'sky',name:'sky blue',css:'#38b6ff'},{id:'grape',name:'grape',css:'#9b5de5'},{id:'mint',name:'mint',css:'#2ec4a6'}];
+var belt=panel.querySelector('#mmd8Belt'), munch=panel.querySelector('#mmd8Muncher'),
+    tDot=panel.querySelector('#mmd8Target'), tName=panel.querySelector('#mmd8TargetName'),
+    cntEl=panel.querySelector('#mmd8Count'), msg=panel.querySelector('#mmd8Msg');
+var target=COLORS[Math.floor(Math.random()*COLORS.length)], caught=0, running=false, spawnT=null, scoreBefore=null;
+function gameScore(){ try{ return (typeof score!=='undefined') ? score : (typeof window.score==='number'?window.score:null); }catch(e){ return null; } }
+function paintTarget(){ tDot.style.background=target.css; tName.textContent=target.name; cntEl.textContent=String(caught); }
+function finish(){
+  running=false; if(spawnT) clearInterval(spawnT);
+  st.trail=true; st.plays=(st.plays||0)+1; save(KEY,st);
+  var after=gameScore();
+  msg.textContent='✨ Cosmetic trail earned! It is a look, nothing more — no score change. Score before: '+(scoreBefore===null?'—':scoreBefore)+' · after: '+(after===null?'—':after)+' (identical).';
+  chip.textContent='🟡 Pellet Belt ✨';
+}
+function spawn(){
+  if(!running) return;
+  var c=COLORS[Math.floor(Math.random()*COLORS.length)];
+  var lane=Math.floor(Math.random()*3);
+  var p=document.createElement('button'); p.type='button'; p.className='mmd8-pellet'; p.style.background=c.css; p.style.top=(8+lane*26)+'px';
+  p.setAttribute('aria-label',c.name+' pellet');
+  p.addEventListener('click',function(){
+    if(c.id===target.id){ caught++; paintTarget(); p.remove();
+      munch.style.top=(8+lane*26)+'px';
+      if(caught>=5) finish(); else msg.textContent='Yum — '+caught+' of 5. Keep watching for '+target.name+'.';
+    } else {
+      msg.textContent='That one is '+c.name+' — Muncher is craving '+target.name+', so it rides on by. No harm done.';
+    }
+  });
+  belt.appendChild(p);
+  setTimeout(function(){ if(p.parentNode) p.remove(); },3400);
+}
+panel.querySelector('#mmd8Start').addEventListener('click',function(){
+  caught=0; target=COLORS[Math.floor(Math.random()*COLORS.length)]; scoreBefore=gameScore(); paintTarget();
+  belt.querySelectorAll('.mmd8-pellet').forEach(function(p){p.remove();});
+  running=true; if(spawnT) clearInterval(spawnT); spawnT=setInterval(spawn,850); spawn();
+  msg.textContent='Belt running — tap only the '+target.name+' pellets.';
+});
+paintTarget();
+if(st.trail){ chip.textContent='🟡 Pellet Belt ✨'; msg.textContent='Your cosmetic trail is already earned — play again any time; it still changes no score.'; }
+window.__mmd8Verify=function(){ return {scoreNow:gameScore(), trail:!!st.trail}; };
+
+window["__"+P]={open:open,close:close,panel:panel,chip:chip};
+}catch(e){ if(window.console) console.warn("mmd8 dec8 module off:",e); }
+})();
+</script>
 </body>
 </html>
