@@ -1122,5 +1122,115 @@ if(host.parentNode)host.parentNode.insertBefore(det,host.nextSibling);
 ['baTone','rbRow','bvPreview','bvMirror','bvFan','bvHistory'].forEach(function(id){var el=document.getElementById(id);if(el)body.appendChild(el);});
 })();
 </script>
+
+<style id="sirpm-style">
+.sirpm-sec{max-width:1060px;margin:0 auto 18px;padding:0 16px}
+.sirpm-card{background:#FFF8EC;border:1.5px solid #EAE1D0;border-radius:18px;padding:18px 20px;text-align:left}
+.sirpm-line{font-size:1.15rem;font-weight:800;line-height:1.45;margin:0}
+.sirpm-sub{font-size:1rem;line-height:1.55;opacity:.85;margin:8px 0 0}
+.sirpm-count{font-size:1rem;line-height:1.5;margin:10px 0 0;font-weight:700}
+.sirpm-hit{background:#FDE3DA;border:none;border-bottom:3px solid #E4573D;border-radius:6px;padding:0 4px;font:inherit;font-weight:800;color:inherit;cursor:pointer;min-height:32px}
+.sirpm-hit.sirpm-applied{background:#DDF0EE;border-bottom-color:#17807F}
+</style>
+<script id="sirpm-script">
+/* Dec 8 — Private-Mode Rewrite Label + Local Softener (additive only).
+   The before-you-send view (the draft cards in #sirMainGrid) gains the exact
+   honest line "Private Mode — checked on this page, nothing sent anywhere"
+   plus a local softener: a small built-in dictionary of harsh words ->
+   gentler suggestions, applied as suggestions only (tap a highlighted word
+   to accept the swap, tap again to undo). All rules run on this page. No AI
+   is claimed or used. State: NEW key sayitright.dec8.privatemode.v1 only. */
+(function(){
+"use strict";
+var KEY="sayitright.dec8.privatemode.v1";
+var DICT={ "stupid":"unwise", "dumb":"unwise", "idiot":"", "hate":"dislike", "ridiculous":"hard to accept",
+ "terrible":"very disappointing", "awful":"very disappointing", "incompetent":"not up to the task",
+ "useless":"not helpful", "lazy":"slow to act", "demand":"ask", "demands":"asks", "demanded":"asked",
+ "immediately":"as soon as you can", "unacceptable":"not something I can accept", "furious":"very upset",
+ "shut up":"please listen", "pathetic":"disappointing", "horrible":"very disappointing" };
+delete DICT["idiot"];
+var WORDS=Object.keys(DICT).sort(function(a,b){ return b.length-a.length; });
+var RE=new RegExp("\\b("+WORDS.map(function(w){ return w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"); }).join("|")+")\\b","gi");
+function load(){ try{ var v=JSON.parse(localStorage.getItem(KEY)||"null"); if(v&&typeof v==="object") return v; }catch(e){} return {applied:0}; }
+function save(v){ try{ localStorage.setItem(KEY,JSON.stringify(v)); }catch(e){} }
+var st=load();
+var grid=document.getElementById("sirMainGrid"); if(!grid) return;
+var sec=document.createElement("section"); sec.className="sirpm-sec"; sec.id="sirpmPanel";
+sec.setAttribute("aria-label","Private Mode");
+sec.innerHTML='<div class="sirpm-card"><p class="sirpm-line">\uD83D\uDD12 Private Mode \u2014 checked on this page, nothing sent anywhere</p>'
+ +'<p class="sirpm-sub">The softener below uses a small built-in word list on this page only \u2014 simple word swaps, not AI. Harsh words in your draft cards are highlighted; tap one to swap in the gentler suggestion, tap again to undo. Suggestions only \u2014 your words stay yours until you tap.</p>'
+ +'<p class="sirpm-count" id="sirpmCount" role="status"></p></div>';
+grid.parentNode.insertBefore(sec, grid);
+var countEl=sec.querySelector("#sirpmCount");
+function updateCount(){
+  var n=grid.querySelectorAll(".sirpm-hit:not(.sirpm-applied)").length;
+  var a=grid.querySelectorAll(".sirpm-hit.sirpm-applied").length;
+  countEl.textContent = n? ("Softener found "+n+" spot"+(n===1?"":"s")+" to soften in the drafts below"+(a?(" \u00b7 "+a+" swapped so far"):"")+".") :
+    (a? ("All found spots softened \u00b7 "+a+" swapped. Nice and steady.") : "No harsh words from the softener\u2019s list in the drafts below right now.");
+}
+var scanning=false;
+function scan(){
+  if(scanning) return; scanning=true;
+  grid.querySelectorAll(".msg").forEach(function(msg){
+    if(msg.querySelector(".sirpm-hit")) return;
+    var walker=document.createTreeWalker(msg, NodeFilter.SHOW_TEXT);
+    var nodes=[]; while(walker.nextNode()) nodes.push(walker.currentNode);
+    nodes.forEach(function(node){
+      if(!RE.test(node.nodeValue)) { RE.lastIndex=0; return; }
+      RE.lastIndex=0;
+      var frag=document.createDocumentFragment(); var last=0, m;
+      RE.lastIndex=0;
+      while((m=RE.exec(node.nodeValue))!==null){
+        frag.appendChild(document.createTextNode(node.nodeValue.slice(last, m.index)));
+        var orig=m[0], lower=orig.toLowerCase(), sug=DICT[lower]; if(!sug){ last=m.index+orig.length; continue; }
+        if(orig[0]===orig[0].toUpperCase()&&orig.length>1) sug=sug[0].toUpperCase()+sug.slice(1);
+        var b=document.createElement("button"); b.type="button"; b.className="sirpm-hit";
+        b.setAttribute("data-sirpm-orig", orig); b.setAttribute("data-sirpm-sug", sug);
+        b.textContent=orig+" \u2192 "+sug; b.setAttribute("aria-label","Soften \u2018"+orig+"\u2019 to \u2018"+sug+"\u2019");
+        b.addEventListener("click", function(){
+          var applied=b.classList.toggle("sirpm-applied");
+          b.textContent=applied? b.getAttribute("data-sirpm-sug") : b.getAttribute("data-sirpm-orig")+" \u2192 "+b.getAttribute("data-sirpm-sug");
+          st.applied=grid.querySelectorAll(".sirpm-hit.sirpm-applied").length; save(st); updateCount();
+        });
+        frag.appendChild(b);
+        last=m.index+orig.length;
+      }
+      frag.appendChild(document.createTextNode(node.nodeValue.slice(last)));
+      node.parentNode.replaceChild(frag, node);
+    });
+  });
+  scanning=false; updateCount();
+}
+scan();
+if(window.MutationObserver) new MutationObserver(function(){ scan(); }).observe(grid,{childList:true,subtree:true});
+/* Also scan the user's own draft box (#sirVoiceDraft): found harsh words are
+   listed as tappable chips in the panel; tapping one swaps it in the draft. */
+var ta=document.getElementById("sirVoiceDraft");
+if(ta){
+  var dBox=document.createElement("div"); dBox.id="sirpmDraft"; dBox.style.marginTop="10px";
+  countEl.parentNode.insertBefore(dBox, countEl.nextSibling);
+  function scanDraft(){
+    var v=ta.value||""; var found=[];
+    WORDS.forEach(function(w){ var r=new RegExp("\\b"+w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"\\b","i"); if(r.test(v)) found.push(w); });
+    if(!found.length){ dBox.innerHTML=""; return; }
+    dBox.innerHTML='<p style="margin:0 0 8px;font-weight:700;font-size:1rem">In your draft box above:</p>';
+    found.forEach(function(w){
+      var b=document.createElement("button"); b.type="button"; b.className="sirpm-hit"; b.style.margin="0 8px 8px 0";
+      b.textContent=w+" \u2192 "+DICT[w];
+      b.addEventListener("click", function(){
+        var r=new RegExp("\\b"+w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"\\b","gi");
+        ta.value=ta.value.replace(r, function(m0){ return (m0[0]===m0[0].toUpperCase()&&m0.length>1)? DICT[w][0].toUpperCase()+DICT[w].slice(1) : DICT[w]; });
+        ta.dispatchEvent(new Event("input",{bubbles:true})); ta.dispatchEvent(new Event("change",{bubbles:true}));
+        scanDraft();
+      });
+      dBox.appendChild(b);
+    });
+  }
+  ta.addEventListener("input", scanDraft); scanDraft();
+}
+window.__sirpm={key:KEY,dict:DICT,scan:scan,state:function(){ return JSON.parse(JSON.stringify(st)); }};
+})();
+</script>
+
 </body>
 </html>
