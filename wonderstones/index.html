@@ -4322,5 +4322,68 @@ if (gateEl) new MutationObserver(function(){ if (!gateEl.hidden) paintProgress()
 })();
 </script>
 
+<!-- DEC8 Idea 20: Picture Chamber (additive, view-only) -->
+<style>
+#wsd8Btn{position:fixed;right:10px;bottom:86px;z-index:9990;background:#26314e;color:#e8ecff;border:2px solid #8fa3d9;border-radius:999px;padding:9px 14px;font-weight:700;font-size:14px;box-shadow:0 3px 10px rgba(0,0,0,.4);cursor:pointer}
+#wsd8Panel{position:fixed;inset:0;z-index:9991;background:rgba(6,8,16,.74);display:none;align-items:center;justify-content:center;padding:14px}
+#wsd8Panel.open{display:flex}
+.wsd8-card{background:#141a2e;color:#e8ecff;border:2px solid #8fa3d9;border-radius:16px;max-width:430px;width:100%;max-height:88vh;overflow:auto;padding:16px;font-family:inherit}
+.wsd8-card h3{margin:0 0 6px;font-size:19px}
+.wsd8-note{font-size:13px;opacity:.85;margin:4px 0 10px}
+.wsd8-wall{background:linear-gradient(180deg,#1d2748,#10182f);padding:12px;border-radius:12px;border:4px solid #3d4c7a;text-align:center}
+.wsd8-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.wsd8-tile{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:30px;border-radius:6px;background:linear-gradient(145deg,#5a6ea6,#35477a)}
+.wsd8-tile.off{background:#131a30;color:#33406b;font-size:20px;opacity:.55}
+.wsd8-status{font-size:14px;margin:10px 0 2px;font-weight:700}
+.wsd8-close{background:#8fa3d9;color:#10182f;border:0;border-radius:999px;padding:9px 18px;font-weight:800;cursor:pointer;width:100%;margin-top:10px}
+</style>
+<div id="wsd8Panel" role="dialog" aria-label="Picture Chamber">
+  <div class="wsd8-card">
+    <h3>🏛️ The Picture Chamber</h3>
+    <p class="wsd8-note">A quiet weekly chamber. Its wall picture fills piece by piece as you finish boards in normal play — daily boards and level boards both count. Entering the chamber is just viewing it: <b>no new currency, nothing to buy, nothing expires.</b></p>
+    <div class="wsd8-wall"><div class="wsd8-grid" id="wsd8Grid"></div></div>
+    <div class="wsd8-status" id="wsd8Status"></div>
+    <div class="wsd8-note" id="wsd8Done"></div>
+    <button type="button" class="wsd8-close" id="wsd8Close">Leave the chamber</button>
+  </div>
+</div>
+<button type="button" id="wsd8Btn">🏛️ Picture Chamber</button>
+<script>
+(function(){
+'use strict';
+var STORE='wonderstones.dec8.chamber.v1';
+var SAVE_KEY='wonderstones-save-v1';
+var ART=['🌌','🌙','⭐','☄️','🪐','🌠','🔭','🌃','🦉','🌉','🕯️','✨'];
+function weekKey(d){ var date=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())); var day=(date.getUTCDay()+6)%7; date.setUTCDate(date.getUTCDate()-day+3); var thu=new Date(Date.UTC(date.getUTCFullYear(),0,4)); var fd=(thu.getUTCDay()+6)%7; thu.setUTCDate(thu.getUTCDate()-fd+3); var wk=1+Math.round((date-thu)/(7*864e5)); return date.getUTCFullYear()+'-W'+(wk<10?'0':'')+wk; }
+function completions(){ try{ var raw=localStorage.getItem(SAVE_KEY); if(!raw) return 0; var d=JSON.parse(raw); var n=0; if(d&&d.daily&&d.daily.results) n+=Object.keys(d.daily.results).length; if(d&&d.stars) n+=Object.keys(d.stars).length; if(d&&d.stats&&d.stats.won) n+=0; return n; }catch(e){ return 0; } }
+function load(){ try{ return JSON.parse(localStorage.getItem(STORE)||'null')||{}; }catch(e){ return {}; } }
+function save(s){ try{ localStorage.setItem(STORE, JSON.stringify(s)); }catch(e){} }
+function state(){
+  var wk=weekKey(new Date()), s=load(), total=completions();
+  if(s.week!==wk){ s={week:wk, base:total, framed:(s.framedTotal||0)}; save(s); }
+  if(typeof s.base!=='number'||total<s.base){ s.base=total; save(s); }
+  var pieces=Math.min(12, Math.max(0, total-s.base));
+  return {pieces:pieces, framedTotal:(s.framedTotal||0), week:wk, fresh:(total-s.base)};
+}
+function paint(){
+  var st=state();
+  var grid=document.getElementById('wsd8Grid'); if(!grid) return;
+  grid.innerHTML='';
+  for(var i=0;i<12;i++){ var t=document.createElement('div'); t.className='wsd8-tile'+(i<st.pieces?'':' off'); t.textContent=i<st.pieces?ART[i]:'·'; grid.appendChild(t); }
+  var el=document.getElementById('wsd8Status');
+  if(st.pieces>=12) el.textContent='🎉 This week\u2019s picture is complete — it hangs finished until a new chamber opens next week.';
+  else if(st.pieces===0) el.textContent='The wall is bare for now — finish any board this week and the first piece appears.';
+  else el.textContent=st.pieces+' of 12 pieces on the wall this week — '+(12-st.pieces)+' to go.';
+  document.getElementById('wsd8Done').textContent='Chamber for '+st.week+'. Pieces come only from boards you finish — never sold, never timed.';
+}
+var btn=document.getElementById('wsd8Btn'), panel=document.getElementById('wsd8Panel');
+btn.addEventListener('click', function(){ paint(); panel.classList.add('open'); });
+document.getElementById('wsd8Close').addEventListener('click', function(){ panel.classList.remove('open'); });
+panel.addEventListener('click', function(e){ if(e.target===panel) panel.classList.remove('open'); });
+paint();
+setInterval(paint, 4000);
+})();
+</script>
+
 </body>
 </html>
