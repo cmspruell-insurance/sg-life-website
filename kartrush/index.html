@@ -4451,5 +4451,126 @@ body.racing #hud .stat:has(#hudLapTime),body.racing #hud .stat:has(#hudBest),bod
   },150);
 })();
 </script>
+<style id="krd8-css">
+.krd8-chip{position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:99990;background:#1d2433;color:#fff;border:2px solid #ffd76a;border-radius:999px;padding:9px 14px;font:700 14px/1.2 system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.krd8-panel{position:fixed;left:50%;transform:translateX(-50%);bottom:64px;width:min(94vw,440px);max-height:74vh;overflow-y:auto;z-index:99991;background:#fffdf6;color:#22242a;border:2px solid #8a6d3b;border-radius:16px;padding:14px 16px;font:400 14.5px/1.5 system-ui,sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.4)}
+.krd8-panel[hidden]{display:none}
+.krd8-panel h3{margin:0 24px 6px 0;font-size:18px}
+.krd8-panel .krd8-x{position:absolute;top:8px;right:10px;background:none;border:none;font-size:20px;cursor:pointer;color:#555}
+.krd8-panel button.krd8-btn{background:#2e7d4f;color:#fff;border:none;border-radius:10px;padding:9px 14px;font:700 14px system-ui,sans-serif;cursor:pointer;margin:4px 4px 4px 0}
+.krd8-panel button.krd8-btn.alt{background:#e8e2d2;color:#333}
+.krd8-note{font-size:13px;color:#5a5344}
+
+.krd8-slots{display:flex;gap:8px;margin:8px 0}
+.krd8-slots span{width:46px;height:46px;display:flex;align-items:center;justify-content:center;font-size:24px;background:#ece7da;border:2px dashed #a2936f;border-radius:10px;opacity:.45}
+.krd8-slots span.got{opacity:1;border-style:solid;background:#fdf3c9}
+.krd8-belt{position:relative;height:104px;overflow:hidden;background:linear-gradient(#37474f,#1c262b);border-radius:10px;margin:8px 0}
+.krd8-belt:before{content:'';position:absolute;left:0;right:0;bottom:8px;height:6px;background:repeating-linear-gradient(90deg,#ffd76a 0 16px,#666 16px 32px);opacity:.6}
+.krd8-item{position:absolute;right:-44px;width:40px;height:40px;font-size:24px;background:#fffdf6;border:2px solid #ffd76a;border-radius:10px;cursor:pointer;animation:krd8ride 3.6s linear forwards;z-index:1}
+@keyframes krd8ride{from{transform:translateX(0)}to{transform:translateX(-500px)}}
+.krd8-panel-flare{}
+.krd8-flare{box-shadow:0 0 0 3px #ffd76a,0 12px 44px rgba(255,183,3,.55)!important}
+.krd8-pc{margin:8px 0;padding:8px;background:#f7f2e2;border-radius:10px}
+.krd8-pieces{font-size:18px;letter-spacing:2px}
+</style>
+<script id="krd8-script">
+(function(){
+"use strict";
+try{
+var P="krd8";
+function todayKey(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function load(k,fb){try{var v=JSON.parse(localStorage.getItem(k)||"null");return (v&&typeof v==="object")?v:fb;}catch(e){return fb;}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+var chip=document.createElement("button");chip.type="button";chip.className=P+"-chip";chip.textContent='🏁 Pit Belt & Postcards';
+var panel=document.createElement("section");panel.className=P+"-panel";panel.hidden=true;panel.setAttribute("role","dialog");panel.setAttribute("aria-label",'Drift Rush — Pit Belt Start and Postcard Puzzle Album');
+panel.innerHTML='<button type="button" class="krd8-x" aria-label="Close">×</button><h3>🏁 Pit Belt Start</h3><p class="krd8-note">On the Daily Spotlight start, the pit belt rolls past. Tap the crew’s gear <b>in order — 🛞 tyres, then ⛽ fuel, then 🪽 wing</b> — as it rides by. A wrong tap just sends that item around again. Finish the order to earn a golden launch flare: <b>cosmetic only — no time or medal effect</b>.</p><div class="krd8-slots" id="krd8Slots"><span>🛞</span><span>⛽</span><span>🪽</span></div><div class="krd8-belt" id="krd8Belt"></div><p class="krd8-note" id="krd8Msg" role="status"></p><button type="button" class="krd8-btn" id="krd8Start">▶ Roll the pit belt</button><hr><h3>🖼️ Postcard Puzzle Album</h3><p class="krd8-note">Each Daily Spotlight finish earns one piece of that track’s postcard (6 pieces complete it). Completed puzzle postcards join this album — it <b>extends</b> your garage Track Postcard Album, never replaces it.</p><div id="krd8Album"></div>';
+document.body.appendChild(chip);document.body.appendChild(panel);
+function open(){panel.hidden=false;} function close(){panel.hidden=true;}
+chip.addEventListener("click",function(){panel.hidden=!panel.hidden;});
+var x=panel.querySelector("."+P+"-x"); if(x) x.addEventListener("click",close);
+if(/dec8open/.test(location.hash||"")) open();
+
+var PIT_KEY='kartrush.dec8.pitbelt.v1', PC_KEY='kartrush.dec8.postcards.v1';
+var pit=load(PIT_KEY,{day:'',done:false});
+var pc=load(PC_KEY,{pieces:{},completed:[],lastAwardedDay:''});
+if(!pc.pieces) pc.pieces={}; if(!Array.isArray(pc.completed)) pc.completed=[];
+var ORDER=[{id:'tyre',icon:'🛞',name:'tyres'},{id:'fuel',icon:'⛽',name:'fuel'},{id:'wing',icon:'🪽',name:'wing'}];
+var DECOYS=[{id:'wrench',icon:'🔧',name:'spanner'},{id:'cone',icon:'🚧',name:'cone'},{id:'helmet',icon:'🪖',name:'helmet'}];
+var belt=panel.querySelector('#krd8Belt'), msg=panel.querySelector('#krd8Msg'), slots=panel.querySelector('#krd8Slots');
+var step=0, running=false, spawnT=null;
+function paintSlots(){ slots.querySelectorAll('span').forEach(function(s,i){ s.className=i<step?'got':''; }); }
+function flareDone(){
+  running=false; if(spawnT) clearInterval(spawnT);
+  pit={day:todayKey(),done:true}; save(PIT_KEY,pit);
+  panel.classList.add('krd8-flare');
+  msg.textContent='🏁 Golden launch flare earned for today\u2019s Spotlight start — cosmetic only — no time or medal effect.';
+  chip.textContent='🏁 Pit Belt ✨';
+}
+function spawnItem(){
+  if(!running) return;
+  var pool=ORDER.concat(DECOYS);
+  var it=pool[Math.floor(Math.random()*pool.length)];
+  var lane=Math.floor(Math.random()*3);
+  var b=document.createElement('button'); b.type='button'; b.className='krd8-item'; b.style.top=(6+lane*30)+'px'; b.textContent=it.icon;
+  b.setAttribute('aria-label',it.name);
+  b.addEventListener('click',function(){
+    var want=ORDER[step];
+    if(want && it.id===want.id){ step++; paintSlots(); b.remove();
+      if(step>=ORDER.length) flareDone(); else msg.textContent=want.icon+' '+want.name+' on! Next: '+ORDER[step].icon+' '+ORDER[step].name+'.';
+    } else {
+      msg.textContent='The crew needs '+(want?want.icon+' '+want.name:'nothing more')+' next — the '+it.name+' rides around again.';
+    }
+  });
+  belt.appendChild(b);
+  setTimeout(function(){ if(b.parentNode) b.remove(); },3600);
+}
+panel.querySelector('#krd8Start').addEventListener('click',function(){
+  step=0; paintSlots(); belt.innerHTML=''; running=true;
+  if(spawnT) clearInterval(spawnT); spawnT=setInterval(spawnItem,800); spawnItem();
+  msg.textContent='Belt rolling — first up: 🛞 tyres.';
+});
+paintSlots();
+if(pit.day===todayKey() && pit.done){ panel.classList.add('krd8-flare'); msg.textContent='🏁 Today\u2019s golden launch flare is already earned — cosmetic only — no time or medal effect.'; chip.textContent='🏁 Pit Belt ✨'; }
+function trackKeyForToday(){
+  try{ if(window.__baKart && typeof window.__baKart.dailyTrackIdx==='function'){ var i=window.__baKart.dailyTrackIdx(); if(typeof i==='number') return 'track-'+i; } }catch(e){}
+  return 'day-'+todayKey();
+}
+function trackName(k){
+  try{ var T=window.TRACKS; if(T && k.indexOf('track-')===0){ var t=T[parseInt(k.slice(6),10)]; if(t&&t.name) return t.name; } }catch(e){}
+  return 'Today\u2019s Spotlight track';
+}
+function renderAlbum(){
+  var el=panel.querySelector('#krd8Album'); var html='';
+  var garage=0; try{ var g=JSON.parse(localStorage.getItem('kartrush.postcards.v1')||'{}'); garage=(g.cards||[]).length; }catch(e){}
+  html+='<p class="krd8-note">Garage album postcards so far: <b>'+garage+'</b> (untouched — this puzzle album sits alongside it).</p>';
+  var keys=Object.keys(pc.pieces);
+  if(!keys.length && !pc.completed.length) html+='<p class="krd8-note">No puzzle pieces yet — finish today\u2019s Daily Spotlight to earn the first piece.</p>';
+  keys.forEach(function(k){
+    var n=pc.pieces[k]||0, done=pc.completed.indexOf(k)>-1;
+    html+='<div class="krd8-pc"><b>'+trackName(k)+'</b><div class="krd8-pieces">'+('🧩'.repeat(Math.min(n,6)))+'☆'.repeat(Math.max(0,6-n))+'</div><span class="krd8-note">'+(done?'✅ Postcard complete — in the album!':n+' of 6 pieces')+'</span></div>';
+  });
+  el.innerHTML=html;
+}
+function checkSpotlight(){
+  try{
+    var sv=JSON.parse(localStorage.getItem('kartrush-save-v1')||'{}');
+    var doneDay=sv && sv.meta && sv.meta.dailySpot ? sv.meta.dailySpot.doneDay : '';
+    var t=todayKey();
+    if(doneDay===t && pc.lastAwardedDay!==t){
+      var k=trackKeyForToday();
+      pc.pieces[k]=Math.min(6,(pc.pieces[k]||0)+1);
+      pc.lastAwardedDay=t;
+      if(pc.pieces[k]>=6 && pc.completed.indexOf(k)===-1) pc.completed.push(k);
+      save(PC_KEY,pc); renderAlbum();
+    }
+  }catch(e){}
+}
+renderAlbum(); checkSpotlight();
+setInterval(checkSpotlight,3000);
+
+window["__"+P]={open:open,close:close,panel:panel,chip:chip};
+}catch(e){ if(window.console) console.warn("krd8 dec8 module off:",e); }
+})();
+</script>
 </body>
 </html>
