@@ -3794,5 +3794,83 @@ body.pc-playing{background:linear-gradient(180deg,#1b1035 0%,#2a1245 34%,#120b26
   },200);
 })();
 </script>
+<style id="aad8-css">
+.aad8-chip{position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:99990;background:#1d2433;color:#fff;border:2px solid #ffd76a;border-radius:999px;padding:9px 14px;font:700 14px/1.2 system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.aad8-panel{position:fixed;left:50%;transform:translateX(-50%);bottom:64px;width:min(94vw,440px);max-height:74vh;overflow-y:auto;z-index:99991;background:#fffdf6;color:#22242a;border:2px solid #8a6d3b;border-radius:16px;padding:14px 16px;font:400 14.5px/1.5 system-ui,sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.4)}
+.aad8-panel[hidden]{display:none}
+.aad8-panel h3{margin:0 24px 6px 0;font-size:18px}
+.aad8-panel .aad8-x{position:absolute;top:8px;right:10px;background:none;border:none;font-size:20px;cursor:pointer;color:#555}
+.aad8-panel button.aad8-btn{background:#2e7d4f;color:#fff;border:none;border-radius:10px;padding:9px 14px;font:700 14px system-ui,sans-serif;cursor:pointer;margin:4px 4px 4px 0}
+.aad8-panel button.aad8-btn.alt{background:#e8e2d2;color:#333}
+.aad8-note{font-size:13px;color:#5a5344}
+
+.aad8-belt{position:relative;height:104px;overflow:hidden;background:linear-gradient(#2e4a2a,#16280f);border-radius:10px;margin:8px 0}
+.aad8-belt:before{content:'';position:absolute;left:0;right:0;top:50%;height:5px;background:#7fae72;opacity:.7}
+.aad8-leaf{position:absolute;right:-44px;width:40px;height:40px;font-size:24px;background:rgba(255,253,246,.92);border:2px solid #7fae72;border-radius:50%;cursor:pointer;animation:aad8ride 3.6s linear forwards;z-index:1}
+@keyframes aad8ride{from{transform:translateX(0) rotate(0deg)}to{transform:translateX(-500px) rotate(-40deg)}}
+.aad8-trail{font-size:22px;letter-spacing:6px;opacity:0;text-align:center}
+.aad8-trail.on{animation:aad8trail 2.4s ease-out forwards}
+@keyframes aad8trail{0%{opacity:0;transform:translateY(6px)}25%{opacity:1}100%{opacity:.25;transform:translateY(-8px)}}
+</style>
+<script id="aad8-script">
+(function(){
+"use strict";
+try{
+var P="aad8";
+function todayKey(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function load(k,fb){try{var v=JSON.parse(localStorage.getItem(k)||"null");return (v&&typeof v==="object")?v:fb;}catch(e){return fb;}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+var chip=document.createElement("button");chip.type="button";chip.className=P+"-chip";chip.textContent='🍃 Canopy Belt';
+var panel=document.createElement("section");panel.className=P+"-panel";panel.hidden=true;panel.setAttribute("role","dialog");panel.setAttribute("aria-label",'Apex Ape — Canopy Belt Crossing');
+panel.innerHTML='<button type="button" class="aad8-x" aria-label="Close">×</button><h3>🍃 Canopy Belt Crossing</h3><p class="aad8-note">At the start of the Daily Climb, leaves ride the vine belt past you. Tap <b>three leaves that match</b> the target leaf to earn a leaf-trail for that climb. The trail is <b>cosmetic only</b> — it changes no physics, no timing, and no score. Other leaves just drift on by.</p><p class="aad8-note">Target leaf: <span id="aad8Target" style="font-size:22px"></span> · Grabbed: <b id="aad8Count">0</b>/3</p><div class="aad8-belt" id="aad8Belt"></div><p class="aad8-note" id="aad8Msg" role="status"></p><button type="button" class="aad8-btn" id="aad8Start">▶ Start the crossing</button><div class="aad8-trail" id="aad8Trail" aria-hidden="true"></div>';
+document.body.appendChild(chip);document.body.appendChild(panel);
+function open(){panel.hidden=false;} function close(){panel.hidden=true;}
+chip.addEventListener("click",function(){panel.hidden=!panel.hidden;});
+var x=panel.querySelector("."+P+"-x"); if(x) x.addEventListener("click",close);
+if(/dec8open/.test(location.hash||"")) open();
+
+var KEY='apexape.dec8.canopy.v1';
+var st=load(KEY,{day:'',earned:false});
+var LEAVES=['🍃','🌿','🍂'];
+var belt=panel.querySelector('#aad8Belt'), tEl=panel.querySelector('#aad8Target'),
+    cEl=panel.querySelector('#aad8Count'), msg=panel.querySelector('#aad8Msg'), trail=panel.querySelector('#aad8Trail');
+var target=LEAVES[Math.floor(Math.random()*LEAVES.length)], got=0, running=false, spawnT=null;
+function paint(){ tEl.textContent=target; cEl.textContent=String(got); }
+function earn(){
+  running=false; if(spawnT) clearInterval(spawnT);
+  st={day:todayKey(),earned:true}; save(KEY,st);
+  msg.textContent='🍃 Leaf-trail earned for this climb — cosmetic only: a pretty trail behind you, with no physics or score change.';
+  chip.textContent='🍃 Canopy Belt ✨';
+  trail.innerHTML='🍃 🌿 🍃 🌿 🍃'; trail.classList.remove('on'); void trail.offsetWidth; trail.classList.add('on');
+}
+function spawn(){
+  if(!running) return;
+  var leaf=LEAVES[Math.floor(Math.random()*LEAVES.length)];
+  var lane=Math.floor(Math.random()*3);
+  var b=document.createElement('button'); b.type='button'; b.className='aad8-leaf'; b.style.top=(6+lane*30)+'px'; b.textContent=leaf;
+  b.setAttribute('aria-label','leaf '+leaf);
+  b.addEventListener('click',function(){
+    if(leaf===target){ got++; paint(); b.remove();
+      if(got>=3) earn(); else msg.textContent='Got one — '+(3-got)+' more matching '+target+' to go.';
+    } else {
+      msg.textContent='That leaf drifts on by — you\u2019re watching for '+target+'.';
+    }
+  });
+  belt.appendChild(b);
+  setTimeout(function(){ if(b.parentNode) b.remove(); },3600);
+}
+panel.querySelector('#aad8Start').addEventListener('click',function(){
+  got=0; target=LEAVES[Math.floor(Math.random()*LEAVES.length)]; paint();
+  belt.querySelectorAll('.aad8-leaf').forEach(function(l){l.remove();});
+  running=true; if(spawnT) clearInterval(spawnT); spawnT=setInterval(spawn,780); spawn();
+  msg.textContent='Leaves coming — tap only the '+target+' ones.';
+});
+paint();
+if(st.day===todayKey() && st.earned){ msg.textContent='🍃 Today\u2019s leaf-trail is already earned for this climb — cosmetic only, no physics or score change.'; chip.textContent='🍃 Canopy Belt ✨'; }
+
+window["__"+P]={open:open,close:close,panel:panel,chip:chip};
+}catch(e){ if(window.console) console.warn("aad8 dec8 module off:",e); }
+})();
+</script>
 </body>
 </html>
