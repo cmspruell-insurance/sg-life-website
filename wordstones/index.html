@@ -133,6 +133,8 @@
   .lm-node.current{border-color:var(--accent);box-shadow:0 0 0 2px rgba(244,185,66,.25);}
   .lm-node.future{opacity:.42;}
   #levelMapSummary{font-size:13.5px;font-weight:700;color:var(--accent);text-align:center;}
+  #chapterLine{font-size:13.5px;font-weight:700;color:var(--ink);text-align:center;margin-top:3px;}
+  .lm-node.chapter{border-color:rgba(46,196,182,.65);}
   .star-rating{font-size:36px;line-height:1.15;letter-spacing:5px;margin:4px 0 2px!important;}
   .ws-star{display:inline-block;color:var(--accent);animation:starPop .45s cubic-bezier(.2,.9,.25,1.35) both;text-shadow:0 2px 8px rgba(244,185,66,.45);}
   .ws-star.empty{color:var(--muted);opacity:.4;animation:none;text-shadow:none;}
@@ -388,12 +390,13 @@ footer a,.foot a,.workshop-main a{display:inline-block;padding:12px 8px}
   <p><b>The board never starts blank.</b> Every board opens with a word already carved through the middle — your job is to build off its letters, crossword-style.</p>
   <p><b>Play:</b> tap a tile in your rack, then tap a square to lay it. Your tiles must land in <b>one straight line</b> (one row or one column), touch the words already on the board, and every word they make — the main word <i>and</i> every little word they cross — must be a real word. Then tap <b>PLAY</b>. The PLAY button shows your score before you commit.</p>
   <p><b>Bonus squares</b> only count for tiles laid on them this turn: <b>DL</b> doubles the letter, <b>TL</b> triples it, <b>DW</b> doubles the whole word, <b>TW</b> triples it, and the centre ★ doubles the word. A blank tile (★ in your rack) can be any letter but scores 0.</p>
-  <p><b>Bingo:</b> use all 7 rack tiles in one play for a <b>+35</b> bonus.</p>
+  <p><b>Bingo:</b> use all 7 rack tiles in one play for a <b>+60</b> bonus.</p>
   <p><b>Buttons:</b> ↩ <b>Recall</b> picks your tiles back up (free). 🔀 <b>Shuffle</b> stirs your rack (free). 🔁 <b>Swap</b> trades tiles with the bag — it costs one of your plays. 💡 <b>Hint</b> spends a Hint Stone and finds a real word you can play right now.</p>
   <p><b>Levels:</b> each board is a level. Reach the target score within <b>12 plays</b> (14 with Extra Plays) to clear it — the board crumbles and the next one rises with a new starter word and a higher target. Miss the target and you simply retry the level.</p>
+  <p>🧭 <b>New chapter — The Compass Road (Levels 21–26):</b> six new boards with their own starter words — COMPASS, HARBOR, QUIVER, SAFFRON, TOPAZ and ZEPHYR — and targets that keep climbing the usual curve (780 up to 955). Reach Level 21 in normal play and the chapter is waiting on the level map; cleared chapter boards bank Runes and stars like any other level.</p>
   <p><b>Stars:</b> boards earn up to <b>★★★</b> by score — ★ for clearing, ★★ at 1.4× the target, ★★★ at 1.9× the target — and your best stars for each level are kept.</p>
   <p><b>📅 Daily Board:</b> one seeded board a day — same starter word and tiles for everyone. Clear it to grow your streak. Miss a day and your first miss is forgiven free; a Streak Shield covers the next one.</p>
-  <p><b>Runes:</b> clearing a board pays <b>20 Runes + 1 per 5 points</b> scored (Daily Board: <b>40 + 1 per 5</b>). Hard Boards pay double. Your bank <b>never resets</b>, and your Circle Level keeps rising.</p>
+  <p><b>Runes:</b> clearing a board pays <b>40 Runes + 1 per 5 points</b> scored (Daily Board: <b>80 + 1 per 5</b>). Hard Boards pay double. Your bank <b>never resets</b>, and your Circle Level keeps rising.</p>
   <p><b>Your record:</b> <span id="statsLine">0 boards played · 0 cleared</span></p>
   <button type="button" class="btn" id="helpClose">Back to Game</button>
 </div>
@@ -519,6 +522,7 @@ footer a,.foot a,.workshop-main a{display:inline-block;padding:12px 8px}
     <div id="levelMapWrap" aria-label="Level map">
       <div id="levelMapStrip"></div>
       <div id="levelMapSummary">★ 0 total</div>
+      <div id="chapterLine"></div>
     </div>
     <button type="button" class="gate-start" id="startBtn">▶ Play</button>
     <button type="button" class="mbtn" id="gateFullBtn" style="margin-top:10px;">⭐ Full Game — $6.99</button>
@@ -902,7 +906,16 @@ var STARTERS = {
   late: ['LANTERN','HARVEST','JOURNEY','MYSTERY','CAPTAIN','DIAMOND','FORTUNE','THUNDER','VELVET','WONDER'],
   hard: ['BRISK','QUILT','JUMBO','VIVID','ZESTY','FJORD','GLYPH','CRISP','BLEND','QUEST']
 };
+/* ---- Phase 2 chapter pack: The Compass Road (Levels 21-26) ----
+   Append-only: these six levels sit AFTER every pre-existing starter pool.
+   Each carries its own fixed starter word; targets keep the existing
+   targetFor curve (780, 815, 850, 885, 920, 955). Levels 1-20, the Daily
+   Board and Hard Boards route exactly as before. */
+var CHAPTER_PACK = { name: 'The Compass Road', first: 21, last: 26,
+  starters: { 21:'COMPASS', 22:'HARBOR', 23:'QUIVER', 24:'SAFFRON', 25:'TOPAZ', 26:'ZEPHYR' } };
+function chapterStarterFor(level){ return CHAPTER_PACK.starters[level] || null; }
 function starterForLevel(level, hard, st){
+  if (!hard){ var ch = chapterStarterFor(level); if (ch) return ch; }
   var pool = hard ? STARTERS.hard : (level <= 3 ? STARTERS.easy : (level <= 7 ? STARTERS.mid : STARTERS.late));
   return pool[Math.floor(rnd(st) * pool.length)];
 }
@@ -959,7 +972,7 @@ function targetFor(st){
   return st.hard ? Math.round(base * 1.5) : base;
 }
 function clearPayout(st){
-  var runes = (st.mode === 'daily' ? 40 : 20) + Math.floor(st.score / 5);
+  var runes = (st.mode === 'daily' ? 80 : 40) + Math.floor(st.score / 5);
   if (st.hard) runes *= 2;
   return runes;
 }
@@ -1223,7 +1236,7 @@ function evaluatePlay(grid, gridBlank, pending){
     out.push({ word: w.word, score: sum });
   }
   var bingo = pending.length === 7;
-  if (bingo) total += 35;
+  if (bingo) total += 60;
   return { ok:true, words: out, total: total, bingo: bingo };
 }
 
@@ -1321,7 +1334,7 @@ function pendingRackUsed(st, rackIdx){
 if (typeof module !== 'undefined' && module.exports){
   module.exports = {
     SAVE_KEY: SAVE_KEY, VALUES: VALUES, DIST: DIST, PREMIUM: PREMIUM, premiumAt: premiumAt,
-    STARTERS: STARTERS, starterForLevel: starterForLevel, dailyStarterFor: dailyStarterFor,
+    STARTERS: STARTERS, starterForLevel: starterForLevel, dailyStarterFor: dailyStarterFor, CHAPTER_PACK: CHAPTER_PACK, chapterStarterFor: chapterStarterFor,
     isWord: isWord, setDictionary: setDictionary,
     newMeta: newMeta, SHOP: SHOP, buyUpgrade: buyUpgrade, awardRunes: awardRunes,
     levelCum: levelCum, levelInfo: levelInfo, playsFor: playsFor, targetFor: targetFor, clearPayout: clearPayout,
@@ -1428,7 +1441,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var tgt = targetFor(st);
     var main = ev.words[0];
     for (var i = 1; i < ev.words.length; i++) if (ev.words[i].score > main.score) main = ev.words[i];
-    if (ev.bingo){ spikeFire('🎉 BINGO! +35 — all 7 tiles!', 3); return; }
+    if (ev.bingo){ spikeFire('🎉 BINGO! +60 — all 7 tiles!', 3); return; }
     if (ev.total >= 55){ spikeFire('🔥 MONSTER PLAY — ' + ev.total + ' pts!', 3); return; }
     if (prems.indexOf('TW') >= 0){ spikeFire('✨ TRIPLE WORD! ' + ev.total + ' pts', 3); return; }
     if (ev.total >= 38){ spikeFire('💥 HUGE play — ' + ev.total + ' pts!', 2); return; }
@@ -1724,7 +1737,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     var ev = evaluatePlay(st.grid, st.blank, st.pending);
     if (ev.ok){
       playBtn.textContent = 'PLAY · ' + ev.total;
-      say(ev.words.map(function(w){ return w.word + ' ' + w.score; }).join(' + ') + (ev.bingo ? ' + BINGO 35' : '') + ' = ' + ev.total + ' pts');
+      say(ev.words.map(function(w){ return w.word + ' ' + w.score; }).join(' + ') + (ev.bingo ? ' + BINGO 60' : '') + ' = ' + ev.total + ' pts');
     } else {
       /* Fun pass — live forge feedback: a partial play used to get NO reply
          at all here (button reset, stale message) until PLAY was pressed and
@@ -1765,12 +1778,18 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (summary) summary.textContent = '★ ' + totalStars(map) + ' total';
     var cur = Math.max(1, save.boardLevel|0);
     var maxNode = cur + 3;
+    var chLine = $('chapterLine');
+    if (chLine){
+      if (cur >= CHAPTER_PACK.first && cur <= CHAPTER_PACK.last) chLine.textContent = '🧭 The Compass Road — chapter board ' + (cur - CHAPTER_PACK.first + 1) + ' of 6 · starter ' + CHAPTER_PACK.starters[cur];
+      else if (cur < CHAPTER_PACK.first) chLine.textContent = '🧭 New chapter at Level 21: The Compass Road — 6 new boards (Levels 21–26)';
+      else chLine.textContent = '🧭 The Compass Road (Levels 21–26) — cleared chapter boards stay replayable';
+    }
     strip.innerHTML = '';
     for (var lvl = 1; lvl <= maxNode; lvl++){
       var node = document.createElement('div');
       var best = map[lvl]|0;
-      node.className = 'lm-node' + (lvl === cur ? ' current' : '') + (lvl > cur ? ' future' : '') + (best ? ' cleared' : '');
-      node.setAttribute('aria-label', 'Level ' + lvl + (best ? ', best ' + best + ' stars' : '') + (lvl === cur ? ', current level' : ''));
+      node.className = 'lm-node' + (lvl === cur ? ' current' : '') + (lvl > cur ? ' future' : '') + (best ? ' cleared' : '') + (CHAPTER_PACK.starters[lvl] ? ' chapter' : '');
+      node.setAttribute('aria-label', 'Level ' + lvl + (CHAPTER_PACK.starters[lvl] ? ', The Compass Road chapter, starter ' + CHAPTER_PACK.starters[lvl] : '') + (best ? ', best ' + best + ' stars' : '') + (lvl === cur ? ', current level' : ''));
       var num = document.createElement('span'); num.className = 'lm-num'; num.textContent = lvl;
       var stars = document.createElement('span'); stars.className = 'lm-stars'; stars.textContent = best ? starsString(best) : '';
       node.appendChild(num); node.appendChild(stars);
@@ -2386,7 +2405,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     el.innerHTML =
       '<p>🏆 <b>Highest-scoring word:</b> ' + fmtW(rec.bestWord) + '</p>' +
       '<p>📏 <b>Longest word:</b> ' + fmtW(rec.longestWord) + '</p>' +
-      '<p>🎉 <b>Best bingo (+35):</b> ' + fmtW(rec.bestBingo) + '</p>' +
+      '<p>🎉 <b>Best bingo (+60):</b> ' + fmtW(rec.bestBingo) + '</p>' +
       '<p>⭐ <b>Best game score:</b> ' + (rec.bestScore ? '<b>' + rec.bestScore.score + '</b> pts · ' + rec.bestScore.mode + ' · ' + rec.bestScore.date : '—') + '</p>' +
       '<p>🔤 <b>Most words in one game:</b> ' + (rec.mostWords ? '<b>' + rec.mostWords.count + '</b> · ' + rec.mostWords.mode + ' · ' + rec.mostWords.date : '—') + '</p>';
   }
@@ -2512,7 +2531,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     wordCardText: wordCardText,
     renderShelf: renderShelf,
     renderWordCard: renderWordCard,
-    renderLevelMap: renderLevelMap,
+    renderLevelMap: renderLevelMap, CHAPTER_PACK: CHAPTER_PACK, chapterStarterFor: chapterStarterFor,
     starsForScore: starsForScore,
     recordStars: recordStars,
     loadStarsMap: loadStarsMap,
@@ -2619,7 +2638,7 @@ window.FBKit=(function(){
       var parts=m[1].split(' + '); var words=parts.filter(function(x){ return !/^BINGO/i.test(x); });
       var bingo=/BINGO/i.test(t);
       if(words.length>=2) showPop('\u2728 '+words.length+'-WORD COMBO!');
-      else if(bingo) showPop('\uD83C\uDF89 BINGO +35!');
+      else if(bingo) showPop('\uD83C\uDF89 BINGO +60!');
     }).observe(msg,{childList:true,characterData:true,subtree:true}); }
   function shareText(t){
     if(window.FBKit && FBKit.shareText){ FBKit.shareText(t); return; }
