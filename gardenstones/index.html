@@ -4162,5 +4162,123 @@ if (gateEl) new MutationObserver(function(){ if (!gateEl.hidden) paintProgress()
 })();
 </script>
 
+<style id="gsd8-css">
+.gsd8-chip{position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:99990;background:#1d2433;color:#fff;border:2px solid #ffd76a;border-radius:999px;padding:9px 14px;font:700 14px/1.2 system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.gsd8-panel{position:fixed;left:50%;transform:translateX(-50%);bottom:64px;width:min(94vw,440px);max-height:74vh;overflow-y:auto;z-index:99991;background:#fffdf6;color:#22242a;border:2px solid #8a6d3b;border-radius:16px;padding:14px 16px;font:400 14.5px/1.5 system-ui,sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.4)}
+.gsd8-panel[hidden]{display:none}
+.gsd8-panel h3{margin:0 24px 6px 0;font-size:18px}
+.gsd8-panel .gsd8-x{position:absolute;top:8px;right:10px;background:none;border:none;font-size:20px;cursor:pointer;color:#555}
+.gsd8-panel button.gsd8-btn{background:#2e7d4f;color:#fff;border:none;border-radius:10px;padding:9px 14px;font:700 14px system-ui,sans-serif;cursor:pointer;margin:4px 4px 4px 0}
+.gsd8-panel button.gsd8-btn.alt{background:#e8e2d2;color:#333}
+.gsd8-note{font-size:13px;color:#5a5344}
+
+.gsd8-shelves{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.gsd8-shelf{text-align:left;background:#f3ead3;border:1.5px solid #b89b5e;border-radius:10px;padding:10px;font:600 14px system-ui,sans-serif;cursor:pointer;color:#333}
+.gsd8-floor{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.gsd8-item{background:#eef6e9;border:1.5px solid #7fae72;border-radius:10px;padding:9px 11px;font:600 14px system-ui,sans-serif;cursor:pointer;color:#234}
+.gsd8-item.sel{outline:3px solid #ffb703}
+.gsd8-path{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.gsd8-stone{width:52px;height:52px;display:flex;align-items:center;justify-content:center;font-size:26px;background:#e7e2d4;border-radius:45% 55% 50% 50%;border:1.5px solid #b9b09a}
+.gsd8-stone.on{background:#fdf3c9;border-color:#d9a441}
+</style>
+<script id="gsd8-script">
+(function(){
+"use strict";
+try{
+var P="gsd8";
+function todayKey(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function load(k,fb){try{var v=JSON.parse(localStorage.getItem(k)||"null");return (v&&typeof v==="object")?v:fb;}catch(e){return fb;}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+var chip=document.createElement("button");chip.type="button";chip.className=P+"-chip";chip.textContent='🌼 Shed & Path';
+var panel=document.createElement("section");panel.className=P+"-panel";panel.hidden=true;panel.setAttribute("role","dialog");panel.setAttribute("aria-label",'Gem Garden — Tidy the Shed and Picture Path');
+panel.innerHTML='<button type="button" class="gsd8-x" aria-label="Close">×</button><h3>🌼 Gem Garden — Morning Shed &amp; Picture Path</h3><p class="gsd8-note"><b>Tidy the Shed:</b> tap a garden thing, then tap the shelf it lives on. There is no timer and no way to get it wrong — a gentle hint just points you to the right shelf. The tidied shed stays tidy behind today’s garden goal, and a fresh gentle tidy waits tomorrow.</p><div class="gsd8-shelves"><button type="button" class="gsd8-shelf" data-shelf="pots">🪴 Pots shelf<span class="gsd8-in" data-in="pots"></span></button><button type="button" class="gsd8-shelf" data-shelf="tools">🧰 Tools shelf<span class="gsd8-in" data-in="tools"></span></button><button type="button" class="gsd8-shelf" data-shelf="seeds">🌱 Seeds shelf<span class="gsd8-in" data-in="seeds"></span></button></div><div class="gsd8-floor" id="gsd8Floor"></div><p class="gsd8-note" id="gsd8ShedMsg" role="status"></p><hr><p class="gsd8-note"><b>Picture Path:</b> 12 stepping stones lead through the garden. One stone’s carving is revealed each day you meet the daily goal (3 rounds in a day).</p><div class="gsd8-path" id="gsd8Path"></div><p class="gsd8-note" id="gsd8PathMsg" role="status"></p>';
+document.body.appendChild(chip);document.body.appendChild(panel);
+function open(){panel.hidden=false;} function close(){panel.hidden=true;}
+chip.addEventListener("click",function(){panel.hidden=!panel.hidden;});
+var x=panel.querySelector("."+P+"-x"); if(x) x.addEventListener("click",close);
+if(/dec8open/.test(location.hash||"")) open();
+
+var SHED_KEY='gardenstones.dec8.shed.v1', PATH_KEY='gardenstones.dec8.path.v1';
+var ITEMS=[
+ {id:'claypot',icon:'🏺',name:'Clay pot',shelf:'pots'},
+ {id:'pots',icon:'🪴',name:'Potted herbs',shelf:'pots'},
+ {id:'trowel',icon:'🔧',name:'Trowel',shelf:'tools'},
+ {id:'gloves',icon:'🧤',name:'Garden gloves',shelf:'tools'},
+ {id:'seeds',icon:'🌱',name:'Seed packets',shelf:'seeds'},
+ {id:'tray',icon:'🌻',name:'Seed tray',shelf:'seeds'}];
+var SHELF_NAME={pots:'Pots shelf',tools:'Tools shelf',seeds:'Seeds shelf'};
+var shed=load(SHED_KEY,{day:'',placed:[]});
+if(shed.day!==todayKey()){ shed={day:todayKey(),placed:[]}; save(SHED_KEY,shed); }
+var path=load(PATH_KEY,{days:[],stones:0});
+if(!Array.isArray(path.days)) path.days=[];
+path.stones=path.days.length; save(PATH_KEY,path);
+var sel=null;
+var floor=panel.querySelector('#gsd8Floor'), msg=panel.querySelector('#gsd8ShedMsg');
+function renderShed(){
+  floor.innerHTML='';
+  ITEMS.forEach(function(it){
+    panel.querySelector('[data-in="'+it.shelf+'"]').textContent = shed.placed.indexOf(it.id)>-1 ? ' '+it.icon : '';
+  });
+  var left=ITEMS.filter(function(it){return shed.placed.indexOf(it.id)===-1;});
+  if(!left.length){ msg.textContent='🧹 The shed is tidy — and it stays tidy behind today\u2019s garden goal. Lovely start to the day.'; return; }
+  left.forEach(function(it){
+    var b=document.createElement('button'); b.type='button'; b.className='gsd8-item'+(sel===it.id?' sel':'');
+    b.textContent=it.icon+' '+it.name; b.setAttribute('aria-label',it.name);
+    b.addEventListener('click',function(){ sel=it.id; renderShed(); msg.textContent='Now tap the shelf where the '+it.name.toLowerCase()+' lives.'; });
+    floor.appendChild(b);
+  });
+}
+panel.querySelectorAll('.gsd8-shelf').forEach(function(sh){
+  sh.addEventListener('click',function(){
+    if(!sel){ msg.textContent='Pick a garden thing below first, then its shelf.'; return; }
+    var it=ITEMS.filter(function(i){return i.id===sel;})[0]; if(!it) return;
+    if(it.shelf===sh.getAttribute('data-shelf')){
+      shed.placed.push(it.id); sel=null; save(SHED_KEY,shed); renderShed();
+      if(shed.placed.length<ITEMS.length) msg.textContent=it.icon+' '+it.name+' is home. '+(ITEMS.length-shed.placed.length)+' to go — no rush at all.';
+    } else {
+      msg.textContent='The '+it.name.toLowerCase()+' lives on the '+SHELF_NAME[it.shelf]+' — take your time, it\u2019s happy to wait.';
+    }
+  });
+});
+var CARV=['🌸','🐝','🍄','🦋','🌿','🐞','🌼','🍃','🌷','🐌','🌺','⭐'];
+var pathEl=panel.querySelector('#gsd8Path'), pathMsg=panel.querySelector('#gsd8PathMsg');
+function moodCornerEl(){
+  var all=document.querySelectorAll('body *');
+  for(var i=0;i<all.length;i++){ var el=all[i];
+    if(el.closest && el.closest('.gsd8-panel')) continue;
+    if(el.children.length===0 && /Mood Corner/.test(el.textContent||'')) return el; }
+  return null;
+}
+function renderPath(){
+  pathEl.innerHTML='';
+  for(var i=0;i<12;i++){
+    var s=document.createElement('span'); s.className='gsd8-stone'+(i<path.stones?' on':'');
+    s.textContent=i<path.stones?CARV[i]:'🪨'; s.title=i<path.stones?('Stone '+(i+1)+' — carved'):'Still plain — a daily goal reveals it';
+    pathEl.appendChild(s);
+  }
+  if(path.stones>=12){
+    var mc=moodCornerEl();
+    if(mc){ pathMsg.innerHTML='🪨➡️🌸 The path is complete — it leads to the Mood Corner. '; var b=document.createElement('button'); b.type='button'; b.className='gsd8-btn alt'; b.textContent='Walk to the Mood Corner'; b.addEventListener('click',function(){ mc.scrollIntoView({behavior:'smooth',block:'center'}); }); pathMsg.appendChild(b); }
+    else pathMsg.textContent='🪨➡️🌸 The path is complete — the Mood Corner at the end of this path is complete too. Sit a while; you carved every stone yourself.';
+  } else {
+    pathMsg.textContent=path.stones+' of 12 stones carved. Meet today\u2019s daily goal (3 rounds) to reveal the next one.';
+  }
+}
+function checkGoal(){
+  try{
+    var d=JSON.parse(localStorage.getItem('gardenstones.fbkit.v1')||'{}');
+    var t=todayKey();
+    if(d && d.day===t && (d.plays||0)>=3 && path.days.indexOf(t)===-1){
+      path.days.push(t); path.stones=path.days.length; save(PATH_KEY,path); renderPath();
+    }
+  }catch(e){}
+}
+renderShed(); renderPath(); checkGoal();
+setInterval(checkGoal,2500);
+
+window["__"+P]={open:open,close:close,panel:panel,chip:chip};
+}catch(e){ if(window.console) console.warn("gsd8 dec8 module off:",e); }
+})();
+</script>
 </body>
 </html>
