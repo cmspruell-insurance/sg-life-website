@@ -3670,5 +3670,79 @@ window.__w1={ showUnlock:showUnlock, musicOn:musOn, musState:function(){ return 
 }catch(e){ try{ console.warn('w1',e); }catch(_){} } })();
 </script>
 
+<style id="lrd8-css">
+.lrd8-chip{position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:99990;background:#1d2433;color:#fff;border:2px solid #ffd76a;border-radius:999px;padding:9px 14px;font:700 14px/1.2 system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.lrd8-panel{position:fixed;left:50%;transform:translateX(-50%);bottom:64px;width:min(94vw,440px);max-height:74vh;overflow-y:auto;z-index:99991;background:#fffdf6;color:#22242a;border:2px solid #8a6d3b;border-radius:16px;padding:14px 16px;font:400 14.5px/1.5 system-ui,sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.4)}
+.lrd8-panel[hidden]{display:none}
+.lrd8-panel h3{margin:0 24px 6px 0;font-size:18px}
+.lrd8-panel .lrd8-x{position:absolute;top:8px;right:10px;background:none;border:none;font-size:20px;cursor:pointer;color:#555}
+.lrd8-panel button.lrd8-btn{background:#2e7d4f;color:#fff;border:none;border-radius:10px;padding:9px 14px;font:700 14px system-ui,sans-serif;cursor:pointer;margin:4px 4px 4px 0}
+.lrd8-panel button.lrd8-btn.alt{background:#e8e2d2;color:#333}
+.lrd8-note{font-size:13px;color:#5a5344}
+
+.lrd8-items{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.lrd8-item{background:#eef3e6;border:1.5px solid #7fae72;border-radius:10px;padding:10px 12px;font:600 14px system-ui,sans-serif;cursor:pointer;color:#234}
+.lrd8-item.done{opacity:.65}
+.lrd8-pack{background:#f3ead3;border:1.5px solid #b89b5e;border-radius:10px;padding:10px;font:600 14px system-ui,sans-serif}
+.lrd8-badge{position:fixed;top:8px;right:8px;z-index:99980;display:none;background:rgba(29,36,51,.88);color:#ffe9a8;border:1px solid #ffd76a;border-radius:999px;padding:6px 11px;font:700 12px system-ui,sans-serif;pointer-events:none}
+</style>
+<script id="lrd8-script">
+(function(){
+"use strict";
+try{
+var P="lrd8";
+function todayKey(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function load(k,fb){try{var v=JSON.parse(localStorage.getItem(k)||"null");return (v&&typeof v==="object")?v:fb;}catch(e){return fb;}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+var chip=document.createElement("button");chip.type="button";chip.className=P+"-chip";chip.textContent='🎒 Field Kit';
+var panel=document.createElement("section");panel.className=P+"-panel";panel.hidden=true;panel.setAttribute("role","dialog");panel.setAttribute("aria-label","Sniper's Ridge — Tidy the Field Kit");
+panel.innerHTML='<button type="button" class="lrd8-x" aria-label="Close">×</button><h3>🎒 Tidy the Field Kit</h3><p class="lrd8-note">Before the Daily Target, a calm ritual: tap each piece of the field kit — in <b>any order</b> — to pack it. The packed kit rides along and shows in the shot scene as a small kit badge. Packing changes nothing about the shot itself.</p><div class="lrd8-items" id="lrd8Items"></div><div class="lrd8-pack" id="lrd8Pack">🎒 Pack: <span id="lrd8PackIn">empty</span></div><p class="lrd8-note" id="lrd8Msg" role="status"></p>';
+document.body.appendChild(chip);document.body.appendChild(panel);
+function open(){panel.hidden=false;} function close(){panel.hidden=true;}
+chip.addEventListener("click",function(){panel.hidden=!panel.hidden;});
+var x=panel.querySelector("."+P+"-x"); if(x) x.addEventListener("click",close);
+if(/dec8open/.test(location.hash||"")) open();
+
+var KEY='longshotridge.dec8.kit.v1';
+var st=load(KEY,{day:'',packed:[]});
+if(st.day!==todayKey()){ st={day:todayKey(),packed:[]}; save(KEY,st); }
+if(!Array.isArray(st.packed)) st.packed=[];
+var ITEMS=[{id:'card',icon:'📐',name:'Range card'},{id:'flag',icon:'🚩',name:'Wind flag'},{id:'note',icon:'📓',name:'Notebook'}];
+var itemsEl=panel.querySelector('#lrd8Items'), packIn=panel.querySelector('#lrd8PackIn'), msg=panel.querySelector('#lrd8Msg');
+var badge=document.createElement('div'); badge.className='lrd8-badge'; badge.setAttribute('aria-hidden','true'); document.body.appendChild(badge);
+function render(){
+  itemsEl.innerHTML='';
+  ITEMS.forEach(function(it){
+    var done=st.packed.indexOf(it.id)>-1;
+    var b=document.createElement('button'); b.type='button'; b.className='lrd8-item'+(done?' done':'');
+    b.textContent=(done?'✅ ':'')+it.icon+' '+it.name; b.disabled=done;
+    b.addEventListener('click',function(){ st.packed.push(it.id); save(KEY,st); render(); });
+    itemsEl.appendChild(b);
+  });
+  var names=ITEMS.filter(function(i){return st.packed.indexOf(i.id)>-1;}).map(function(i){return i.icon+' '+i.name;});
+  packIn.textContent=names.length?names.join(' · '):'empty';
+  if(st.packed.length>=ITEMS.length){
+    msg.textContent='🎒 Kit packed — range card, wind flag and notebook are in. The kit badge rides with you into the shot scene.';
+    badge.textContent='🎒 Kit packed: 📐 range card · 🚩 wind flag · 📓 notebook';
+    badge.style.display='block'; chip.textContent='🎒 Field Kit ✓';
+  } else {
+    msg.textContent=st.packed.length?('Packed '+st.packed.length+' of 3 — any order is fine.'):'Tap each item to pack it — any order you like.';
+    badge.style.display='none';
+  }
+}
+try{
+  var bar=document.getElementById('ba-long-bar');
+  if(bar && !document.getElementById('lrd8BarBtn')){
+    var bb=document.createElement('button'); bb.type='button'; bb.id='lrd8BarBtn'; bb.textContent='🎒 Pack the field kit';
+    bb.style.cssText='margin:4px;padding:8px 12px;border-radius:10px;border:1.5px solid #8a6d3b;background:#fdf6dd;font:700 13px system-ui,sans-serif;cursor:pointer';
+    bb.addEventListener('click',open); bar.appendChild(bb);
+  }
+}catch(e){}
+render();
+
+window["__"+P]={open:open,close:close,panel:panel,chip:chip};
+}catch(e){ if(window.console) console.warn("lrd8 dec8 module off:",e); }
+})();
+</script>
 </body>
 </html>
