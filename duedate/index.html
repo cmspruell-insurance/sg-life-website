@@ -1512,5 +1512,58 @@ window.__ddShapeFit={render:render,dayHours:DAY_HOURS,durations:DUR};
 })();
 </script>
 
+
+<style id="ddrn-style">
+.ddrn-slot{max-width:680px;margin:0 0 14px;background:#0B4F4A;color:#fff;border-radius:14px;padding:16px 18px;text-align:left}
+.ddrn-slot .ddrn-kicker{font-size:.85rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;opacity:.85;margin:0 0 4px}
+.ddrn-slot .ddrn-main{font-size:1.2rem;font-weight:800;line-height:1.4;margin:0}
+.ddrn-slot .ddrn-sub{font-size:.98rem;line-height:1.5;opacity:.9;margin:6px 0 0}
+</style>
+<script id="ddrn-script">
+/* Dec 8 — Relevant-Now Brief Slot (additive only). One slot at the top of the
+   existing morning brief (#bvWrap / #bvRows, read read-only) whose framing
+   rotates by time of day over the SAME brief data: before 9am "Start first",
+   9am-5pm "Next up", after 5pm "Tomorrow, parked safely". Works alongside the
+   Dec 7 Start-When / Today-Only features when present; needs neither.
+   Bookkeeping: NEW key duedate.dec8.relevantnow.v1 only. */
+(function(){
+"use strict";
+var KEY="duedate.dec8.relevantnow.v1";
+function slotFor(h){ if(h<9) return {id:"start",kicker:"Start first",sub:"It is morning \u2014 this is the one to begin with. Everything else can wait its turn."};
+  if(h<17) return {id:"next",kicker:"Next up",sub:"Midday check-in \u2014 this is the next thing on today\u2019s brief."};
+  return {id:"parked",kicker:"Tomorrow, parked safely",sub:"The day is winding down. This is noted and parked for tomorrow \u2014 nothing more needed tonight."}; }
+function firstBriefText(){
+  var rows=document.getElementById("bvRows");
+  if(rows){ var t=rows.textContent.replace(/\s+/g," ").trim(); if(t && t.indexOf("Nothing on today")!==0) return t.slice(0,140); }
+  var ul=document.getElementById("watchUl");
+  if(ul){ var li=ul.querySelector("li:not(.empty) b"); if(li) return li.textContent.trim(); }
+  return "";
+}
+var wrap=document.getElementById("bvWrap");
+if(!wrap) return;
+var slot=document.createElement("div"); slot.className="ddrn-slot"; slot.id="ddrnSlot";
+slot.setAttribute("aria-label","Relevant now");
+slot.innerHTML='<p class="ddrn-kicker" id="ddrnKicker"></p><p class="ddrn-main" id="ddrnMain"></p><p class="ddrn-sub" id="ddrnSub"></p>';
+var ribbon=wrap.querySelector(".bv-ribbon");
+if(ribbon) wrap.insertBefore(slot, ribbon); else wrap.insertBefore(slot, wrap.children[1]||null);
+var kEl=slot.querySelector("#ddrnKicker"), mEl=slot.querySelector("#ddrnMain"), sEl=slot.querySelector("#ddrnSub");
+var lastSlot="";
+function render(){
+  var s=slotFor(new Date().getHours());
+  var item=firstBriefText();
+  kEl.textContent="\u23F0 "+s.kicker;
+  mEl.textContent=item||"Nothing on the brief right now \u2014 the slot will fill as soon as a date is added.";
+  sEl.textContent=s.sub;
+  if(s.id!==lastSlot){ lastSlot=s.id; try{ localStorage.setItem(KEY, JSON.stringify({slot:s.id, shownAt:new Date().toISOString()})); }catch(e){} }
+  return s.id;
+}
+render();
+setInterval(render,60000);
+var rows=document.getElementById("bvRows");
+if(rows&&window.MutationObserver) new MutationObserver(function(){ render(); }).observe(rows,{childList:true,subtree:true});
+window.__ddrn={key:KEY,slot:function(){return slotFor(new Date().getHours()).id;},render:render};
+})();
+</script>
+
 </body>
 </html>
