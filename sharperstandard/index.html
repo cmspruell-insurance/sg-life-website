@@ -1150,5 +1150,82 @@ window.__tiltSharper={set:setTilt,marker:"#bv-diorama"};
 })();
 </script>
 
+
+<style id="sspz-style">
+.sspz-wrap{max-width:1060px;margin:0 auto;padding:8px 24px 24px}
+.sspz-card{background:var(--card,#fff);border:1px solid var(--line,#ddd);border-radius:16px;padding:24px;box-shadow:var(--shadow,0 2px 10px rgba(0,0,0,.06))}
+.sspz-card h2{margin:0 0 8px;font-size:1.5rem}
+.sspz-card p{margin:0 0 12px;font-size:1.05rem;line-height:1.55}
+.sspz-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-width:560px}
+.sspz-tile{border-radius:10px;overflow:hidden;line-height:0}
+.sspz-labels{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;font-size:1rem;font-weight:700}
+.sspz-labels span{padding:8px 14px;border:1px solid var(--line,#ddd);border-radius:999px;min-height:44px;display:inline-flex;align-items:center}
+.sspz-labels span.on{border-color:#0e5a50;color:#0e5a50}
+.sspz-note{margin:12px 0 0;font-size:1rem;min-height:1.3em}
+.sspz-done{display:none;margin:16px 0 0;padding:12px 16px;border-radius:12px;background:#0e5a50;color:#fff;font-weight:800;font-size:1.05rem}
+.sspz-done.on{display:block}
+</style>
+<script id="sspz-script">
+/* Dec 8 — Weekend Project Picture-in-Pieces (additive only). The weekend
+   project card reveals as a 6-piece picture: each prep step checked off in
+   the existing Weekend Lap checklist (sharperstandard.lap.v1, read
+   READ-ONLY by polling) reveals two pieces. Complete picture = ready to
+   start. Bookkeeping: NEW key sharperstandard.dec8.pieces.v1 only; the lap
+   key is never written by this module. */
+(function(){
+"use strict";
+var LAP_KEY="sharperstandard.lap.v1", KEY="sharperstandard.dec8.pieces.v1";
+var STOPS=["Measure","Clear","Place"];
+function lapChecks(){ try{ var v=JSON.parse(localStorage.getItem(LAP_KEY)||"null"); if(v&&v.checks&&v.checks.length===3) return v.checks.map(Boolean); }catch(e){} return [false,false,false]; }
+function load(){ try{ var v=JSON.parse(localStorage.getItem(KEY)||"null"); if(v&&typeof v.seen==="number") return v; }catch(e){} return {seen:0}; }
+function save(v){ try{ localStorage.setItem(KEY,JSON.stringify(v)); }catch(e){} }
+var st=load();
+var INNER='<rect width="600" height="400" fill="#EAF3F1"/>'
+ +'<rect x="0" y="300" width="600" height="100" fill="#D8C7A8"/>'
+ +'<rect x="60" y="60" width="150" height="150" fill="#BFE3F2" stroke="#0e5a50" stroke-width="6"/>'
+ +'<line x1="135" y1="60" x2="135" y2="210" stroke="#0e5a50" stroke-width="6"/><line x1="60" y1="135" x2="210" y2="135" stroke="#0e5a50" stroke-width="6"/>'
+ +'<circle cx="330" cy="92" r="30" fill="#F2B33D"/>'
+ +'<rect x="290" y="130" width="180" height="26" rx="10" fill="#8A6D3B"/>'
+ +'<rect x="306" y="156" width="150" height="90" rx="14" fill="#0e5a50"/>'
+ +'<rect x="290" y="216" width="182" height="30" rx="12" fill="#0B4F4A"/>'
+ +'<rect x="486" y="150" width="14" height="120" fill="#8A6D3B"/><path d="M470 150 Q493 96 516 150 Z" fill="#E4573D"/>'
+ +'<circle cx="120" cy="262" r="26" fill="#5FA85F"/><rect x="96" y="282" width="48" height="26" rx="6" fill="#C94F6D"/>'
+ +'<ellipse cx="330" cy="330" rx="190" ry="22" fill="#E9A820" opacity="0.55"/>';
+function tileSVG(i, revealed){
+  var col=i%3, row=Math.floor(i/3);
+  if(!revealed) return '<svg viewBox="0 0 200 200" width="100%" style="display:block" aria-hidden="true"><rect width="200" height="200" fill="#EFE9DC"/><text x="100" y="116" text-anchor="middle" font-size="52" font-weight="800" fill="#B49B6A" font-family="system-ui,sans-serif">'+(i+1)+'</text></svg>';
+  return '<svg viewBox="'+(col*200)+' '+(row*200)+' 200 200" width="100%" style="display:block" aria-hidden="true">'+INNER+'</svg>';
+}
+var sec=document.createElement("section"); sec.className="sspz-wrap"; sec.id="sspzPicture";
+sec.setAttribute("aria-label","Weekend project picture in pieces");
+sec.innerHTML='<div class="sspz-card"><h2>\uD83E\uDDE9 The Project Picture</h2>'
+ +'<p>Your weekend project, revealed piece by piece. Each prep step you check off on the Weekend Lap above reveals two pieces of the finished room \u2014 when the picture is whole, you are ready to start.</p>'
+ +'<div class="sspz-grid" id="sspzGrid" role="img" aria-label="A finished-room picture revealed in six pieces"></div>'
+ +'<div class="sspz-labels" id="sspzLabels">'
+ +STOPS.map(function(n,i){ return '<span data-sspz-stop="'+i+'">'+n+' \u2014 pieces '+(i*2+1)+"\u2013"+(i*2+2)+'</span>'; }).join("")+'</div>'
+ +'<p class="sspz-note" id="sspzNote" role="status"></p>'
+ +'<p class="sspz-done" id="sspzDone">Picture complete \u2014 you are ready to start the project. \uD83C\uDF89</p></div>';
+var lap=document.getElementById("ss-weekend-lap");
+if(lap&&lap.parentNode) lap.parentNode.insertBefore(sec, lap.nextSibling);
+else { var dio=document.getElementById("bv-diorama-section"); if(dio&&dio.parentNode) dio.parentNode.insertBefore(sec, dio.nextSibling); else document.body.appendChild(sec); }
+var grid=sec.querySelector("#sspzGrid"), note=sec.querySelector("#sspzNote"), doneEl=sec.querySelector("#sspzDone");
+function render(){
+  var checks=lapChecks();
+  var pieces=checks.reduce(function(a,c){ return a+(c?2:0); },0);
+  var html=""; for(var i=0;i<6;i++) html+='<div class="sspz-tile">'+tileSVG(i, i<pieces)+'</div>';
+  grid.innerHTML=html;
+  sec.querySelectorAll("[data-sspz-stop]").forEach(function(s,i){ s.classList.toggle("on", !!checks[i]); });
+  note.textContent = pieces>=6 ? "All 6 pieces revealed." : (pieces===0 ? "No pieces yet \u2014 check off a prep step on the Weekend Lap above to reveal the first two." : pieces+" of 6 pieces revealed.");
+  doneEl.classList.toggle("on", pieces>=6);
+  if(pieces>st.seen){ st.seen=pieces; save(st); }
+  return pieces;
+}
+render();
+setInterval(render,1000);
+window.addEventListener("storage",function(e){ if(e.key===LAP_KEY) render(); });
+window.__sspz={key:KEY,pieces:render,lapChecks:lapChecks};
+})();
+</script>
+
 </body>
 </html>
