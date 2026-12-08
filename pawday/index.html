@@ -1467,5 +1467,157 @@ window.__pdTilt={key:KEY,enabled:enabled,set:function(on){off=!on;saveOff(off);p
 })();
 </script>
 
+<!-- DEC8 PAWDAY: Relevance Pet Stack + Tidy the Pet Corner + Coat-of-the-Day Portrait Ring -->
+<style id="pd8-style">
+.pd8-stack{margin:14px 0 0;padding:14px 16px;border-radius:14px;background:rgba(255,166,88,.14);border:1.5px solid rgba(255,140,60,.45);text-align:left}
+.pd8-stack .pd8-kicker{font-size:13px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;opacity:.75;margin:0 0 4px}
+.pd8-stack h4{margin:0 0 4px;font-size:21px;line-height:1.25}
+.pd8-stack p{margin:0;font-size:17px;line-height:1.45}
+.pd8-stack .pd8-dots{display:flex;gap:8px;margin-top:10px}
+.pd8-stack .pd8-dots button{flex:1;font:inherit;font-size:15px;font-weight:700;padding:9px 4px;border-radius:999px;border:1.5px solid rgba(127,127,127,.45);background:transparent;color:inherit;cursor:pointer;min-height:44px}
+.pd8-stack .pd8-dots button[aria-pressed="true"]{background:#ff8c3b;border-color:#ff8c3b;color:#fff}
+.pd8-ring-note{margin:8px 0 0;font-size:15px;line-height:1.4;opacity:.8;text-align:center}
+#bvDoorway.pd8-ringed{border-radius:18px;box-shadow:0 0 0 5px var(--pd8-ring,#cbb79f),0 0 0 8px rgba(0,0,0,.08)}
+.pd8-tidy{margin:14px 0 0;padding:14px 16px;border-radius:14px;background:rgba(120,180,120,.12);border:1.5px solid rgba(90,160,90,.4);text-align:left}
+.pd8-tidy h4{margin:0 0 4px;font-size:21px;line-height:1.25}
+.pd8-tidy p{margin:0 0 10px;font-size:17px;line-height:1.45}
+.pd8-scatter{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.pd8-item{font:inherit;font-size:17px;font-weight:700;padding:10px 14px;border-radius:999px;border:2px solid rgba(127,127,127,.5);background:rgba(255,255,255,.25);color:inherit;cursor:pointer;min-height:48px}
+.pd8-item[aria-pressed="true"]{border-color:#2e7d32;background:rgba(46,125,50,.2)}
+.pd8-places{display:grid;gap:8px}
+.pd8-place{font:inherit;text-align:left;font-size:17px;padding:12px 14px;border-radius:12px;border:2px dashed rgba(127,127,127,.55);background:transparent;color:inherit;cursor:pointer;min-height:52px}
+.pd8-place b{display:block;font-size:18px}
+.pd8-place .pd8-in{font-size:15px;opacity:.85;font-weight:600}
+.pd8-tidy .pd8-status{margin:10px 0 0;font-size:16px;font-weight:700}
+</style>
+<script id="pd8-script">
+(function(){
+"use strict";
+var TIDY_KEY="pawday.dec8.tidy.v1", PHOTO_KEY="pawday.photos.v1";
+function $(id){return document.getElementById(id);}
+function weekId(d){var t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));var day=(t.getUTCDay()+6)%7;t.setUTCDate(t.getUTCDate()-day+3);var first=new Date(Date.UTC(t.getUTCFullYear(),0,4));var week=1+Math.round(((t-first)/864e5-3+((first.getUTCDay()+6)%7))/7);return t.getUTCFullYear()+"-W"+("0"+week).slice(-2);}
+function loadTidy(){try{var o=JSON.parse(localStorage.getItem(TIDY_KEY)||"null");if(o&&o.week===weekId(new Date())&&Array.isArray(o.sorted))return o;}catch(e){}return{week:weekId(new Date()),sorted:[]};}
+function saveTidy(o){try{localStorage.setItem(TIDY_KEY,JSON.stringify(o));}catch(e){}}
+
+/* ---------- Idea 3: Coat-of-the-Day Portrait Ring ---------- */
+function applyRing(){
+  var img=$("bvPetPhoto"), door=$("bvDoorway");
+  if(!img||!door||door.getAttribute("data-pd8-ring"))return;
+  door.setAttribute("data-pd8-ring","1");
+  var note=document.createElement("p");note.className="pd8-ring-note";note.id="pd8RingNote";
+  note.textContent="Today\u2019s portrait ring: checking your saved pet photo\u2026";
+  door.parentNode.insertBefore(note,door.nextSibling);
+  function neutral(msg){door.style.setProperty("--pd8-ring","#cbb79f");door.classList.add("pd8-ringed");note.textContent=msg;}
+  var dataUrl=null;
+  try{var arr=JSON.parse(localStorage.getItem(PHOTO_KEY)||"[]");if(arr&&arr.length&&arr[0].dataUrl)dataUrl=arr[0].dataUrl;}catch(e){}
+  if(!dataUrl&&img.getAttribute("src"))dataUrl=img.getAttribute("src");
+  if(!dataUrl){neutral("Today\u2019s portrait ring is a calm neutral for now \u2014 add a pet photo in PawDay and the ring will take its colour from that photo.");return;}
+  var im=new Image();
+  im.onload=function(){
+    try{
+      var c=document.createElement("canvas");c.width=24;c.height=24;
+      var x=c.getContext("2d");x.drawImage(im,0,0,24,24);
+      var d=x.getImageData(0,0,24,24).data,r=0,g=0,b=0,n=0;
+      for(var i=0;i<d.length;i+=16){r+=d[i];g+=d[i+1];b+=d[i+2];n++;}
+      if(!n)throw new Error("empty");
+      var col="rgb("+Math.round(r/n)+","+Math.round(g/n)+","+Math.round(b/n)+")";
+      door.style.setProperty("--pd8-ring",col);door.classList.add("pd8-ringed");
+      note.textContent="Today\u2019s portrait ring is coloured from your saved pet photo \u2014 it changes only when the photo changes.";
+    }catch(err){neutral("Today\u2019s portrait ring is a calm neutral \u2014 this photo could not be colour-sampled on this device.");}
+  };
+  im.onerror=function(){neutral("Today\u2019s portrait ring is a calm neutral for now \u2014 add a pet photo in PawDay and the ring will take its colour from that photo.");};
+  im.src=dataUrl;
+}
+
+/* ---------- Idea 1: Relevance Pet Stack ---------- */
+var SLOTS=[
+ {id:"morning",label:"Morning",title:"\u2600\uFE0F Morning care",body:"Breakfast, fresh water, and a quick once-over \u2014 the gentle start to your pet\u2019s day."},
+ {id:"midday",label:"Midday",title:"\uD83D\uDC3E Midday walk window",body:"The middle of the day is walk-and-play time \u2014 a lap outside, a game, and a water top-up."},
+ {id:"evening",label:"Evening",title:"\uD83C\uDF19 Evening wind-down",body:"Last meal, a calm settle, and lights low \u2014 the day winds down the way it began: gently."}
+];
+function slotForHour(h){return h<11?0:(h<17?1:2);}
+function buildStack(card){
+  if($("pd8Stack"))return;
+  var box=document.createElement("div");box.className="pd8-stack";box.id="pd8Stack";
+  box.innerHTML='<p class="pd8-kicker">Right now, in your pet\u2019s day</p><h4 id="pd8StackTitle"></h4><p id="pd8StackBody"></p><div class="pd8-dots" role="group" aria-label="Peek at another part of the day"></div>';
+  var dots=box.querySelector(".pd8-dots");
+  SLOTS.forEach(function(s,i){var b=document.createElement("button");b.type="button";b.textContent=s.label;b.setAttribute("data-pd8-slot",String(i));b.addEventListener("click",function(){show(i);});dots.appendChild(b);});
+  function show(i){
+    box.querySelector("#pd8StackTitle").textContent=SLOTS[i].title;
+    box.querySelector("#pd8StackBody").textContent=SLOTS[i].body;
+    dots.querySelectorAll("button").forEach(function(b,j){b.setAttribute("aria-pressed",j===i?"true":"false");});
+  }
+  box.__pd8Show=show;
+  card.appendChild(box);
+  show(slotForHour(new Date().getHours()));
+  setInterval(function(){show(slotForHour(new Date().getHours()));},60000);
+}
+
+/* ---------- Idea 2: Tidy the Pet Corner ---------- */
+var ITEMS=[
+ {id:"ball",label:"\uD83C\uDFBE Ball",place:"toys"},
+ {id:"bone",label:"\uD83E\uDDB4 Chew bone",place:"toys"},
+ {id:"bowl",label:"\uD83E\uDD63 Food bowl",place:"mat"},
+ {id:"dish",label:"\uD83D\uDCA7 Water dish",place:"mat"},
+ {id:"blanket",label:"\uD83E\uDDF6 Blanket",place:"bed"},
+ {id:"cushion",label:"\uD83D\uDECF\uFE0F Cushion",place:"bed"}
+];
+var PLACES=[
+ {id:"toys",label:"Toy basket"},
+ {id:"mat",label:"Feeding mat"},
+ {id:"bed",label:"Cozy bed"}
+];
+function buildTidy(room){
+  if($("pd8Tidy"))return;
+  var state=loadTidy();
+  var box=document.createElement("div");box.className="pd8-tidy";box.id="pd8Tidy";
+  box.innerHTML='<h4>\uD83E\uDDF9 Tidy the pet corner</h4><p>No timer, no score, nothing to fail. Tap a scattered thing, then tap where it lives. The corner stays tidy here for the rest of the week.</p><div class="pd8-scatter" id="pd8Scatter" aria-label="Scattered things"></div><div class="pd8-places" id="pd8Places"></div><p class="pd8-status" id="pd8Status" role="status"></p>';
+  room.appendChild(box);
+  var scatter=box.querySelector("#pd8Scatter"),places=box.querySelector("#pd8Places"),status=box.querySelector("#pd8Status");
+  var selected=null;
+  function placeName(id){for(var i=0;i<PLACES.length;i++)if(PLACES[i].id===id)return PLACES[i].label;return"";}
+  function render(){
+    scatter.innerHTML="";places.innerHTML="";
+    ITEMS.forEach(function(it){
+      if(state.sorted.indexOf(it.id)>=0)return;
+      var b=document.createElement("button");b.type="button";b.className="pd8-item";b.textContent=it.label;
+      b.setAttribute("aria-pressed",selected===it.id?"true":"false");
+      b.addEventListener("click",function(){selected=(selected===it.id?null:it.id);status.textContent=selected?it.label.replace(/^[^ ]+ /,"")+" picked up \u2014 now tap where it lives.":"";render();});
+      scatter.appendChild(b);
+    });
+    if(!scatter.children.length){var done=document.createElement("p");done.style.cssText="font-size:17px;font-weight:700;margin:0";done.textContent="\u2728 Nothing scattered \u2014 the corner is tidy.";scatter.appendChild(done);}
+    PLACES.forEach(function(pl){
+      var b=document.createElement("button");b.type="button";b.className="pd8-place";
+      var inList=ITEMS.filter(function(it){return it.place===pl.id&&state.sorted.indexOf(it.id)>=0;}).map(function(it){return it.label;});
+      b.innerHTML="<b></b><span class=\"pd8-in\"></span>";
+      b.querySelector("b").textContent=pl.label;
+      b.querySelector(".pd8-in").textContent=inList.length?("Home to: "+inList.join(", ")):"Nothing here yet";
+      b.addEventListener("click",function(){
+        if(!selected){status.textContent="Tap a scattered thing first, then its place.";return;}
+        var it=null;ITEMS.forEach(function(x){if(x.id===selected)it=x;});
+        if(it&&it.place===pl.id){state.sorted.push(it.id);saveTidy(state);selected=null;status.textContent=state.sorted.length===ITEMS.length?"All tidy! The corner stays this way for the rest of the week.":"Away it goes \u2014 the corner is looking tidier.";}
+        else{status.textContent="That one lives somewhere else \u2014 no worries, try another spot.";}
+        render();
+      });
+      places.appendChild(b);
+    });
+    if(state.sorted.length===ITEMS.length)status.textContent="All tidy! The corner stays this way for the rest of the week.";
+  }
+  render();
+}
+
+function mount(){
+  var card=$("bvDailyCard"),room=$("bvRoomCard");
+  if(card)buildStack(card);
+  if(room)buildTidy(room);
+  if(card||room)applyRing();
+  return !!(card&&room);
+}
+var tries=0;
+(function wait(){if(mount())return;if(++tries>40)return;setTimeout(wait,250);})();
+window.__pd8Pawday={tidyKey:TIDY_KEY,slots:SLOTS};
+})();
+</script>
+
 </body>
 </html>
