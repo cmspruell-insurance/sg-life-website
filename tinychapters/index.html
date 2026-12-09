@@ -1588,5 +1588,56 @@ window.__tcpz={key:KEY,state:function(){return {month:st.month,earned:st.earned,
 </script>
 
 <style>.workshop-main a{display:inline-flex;align-items:center;min-height:44px;padding:2px 8px}</style>
+
+<!-- DEC9 tinychapters -->
+<style>
+.dec9-log{max-width:640px;margin:18px auto;padding:20px;border:2px solid #E4573D;border-radius:18px;background:#FFF8EC;box-sizing:border-box;font-family:inherit;color:#222}
+.dec9-log h3{margin:0 0 6px;font-size:1.3rem}.dec9-log p,.dec9-log li{font-size:1.05rem;line-height:1.55}
+.dec9-log .dec9-btn{min-height:52px;padding:12px 22px;border-radius:999px;border:2px solid #E4573D;background:#E4573D;color:#fff;font:inherit;font-weight:800;font-size:1.02rem;cursor:pointer;margin-top:10px}
+</style>
+<script>
+(function(){
+"use strict";
+var KEY="tinychapters.dec9.travellog.v1";
+function jget(k,d){try{var v=JSON.parse(localStorage.getItem(k)||"null");return v==null?d:v;}catch(e){return d;}}
+function dk(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function weekRange(){var n=new Date(),dow=(n.getDay()+6)%7,mon=new Date(n.getFullYear(),n.getMonth(),n.getDate()-dow),sun=new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+6);return{mon:mon,sun:sun};}
+var host=document.getElementById("tc-weekly")||document.getElementById("start")||document.body;
+var sec=document.createElement("section");sec.className="dec9-log";sec.id="dec9-travellog";
+sec.innerHTML='<h3>🧭 Companion Travel Log — This Week</h3><div id="dec9-log-body"></div><button type="button" class="dec9-btn" id="dec9-log-refresh">Refresh the travel log</button>';
+if(host&&host.parentNode&&host!==document.body)host.parentNode.insertBefore(sec,host.nextSibling);else document.body.appendChild(sec);
+var DAYS=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+function collect(){
+ var w=weekRange(), byDay={}, total=0;
+ function add(dateStr,text,by){ if(!dateStr)return; var d=new Date(dateStr+"T12:00:00"); if(isNaN(d))return; if(d<w.mon||d>w.sun)return; var i=(d.getDay()+6)%7; (byDay[i]=byDay[i]||[]).push({text:text||"",by:by||""}); total++; }
+ var circle=jget("tinychapters.circle.v1",{});
+ if(circle&&typeof circle==="object")Object.keys(circle).forEach(function(ds){var day=circle[ds];(day&&day.captures||[]).forEach(function(c){add(ds,c.text,c.by);});});
+ var moods=jget("tinychapters.moods.v1",{});
+ var entries=jget("tinychapters.entries.v1",[]);
+ if(moods&&typeof moods==="object")Object.keys(moods).forEach(function(ix){var r=moods[ix];if(r&&r.date)add(r.date,entries[parseInt(ix,10)]||"","");});
+ var reacts=jget("tinychapters.reactions.v1",[]);
+ if(Array.isArray(reacts))reacts.forEach(function(r){if(r&&r.date)add(r.date,(r.emoji||"")+" reaction"+(r.name?" from "+r.name:""),r.name||"");});
+ return{byDay:byDay,total:total,entries:Array.isArray(entries)?entries:[]};
+}
+function render(){
+ var c=collect(), body=document.getElementById("dec9-log-body"), html="";
+ if(c.total>0){
+  html+="<p>Hello from your family companion. Here is our week, as it really happened in your saved captures:</p>";
+  Object.keys(c.byDay).sort().forEach(function(i){var items=c.byDay[i];var n=items.length;
+   html+="<p>On <b>"+DAYS[i]+"</b> we saved "+n+" moment"+(n===1?"":"s")+".</p><ul>"+items.map(function(it){return "<li>"+(it.text?("\u201C"+String(it.text).replace(/</g,"&lt;")+"\u201D"):"A saved moment")+(it.by?" — added by "+String(it.by).replace(/</g,"&lt;"):"")+"</li>";}).join("")+"</ul>";});
+ } else {
+  html+="<p>Our travel log is empty for this week — no dated captures yet. That\u2019s okay: the week is still young.</p><p><b>Save your first capture above</b> (one line is plenty), then tap Refresh and I\u2019ll write it into our log.</p>";
+ }
+ if(c.entries.length) html+="<p style=\"opacity:.8\">You also have "+c.entries.length+" saved line"+(c.entries.length===1?"":"s")+" on this device. Those are stored without dates, so I keep them counted here rather than guessing which day they belong to.</p>";
+ body.innerHTML=html;
+ try{localStorage.setItem(KEY,JSON.stringify({lastRender:new Date().toISOString(),weekTotal:c.total}));}catch(e){}
+}
+document.getElementById("dec9-log-refresh").addEventListener("click",render);
+render();
+window.__dec9tinychapters={key:KEY,render:render,collect:collect};
+})();
+</script>
+<!-- /DEC9 tinychapters -->
+
 </body>
 </html>
