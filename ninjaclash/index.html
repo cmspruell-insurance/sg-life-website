@@ -1197,11 +1197,35 @@ function trialsFor(c){
 const SAVE_KEY = "ninjaclash-save-v1";
 let save = { honor:0, bestLevel:0, wins:0, losses:0, scheme:"traditional", trials:{},
   profile:{ name:"", color:"#f4a93b" }, sound:{ sfx:true, music:false, amb:true },
-  ctrlSeen:false, hints:{} };
+  ctrlSeen:false, hints:{}, visit:{ lastDay:null } };
 try{ const raw = localStorage.getItem(SAVE_KEY); if(raw){ const p = JSON.parse(raw); if(p && typeof p==="object") save = Object.assign(save, p); } }catch(e){}
 if(!save.trials) save.trials = {};
 if(!save.hints || typeof save.hints !== "object") save.hints = {};
 if(typeof save.timerOff !== "boolean") save.timerOff = false;
+/* ---------- A4 win-back greeting (Christopher-approved additions 2026-12-07) ----------
+   If the player's last visit was 7+ days ago, the start gate opens with a
+   "Welcome back" moment presenting today's Daily Trial as the waiting reward,
+   one tap to face it (rendered by the a4-winback script below, after the BA
+   Daily Trial script). Honesty rules: no loss framing, nothing expired or
+   taken away; the Daily Trial streak keeps its grace and banked Honor never
+   resets, and the copy says so. The visit stamp is a targeted
+   read-modify-write of the stored save, so nothing else in the save is
+   re-serialized by this code; the in-memory save carries the stamp too, so
+   the game's own persist() keeps it. */
+if(!save.visit || typeof save.visit !== "object") save.visit = { lastDay:null };
+var winbackDue = false;
+try{
+  var wbTodayKey = (function(d){ return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); })(new Date());
+  if(save.visit.lastDay){
+    var wbGapDays = Math.round((Date.parse(wbTodayKey) - Date.parse(save.visit.lastDay)) / 86400000);
+    if(wbGapDays >= 7) winbackDue = true;
+  }
+  save.visit.lastDay = wbTodayKey;
+  try{
+    var wbRawSave = localStorage.getItem(SAVE_KEY);
+    if(wbRawSave){ var wbObjSave = JSON.parse(wbRawSave); if(wbObjSave && typeof wbObjSave === "object"){ wbObjSave.visit = { lastDay: wbTodayKey }; localStorage.setItem(SAVE_KEY, JSON.stringify(wbObjSave)); } }
+  }catch(e){}
+}catch(e){}
 
 /* ================= DOJO BELT WALL — honour, never power =================
    Lifetime scrolls from finished matches raise a cosmetic belt title.
@@ -5269,6 +5293,38 @@ window.FBKit=(function(){
     if(!open) endSeen = false;
   }, 600);
   window.__baNinja={opponentFor:opponentFor,showIntro:showIntro,signatureOf:signatureOf,hitStop:hitStopEffect,dailyStreakNext:dailyStreakNext,recordDailyComplete:recordDailyComplete,modPairFor:modPairFor,chosenModId:chosenModId,activeModId:window.__baActiveModId,MOD_KEY:MOD_KEY};
+}catch(e){}})();
+</script>
+<script id="a4-winback-script">
+/* A4 win-back greeting — UI (see the save block above for the due check).
+   Renders only when winbackDue: a "Welcome back" box on the start gate
+   presenting today's Daily Trial (the day's named opponent) as the waiting
+   reward; its button opens the same Daily Trial intro card as the menu's
+   Daily Trial button. Shows once per return (the visit stamp was already
+   updated at save load), never on a first-ever visit. */
+(function(){try{
+  if(typeof winbackDue === "undefined" || !winbackDue) return;
+  var startBtn = document.getElementById("startPlayBtn");
+  var sheet = startBtn ? startBtn.parentNode : null;
+  if(!sheet) return;
+  var def = null;
+  try{ if(window.__baNinja && window.__baNinja.opponentFor) def = window.__baNinja.opponentFor(); }catch(e){}
+  var streak = 0;
+  try{ var baStore = JSON.parse(localStorage.getItem("ninjaclash.ba.v1") || "{}") || {}; streak = baStore.streak|0; }catch(e){}
+  var oppName = def ? def.name : "today's opponent";
+  var box = document.createElement("div");
+  box.id = "winbackBox";
+  box.style.cssText = "border:2px solid #ffd166;border-radius:14px;padding:10px 12px;margin:8px 0;background:rgba(255,209,102,.10);text-align:left;";
+  box.innerHTML = '<p id="winbackLine" style="font-weight:700;margin:0 0 8px;">👋 Welcome back! The dojo kept your place — today\'s Daily Trial is ready: face ' + oppName + (def && def.title ? ", " + def.title : "") + ', in one bout introduced properly. '
+    + (streak > 0 ? 'Your Daily Trial streak of ' + streak + ' is right where you left it. ' : '')
+    + 'Your banked Honor never resets.</p>'
+    + '<button type="button" id="winbackBtn" style="display:block;width:100%;min-height:56px;font-size:1.05rem;font-weight:800;margin:0;border:none;border-radius:12px;background:#ffd166;color:#221a05;cursor:pointer;">🌅 Face today\'s Daily Trial — ' + oppName + '</button>';
+  sheet.insertBefore(box, startBtn);
+  document.getElementById("winbackBtn").addEventListener("click", function(){
+    var dailyBtn = document.getElementById("baDailyTrialBtn");
+    if(dailyBtn){ dailyBtn.click(); return; }
+    if(window.__baNinja && window.__baNinja.showIntro) window.__baNinja.showIntro();
+  });
 }catch(e){}})();
 </script>
 
