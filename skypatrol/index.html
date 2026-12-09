@@ -1137,7 +1137,7 @@ function magnetRadius(meta){ return Math.round((meta.owned.magnet ? 118 : 36) * 
 
 /* ================= Save ================= */
 function loadSave(){
-  var fallback = { best:0, bestWave:0, rushBest:0, meta:newMeta(), daily:{ lastKey:null, streak:0, results:{} }, scores:[], taught:{}, bossDeaths:{} };
+  var fallback = { best:0, bestWave:0, rushBest:0, meta:newMeta(), daily:{ lastKey:null, streak:0, results:{} }, scores:[], taught:{}, bossDeaths:{}, visit:{ lastDay:null } };
   try {
     var raw = null;
     if (typeof localStorage !== 'undefined') raw = localStorage.getItem(THEME.saveKey);
@@ -1166,7 +1166,7 @@ function loadSave(){
         if (sc && typeof sc === 'object') scores.push({ score: sc.score|0, wave: sc.wave|0, date: String(sc.date || ''), name: String(sc.name || 'Player').slice(0, 24) });
       }
     }
-    return { best: data.best|0, bestWave: data.bestWave|0, rushBest: data.rushBest|0, meta: meta, daily: daily, scores: scores, taught: (data.taught && typeof data.taught === 'object') ? data.taught : {}, bossDeaths: (data.bossDeaths && typeof data.bossDeaths === 'object') ? data.bossDeaths : {} };
+    return { best: data.best|0, bestWave: data.bestWave|0, rushBest: data.rushBest|0, meta: meta, daily: daily, scores: scores, taught: (data.taught && typeof data.taught === 'object') ? data.taught : {}, bossDeaths: (data.bossDeaths && typeof data.bossDeaths === 'object') ? data.bossDeaths : {}, visit: (data.visit && typeof data.visit === 'object') ? { lastDay: data.visit.lastDay || null } : { lastDay:null } };
   } catch(e){ return fallback; }
 }
 function persistSave(save){
@@ -1353,6 +1353,39 @@ function enemyHp(type, wave){
 if (typeof document !== 'undefined' && document.getElementById && document.getElementById('gameCanvas')){
   var save = loadSave();
   var meta = save.meta;
+  /* ---------- A4 win-back greeting (Christopher-approved additions 2026-12-07) ----------
+     If the player's last visit was 7+ days ago, the start gate opens with a
+     "Welcome back" moment presenting today's Daily Sortie as the waiting
+     reward, one tap to fly it. Honesty rules: no loss framing, nothing
+     expired or taken away, streaks keep their grace. The visit stamp is a
+     targeted read-modify-write of the stored save, so nothing else in the
+     save is re-serialized by this code. */
+  var winbackDue = false;
+  try {
+    var wbToday = dateKeyLocal(new Date());
+    if (save.visit && save.visit.lastDay){
+      var wbGap = Math.round((Date.parse(wbToday) - Date.parse(save.visit.lastDay)) / 86400000);
+      if (wbGap >= 7) winbackDue = true;
+    }
+    save.visit = save.visit || { lastDay:null };
+    save.visit.lastDay = wbToday;
+    try {
+      var wbRaw = localStorage.getItem(THEME.saveKey);
+      if (wbRaw){ var wbObj = JSON.parse(wbRaw); if (wbObj && typeof wbObj === 'object'){ wbObj.visit = { lastDay: wbToday }; localStorage.setItem(THEME.saveKey, JSON.stringify(wbObj)); } }
+    } catch(e){}
+  } catch(e){}
+  function winbackHTML(){
+    if (!winbackDue) return '';
+    return '<div id="winbackBox" style="border:2px solid #ffd166;border-radius:14px;padding:10px 12px;margin:8px 0;background:rgba(255,209,102,.08);">'
+      + '<p id="winbackLine" style="font-weight:700;margin:0 0 8px;">👋 Welcome back! Today\'s Daily Sortie is ready — one seeded sky for everyone, and the first Daily flight of the day banks a bonus of earned Stars. '
+      + (save.daily.streak > 0 ? 'Your daily streak of ' + (save.daily.streak|0) + ' is right where you left it — one missed day is always forgiven. ' : '')
+      + 'Your banked Stars never reset.</p>'
+      + '<button type="button" class="btn primary" id="winbackBtn" style="width:100%;min-height:56px;font-size:1.05rem;font-weight:800;margin:0;">☀️ Fly today\'s Daily Sortie</button></div>';
+  }
+  function wireWinback(){
+    var wb = document.getElementById('winbackBtn');
+    if (wb) wb.addEventListener('click', function(){ overlayEl.hidden = true; startDailyRun(); });
+  }
   var msgEl = document.getElementById('msg');
   var overlayEl = document.getElementById('overlay');
   var pauseOverlayEl = document.getElementById('pauseOverlay');
@@ -5193,6 +5226,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       '<h2>✈️ Sky Strike</h2>' +
       (profileBadgeHTML() ? '<p class="profile-line">' + profileBadgeHTML() + '</p>' : '') +
       w1ProgressLine() +
+      winbackHTML() +
       '<p>Best: <b>' + save.best + '</b> · Bank: <b>' + meta.bank + ' Stars</b> · Free to play</p>' +
       '<p>☀️ <b>Today\'s Daily Sortie is ready</b> — one seeded sky for everyone. First Daily flight of the day banks +25 Stars.' + (save.daily.streak > 0 ? ' Daily streak: <b>' + save.daily.streak + '</b> 🔥' : '') + '</p>' +
       (noteHTML || '') +
@@ -5200,6 +5234,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       '<button type="button" class="btn" id="startFullBtn" style="border-color:#ffd166;color:#ffd166;font-weight:800">⭐ Full Game — $6.99</button>' +
       '<details class="more-fold"><summary>More — top scores</summary>' + topScoresHTML() + '</details>';
     overlayEl.hidden = false;
+    wireWinback();
     document.getElementById('startGateBtn').addEventListener('click', function(){
       overlayEl.hidden = true;
       onStart();
@@ -5211,12 +5246,14 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       (profileBadgeHTML() ? '<p class="profile-line">' + profileBadgeHTML() + '</p>' : '') +
       w1ProgressLine() +
       '<p>Best: <b>' + save.best + '</b> · Bank: <b>' + meta.bank + ' Stars</b></p>' +
+      winbackHTML() +
       '<p>You left a run in the sky: <b>Wave ' + Math.max(1, savedRun.wave) + ' · Score ' + savedRun.score + '</b></p>' +
       '<button type="button" class="btn primary start-big" id="resumeRunBtn">▶ Resume — Wave ' + Math.max(1, savedRun.wave) + '</button>' +
       '<button type="button" class="btn" id="newRunBtn">Start playing</button>' +
       '<button type="button" class="btn" id="startFullBtn" style="border-color:#ffd166;color:#ffd166;font-weight:800">⭐ Full Game — $6.99</button>' +
       '<details class="more-fold"><summary>More — top scores</summary>' + topScoresHTML() + '</details>';
     overlayEl.hidden = false;
+    wireWinback();
     document.getElementById('resumeRunBtn').addEventListener('click', function(){ resumeSavedRun(savedRun); });
     document.getElementById('newRunBtn').addEventListener('click', function(){
       overlayEl.hidden = true;
