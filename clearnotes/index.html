@@ -1377,5 +1377,162 @@ var lastSig='';var _render=render;render=function(s,pending){var sig='';try{sig=
 new MutationObserver(function(muts){var tray=document.getElementById('cnDec8Tray');var external=muts.some(function(m){return !tray||!tray.contains(m.target)});if(external)scan()}).observe(document.body,{childList:true,subtree:true});scan();})();
 </script>
 
+<!-- DEC9 clearnotes -->
+<style>
+#dec9cnSvg{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9998}
+#dec9cnSvg path{fill:none;stroke:#E9A13B;stroke-width:3.5;stroke-linecap:round;filter:drop-shadow(0 2px 6px rgba(233,161,59,.45))}
+#dec9cnSvg circle{fill:#E9A13B;stroke:#fff;stroke-width:2}
+.dec9cn-hl{outline:3px solid #E9A13B!important;outline-offset:3px;border-radius:8px;background:rgba(233,161,59,.14)!important;transition:background .3s ease}
+span.dec9cn-sent{background:rgba(233,161,59,.35);border-radius:4px;padding:0 2px}
+ul.commit li.dec9cn-src{cursor:pointer}
+#dec9cnChip{position:fixed;z-index:9999;display:none;align-items:center;gap:10px;background:#1E2A44;color:#fff;font-size:1rem;font-weight:700;border-radius:999px;padding:10px 16px;box-shadow:0 10px 28px rgba(0,0,0,.28);max-width:92vw}
+#dec9cnChip button{font:inherit;font-weight:900;background:#E9A13B;color:#3A2703;border:none;border-radius:999px;width:36px;height:36px;cursor:pointer;flex:none}
+.dec9cn-hint{font-size:.95rem;color:#43506B;margin:10px 0 0}
+@media (prefers-reduced-motion: reduce){#dec9cnSvg path{transition:none!important}}
+</style>
+<svg id="dec9cnSvg" aria-hidden="true"></svg>
+<div id="dec9cnChip" role="status"><span id="dec9cnChipTxt"></span><button type="button" id="dec9cnChipX" aria-label="Clear the trace line">✕</button></div>
+<script>
+(function(){
+"use strict";
+if(window.__dec9cn) return;
+var svg=document.getElementById('dec9cnSvg'), chip=document.getElementById('dec9cnChip'), chipTxt=document.getElementById('dec9cnChipTxt');
+var activeLi=null, activeTarget=null, lastInfo=null;
+function words(s){ return (s||'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(function(w){return w.length>3;}); }
+function sentencesOf(el){
+  var txt=(el.textContent||'').replace(/\s+/g,' ').trim();
+  var parts=txt.match(/[^.!?]+[.!?]+["']?|[^.!?]+$/g)||[txt];
+  return parts.map(function(p){return p.trim();}).filter(function(p){return p.length>12;});
+}
+function candidates(){
+  var out=[];
+  var card=document.getElementById('digestCard');
+  if(card){
+    var fromEl=card.querySelector('.from'); var meet=fromEl?fromEl.textContent:'';
+    card.querySelectorAll('.bv').forEach(function(bv){
+      sentencesOf(bv).forEach(function(s){ out.push({text:s, el:bv, card:card, meeting:meet}); });
+    });
+    card.querySelectorAll('.bv-promise').forEach(function(sp){ out.push({text:sp.textContent, el:sp, card:card, meeting:meet, exact:sp}); });
+  }
+  document.querySelectorAll('.cn-dec-row').forEach(function(r){
+    var w=r.querySelector('.rwhat'), f=r.querySelector('.rfrom');
+    if(w) out.push({text:w.textContent, el:r, card:r, meeting:f?f.textContent:''});
+  });
+  return out;
+}
+function wrapSentence(bv, sentence){
+  var sw=sentence.toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(function(w){return w.length>0;});
+  if(sw.length<2) return null;
+  var runs=[]; for(var ri=0; ri<sw.length-2; ri++){ runs.push(sw.slice(ri,ri+3).join(' ')); }
+  if(!runs.length) runs=[sw.join(' ')];
+  var walker=document.createTreeWalker(bv, NodeFilter.SHOW_TEXT, null);
+  var node;
+  while((node=walker.nextNode())){
+    var raw=node.nodeValue||''; var low=raw.toLowerCase();
+    var ridx=-1;
+    for(var k=0;k<runs.length;k++){ var j=low.indexOf(runs[k]); if(j!==-1){ ridx=j; break; } }
+    if(ridx===-1) continue;
+    var len=Math.min(sentence.length, raw.length-ridx);
+    try{
+      var before=document.createTextNode(raw.slice(0,ridx));
+      var mid=document.createElement('span'); mid.className='dec9cn-sent'; mid.textContent=raw.slice(ridx,ridx+len);
+      var after=document.createTextNode(raw.slice(ridx+len));
+      var parent=node.parentNode; parent.insertBefore(before,node); parent.insertBefore(mid,node); parent.insertBefore(after,node); parent.removeChild(node);
+      return mid;
+    }catch(e){ return null; }
+  }
+  return null;
+}
+function clearTrace(){
+  svg.innerHTML=''; chip.style.display='none';
+  document.querySelectorAll('.dec9cn-hl').forEach(function(e){e.classList.remove('dec9cn-hl');});
+  activeLi=null; activeTarget=null;
+}
+function draw(li, targetEl, isSentence){
+  clearTrace(); activeLi=li; activeTarget=targetEl;
+  targetEl.scrollIntoView({block:'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto':'smooth'});
+  setTimeout(function(){
+    var a=li.getBoundingClientRect(), b=targetEl.getBoundingClientRect();
+    var x1=a.left+14, y1=a.top+a.height/2, x2=b.left+b.width/2, y2=(y1<b.top)? b.top : (y1>b.bottom? b.bottom : y1);
+    if(y1>=b.top && y1<=b.bottom){ y2=y1; x2=(x1<b.left)? b.left : b.right; }
+    var mx=(x1+x2)/2;
+    var d='M '+x1+' '+y1+' C '+mx+' '+y1+', '+mx+' '+y2+', '+x2+' '+y2;
+    svg.setAttribute('viewBox','0 0 '+window.innerWidth+' '+window.innerHeight);
+    var p=document.createElementNS('http://www.w3.org/2000/svg','path'); p.setAttribute('d',d);
+    var c1=document.createElementNS('http://www.w3.org/2000/svg','circle'); c1.setAttribute('cx',x1); c1.setAttribute('cy',y1); c1.setAttribute('r',6);
+    var c2=document.createElementNS('http://www.w3.org/2000/svg','circle'); c2.setAttribute('cx',x2); c2.setAttribute('cy',y2); c2.setAttribute('r',6);
+    svg.appendChild(p); svg.appendChild(c1); svg.appendChild(c2);
+    try{
+      var len=p.getTotalLength();
+      if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+        p.style.strokeDasharray=len; p.style.strokeDashoffset=len; p.getBoundingClientRect();
+        p.style.transition='stroke-dashoffset .8s cubic-bezier(.34,1.3,.64,1)'; p.style.strokeDashoffset='0';
+      }
+    }catch(e){}
+    targetEl.classList.add('dec9cn-hl');
+    chipTxt.textContent=isSentence? 'Traced to the exact note line that created it.' : 'Traced to its source note — the exact line could not be pinned, so the whole note is lit.';
+    chip.style.display='flex';
+    var cb=targetEl.getBoundingClientRect();
+    chip.style.left=Math.max(8, Math.min(window.innerWidth-330, cb.left))+'px';
+    chip.style.top=Math.max(8, cb.top-56)+'px';
+  }, 380);
+}
+function trace(li){
+  if(activeLi===li){ clearTrace(); return; }
+  var taskEl=li.querySelector('.ctask b')||li.querySelector('.ctask')||li;
+  var task=taskEl.textContent||'';
+  var srcEl=li.querySelector('.csrc'); var src=srcEl? srcEl.textContent.replace(/^From:\s*/i,'') : '';
+  var meetKey=src.split('·')[0].trim().toLowerCase();
+  var tw=words(task), cands=candidates(), best=null, bestScore=0;
+  cands.forEach(function(c){
+    var cw=words(c.text); if(!cw.length||!tw.length) return;
+    var hit=0; tw.forEach(function(w){ if(cw.indexOf(w)!==-1) hit++; });
+    var sc=hit/Math.max(tw.length,1);
+    if(meetKey && c.meeting && c.meeting.toLowerCase().indexOf(meetKey)!==-1) sc+=0.25;
+    if(c.exact) sc+=0.08;
+    if(sc>bestScore){ bestScore=sc; best=c; }
+  });
+  var card=document.getElementById('digestCard');
+  if(best && bestScore>=0.34){
+    var anchor=best.exact||null;
+    if(!anchor && best.el) anchor=wrapSentence(best.el, best.text);
+    if(anchor){ lastInfo={mode:'sentence', score:bestScore, text:best.text}; draw(li, anchor, true); return; }
+    lastInfo={mode:'card', score:bestScore, text:best.text}; draw(li, best.card||best.el, false); return;
+  }
+  var fallback=card;
+  if(meetKey){
+    document.querySelectorAll('.cn-dec-row').forEach(function(r){ var f=r.querySelector('.rfrom'); if(f && f.textContent.toLowerCase().indexOf(meetKey)!==-1 && !fallback) fallback=r; });
+    if(card){ var fm=card.querySelector('.from'); if(!fm || fm.textContent.toLowerCase().indexOf(meetKey)===-1){ var row=null; document.querySelectorAll('.cn-dec-row').forEach(function(r){ var f=r.querySelector('.rfrom'); if(f && f.textContent.toLowerCase().indexOf(meetKey)!==-1) row=r; }); if(row) fallback=row; } }
+  }
+  lastInfo={mode:'card-fallback', score:bestScore, text:best?best.text:''};
+  if(fallback) draw(li, fallback, false);
+}
+function bind(){
+  var list=document.querySelector('ul.commit'); if(!list) return;
+  list.querySelectorAll('li').forEach(function(li){
+    if(li.getAttribute('data-dec9cn')) return; li.setAttribute('data-dec9cn','1'); li.classList.add('dec9cn-src');
+    li.setAttribute('title','Tap to trace this commitment back to its note');
+  });
+  if(!document.getElementById('dec9cnHint')){
+    var hint=document.createElement('p'); hint.className='dec9cn-hint'; hint.id='dec9cnHint';
+    hint.textContent='✦ New: tap any commitment above and a line traces it back to the note line it came from. Tap it again to clear the line.';
+    list.parentNode.insertBefore(hint, list.nextSibling);
+  }
+}
+document.addEventListener('click', function(e){
+  var li=e.target.closest ? e.target.closest('ul.commit li') : null;
+  if(!li) return;
+  if(e.target.closest('button, a, input, textarea, select, label')) return;
+  trace(li);
+}, false);
+document.getElementById('dec9cnChipX').addEventListener('click', clearTrace);
+document.addEventListener('keydown', function(e){ if(e.key==='Escape') clearTrace(); });
+window.addEventListener('resize', function(){ if(activeLi&&activeTarget){ var li=activeLi,t=activeTarget,s=lastInfo&&lastInfo.mode==='sentence'; draw(li,t,s);} });
+bind(); setTimeout(bind,1200);
+window.__dec9cn={trace:trace, clear:clearTrace, last:function(){return lastInfo;}};
+})();
+</script>
+<!-- /DEC9 clearnotes -->
+
 </body>
 </html>
