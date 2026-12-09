@@ -1584,5 +1584,50 @@ window.__ddrn={key:KEY,slot:function(){return slotFor(new Date().getHours()).id;
 </script>
 
 <style>.workshop-main a{display:inline-flex;align-items:center;min-height:44px;padding:2px 8px}</style>
+<!-- DEC9 duedate -->
+<style id="dec9-style-duedate">
+.dec9-pill{background:#0B4F4A;color:#FFFDF8;border-radius:999px;padding:10px 16px;margin:0 0 12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.dec9-pill .dec9-pill-label{font-weight:900;font-size:1rem;letter-spacing:.02em}
+.dec9-pill .dec9-segs{display:flex;gap:5px;flex:1;min-width:110px}
+.dec9-pill .dec9-seg{flex:1;height:14px;border-radius:99px;background:rgba(255,255,255,.28)}
+.dec9-pill .dec9-seg.on{background:#F2A93B}
+.dec9-pill .dec9-pill-text{font-weight:800;font-size:1.05rem;white-space:nowrap}
+</style>
+<script id="dec9-script-duedate">
+/* Dec 9 — Progress Pill on the Brief (additive only, pure observation).
+   The morning brief's prep steps (#baSteps .ba-card) already carry a real
+   tick/done state, owned by the existing wb module: tapping a card toggles
+   it done (class wb-done / data-done / aria-pressed, persisted by wb under
+   its own key duedate.wb.v1). This pill sits at the top of the brief and
+   simply READS that state from the DOM — filled segments + "x of y steps" —
+   updating whenever a card's done state changes. It writes nothing, stores
+   nothing, and never fakes progress: no ticks, no fill. */
+(function(){
+"use strict";
+function isDone(c){return c.classList.contains("wb-done")||c.classList.contains("done")||c.getAttribute("data-done")==="true"||c.getAttribute("aria-pressed")==="true";}
+function progress(){
+  var cs=document.querySelectorAll("#baSteps .ba-card");
+  var d=0;cs.forEach(function(c){if(isDone(c))d++;});
+  return{total:cs.length,done:d};
+}
+function render(){
+  var wrap=document.getElementById("baSteps");if(!wrap)return;
+  var p=progress();if(!p.total)return;
+  var pill=wrap.querySelector(".dec9-pill");
+  if(!pill){
+    pill=document.createElement("div");pill.className="dec9-pill";pill.setAttribute("role","status");
+    var brief=wrap.querySelector(".ba-brief");
+    if(brief)wrap.insertBefore(pill,brief);else wrap.insertBefore(pill,wrap.firstChild);
+  }
+  var segs="";for(var s=0;s<p.total;s++)segs+='<span class="dec9-seg'+(s<p.done?" on":"")+'"></span>';
+  pill.innerHTML='<span class="dec9-pill-label">Prep progress</span><span class="dec9-segs" aria-hidden="true">'+segs+'</span><span class="dec9-pill-text">'+p.done+" of "+p.total+" steps"+(p.done===p.total?" — all done, nicely done":"")+"</span>";
+}
+var tries=0;var iv=setInterval(function(){tries++;render();if(document.querySelector("#baSteps .ba-card")||tries>40)clearInterval(iv);},300);
+if(window.MutationObserver){var pending=false;new MutationObserver(function(){if(pending)return;pending=true;setTimeout(function(){pending=false;render();},60);}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:["class","data-done","aria-pressed"]});}
+render();
+window.__dec9duedate={progress:progress,render:render,storageKey:null};
+})();
+</script>
+
 </body>
 </html>
