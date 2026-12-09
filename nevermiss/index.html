@@ -1667,5 +1667,101 @@ var ul=document.getElementById('nmDec8List');if(items.length){items.forEach(func
 try{localStorage.setItem(KEY,JSON.stringify({phase:phase,seenAt:Date.now()}))}catch(e){}})();
 </script>
 
+<!-- DEC9 nevermiss -->
+<style>
+#dec9nmPanel{background:linear-gradient(135deg,rgba(233,162,59,.14),rgba(67,35,92,.06));border:1.5px solid rgba(67,35,92,.35);border-radius:16px;padding:18px;margin:14px 0}
+#dec9nmPanel h3{margin:0 0 4px;font-size:1.2rem}
+#dec9nmPanel p{font-size:.98rem;line-height:1.5}
+.dec9nm-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.dec9nm-row input{flex:1 1 150px;font:inherit;font-size:1rem;padding:11px 13px;border:1.5px solid rgba(67,35,92,.35);border-radius:12px;min-height:48px;background:#fff;color:#2A1A3E}
+.dec9nm-add{font:inherit;font-weight:900;border:none;border-radius:999px;padding:12px 22px;min-height:48px;cursor:pointer;background:#43235C;color:#fff}
+.dec9nm-pc{background:#FFFDF6;border:2px solid #E9A23B;border-radius:12px;padding:14px 16px;margin-top:12px;position:relative;transform:rotate(-.5deg);color:#3A2A10}
+.dec9nm-pc .dec9nm-big{font-size:1.12rem;font-weight:800;margin:0 44px 2px 0}
+.dec9nm-pc .dec9nm-sub{font-size:.92rem;margin:0;opacity:.8}
+.dec9nm-x{position:absolute;top:8px;right:8px;width:38px;height:38px;border-radius:50%;border:1.5px solid rgba(0,0,0,.18);background:#fff;font:inherit;font-weight:900;cursor:pointer}
+.dec9nm-up{font-size:.95rem;margin-top:10px;opacity:.85}
+#dec9nmStatus{font-weight:700;min-height:1.3em}
+</style>
+<div id="dec9nmPanel" aria-label="Journey postcards, sender view only">
+  <h3>💌 Journey postcards — your view only</h3>
+  <p>When a card you sent reaches its send day, a little journey postcard appears <b>here, for you alone</b> — a keepsake that your card set off. <b>Recipients are never contacted, never shown this, and never marketed to.</b> Nothing new is sent; this is sender-side only, kept on this device.</p>
+  <div class="dec9nm-row">
+    <input type="text" id="dec9nmTo" maxlength="60" placeholder="Card to — e.g. Mom" aria-label="Who the card was sent to">
+    <input type="text" id="dec9nmOcc" maxlength="60" placeholder="Occasion — e.g. Birthday" aria-label="Occasion (optional)">
+    <input type="date" id="dec9nmDay" aria-label="Send day">
+  </div>
+  <div class="dec9nm-row">
+    <button type="button" class="dec9nm-add" id="dec9nmAdd">Add a journey postcard</button>
+  </div>
+  <p id="dec9nmStatus" role="status"></p>
+  <div id="dec9nmList"></div>
+</div>
+<script>
+(function(){
+"use strict";
+if(window.__dec9nm) return;
+var KEY='nevermiss.dec9.journey.v1';
+function load(){ try{ var v=JSON.parse(localStorage.getItem(KEY)||'null'); if(v&&Array.isArray(v.entries)) return v; }catch(e){} return {entries:[]}; }
+function save(s){ try{ localStorage.setItem(KEY, JSON.stringify(s)); }catch(e){} }
+function todayStr(d){ d=d||new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function pretty(ds){ try{ var p=ds.split('-'); var d=new Date(+p[0], +p[1]-1, +p[2]); return d.toLocaleDateString([], {weekday:'short', month:'short', day:'numeric'}); }catch(e){ return ds; } }
+var host=document.getElementById('demo-preview');
+var panel=document.getElementById('dec9nmPanel');
+if(host){ var note=document.getElementById('ba-morning-note'); if(note&&note.parentNode===host) host.insertBefore(panel, note.nextSibling); else host.insertBefore(panel, host.firstChild); }
+var dayInput=document.getElementById('dec9nmDay'); if(dayInput&&!dayInput.value) dayInput.value=todayStr();
+var list=document.getElementById('dec9nmList'), status=document.getElementById('dec9nmStatus');
+function addEntry(to, occ, sendDay, source){
+  to=(to||'').trim(); if(!to) return false;
+  sendDay=sendDay||todayStr();
+  var s=load();
+  var dupe=s.entries.some(function(e){ return e.to===to && e.occ===(occ||'') && e.sendDay===sendDay; });
+  if(dupe) return false;
+  s.entries.push({to:to, occ:(occ||'').trim(), sendDay:sendDay, at:Date.now(), source:source||'manual'});
+  save(s); render(); return true;
+}
+function render(){
+  var s=load(), t=todayStr(); list.innerHTML='';
+  var arrived=s.entries.filter(function(e){return e.sendDay<=t;}).sort(function(a,b){return b.sendDay<a.sendDay?-1:1;});
+  var upcoming=s.entries.filter(function(e){return e.sendDay>t;}).sort(function(a,b){return a.sendDay<b.sendDay?-1:1;});
+  if(!s.entries.length){ var p=document.createElement('p'); p.className='dec9nm-up'; p.textContent='No journey postcards yet. When you record a demo card sent below, its postcard appears here on its send day — or add one yourself with the form above.'; list.appendChild(p); return; }
+  arrived.forEach(function(e){
+    var d=document.createElement('div'); d.className='dec9nm-pc';
+    var big=document.createElement('p'); big.className='dec9nm-big';
+    big.textContent = e.sendDay===t ? ('✉️ Your card to '+e.to+' began its journey today.') : ('✉️ Your card to '+e.to+' began its journey on '+pretty(e.sendDay)+'.');
+    var sub=document.createElement('p'); sub.className='dec9nm-sub'; sub.textContent=(e.occ? e.occ+' · ':'')+'Sender\u2019s keepsake only — '+e.to+' never sees this note.';
+    var x=document.createElement('button'); x.type='button'; x.className='dec9nm-x'; x.textContent='✕'; x.setAttribute('aria-label','Remove this journey postcard');
+    x.addEventListener('click', function(){ var s2=load(); s2.entries=s2.entries.filter(function(y){return y.at!==e.at;}); save(s2); render(); });
+    d.appendChild(big); d.appendChild(sub); d.appendChild(x); list.appendChild(d);
+  });
+  upcoming.forEach(function(e){
+    var p=document.createElement('p'); p.className='dec9nm-up';
+    p.textContent='🕊️ On its way soon: your card to '+e.to+(e.occ?' ('+e.occ+')':'')+' begins its journey on '+pretty(e.sendDay)+' — its postcard will appear here that morning.';
+    list.appendChild(p);
+  });
+}
+document.getElementById('dec9nmAdd').addEventListener('click', function(){
+  var to=document.getElementById('dec9nmTo').value;
+  var occ=document.getElementById('dec9nmOcc').value;
+  var day=document.getElementById('dec9nmDay').value||todayStr();
+  if(!to.trim()){ status.textContent='Say who the card was to first — this stays in your view only.'; return; }
+  if(addEntry(to, occ, day, 'manual')){ status.textContent='Added — sender-side only, nothing was sent anywhere.'; document.getElementById('dec9nmTo').value=''; document.getElementById('dec9nmOcc').value=''; }
+  else status.textContent='That journey postcard is already here.';
+});
+/* Hook the existing demo send flow (read-only observation): recording a demo
+   card sent also starts its journey postcard, using the composer selections. */
+document.addEventListener('click', function(e){
+  var t=e.target; if(!t||!t.closest) return;
+  if(!t.closest('#nm-log-send')) return;
+  var ps=document.getElementById('dPerson'), os=document.getElementById('dOccasion');
+  var to=ps&&ps.options[ps.selectedIndex]? ps.options[ps.selectedIndex].textContent.trim() : 'your person';
+  var occ=os&&os.options[os.selectedIndex]? os.options[os.selectedIndex].textContent.trim() : '';
+  setTimeout(function(){ addEntry(to, occ, todayStr(), 'demo-send'); }, 60);
+}, true);
+render();
+window.__dec9nm={key:KEY, add:addEntry, count:function(){return load().entries.length;}};
+})();
+</script>
+<!-- /DEC9 nevermiss -->
+
 </body>
 </html>
