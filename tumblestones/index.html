@@ -5614,5 +5614,72 @@ setInterval(paint, 4000);
 .char-bubble{position:absolute;left:50%;bottom:96%;transform:translateX(-50%);background:rgba(16,20,32,.92);color:#ffe9b0;border:1.5px solid rgba(255,215,130,.6);border-radius:999px;padding:2px 9px;font-size:12px;font-weight:800;white-space:nowrap;pointer-events:none;}
 @media (prefers-reduced-motion: reduce){#museChar svg{animation:none}#museChar{transition:none}}
 </style>
+
+<!-- DEC9 tumblestones -->
+<style>
+.dec9-flip{animation:dec9Flip .45s ease-out}
+@keyframes dec9Flip{0%{transform:rotateX(0)}50%{transform:rotateX(70deg) scale(1.12)}100%{transform:rotateX(0)}}
+.dec9-puff{position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px;border-radius:50%;background:radial-gradient(circle,rgba(255,230,160,.9),transparent 70%);pointer-events:none;z-index:6;animation:dec9Puff .5s ease-out forwards}
+@keyframes dec9Puff{to{transform:translate(var(--dx),var(--dy)) scale(2.2);opacity:0}}
+#dec9Synergy{position:absolute;inset:0;pointer-events:none;z-index:5}
+#dec9Reel{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7001;background:rgba(10,14,26,.92);color:#ffe66d;font-weight:900;font-size:22px;padding:8px 18px;border-radius:999px;border:2px solid #f4b942;display:none;pointer-events:none}
+@media(prefers-reduced-motion:reduce){.dec9-flip,.dec9-puff{animation:none}}
+</style>
+<script>
+(function(){
+var board=document.getElementById('board'), scoreEl=document.getElementById('score');
+if(!board) return;
+var svg=document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.id='dec9Synergy'; board.appendChild(svg);
+var reel=document.createElement('div'); reel.id='dec9Reel'; document.body.appendChild(reel);
+var actx=null;
+function tick(){ try{ if(!actx) actx=new (window.AudioContext||window.webkitAudioContext)(); if(actx.state==='suspended') actx.resume(); var o=actx.createOscillator(),g=actx.createGain(); o.frequency.value=880; g.gain.setValueAtTime(.05,actx.currentTime); g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+.09); o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime+.1);}catch(e){} }
+function center(el){ var b=board.getBoundingClientRect(), r=el.getBoundingClientRect(); return {x:r.left-b.left+r.width/2, y:r.top-b.top+r.height/2}; }
+function onClear(cells){
+ if(!cells.length) return;
+ cells.forEach(function(c,i){ c.classList.remove('dec9-flip'); void c.offsetWidth; c.classList.add('dec9-flip');
+  for(var k=0;k<3;k++){ var p=document.createElement('span'); p.className='dec9-puff'; p.style.setProperty('--dx',(Math.random()*36-18)+'px'); p.style.setProperty('--dy',(Math.random()*36-18)+'px'); c.appendChild(p); setTimeout(function(){p.remove();},560);} });
+ if(cells.length>=3){
+  svg.setAttribute('viewBox','0 0 '+board.clientWidth+' '+board.clientHeight); svg.innerHTML='';
+  var pts=cells.map(center);
+  var pl=document.createElementNS('http://www.w3.org/2000/svg','polyline');
+  pl.setAttribute('points',pts.map(function(p){return p.x+','+p.y;}).join(' '));
+  pl.setAttribute('fill','none'); pl.setAttribute('stroke','#ffe66d'); pl.setAttribute('stroke-width','3'); pl.setAttribute('stroke-linecap','round'); pl.setAttribute('opacity','.9');
+  svg.appendChild(pl); setTimeout(function(){ svg.innerHTML=''; },900);
+ }
+ tick();
+}
+/* detect clears: cells gaining flash/burst classes */
+var pending={}, pt=null;
+var mo=new MutationObserver(function(muts){
+ muts.forEach(function(m){ var t=m.target; if(t.classList && (t.classList.contains('flash')||t.classList.contains('burst')||t.classList.contains('tburst')||t.classList.contains('wburst'))) pending[t.dataset.r+','+t.dataset.c]=t; });
+ if(Object.keys(pending).length){ clearTimeout(pt); pt=setTimeout(function(){ var cells=Object.values(pending); pending={}; onClear(cells); },60); }
+});
+mo.observe(board,{subtree:true,attributes:true,attributeFilter:['class']});
+/* rolling score counter (display only; always lands on the game's real value) */
+var shown=parseInt((scoreEl&&scoreEl.textContent)||'0',10)||0, animating=false;
+function rollTo(target){
+ if(animating) return; animating=true; var from=shown, start=null;
+ reel.style.display='block';
+ function step(ts){ if(!start) start=ts; var p=Math.min(1,(ts-start)/700); var v=Math.round(from+(target-from)*p); reel.textContent='Score '+v.toLocaleString(); if(p<1) requestAnimationFrame(step); else { reel.textContent='Score '+target.toLocaleString(); shown=target; setTimeout(function(){reel.style.display='none';},450); animating=false; } }
+ requestAnimationFrame(step);
+}
+if(scoreEl){ var so=new MutationObserver(function(){ var v=parseInt(scoreEl.textContent.replace(/[^0-9-]/g,''),10); if(!isNaN(v)&&v!==shown) rollTo(v); }); so.observe(scoreEl,{childList:true,characterData:true,subtree:true}); }
+/* Daily Board results reel: when the end overlay appears, roll its big score digit-by-digit to the exact final value */
+var overlay=document.getElementById('overlay'), rolledFor=null;
+function checkOverlay(){
+ if(!overlay||overlay.hidden) return;
+ var big=overlay.querySelector('.big-score'); if(!big) return;
+ var finalTxt=big.textContent; if(rolledFor===finalTxt) return; rolledFor=finalTxt;
+ var target=parseInt(finalTxt.replace(/[^0-9-]/g,''),10); if(isNaN(target)) return;
+ var digits=String(Math.abs(target)).length, start=null;
+ function step(ts){ if(!start) start=ts; var p=Math.min(1,(ts-start)/900); var v=Math.round(target*p); big.textContent=String(v).padStart(digits,'0'); if(p<1) requestAnimationFrame(step); else big.textContent=finalTxt; }
+ requestAnimationFrame(step);
+}
+if(overlay){ new MutationObserver(checkOverlay).observe(overlay,{attributes:true,attributeFilter:['hidden'],childList:true,subtree:true}); checkOverlay(); }
+try{ localStorage.setItem('tumblestones.dec9.juice.v1', JSON.stringify({installed:true})); }catch(e){}
+})();
+</script>
+<!-- /DEC9 tumblestones -->
+
 </body>
 </html>
