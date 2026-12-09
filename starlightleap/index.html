@@ -4021,5 +4021,82 @@ window["__"+P]={open:open,close:close,panel:panel,chip:chip};
 }catch(e){ if(window.console) console.warn("sld8 dec8 module off:",e); }
 })();
 </script>
+<!-- DEC9 starlightleap -->
+<style id="dec9sl-style">
+#dec9sl-svg{position:absolute;pointer-events:none;z-index:6;overflow:visible}
+#dec9sl-svg .dec9sl-line{fill:none;stroke:#ffe66d;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 6px rgba(255,230,109,.85))}
+#dec9sl-svg .dec9sl-pt{fill:#fff7dd;stroke:#ffe66d;stroke-width:2;filter:drop-shadow(0 0 7px rgba(255,230,109,.95))}
+#dec9sl-svg .dec9sl-lab{font:800 17px system-ui,-apple-system,sans-serif;fill:#ffe66d;text-shadow:0 1px 4px #000}
+</style>
+<script id="dec9sl-script">
+/* DEC9 Starlight Leap — Synergy Constellation Line.
+   Visual overlay only. The poller OBSERVES the live world object's shard
+   states (world.shards[].taken, set by the game's own pickup code); when a
+   shard flips to taken during this run, its position at that moment joins
+   the sequence, and an SVG line connects the collected shards in order —
+   the run draws its own constellation in the sky before the level ends.
+   Shard values, scoring, physics and saves are never touched. */
+(function(){try{
+  var KEY='starlightleap.dec9.constellation.v1';
+  function store(){ try{ return JSON.parse(localStorage.getItem(KEY)||'{}')||{}; }catch(e){ return {}; } }
+  function saveStore(p){ try{ var d=store(); for(var k in p) d[k]=p[k]; localStorage.setItem(KEY,JSON.stringify(d)); }catch(e){} }
+  var stage=document.getElementById('stage'), cv=document.getElementById('game');
+  if(!stage || !cv) return;
+  var svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.id='dec9sl-svg'; svg.setAttribute('aria-hidden','true');
+  stage.appendChild(svg);
+  var curWorld=null, wasTaken={}, order=[], completedFor=null;
+  function resetFor(w){
+    curWorld=w; order=[]; wasTaken={}; completedFor=null;
+    if(w && w.shards){ for(var i=0;i<w.shards.length;i++) wasTaken[i]=!!w.shards[i].taken; }
+  }
+  setInterval(function(){
+    try{
+      var w=(typeof world!=='undefined')?world:null;
+      if(w!==curWorld) resetFor(w);
+      if(!w || !w.shards) return;
+      for(var i=0;i<w.shards.length;i++){
+        var sh=w.shards[i];
+        if(sh.taken && !wasTaken[i]){
+          wasTaken[i]=true;
+          order.push({idx:sh.idx, x:sh.x, y:sh.y});
+          if(order.length>=3 && w.shards.length>=3 && completedFor!==w){
+            completedFor=w;
+            var d=store(); saveStore({completed:(d.completed||0)+1, lastLevel:(w.idx|0)+1});
+          }
+        } else if(!sh.taken) wasTaken[i]=false;
+      }
+    }catch(e){}
+  },80);
+  function draw(){
+    requestAnimationFrame(draw);
+    try{
+      var w=curWorld;
+      if(!w || order.length<1){ svg.setAttribute('width','0'); svg.setAttribute('height','0'); return; }
+      var sr=stage.getBoundingClientRect(), cr=cv.getBoundingClientRect();
+      var vw=(typeof VIEW_W!=='undefined'&&VIEW_W)?VIEW_W:960, vh=(typeof VIEW_H!=='undefined'&&VIEW_H)?VIEW_H:480;
+      var cx=(typeof cam!=='undefined'&&cam)?cam.x:0, cy=(typeof cam!=='undefined'&&cam)?cam.y:0;
+      svg.style.left=(cr.left-sr.left)+'px'; svg.style.top=(cr.top-sr.top)+'px';
+      svg.setAttribute('width', cr.width); svg.setAttribute('height', cr.height);
+      svg.setAttribute('viewBox','0 0 '+cr.width+' '+cr.height);
+      function px(p){ return [ (p.x-cx)/vw*cr.width, (p.y-cy)/vh*cr.height ]; }
+      var html='';
+      if(order.length>=2){
+        var pts=order.map(px);
+        html+='<polyline class="dec9sl-line" points="'+pts.map(function(p){ return p[0].toFixed(1)+','+p[1].toFixed(1); }).join(' ')+'"/>';
+        if(order.length>=3){
+          var lp=pts[pts.length-1];
+          html+='<text class="dec9sl-lab" x="'+Math.min(cr.width-190, Math.max(4, lp[0]-90))+'" y="'+Math.max(20, lp[1]-16)+'">✦ Constellation drawn ✦</text>';
+        }
+      }
+      order.forEach(function(p){ var s=px(p); html+='<circle class="dec9sl-pt" cx="'+s[0].toFixed(1)+'" cy="'+s[1].toFixed(1)+'" r="6"/>'; });
+      if(svg.__h!==html){ svg.innerHTML=html; svg.__h=html; }
+    }catch(e){}
+  }
+  requestAnimationFrame(draw);
+  window.__dec9StarConstellation={store:store, order:function(){ return order.slice(); }};
+}catch(e){}})();
+</script>
+
 </body>
 </html>
