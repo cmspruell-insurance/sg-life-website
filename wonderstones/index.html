@@ -5066,5 +5066,46 @@ setInterval(paint, 4000);
 .char-bubble{position:absolute;left:50%;bottom:96%;transform:translateX(-50%);background:rgba(16,20,32,.92);color:#ffe9b0;border:1.5px solid rgba(255,215,130,.6);border-radius:999px;padding:2px 9px;font-size:12px;font-weight:800;white-space:nowrap;pointer-events:none;}
 @media (prefers-reduced-motion: reduce){#museChar svg{animation:none}#museChar{transition:none}}
 </style>
+
+<!-- DEC9 wonderstones -->
+<style>
+#dec9Preview{position:absolute;inset:0;pointer-events:none;z-index:6}
+.cell.dec9-seq{outline:3px solid rgba(255,230,109,.95);outline-offset:-3px;transition:outline-color .2s}
+.cell.dec9-seq::after{z-index:2}
+#dec9Hint{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7001;background:rgba(14,10,32,.92);color:#ffe66d;font-weight:800;font-size:15px;padding:7px 16px;border-radius:999px;border:2px solid #f4b942;display:none;pointer-events:none;white-space:nowrap}
+</style>
+<script>
+(function(){
+var board=document.getElementById('board'); if(!board) return;
+var svg=document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.id='dec9Preview'; board.appendChild(svg);
+var hint=document.createElement('div'); hint.id='dec9Hint'; hint.textContent='✨ These stones would light up together'; document.body.appendChild(hint);
+var lit=[];
+function clearPrev(){ lit.forEach(function(c){c.classList.remove('dec9-seq'); c.style.outlineDelay='';}); lit=[]; svg.innerHTML=''; hint.style.display='none'; }
+function center(el){ var b=board.getBoundingClientRect(), r=el.getBoundingClientRect(); return {x:r.left-b.left+r.width/2, y:r.top-b.top+r.height/2}; }
+function update(){
+ /* Honest approximation: the game's own placement preview (.preview-ok cells)
+    is the safely-readable link state. Light those stones in board order
+    (the sequence they would fill) and join them with a faint preview line. */
+ var cells=Array.prototype.slice.call(board.querySelectorAll('.cell.preview-ok'));
+ if(cells.length<2){ if(lit.length) clearPrev(); return; }
+ var key=cells.map(function(c){return c.dataset.r+','+c.dataset.c;}).join('|');
+ if(update._k===key) return; update._k=key;
+ clearPrev(); lit=cells;
+ cells.forEach(function(c,i){ c.classList.add('dec9-seq'); c.style.transitionDelay=(i*70)+'ms'; });
+ svg.setAttribute('viewBox','0 0 '+board.clientWidth+' '+board.clientHeight);
+ var pts=cells.map(center);
+ var pl=document.createElementNS('http://www.w3.org/2000/svg','polyline');
+ pl.setAttribute('points',pts.map(function(p){return p.x+','+p.y;}).join(' '));
+ pl.setAttribute('fill','none'); pl.setAttribute('stroke','#ffe66d'); pl.setAttribute('stroke-width','3'); pl.setAttribute('stroke-dasharray','7 6'); pl.setAttribute('opacity','.65'); pl.setAttribute('stroke-linecap','round');
+ svg.appendChild(pl);
+ if(cells.length>=3) hint.style.display='block';
+}
+new MutationObserver(function(){ update(); }).observe(board,{subtree:true,attributes:true,attributeFilter:['class']});
+document.addEventListener('pointerup',function(){ setTimeout(function(){ update._k=null; clearPrev(); },350); });
+try{ localStorage.setItem('wonderstones.dec9.synergy.v1', JSON.stringify({mode:'preview-ok-path'})); }catch(e){}
+})();
+</script>
+<!-- /DEC9 wonderstones -->
+
 </body>
 </html>
