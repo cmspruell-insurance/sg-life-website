@@ -1232,5 +1232,85 @@ window.__sirpm={key:KEY,dict:DICT,scan:scan,state:function(){ return JSON.parse(
 })();
 </script>
 
+<!-- DEC9 sayitright -->
+<style id="dec9-style-sayitright">
+.dec9-why{margin-top:10px;background:#FFF6E3;border:1.5px solid #F2D492;border-radius:12px;padding:10px 12px;display:none}
+.dec9-why.show{display:block}
+.dec9-why .dec9-why-line{margin:0;font-size:1.05rem;font-weight:700;line-height:1.45}
+.dec9-why .dec9-why-note{margin:6px 0 0;font-size:.9rem;opacity:.8}
+</style>
+<script id="dec9-script-sayitright">
+/* Dec 9 — Free Why-It-Works Review (additive only).
+   Hooks the Dec 8 local softener's accept events (taps on .sirpm-hit in the
+   draft cards, and the draft-box chips in #sirpmDraft) purely by observation:
+   a capture-phase listener remembers which word was tapped, a bubble-phase
+   listener checks whether the swap was accepted (button gained
+   .sirpm-applied, or a draft chip applied the swap to the draft box) and then
+   shows ONE free line explaining why the new wording lands better, chosen
+   from the local rule table below keyed to the kind of swap. The review is
+   never charged or gated. Existing softener logic and its key are untouched;
+   new key only. Honest copy preserved: simple word swaps, not AI. */
+(function(){
+"use strict";
+var KEY="sayitright.dec9.whyreview.v1";
+function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||"null");if(v&&typeof v==="object")return v;}catch(e){}return{shown:0,lastKind:""};}
+function save(v){try{localStorage.setItem(KEY,JSON.stringify(v));}catch(e){}}
+var st=load();
+var RULES=[
+ {kind:"absolute", words:["always","never","every time"],
+  line:function(o,s){return "swapping \u201C"+o+"\u201D for \u201C"+s+"\u201D drops the absolute, so it leaves room for the other person\u2019s answer instead of cornering them.";}},
+ {kind:"demand", words:["demand","demands","demanded","immediately","shut up"],
+  line:function(o,s){return "\u201C"+s+"\u201D asks instead of ordering — and a request is far easier for the other person to say yes to.";}},
+ {kind:"label", words:["stupid","dumb","lazy","incompetent","useless","pathetic"],
+  line:function(o,s){return "\u201C"+s+"\u201D describes the behaviour, not the person — feedback lands, defences stay down.";}},
+ {kind:"feeling", words:["hate","furious"],
+  line:function(o,s){return "\u201C"+s+"\u201D keeps your feeling in the message, at a volume the other person can actually take in.";}},
+ {kind:"verdict", words:["ridiculous","terrible","awful","horrible","unacceptable"],
+  line:function(o,s){return "\u201C"+s+"\u201D keeps your point and drops the verdict, so the facts — not the sting — do the talking.";}}
+];
+function classify(orig){
+  var o=(orig||"").toLowerCase().trim();
+  for(var i=0;i<RULES.length;i++)if(RULES[i].words.indexOf(o)>-1)return RULES[i];
+  return{kind:"general",line:function(a,s){return "\u201C"+s+"\u201D says the same thing with a softer landing — same facts, same you, so the message gets heard.";}};
+}
+var box=null,lineEl=null,pending=null;
+function mount(){
+  var panel=document.getElementById("sirpmPanel");if(!panel)return false;
+  if(panel.querySelector(".dec9-why"))return true;
+  var card=panel.querySelector(".sirpm-card")||panel;
+  box=document.createElement("div");box.className="dec9-why";box.id="dec9Why";
+  box.innerHTML='<p class="dec9-why-line" role="status"></p><p class="dec9-why-note">Why-it-works notes are free, always — one line from the same small on-page word list. Simple word swaps, not AI.</p>';
+  card.appendChild(box);lineEl=box.querySelector(".dec9-why-line");
+  return true;
+}
+function show(text,kind){
+  if(!box&&!mount())return;
+  lineEl.textContent="💡 Why it works: "+text;
+  box.classList.add("show");
+  st.shown++;st.lastKind=kind||"";save(st);
+}
+document.addEventListener("click",function(ev){
+  var b=ev.target&&ev.target.closest?ev.target.closest(".sirpm-hit"):null;if(!b)return;
+  var orig=b.getAttribute("data-sirpm-orig"),sug=b.getAttribute("data-sirpm-sug");
+  if(!orig){var t=b.textContent||"";var parts=t.split(" → ");orig=parts[0];sug=parts[1]||"";}
+  pending={orig:(orig||"").trim(),sug:(sug||"").trim(),inDraft:!!b.closest("#sirpmDraft"),wasApplied:b.classList.contains("sirpm-applied")};
+},true);
+document.addEventListener("click",function(ev){
+  var b=ev.target&&ev.target.closest?ev.target.closest(".sirpm-hit"):null;if(!b||!pending)return;
+  var p=pending;pending=null;
+  if(p.inDraft){
+    /* draft chips apply the swap to the draft box immediately on tap */
+    var r=classify(p.orig);show(r.line(p.orig,p.sug),r.kind);return;
+  }
+  var applied=b.classList.contains("sirpm-applied");
+  if(applied&&!p.wasApplied){var r2=classify(p.orig);show(r2.line(p.orig,p.sug),r2.kind);}
+  else if(!applied&&p.wasApplied){if(!box&&!mount())return;lineEl.textContent="Swap undone — your original word \u201C"+p.orig+"\u201D is back in place. Your words, your call.";box.classList.add("show");}
+});
+var tries=0;var iv=setInterval(function(){tries++;if(mount()||tries>40)clearInterval(iv);},300);
+mount();
+window.__dec9sayitright={key:KEY,classify:function(o){return classify(o).kind;},state:function(){return JSON.parse(JSON.stringify(st));}};
+})();
+</script>
+
 </body>
 </html>
