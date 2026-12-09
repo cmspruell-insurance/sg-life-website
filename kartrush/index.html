@@ -335,6 +335,10 @@ select{min-height:44px}
     <p style="text-align:left;font-size:13px">🔊 Sound: <label><input type="checkbox" id="sndMute"> Mute</label> · Volume <input type="range" id="sndVol" min="0" max="100" value="70" style="vertical-align:middle"></p>
     <p style="text-align:left;font-size:13px">🎵 Music: <button type="button" class="btn" id="w1MusicBtn" style="display:inline-block;width:auto;padding:6px 12px;min-height:38px">Music: On</button></p>
     <button type="button" class="btn" id="journeyMapBtn">🗺️ Track Map — all 17 tracks</button>
+    <div id="winbackBox" hidden style="text-align:left;font-size:14px;background:rgba(255,209,102,.14);border:1px solid rgba(255,209,102,.55);border-radius:12px;padding:10px 12px;margin:8px 0">
+      <p id="winbackLine" style="margin:0 0 8px"></p>
+      <button type="button" class="btn" id="winbackBtn" style="width:100%;min-height:52px;font-weight:800">☀️ Race today's Daily Spotlight</button>
+    </div>
     <p id="dailySpot" style="text-align:left;font-size:13.5px"></p>
     <button type="button" class="btn" id="dailySpotBtn">☀️ Race today's Daily Spotlight</button>
     <p id="modSpotLine" style="text-align:left;font-size:13.5px"></p>
@@ -973,6 +977,8 @@ function migrateSave(sv){
   if(typeof m.dailySpot.lastDay!=='string') m.dailySpot.lastDay='';
   if(typeof m.dailySpot.streak!=='number') m.dailySpot.streak=0;
   if(typeof m.dailySpot.doneDay!=='string') m.dailySpot.doneDay='';
+  if(!m.visit||typeof m.visit!=='object') m.visit={ lastDay:'' }; /* A4 WIN-BACK (2026-12-08): additive last-visit day only; no economy fields touched */
+  if(typeof m.visit.lastDay!=='string') m.visit.lastDay='';
   return sv;
 }
 function convertGold(m, bolts){
@@ -1597,6 +1603,34 @@ function renderDailySpot(){
   var ti=dailyTrackIdx(), D=save.meta.dailySpot, done=D.doneDay===dayKey(new Date());
   el.innerHTML='☀️ <b>Daily Spotlight:</b> '+TRACKS[ti].name+' — time trial'+(done?' · ✅ Done today!':' · the medal chase is today\'s morning run')+(D.streak>0?' · 🔥 '+D.streak+'-day streak (one missed day is always forgiven)':'');
   renderModSpot();
+}
+/* A4 WIN-BACK GREETING (Christopher-approved addition, 2026-12-08): if the
+   player's last visit was 7+ days ago, the start screen opens with a
+   Welcome back moment presenting today's Daily Spotlight as the waiting
+   reward — one tap (winbackBtn, wired to the same Daily start as
+   dailySpotBtn) to play it. Honesty rules: no loss framing, nothing
+   expired or taken away, streaks keep their grace; no Bolts/Gold created.
+   visit.lastDay is stamped on EVERY load, so the greeting shows once per
+   return, never on a first-ever visit (no lastDay yet). */
+var winbackDue=false;
+function winbackCheck(){
+  var V=save.meta.visit, today=dayKey(new Date());
+  winbackDue=false;
+  if(V && V.lastDay && V.lastDay!==today){
+    var gap=Math.round((new Date(today+'T12:00:00') - new Date(V.lastDay+'T12:00:00'))/86400000);
+    if(gap>=7) winbackDue=true;
+  }
+  if(V){ V.lastDay=today; persist(); }
+  renderWinback();
+  return winbackDue;
+}
+function renderWinback(){
+  var box=document.getElementById('winbackBox'), line=document.getElementById('winbackLine');
+  if(!box||!line) return;
+  if(!winbackDue){ box.hidden=true; return; }
+  var ti=dailyTrackIdx(), D=save.meta.dailySpot;
+  line.innerHTML='👋 <b>Welcome back!</b> Your Daily Spotlight is waiting — today\'s medal chase is <b>'+TRACKS[ti].name+'</b>.'+(D.streak>0?' Your 🔥 '+D.streak+'-day streak is right where you left it — one missed day is always forgiven.':' Everything you earned is right where you left it.');
+  box.hidden=false;
 }
 /* MODIFIER RE-RUN MEDAL BOARD (2026-12-04, research item 28): the Daily
    Spotlight track can be re-run as a time trial with ONE modifier, seeded
@@ -3419,6 +3453,7 @@ function beginRaceFromMenu(mv){
 }
 (function(){ var gb=document.getElementById('ghostToggleBtn'); if(gb) gb.addEventListener('click',function(){ Ghost.on=!Ghost.on; renderGhostRow(); }); renderGhostRow(); })();
 document.getElementById('dailySpotBtn').addEventListener('click',function(){ Snd.init(); openVehSelect(function(){ G.mode='trial'; G.endurance=false; G.cupId=null; G.cupTracks=[]; G.dailyRun=true; G.modRun=null; startRace(dailyTrackIdx()); }); });
+document.getElementById('winbackBtn').addEventListener('click',function(){ document.getElementById('dailySpotBtn').click(); });
 document.getElementById('modSpotBtn').addEventListener('click',function(){ Snd.init(); var mod=modForDay(); openVehSelect(function(){ G.mode='trial'; G.endurance=false; G.cupId=null; G.cupTracks=[]; G.dailyRun=false; G.modRun=mod.id; popup(mod.icon+' Modifier Re-Run: '+mod.name+' — '+mod.rule,'#7df9ff'); startRace(dailyTrackIdx()); }); });
 /* FREE-TO-PLAY: mark the Full Game tracks and modes in the menu selects. */
 if (!SG_FULL){
@@ -3428,6 +3463,7 @@ if (!SG_FULL){
   for (var oj=0; oj<msel.options.length; oj++){ var ov=msel.options[oj].value; if (ov!=='single' && ov!=='trial' && ov!=='prog' && ov!=='ghostrace' && ov!=='endurance'){ msel.options[oj].disabled=true; msel.options[oj].textContent += ' 🔒'; } }
 } else { var fnote=document.getElementById('freeNote'); if (fnote) fnote.hidden=true; }
 renderDailySpot();
+winbackCheck();
 document.getElementById('bigStart').addEventListener('click',beginFromMenu);
 document.getElementById('startBtn').addEventListener('click',function(){ if(G.state==='menu'){ document.getElementById('startOverlay').hidden=false; } else if(G.state==='results'){ beginFromMenu(); } });
 document.getElementById('modeBtn').addEventListener('click',function(){ var s=document.getElementById('modeSel'); var order=['single','kart','super','sky','dino','tour','aurora','champ','ladder','trial','prog','ghostrace','endurance']; var i=order.indexOf(s.value); for(var n=0;n<order.length;n++){ i=(i+1)%order.length; if(!s.querySelector('option[value="'+order[i]+'"]').disabled) break; } s.value=order[i]; this.textContent='Mode: '+s.options[s.selectedIndex].textContent; renderModeInfo(); });
