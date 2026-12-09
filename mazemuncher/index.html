@@ -3970,5 +3970,89 @@ window["__"+P]={open:open,close:close,panel:panel,chip:chip};
 }catch(e){ if(window.console) console.warn("mmd8 dec8 module off:",e); }
 })();
 </script>
+<!-- DEC9 mazemuncher -->
+<style id="dec9mm-style">
+#dec9mm-btn{position:fixed;left:10px;bottom:76px;z-index:1200;min-height:52px;padding:12px 18px;border-radius:999px;border:2px solid #ffd166;background:#17351c;color:#ffe9a8;font:800 17px system-ui,-apple-system,sans-serif;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+#dec9mm-panel{position:fixed;inset:0;z-index:1300;background:rgba(5,10,6,.82);display:flex;align-items:center;justify-content:center;padding:12px}
+#dec9mm-card{background:#12240f;color:#f4f1e6;border:2px solid #ffd166;border-radius:16px;max-width:560px;width:100%;max-height:92vh;overflow:auto;padding:18px;font-family:system-ui,-apple-system,sans-serif}
+#dec9mm-card h2{margin:0 0 4px;font-size:24px;color:#ffd166}
+#dec9mm-card p{font-size:15px;line-height:1.45;margin:6px 0}
+#dec9mm-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:12px 0}
+.dec9mm-door{min-height:64px;border-radius:12px;border:2px solid #3f7a3a;background:#1d3a1a;color:#f4f1e6;font:800 15px system-ui,sans-serif;cursor:pointer;padding:6px 2px;line-height:1.25}
+.dec9mm-door small{display:block;font-size:11px;font-weight:700;opacity:.85}
+.dec9mm-door.opened{border-color:#ffd166;background:#2c5222}
+.dec9mm-door.locked{opacity:.55;cursor:not-allowed;border-style:dashed}
+#dec9mm-close{min-height:52px;width:100%;border-radius:12px;border:2px solid #ffd166;background:#ffd166;color:#231a04;font:900 17px system-ui,sans-serif;cursor:pointer}
+</style>
+<script id="dec9mm-script">
+/* DEC9 Maze Muncher — Advent Maze Doors (I4).
+   25 doors, Dec 1-25. Each door plays that date's seeded maze through the
+   game's OWN Daily Maze path: pendingChallenge is set from the game's own
+   dailyMazeSpec(date) and startGame('daily') is called — the exact same
+   generation, scoring and economy as a Friend Challenge for that date.
+   This module writes nothing to any game save; it only records which doors
+   the player has opened, in its own key. Doors never expire: in December a
+   door opens on its day and stays open; outside December the whole set
+   stands open as a replayable collection. No timers, no scarcity. */
+(function(){try{
+  var KEY='mazemuncher.dec9.advent.v1';
+  function store(){ try{ return JSON.parse(localStorage.getItem(KEY)||'{}')||{}; }catch(e){ return {}; } }
+  function saveStore(p){ try{ var d=store(); for(var k in p) d[k]=p[k]; localStorage.setItem(KEY,JSON.stringify(d)); }catch(e){} }
+  function openedMap(){ var d=store(); return (d.opened && typeof d.opened==='object') ? d.opened : {}; }
+  var now=new Date(), yr=now.getFullYear(), mo=now.getMonth(); /* 11 = December */
+  var inDec=(mo===11);
+  var decYear= inDec ? yr : (mo===0 ? yr-1 : yr);
+  function dateStrFor(d){ return decYear+'-12-'+String(d).padStart(2,'0'); }
+  function isOpen(d){ if(!inDec) return true; return d<=now.getDate(); }
+  var btn=document.createElement('button'); btn.type='button'; btn.id='dec9mm-btn'; btn.textContent='🎄 Advent Maze';
+  document.body.appendChild(btn);
+  var panel=document.createElement('div'); panel.id='dec9mm-panel'; panel.hidden=true;
+  panel.setAttribute('role','dialog'); panel.setAttribute('aria-label','Advent Maze doors');
+  var card=document.createElement('div'); card.id='dec9mm-card'; panel.appendChild(card);
+  document.body.appendChild(panel);
+  function render(){
+    var opened=openedMap(), html='';
+    html+='<h2>🎄 Advent Maze Doors</h2>';
+    html+='<p>Each door opens the seeded maze the Daily Maze dealt on that December day — same layout, same bonus fruit, same scoring as the day itself. '+(inDec?'A door opens on its day, then stays open for good.':'It is not December, so the whole collection stands open — replay any day you like.')+' Opened doors stay playable forever. Nothing expires, nothing is lost.</p>';
+    html+='<div id="dec9mm-grid">';
+    for(var d=1; d<=25; d++){
+      var ds=dateStrFor(d), open=isOpen(d), was=!!opened[ds], info='';
+      try{
+        if(typeof dailyMazeSpec==='function'){
+          var spec=dailyMazeSpec(ds);
+          info=(spec.fruit?spec.fruit.name:'Maze')+' · '+(((typeof DAILY_MODIFIERS!=='undefined')&&DAILY_MODIFIERS[spec.modifier])?DAILY_MODIFIERS[spec.modifier].name:'');
+        }
+      }catch(e){}
+      html+='<button type="button" class="dec9mm-door'+(was?' opened':'')+(open?'':' locked')+'" data-day="'+d+'" '+(open?'':'disabled')+'>Dec '+d+(was?' ✓':'')+'<small>'+(open?info:('Opens Dec '+d))+'</small></button>';
+    }
+    html+='</div><button type="button" id="dec9mm-close">Close</button>';
+    card.innerHTML=html;
+    card.querySelector('#dec9mm-close').addEventListener('click', function(){ panel.hidden=true; });
+    var doors=card.querySelectorAll('.dec9mm-door');
+    for(var i=0;i<doors.length;i++){
+      doors[i].addEventListener('click', function(){
+        var day=parseInt(this.getAttribute('data-day'),10);
+        if(!isOpen(day)) return;
+        playDoor(dateStrFor(day));
+      });
+    }
+  }
+  function playDoor(ds){
+    try{
+      if(typeof dailyMazeSpec!=='function' || typeof startGame!=='function') return;
+      var spec=dailyMazeSpec(ds);
+      pendingChallenge={ key:ds, seed:spec.seed, layoutIdx:spec.layoutIdx, bonusAt:spec.bonusAt, modifier:spec.modifier, score:null };
+      var opened=openedMap(); opened[ds]=Date.now();
+      saveStore({opened:opened});
+      panel.hidden=true;
+      startGame('daily');
+    }catch(e){}
+  }
+  btn.addEventListener('click', function(){ render(); panel.hidden=false; });
+  panel.addEventListener('click', function(e){ if(e.target===panel) panel.hidden=true; });
+  window.__dec9MazeAdvent={store:store, dateStrFor:dateStrFor, isOpen:isOpen, playDoor:playDoor, inDec:inDec, decYear:decYear};
+}catch(e){}})();
+</script>
+
 </body>
 </html>
