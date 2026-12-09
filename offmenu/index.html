@@ -2459,5 +2459,60 @@ try{var saved=JSON.parse(localStorage.getItem(KEY));if(saved&&saved.plan)showPla
 document.getElementById('omDec8Stop').addEventListener('click',function(){document.getElementById('omDec8Belt').classList.add('paused');var elapsed=(Date.now()/1000)%lanes[0].items.length;var plan=lanes.map(function(lane,i){return lane.items[Math.floor(elapsed+i)%lane.items.length]});try{localStorage.setItem(KEY,JSON.stringify({plan:plan,at:Date.now()}))}catch(e){}showPlan(plan)});})();
 </script>
 
+<!-- DEC9 offmenu -->
+<style>
+.dec9-peak{margin-top:12px;border:1.5px dashed rgba(127,127,127,.45);border-radius:14px;padding:12px 14px;font-size:1.02rem;line-height:1.5}
+.dec9-peak b{font-size:1.08rem}
+.dec9-peak small{display:block;margin-top:4px;font-size:.85rem;opacity:.75}
+</style>
+<script>
+(function(){
+"use strict";
+if(window.__dec9om) return;
+function fmtH(h){
+  h=((h%24)+24)%24; var hr=Math.floor(h), mn=Math.round((h-hr)*60);
+  if(mn===60){ hr=(hr+1)%24; mn=0; }
+  var ap=hr>=12?'PM':'AM'; var h12=hr%12; if(h12===0) h12=12;
+  return h12+(mn? ':'+String(mn).padStart(2,'0') : '')+' '+ap;
+}
+function windowFor(g){
+  if(!g||!g.hours) return null;
+  var hr=g.hours[new Date().getDay()];
+  if(!hr||hr.length<2) return null;
+  var o=+hr[0], c=+hr[1];
+  if(isNaN(o)||isNaN(c)) return null;
+  var span=c-o;
+  if(span>=24||span<3) return null; /* 24-hour places and very short days: no invented window */
+  var quiet=[o, Math.min(o+1.5, c)];
+  var mid=(o+c)/2;
+  var lively=[Math.max(o, mid-1), Math.min(c, mid+1)];
+  if(lively[0]<=quiet[0]&&span<5) lively=[Math.min(c-1.5, o+span*0.55), c];
+  return {quiet:quiet, lively:lively, hoursText:g.hoursText||''};
+}
+var writing=false;
+function render(){
+  var card=document.getElementById('tonight-card'); if(!card) return;
+  var gems=window.GEMS; if(!gems||!gems.length) return;
+  var h3=card.querySelector('h3'); if(!h3) return;
+  var name=h3.textContent.trim();
+  var g=null; for(var i=0;i<gems.length;i++){ if(gems[i].name===name){ g=gems[i]; break; } if(name.indexOf(gems[i].name)===0 && (!g || gems[i].name.length>g.name.length)) g=gems[i]; }
+  if(!g) return;
+  var w=windowFor(g);
+  var existing=card.querySelector('.dec9-peak');
+  if(!w){ if(existing) existing.remove(); return; }
+  var html='<b>🌙 Peak window tonight</b><br>Quietest: <b>'+fmtH(w.quiet[0])+' – '+fmtH(w.quiet[1])+'</b> · Liveliest: <b>'+fmtH(w.lively[0])+' – '+fmtH(w.lively[1])+'</b><small>Worked out from today\u2019s listed hours'+(w.hoursText? ' ('+w.hoursText+')':'')+' — picking your moment is part of the fun. A guide, not a guarantee.</small>';
+  writing=true;
+  if(existing){ if(existing.getAttribute('data-dec9-for')!==g.id){ existing.innerHTML=html; existing.setAttribute('data-dec9-for', g.id); } }
+  else { var d=document.createElement('div'); d.className='dec9-peak'; d.setAttribute('data-dec9-for', g.id); d.innerHTML=html; card.appendChild(d); }
+  writing=false;
+}
+var card0=document.getElementById('tonight-card');
+if(card0){ new MutationObserver(function(){ if(!writing) render(); }).observe(card0, {childList:true, subtree:true}); }
+render(); setTimeout(render, 800); setInterval(render, 4000);
+window.__dec9om={windowFor:windowFor, render:render};
+})();
+</script>
+<!-- /DEC9 offmenu -->
+
 </body>
 </html>
