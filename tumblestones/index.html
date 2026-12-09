@@ -627,6 +627,10 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
     <h2>Stonefall</h2>
     <p class="start-line">Free to play — no timers, just stones.</p>
     <p class="start-line" id="dailyStartLine">🗓️ Today's Daily Board is ready — the same stones for everyone today.<span id="dailyStreakLine"></span></p>
+    <div id="winbackBox" hidden style="text-align:left;font-size:14px;background:rgba(255,209,102,.14);border:1px solid rgba(255,209,102,.55);border-radius:12px;padding:10px 12px;margin:8px 0">
+      <p id="winbackLine" style="margin:0 0 8px"></p>
+      <button type="button" class="btn" id="winbackBtn" style="width:100%;min-height:52px;font-weight:800">🗓️ Play today's Daily Board</button>
+    </div>
     <p class="start-line" style="text-align:center">Tap Play to start. Then tap a piece, and tap the board to place it.</p>
     <button type="button" class="btn sg-door-btn" style="margin-top:10px;background:#ffd166;color:#231a04;font-weight:800;">⭐ Full Game — $6.99</button>
     <details class="more-fold" style="margin-top:12px;text-align:left;">
@@ -1365,7 +1369,7 @@ function shopItem(id){ for (var i=0;i<SHOP.length;i++) if (SHOP[i].id===id) retu
 /* ================= Meta (persistent bank & upgrades) ================= */
 function newMeta(){ return { bank:0, lifetime:0, owned:{}, undoTokens:0, boosts:{ bomb:0, color:0, reroll:0, undo:0, magnet:0, freeze:0, hold:0 } }; }
 function loadSave(){
-  var fallback = { best:0, meta:newMeta(), lvl:1, stars:{}, daily:{ lastKey:null, streak:0, results:{} }, game:null, run:null, prefs:{ boardMode:'classic', theme:'default' }, chaserLvl:1, taught:{} };
+  var fallback = { best:0, meta:newMeta(), lvl:1, stars:{}, daily:{ lastKey:null, streak:0, results:{} }, game:null, run:null, prefs:{ boardMode:'classic', theme:'default' }, chaserLvl:1, taught:{}, visit:{ lastDay:'' } };
   try {
     var raw = null;
     if (typeof localStorage !== 'undefined') raw = localStorage.getItem(THEME.saveKey);
@@ -1402,7 +1406,9 @@ function loadSave(){
       if (typeof data.prefs.theme === 'string' && data.prefs.theme) prefs.theme = data.prefs.theme;
     }
     var taught = (data.taught && typeof data.taught === 'object') ? data.taught : {};
-    return { best: data.best|0, meta: meta, lvl: Math.max(1, data.lvl|0), stars: stars, daily: daily, game: savedGame, run: run, prefs: prefs, chaserLvl: Math.max(1, data.chaserLvl|0), taught: taught };
+    var visit = { lastDay:'' }; /* A4 WIN-BACK (2026-12-08): additive last-visit day only; no economy fields touched */
+    if (data.visit && typeof data.visit === 'object' && typeof data.visit.lastDay === 'string') visit.lastDay = data.visit.lastDay;
+    return { best: data.best|0, meta: meta, lvl: Math.max(1, data.lvl|0), stars: stars, daily: daily, game: savedGame, run: run, prefs: prefs, chaserLvl: Math.max(1, data.chaserLvl|0), taught: taught, visit: visit };
   } catch(e){ return fallback; }
 }
 function persistSave(save){
@@ -3663,6 +3669,43 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       ? ' Your daily streak: ' + save.daily.streak + (save.daily.streak === 1 ? ' day' : ' days') + ' — and one missed day is always forgiven.' + (doneToday ? ' Already cleared today ✔' : '')
       : ' Finish it to start your daily streak — one missed day is always forgiven.';
   }
+  /* A4 WIN-BACK GREETING (Christopher-approved addition, 2026-12-08): if the
+     player's last visit was 7+ days ago, the start screen opens with a
+     Welcome back moment presenting today's Daily Board as the waiting
+     reward — one tap (winbackBtn) starts that Daily run. Honesty rules:
+     no loss framing, nothing expired or taken away; the streak keeps its
+     grace. visit.lastDay is stamped on EVERY load, so the greeting shows
+     once per return, never on a first-ever visit (no lastDay yet). */
+  var winbackDue = false;
+  function winbackCheck(){
+    var V = save.visit, today = dateKeyLocal(new Date());
+    winbackDue = false;
+    if (V && V.lastDay && V.lastDay !== today){
+      var gap = Math.round((Date.parse(today) - Date.parse(V.lastDay)) / 86400000);
+      if (gap >= 7) winbackDue = true;
+    }
+    if (V){
+      V.lastDay = today;
+      /* Targeted stamp: rewrite ONLY the visit field of the stored save, so
+         an in-progress round snapshot is never re-serialized by this code.
+         With no stored save yet (first-ever visit), fall back to a full
+         persist of the fresh save (its game snapshot is null). */
+      var stamped = false;
+      try {
+        var raw = (typeof localStorage !== 'undefined') ? localStorage.getItem(THEME.saveKey) : null;
+        if (raw){ var o = JSON.parse(raw); if (o && typeof o === 'object'){ o.visit = { lastDay: today }; localStorage.setItem(THEME.saveKey, JSON.stringify(o)); stamped = true; } }
+      } catch(e){}
+      if (!stamped) persistSave(save);
+    }
+    return winbackDue;
+  }
+  function renderWinback(){
+    var box = document.getElementById('winbackBox'), line = document.getElementById('winbackLine');
+    if (!box || !line) return;
+    if (!winbackDue){ box.hidden = true; return; }
+    box.hidden = false;
+    line.innerHTML = '👋 <b>Welcome back!</b> Today\'s Daily Board is waiting — the same stones for everyone today.' + (save.daily.streak > 0 ? ' Your daily streak of ' + save.daily.streak + (save.daily.streak === 1 ? ' day' : ' days') + ' is right where you left it — one missed day is always forgiven.' : ' Everything you earned is right where you left it.');
+  }
   function recordDaily(){
     var key = dateKeyLocal(new Date());
     var prev = save.daily.results[key];
@@ -3678,6 +3721,12 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   }
   document.getElementById('dailyBtn').addEventListener('click', function(){
     if (!started){ openHowTo(); return; }
+    startDailyRun();
+  });
+  var winbackBtnEl = document.getElementById('winbackBtn');
+  if (winbackBtnEl) winbackBtnEl.addEventListener('click', function(){
+    started = true;
+    closeStartOverlay();
     startDailyRun();
   });
 
@@ -4667,6 +4716,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   })();
   applyTheme(prefs.theme);
   syncModeButtons();
+  winbackCheck(); renderWinback();
   renderAll(); updateLvlHud();
   var chaserBtnEl = document.getElementById('chaserBtn');
   if (chaserBtnEl) chaserBtnEl.addEventListener('click', function(){
