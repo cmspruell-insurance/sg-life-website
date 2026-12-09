@@ -1806,5 +1806,80 @@ window.__hhbc={key:KEY,topic:function(){return topic;},state:function(){ return 
 </script>
 
 <style>.workshop-main a{display:inline-flex;align-items:center;min-height:44px;padding:2px 8px}</style>
+<!-- DEC9 homeworkhelper -->
+<style id="dec9-style-homeworkhelper">
+.dec9-meter{margin-top:14px;background:rgba(127,127,127,.07);border:1.5px solid rgba(127,127,127,.28);border-radius:14px;padding:12px 14px}
+.dec9-meter .dec9-lab{font-weight:900;font-size:1.05rem;margin:0 0 6px}
+.dec9-meter .dec9-track{height:22px;border-radius:99px;background:rgba(127,127,127,.22);overflow:hidden}
+.dec9-meter .dec9-fill{height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,#F2A93B,#3FA46A);transition:width .45s ease}
+.dec9-meter .dec9-line{margin:8px 0 0;font-size:1rem;font-weight:700}
+.dec9-meter .dec9-note{margin:4px 0 0;font-size:.9rem;opacity:.8}
+</style>
+<script id="dec9-script-homeworkhelper">
+/* Dec 9 — Practice Energy Meter (additive only, positive-only).
+   Lives inside the existing Belt-Check warm-up (#hhbcWarmup). It OBSERVES
+   the warm-up's own answer taps (capture phase notes the fact's state before
+   the belt's own handler runs; bubble phase reads the result) and refills on
+   correct answers and streaks. A miss never drains it — trying earns a
+   little, and re-tapping a fact to review it is always free and earns a
+   little too. The meter never gates the solver or anything else; existing
+   scoring and the belt's own key are untouched. New key only. */
+(function(){
+"use strict";
+var KEY="homeworkhelper.dec9.energymeter.v1";
+function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||"null");if(v&&typeof v==="object")return v;}catch(e){}return{energy:0,streak:0,best:0,correct:0,tries:0};}
+function save(v){try{localStorage.setItem(KEY,JSON.stringify(v));}catch(e){}}
+var st=load();if(typeof st.energy!=="number")st.energy=0;if(typeof st.streak!=="number")st.streak=0;
+var sec=null,fillEl=null,lineEl=null,pre=null;
+function render(msg){
+  if(!fillEl)return;
+  fillEl.style.width=Math.min(100,Math.max(0,st.energy))+"%";
+  lineEl.textContent=msg||("Energy "+Math.round(st.energy)+"% · streak: "+st.streak+" in a row"+(st.energy>=100?" · fully charged — lovely work!":""));
+}
+function mount(){
+  sec=document.getElementById("hhbcWarmup");if(!sec||sec.querySelector(".dec9-meter"))return !!sec;
+  var card=sec.querySelector(".hhbc-card")||sec;
+  var box=document.createElement("div");box.className="dec9-meter";box.id="dec9Meter";
+  box.innerHTML='<p class="dec9-lab">⚡ Practice Energy</p><div class="dec9-track"><div class="dec9-fill"></div></div>'
+    +'<p class="dec9-line" role="status"></p>'
+    +'<p class="dec9-note">Correct answers refill this meter. Reviewing a mistake is always free — it never drains. And the meter never locks anything: the solver below is always yours.</p>';
+  card.appendChild(box);
+  fillEl=box.querySelector(".dec9-fill");lineEl=box.querySelector(".dec9-line");
+  render(st.energy>0?("Welcome back — energy "+Math.round(st.energy)+"% from your earlier practice. It only ever grows."):"Tap a matching fact on the belt to start filling your practice energy.");
+  return true;
+}
+document.addEventListener("click",function(ev){
+  var b=ev.target&&ev.target.closest?ev.target.closest(".hhbc-fact"):null;if(!b)return;
+  pre={caught:b.classList.contains("hhbc-caught"),passed:b.classList.contains("hhbc-passed")};
+},true);
+document.addEventListener("click",function(ev){
+  var b=ev.target&&ev.target.closest?ev.target.closest(".hhbc-fact"):null;if(!b||!pre)return;
+  var was=pre;pre=null;
+  if(!sec)mount();if(!fillEl)return;
+  if(was.caught||was.passed){
+    /* re-tap = reviewing a fact already judged: always free, small reward */
+    st.energy=Math.min(100,st.energy+2);save(st);
+    render("Reviewing is always free — energy "+Math.round(st.energy)+"%. Looking back is part of learning.");
+    return;
+  }
+  if(b.classList.contains("hhbc-caught")){
+    st.streak++;st.correct++;st.tries++;
+    st.energy=Math.min(100,st.energy+16+Math.min(8,st.streak*2));
+    if(st.streak>(st.best||0))st.best=st.streak;
+    save(st);
+    render("Correct! Energy "+Math.round(st.energy)+"% · streak: "+st.streak+" in a row. Keep going!");
+  }else if(b.classList.contains("hhbc-passed")){
+    st.streak=0;st.tries++;
+    st.energy=Math.min(100,st.energy+3); /* trying counts; a miss never drains */
+    save(st);
+    render("Good try — that one rides on by, and your energy did not drop. Trying counts: "+Math.round(st.energy)+"%.");
+  }
+});
+var tries=0;var iv=setInterval(function(){tries++;if(mount()||tries>40)clearInterval(iv);},300);
+mount();
+window.__dec9homework={key:KEY,state:function(){return JSON.parse(JSON.stringify(st));},mount:mount};
+})();
+</script>
+
 </body>
 </html>
