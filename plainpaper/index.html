@@ -1050,5 +1050,91 @@ window.__pptd={key:KEY,state:function(){ return JSON.parse(JSON.stringify(st)); 
 })();
 </script>
 
+<!-- DEC9 plainpaper -->
+<style id="dec9-style-plainpaper">
+.dec9-digest{background:#FFF8EC;border:2px solid #E4B95E;border-radius:16px;padding:14px 16px;margin:14px 0;color:#1E2A44;font-family:system-ui,sans-serif}
+.dec9-digest h4{margin:0 0 8px;font-size:1.15rem;font-family:Georgia,serif}
+.dec9-digest .dec9-row{display:flex;gap:26px;flex-wrap:wrap}
+.dec9-digest .dec9-cell .dec9-lab{display:block;font-size:.92rem;font-weight:700;color:#54617C}
+.dec9-reel{display:inline-flex;font-size:2rem;font-weight:900;line-height:1.2;color:#1E2A44}
+.dec9-reel .dec9-col{display:inline-block;height:1.2em;overflow:hidden;vertical-align:top}
+.dec9-reel .dec9-strip{display:block;transition-property:transform;transition-timing-function:cubic-bezier(.15,.85,.25,1)}
+.dec9-reel .dec9-strip span{display:block;height:1.2em;line-height:1.2em;text-align:center}
+.dec9-digest .dec9-note{margin:8px 0 0;font-size:.88rem;color:#54617C}
+</style>
+<script id="dec9-script-plainpaper">
+/* Dec 9 — Rolling Digest Count (additive only, display animation only).
+   When the existing Sender's Desk digest completes (the existing bundle gains
+   .bv-tied / the shelf reads "Caught up — N letters…"), this panel reads the
+   REAL counts from the digest's own DOM — envelopes present (.bv-env) and the
+   distinct senders named in their .bv-meta lines — and rolls each digit up
+   slot-reel style, landing on exactly those totals. Nothing is invented:
+   no envelopes, no count. Existing state (plainpaper.bv.v1) is never read
+   or written; only the new key below remembers the last shown totals. */
+(function(){
+"use strict";
+var KEY="plainpaper.dec9.rollingdigest.v1";
+var RM=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||"null");if(v&&typeof v==="object")return v;}catch(e){}return{};}
+function save(v){try{localStorage.setItem(KEY,JSON.stringify(v));}catch(e){}}
+function readCounts(){
+  var wrap=document.getElementById("bvWrap");if(!wrap)return null;
+  var envs=wrap.querySelectorAll(".bv-env");
+  var msgs=envs.length;var senders={};
+  envs.forEach(function(e){var m=e.querySelector(".bv-meta");if(m){var parts=m.textContent.split("·");var s=(parts[parts.length-1]||"").trim();if(s)senders[s]=1;}});
+  if(!msgs){var shelf=document.getElementById("bvShelf");var mm=shelf&&shelf.textContent.match(/(\d+)\s+letters/);if(mm)msgs=parseInt(mm[1],10);}
+  return{messages:msgs,senders:Object.keys(senders).length};
+}
+function isComplete(){
+  var b=document.getElementById("bvBundle");if(b&&b.classList.contains("bv-tied"))return true;
+  var s=document.getElementById("bvShelf");return !!(s&&/^Caught up —/.test(s.textContent));
+}
+function reelHTML(n){
+  var str=String(Math.max(0,n|0));var out='<span class="dec9-reel" aria-label="'+str+'">';
+  for(var i=0;i<str.length;i++){out+='<span class="dec9-col"><span class="dec9-strip" data-digit="'+str[i]+'">';
+    for(var r=0;r<2;r++)for(var d=0;d<10;d++)out+="<span>"+d+"</span>";
+    out+='<span>'+str[i]+'</span></span></span>';}
+  return out+"</span>";
+}
+function runReels(panel){
+  panel.querySelectorAll(".dec9-strip").forEach(function(strip,idx){
+    var digit=parseInt(strip.getAttribute("data-digit"),10);
+    var target=20; /* two full 0-9 cycles, land on the appended true-digit span (index 20) */
+    strip.style.transform="translateY(0)";
+    if(RM){strip.style.transitionDuration="0ms";strip.style.transform="translateY("+(-target*1.2)+"em)";return;}
+    strip.style.transitionDuration=(700+idx*280)+"ms";
+    requestAnimationFrame(function(){requestAnimationFrame(function(){strip.style.transform="translateY("+(-target*1.2)+"em)";});});
+  });
+}
+var panel=null,wasComplete=false,animated=false;
+function render(animate){
+  var wrap=document.getElementById("bvWrap");if(!wrap)return;
+  var c=readCounts();if(!c||!c.messages)return;
+  if(!panel){
+    panel=document.createElement("div");panel.className="dec9-digest";panel.id="dec9DigestCount";panel.setAttribute("role","status");
+    var bundle=document.getElementById("bvBundle");
+    if(bundle&&bundle.parentNode===wrap)wrap.insertBefore(panel,bundle.nextSibling);else wrap.appendChild(panel);
+  }
+  panel.innerHTML="<h4>Digest complete — today&rsquo;s mail, all caught up</h4>"
+    +'<div class="dec9-row"><span class="dec9-cell"><span class="dec9-lab">Messages caught up</span>'+reelHTML(c.messages)+'</span>'
+    +'<span class="dec9-cell"><span class="dec9-lab">Senders cleared</span>'+reelHTML(c.senders)+"</span></div>"
+    +'<p class="dec9-note">Counted from the digest above — the rolling numbers are display only and always land on the real totals.</p>';
+  if(animate&&!animated){animated=true;runReels(panel);}else{panel.querySelectorAll(".dec9-strip").forEach(function(s){var d=parseInt(s.getAttribute("data-digit"),10);s.style.transitionDuration="0ms";s.style.transform="translateY(-24em)";});}
+  var st=load();st.lastMessages=c.messages;st.lastSenders=c.senders;st.shownAt=new Date().toISOString();save(st);
+}
+function check(){
+  var now=isComplete();
+  if(now&&!wasComplete){render(true);}
+  else if(now&&!panel){render(false);}
+  else if(!now){animated=false;if(panel){panel.remove();panel=null;}}
+  wasComplete=now;
+}
+var tries=0;var iv=setInterval(function(){tries++;check();if(document.getElementById("bvWrap")||tries>40)clearInterval(iv);},300);
+if(window.MutationObserver){var pending=false;new MutationObserver(function(){if(pending)return;pending=true;setTimeout(function(){pending=false;check();},80);}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:["class"]});}
+check();
+window.__dec9plainpaper={key:KEY,counts:readCounts,isComplete:isComplete,check:check};
+})();
+</script>
+
 </body>
 </html>
