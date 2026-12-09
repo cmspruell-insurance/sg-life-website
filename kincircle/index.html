@@ -1401,5 +1401,78 @@ function apply(){var s=load();if(!s.enabled)return;var host=document.getElementB
 status();apply();})();
 </script>
 
+<!-- DEC9 kincircle -->
+<style>
+#dec9kcSec{max-width:1060px;margin:0 auto;padding:8px 24px 28px}
+.dec9kc-card{background:var(--paper,#fff);border:1.5px solid rgba(127,127,127,.3);border-radius:20px;padding:22px;box-shadow:0 10px 30px rgba(0,0,0,.08)}
+.dec9kc-card h2{margin:0 0 6px;font-size:1.35rem}
+.dec9kc-card p{font-size:1rem;line-height:1.55}
+.dec9kc-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.dec9kc-row input{flex:1 1 200px;font:inherit;font-size:1.05rem;padding:12px 14px;border:1.5px solid rgba(127,127,127,.4);border-radius:12px;min-height:48px;background:transparent;color:inherit}
+.dec9kc-post{font:inherit;font-weight:900;font-size:1.05rem;border:none;border-radius:999px;padding:12px 24px;min-height:48px;cursor:pointer;background:#2FA37C;color:#fff}
+.dec9kc-wall{display:grid;gap:12px;margin-top:16px}
+.dec9kc-pc{border:2px solid #F2B33D;background:linear-gradient(135deg,#FFF8E8,#FFFDF6);color:#3A2E12;border-radius:14px;padding:16px 18px;position:relative;transform:rotate(-.6deg)}
+.dec9kc-pc:nth-child(even){transform:rotate(.6deg)}
+.dec9kc-pc .dec9kc-place{font-size:1.3rem;font-weight:900;margin:0 40px 4px 0}
+.dec9kc-pc .dec9kc-line{font-size:1.08rem;margin:0}
+.dec9kc-pc .dec9kc-meta{font-size:.85rem;opacity:.7;margin:8px 0 0}
+.dec9kc-x{position:absolute;top:10px;right:10px;width:38px;height:38px;border-radius:50%;border:1.5px solid rgba(0,0,0,.2);background:#fff;color:#333;font:inherit;font-weight:900;cursor:pointer}
+#dec9kcStatus{font-weight:700;min-height:1.4em}
+</style>
+<section id="dec9kcSec" aria-label="Adventure postcards">
+  <div class="dec9kc-card">
+    <h2>✉️ Adventure postcards — tonight&rsquo;s digest</h2>
+    <p>Opt-in only: nothing is posted unless <b>you</b> tap and type it yourself. Write a place name and one line, and your postcard joins the evening digest below — like a postcard pinned to the family board.</p>
+    <p><b>No location data, ever:</b> this never asks where you are, never uses GPS or coordinates, and keeps only the exact words you type, on this device.</p>
+    <div class="dec9kc-row">
+      <input type="text" id="dec9kcPlace" maxlength="60" placeholder="Place — e.g. The lake cabin" aria-label="Place name for your postcard">
+      <input type="text" id="dec9kcLine" maxlength="120" placeholder="One line — e.g. We made it, and the sunset did the rest." aria-label="One line for your postcard">
+    </div>
+    <div class="dec9kc-row">
+      <button type="button" class="dec9kc-post" id="dec9kcPost">Pin my postcard to tonight&rsquo;s digest</button>
+    </div>
+    <p id="dec9kcStatus" role="status"></p>
+    <div class="dec9kc-wall" id="dec9kcWall" aria-label="Postcards in tonight's digest"></div>
+  </div>
+</section>
+<script>
+(function(){
+"use strict";
+if(window.__dec9kc) return;
+var KEY='kincircle.dec9.postcard.v1';
+function load(){ try{ var v=JSON.parse(localStorage.getItem(KEY)||'null'); if(v&&Array.isArray(v.cards)) return v; }catch(e){} return {cards:[]}; }
+function save(s){ try{ localStorage.setItem(KEY, JSON.stringify(s)); }catch(e){} }
+var sec=document.getElementById('dec9kcSec');
+var evening=document.getElementById('kcEveningBody');
+if(evening){ var esec=evening.closest('section'); if(esec&&esec.parentNode) esec.parentNode.insertBefore(sec, esec.nextSibling); }
+var wall=document.getElementById('dec9kcWall'), status=document.getElementById('dec9kcStatus');
+function render(){
+  var s=load(); wall.innerHTML='';
+  if(!s.cards.length){ var p=document.createElement('p'); p.style.opacity='.75'; p.textContent='No postcards yet tonight. Yours could be the first — type a place and a line above.'; wall.appendChild(p); return; }
+  s.cards.slice().reverse().forEach(function(c){
+    var d=document.createElement('div'); d.className='dec9kc-pc';
+    var pl=document.createElement('p'); pl.className='dec9kc-place'; pl.textContent='📍 '+c.place;
+    var ln=document.createElement('p'); ln.className='dec9kc-line'; ln.textContent=c.line;
+    var mt=document.createElement('p'); mt.className='dec9kc-meta'; mt.textContent='Pinned by you · '+new Date(c.at).toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'})+' · words only, no location attached';
+    var x=document.createElement('button'); x.type='button'; x.className='dec9kc-x'; x.textContent='✕'; x.setAttribute('aria-label','Remove this postcard');
+    x.addEventListener('click', function(){ var s2=load(); s2.cards=s2.cards.filter(function(y){return y.at!==c.at;}); save(s2); render(); status.textContent='Postcard removed.'; });
+    d.appendChild(pl); d.appendChild(ln); d.appendChild(mt); d.appendChild(x); wall.appendChild(d);
+  });
+}
+document.getElementById('dec9kcPost').addEventListener('click', function(){
+  var place=document.getElementById('dec9kcPlace').value.trim();
+  var line=document.getElementById('dec9kcLine').value.trim();
+  if(!place){ status.textContent='Type a place name first — any place you choose to name.'; return; }
+  if(!line){ status.textContent='Add your one line — that is the postcard.'; return; }
+  var s=load(); s.cards.push({place:place, line:line, at:Date.now()}); save(s);
+  document.getElementById('dec9kcPlace').value=''; document.getElementById('dec9kcLine').value='';
+  render(); status.textContent='Pinned — your postcard is in tonight\u2019s digest below.';
+});
+render();
+window.__dec9kc={key:KEY, count:function(){return load().cards.length;}};
+})();
+</script>
+<!-- /DEC9 kincircle -->
+
 </body>
 </html>
