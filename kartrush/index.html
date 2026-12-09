@@ -4658,5 +4658,110 @@ window["__"+P]={open:open,close:close,panel:panel,chip:chip};
 @media (max-width:560px){ header{flex-wrap:wrap!important; row-gap:4px} header>div:last-child{flex-wrap:wrap; justify-content:flex-end} }
 /* C4 audit 2026-12-08 (2): the start overlay (z-60) sits over the header (z-30), so header buttons could never be tapped at the menu. Let taps pass through the overlay backdrop; the menu card itself still takes taps. */
 #startOverlay{pointer-events:none} #startOverlay .card{pointer-events:auto}</style>
+<!-- DEC9 kartrush -->
+<style id="dec9kr-style">
+#dec9kr-panel{position:fixed;top:58px;left:50%;transform:translateX(-50%);z-index:900;pointer-events:none;background:rgba(11,16,32,.88);border:2px solid rgba(255,209,102,.65);border-radius:14px;padding:8px 14px;color:#f4f1e6;font-family:system-ui,-apple-system,sans-serif;min-width:230px;box-shadow:0 8px 22px rgba(0,0,0,.4)}
+#dec9kr-panel h3{margin:0 0 4px;font-size:13px;letter-spacing:.08em;color:#ffd166;text-transform:uppercase;text-align:center}
+.dec9kr-row{display:flex;justify-content:space-between;gap:14px;font-size:17px;font-weight:800;line-height:1.5}
+.dec9kr-row .lbl{color:#a7b0c8;font-weight:700}
+.dec9kr-row .best{font-size:12px;color:#a7b0c8;font-weight:700}
+.dec9kr-row.improved .tm{color:#9dffb0}
+</style>
+<script id="dec9kr-script">
+/* DEC9 Kart Rush — Rolling Split-Time Reel + Checkpoint Tick Stack.
+   Display + sound layer only, active on the Daily Spotlight (trial mode
+   with G.dailyRun set — the game's own flag). The poller OBSERVES the
+   player kart's nextGate / lapStart and G.raceTime; when a sector gate is
+   crossed, the real split (raceTime - lapStart at that moment) rolls in
+   digit by digit. Times, medals, physics and saves are never written.
+   Tick Stack: when a split beats the previous lap's split at the same
+   gate, soft ticks layer up (1 tick for the 1st improved gate of the lap,
+   2 for the 2nd, ...) through the game's own Snd.blip, whose master gain
+   already honours the game's mute/volume settings — and the game's muted
+   flag is checked first, so a muted game stays silent. */
+(function(){try{
+  var KEY='kartrush.dec9.splits.v1';
+  function store(){ try{ return JSON.parse(localStorage.getItem(KEY)||'{}')||{}; }catch(e){ return {}; } }
+  function saveStore(p){ try{ var d=store(); for(var k in p) d[k]=p[k]; localStorage.setItem(KEY,JSON.stringify(d)); }catch(e){} }
+  function fmt(t){ if(!(t>0)) return '—'; var m=Math.floor(t/60), s=t-m*60; return m+':'+(s<10?'0':'')+s.toFixed(1); }
+  var panel=document.createElement('div'); panel.id='dec9kr-panel'; panel.hidden=true;
+  panel.innerHTML='<h3>☀️ Spotlight Splits</h3>'+
+    '<div class="dec9kr-row" data-g="1"><span class="lbl">Sector 1</span><span class="tm">—</span><span class="best"></span></div>'+
+    '<div class="dec9kr-row" data-g="2"><span class="lbl">Sector 2</span><span class="tm">—</span><span class="best"></span></div>'+
+    '<div class="dec9kr-row" data-g="3"><span class="lbl">Sector 3</span><span class="tm">—</span><span class="best"></span></div>'+
+    '<div class="dec9kr-row" data-g="0"><span class="lbl">Lap</span><span class="tm">—</span><span class="best"></span></div>';
+  document.body.appendChild(panel);
+  function rowEl(g){ return panel.querySelector('.dec9kr-row[data-g="'+g+'"]'); }
+  function rollIn(g, t, improved){
+    var row=rowEl(g); if(!row) return;
+    var tm=row.querySelector('.tm');
+    row.classList.toggle('improved', !!improved);
+    var start=performance.now(), dur=600;
+    (function frame(now){
+      var p=Math.min(1,(now-start)/dur);
+      tm.textContent=fmt(t*p);
+      if(p<1) requestAnimationFrame(frame); else tm.textContent=fmt(t);
+    })(start);
+  }
+  function gameMuted(){
+    try{ if(typeof save!=='undefined' && save && save.meta && save.meta.settings) return !!save.meta.settings.muted; }catch(e){}
+    return false;
+  }
+  function tickStack(layers){
+    if(gameMuted()) return;
+    try{
+      if(typeof Snd==='undefined' || !Snd || typeof Snd.blip!=='function') return;
+      for(var i=0;i<layers;i++){
+        (function(i){ setTimeout(function(){ try{ Snd.blip(620+i*110, 0.07, 'sine', 0.15); }catch(e){} }, i*78); })(i);
+      }
+    }catch(e){}
+  }
+  var lastLapStart=null, lastGate=null, lastElapsed=0, lapSplits={}, prevLapSplits=null, improvedCount=0, curTrack=-1;
+  function bests(){ var d=store(); return (d.byTrack && typeof d.byTrack==='object') ? d.byTrack : {}; }
+  function showBests(){
+    var b=bests()[String(curTrack)]||{};
+    [1,2,3,0].forEach(function(g){ var el=rowEl(g); if(el) el.querySelector('.best').textContent=b['g'+g]?('best '+fmt(b['g'+g])):''; });
+  }
+  function recordBest(g, t){
+    var all=bests(), bt=all[String(curTrack)]||{}, k='g'+g;
+    if(!(bt[k]>0) || t<bt[k]){ bt[k]=Math.round(t*1000)/1000; all[String(curTrack)]=bt; saveStore({byTrack:all}); showBests(); }
+  }
+  function onSplit(g, t){
+    if(!(t>0)) return;
+    lapSplits[g]=t;
+    var improved=false;
+    if(prevLapSplits && prevLapSplits[g]>0 && t<prevLapSplits[g]-0.001){ improved=true; improvedCount++; }
+    rollIn(g, t, improved);
+    recordBest(g, t);
+    if(improved) tickStack(Math.min(4, improvedCount));
+  }
+  setInterval(function(){
+    try{
+      var g=(typeof G!=='undefined')?G:null;
+      var on=!!(g && g.player && g.mode==='trial' && g.dailyRun && g.state==='race');
+      panel.hidden=!on;
+      if(!on){ lastLapStart=null; lastGate=null; return; }
+      var p=g.player, el=g.raceTime-(p.lapStart||0);
+      if(g.trackIdx!==curTrack){ curTrack=g.trackIdx; showBests(); }
+      if(lastLapStart!==p.lapStart){
+        if(lastLapStart!==null && Object.keys(lapSplits).length) prevLapSplits=lapSplits;
+        lapSplits={}; improvedCount=0; lastLapStart=p.lapStart; lastGate=p.nextGate;
+        [1,2,3,0].forEach(function(gg){ var r=rowEl(gg); if(r){ r.querySelector('.tm').textContent='—'; r.classList.remove('improved'); } });
+        lastElapsed=el; return;
+      }
+      if(lastGate===null){ lastGate=p.nextGate; lastElapsed=el; return; }
+      if(p.nextGate!==lastGate){
+        var crossed=lastGate;
+        var split=(crossed===0)?lastElapsed:el;
+        if(crossed===0 || p.started) onSplit(crossed, split);
+        lastGate=p.nextGate;
+      }
+      lastElapsed=el;
+    }catch(e){}
+  },50);
+  window.__dec9KartSplits={store:store, fmt:fmt};
+}catch(e){}})();
+</script>
+
 </body>
 </html>
