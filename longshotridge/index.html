@@ -3905,5 +3905,71 @@ body:has(.modal:not([hidden])) #puBar,body:has(.modal:not([hidden])) #puPickup,b
 })();
 </script>
 
+<!-- DEC9 longshotridge -->
+<style id="dec9lr-style">
+#dec9lr-chart{flex-basis:100%;margin-top:8px;border-top:1px solid rgba(255,209,102,.25);padding-top:8px;font-size:.92rem;color:#f2ead8}
+#dec9lr-chart .dec9lr-title{font-weight:800;color:#ffe9a8;font-size:1rem}
+#dec9lr-bars{display:flex;align-items:flex-end;gap:3px;height:64px;margin:8px 0 2px}
+.dec9lr-bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+.dec9lr-bar i{display:block;width:100%;border-radius:3px 3px 0 0;background:#7d8aa0;min-height:3px}
+.dec9lr-bar.calm i{background:#37d67a}
+.dec9lr-bar span{font-size:10px;opacity:.85;margin-top:2px;white-space:nowrap}
+.dec9lr-bar b{font-size:10.5px;color:#ffe9a8}
+#dec9lr-note{opacity:.9;line-height:1.4}
+#dec9lr-note b{color:#9dffb0}
+</style>
+<script id="dec9lr-script">
+/* DEC9 Longshot Ridge — Peak Calm-Wind Window Chart (I3).
+   Informational display only, inside the existing Daily Target bar.
+   The anchor is the game's OWN seeded Daily Target wind, read read-only
+   from window.__baLongshot.daily (set by the game's Daily Target module);
+   if that is unavailable, the same seed math that module uses is
+   replicated here for the anchor. The hourly shape is a deterministic
+   forecast guide derived from the same date seed — it is labelled as a
+   guide, and NOTHING here feeds back into the match: the shot, the wind
+   and the scoring stay exactly as the game seeded them. */
+(function(){try{
+  var bar=document.getElementById('ba-long-bar'); if(!bar) return;
+  function dayStr(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  function hashStr(s){ var h=0; for(var i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))|0; return Math.abs(h); }
+  var today=dayStr(), anchor=null, anchorSrc='';
+  try{
+    if(window.__baLongshot && window.__baLongshot.daily && typeof window.__baLongshot.daily.wind==='number'){
+      anchor=window.__baLongshot.daily.wind; anchorSrc='the game\u2019s seeded Daily Target wind';
+    }
+  }catch(e){}
+  if(anchor===null){
+    var hh=hashStr(today); anchor=(hh%11)-5; if(anchor===0) anchor=3;
+    anchorSrc='today\u2019s date seed (same math as the Daily Target)';
+  }
+  var hours=[]; /* 06:00 .. 17:00 forecast-guide shape around the seeded anchor */
+  for(var hr=6; hr<=17; hr++){
+    var hv=hashStr(today+'|wind|'+hr);
+    var w=anchor + ((hv%7)-3);
+    if(w>9) w=9; if(w<-9) w=-9;
+    hours.push({h:hr, w:w});
+  }
+  var bestStart=0, bestSum=Infinity;
+  for(var s=0; s+2<hours.length+1 && s<hours.length-2; s++){
+    var sum=Math.abs(hours[s].w)+Math.abs(hours[s+1].w)+Math.abs(hours[s+2].w);
+    if(sum<bestSum){ bestSum=sum; bestStart=s; }
+  }
+  var avg=(bestSum/3).toFixed(1);
+  var box=document.createElement('div'); box.id='dec9lr-chart';
+  var bars='';
+  hours.forEach(function(o, i){
+    var calm=(i>=bestStart && i<=bestStart+2);
+    var hgt=Math.max(6, Math.round(Math.abs(o.w)/9*52));
+    bars+='<div class="dec9lr-bar'+(calm?' calm':'')+'"><b>'+(o.w>0?'+':'')+o.w+'</b><i style="height:'+hgt+'px"></i><span>'+String(o.h).padStart(2,'0')+':00</span></div>';
+  });
+  box.innerHTML='<div class="dec9lr-title">🌬️ Today\u2019s calm-wind window — forecast guide</div>'+
+    '<div id="dec9lr-bars">'+bars+'</div>'+
+    '<div id="dec9lr-note">Calmest stretch: <b>'+String(hours[bestStart].h).padStart(2,'0')+':00–'+String(hours[bestStart+2].h+1).padStart(2,'0')+':00</b> (average |wind| '+avg+'). '+
+    'This guide is built from '+anchorSrc+' ('+(anchor>0?'+':'')+anchor+') with a deterministic hourly shape for today. It is a planning guide only — the Daily Target match itself plays with exactly the wind the game seeded, unchanged.</div>';
+  bar.appendChild(box);
+  window.__dec9LongshotChart={anchor:anchor, anchorSrc:anchorSrc, calmStartHour:hours[bestStart].h, hours:hours};
+}catch(e){}})();
+</script>
+
 </body>
 </html>
