@@ -6501,5 +6501,86 @@ window["__"+P]={open:open,close:close,panel:panel,chip:chip};
 }catch(e){ if(window.console) console.warn("ncd8 dec8 module off:",e); }
 })();
 </script>
+<!-- DEC9 ninjaclash -->
+<style id="dec9nc-style">
+#dec9nc-layer{position:fixed;inset:0;pointer-events:none;z-index:90;overflow:hidden}
+.dec9nc-num{position:absolute;transform:translate(-50%,-110%);font-family:system-ui,-apple-system,sans-serif;font-weight:900;font-size:42px;line-height:1;color:#ffd166;text-shadow:0 2px 0 #7a2d00,0 0 20px rgba(255,209,102,.6);text-align:center;white-space:nowrap;letter-spacing:.02em}
+.dec9nc-num small{display:block;font-size:15px;font-weight:800;letter-spacing:.22em;color:#ffe9a8;text-shadow:0 1px 0 #7a2d00}
+@media (max-width:480px){.dec9nc-num{font-size:34px}}
+</style>
+<script id="dec9nc-script">
+/* DEC9 Ninja Clash — Rolling Counter Numbers (I2).
+   Display layer only. Wraps the game's existing counter-hit hook
+   (window.__baNinjaCounterHit, fired by applyHit on landed, unblocked hits
+   AFTER damage is computed and applied). When the original hook reports a
+   clean counter, the EXACT damage is read from the defender's real HP drop
+   (last polled HP minus current HP) and shown as digits that spin up and
+   settle on that exact value, stacked on the game's own hit-stop/freeze.
+   Damage, AI, frame data and scoring are never touched. */
+(function(){try{
+  var KEY='ninjaclash.dec9.counter.v1';
+  function store(){ try{ return JSON.parse(localStorage.getItem(KEY)||'{}')||{}; }catch(e){ return {}; } }
+  function saveStore(p){ try{ var d=store(); for(var k in p) d[k]=p[k]; localStorage.setItem(KEY,JSON.stringify(d)); }catch(e){} }
+  var layer=document.createElement('div'); layer.id='dec9nc-layer'; layer.setAttribute('aria-hidden','true');
+  document.body.appendChild(layer);
+  var known=[], lastHp=new WeakMap();
+  function track(f){ if(f && typeof f==='object' && known.indexOf(f)<0){ known.push(f); if(known.length>6) known.shift(); } }
+  function poll(){
+    try{
+      if(typeof fighters!=='undefined' && fighters){ for(var i=0;i<fighters.length;i++) track(fighters[i]); }
+      if(typeof p1!=='undefined' && p1) track(p1);
+      if(typeof p2!=='undefined' && p2) track(p2);
+      for(var j=0;j<known.length;j++){ var f=known[j]; if(f && typeof f.hp==='number') lastHp.set(f, f.hp); }
+    }catch(e){}
+    requestAnimationFrame(poll);
+  }
+  requestAnimationFrame(poll);
+  function rollNumber(x, y, dmg){
+    var cv=document.querySelector('canvas#game')||document.querySelector('canvas');
+    if(!cv) return;
+    var r=cv.getBoundingClientRect(); if(!r.width) return;
+    var iw=cv.width||960, ih=cv.height||540;
+    var el=document.createElement('div'); el.className='dec9nc-num';
+    el.style.left=(r.left + (x/iw)*r.width)+'px';
+    el.style.top=(r.top + ((y-170)/ih)*r.height)+'px';
+    var lab=document.createElement('small'); lab.textContent='COUNTER';
+    var val=document.createElement('span'); val.textContent='0';
+    el.appendChild(lab); el.appendChild(val); layer.appendChild(el);
+    var target=String(Math.max(1, Math.round(dmg))), start=performance.now(), dur=620;
+    (function frame(now){
+      var t=Math.min(1, (now-start)/dur), out='';
+      var settled=Math.floor(t*target.length + 0.0001);
+      for(var i=0;i<target.length;i++){
+        out += (i<settled || t>=1) ? target[i] : String(Math.floor(Math.random()*10));
+      }
+      val.textContent='-'+out;
+      if(t<1) requestAnimationFrame(frame);
+      else setTimeout(function(){ if(el.parentNode) el.parentNode.removeChild(el); }, 420);
+    })(start);
+  }
+  var orig=window.__baNinjaCounterHit;
+  if(typeof orig!=='function') return;
+  window.__baNinjaCounterHit=function(att, def, moveKey){
+    var before=(def && typeof def.hp==='number') ? lastHp.get(def) : undefined;
+    var clean=false;
+    try{ clean=orig(att, def, moveKey); }catch(e){}
+    try{
+      track(att); track(def);
+      if(clean && def && typeof def.hp==='number' && typeof before==='number'){
+        var dmg=before-def.hp;
+        if(dmg>0 && dmg<=999){
+          rollNumber(def.x||0, def.y||0, dmg);
+          var d=store(); saveStore({shown:(d.shown||0)+1, biggest:Math.max(d.biggest||0, Math.round(dmg)), last:Math.round(dmg)});
+        }
+      }
+      if(def && typeof def.hp==='number') lastHp.set(def, def.hp);
+      if(att && typeof att.hp==='number') lastHp.set(att, att.hp);
+    }catch(e){}
+    return clean;
+  };
+  window.__dec9NinjaCounter={store:store};
+}catch(e){}})();
+</script>
+
 </body>
 </html>
