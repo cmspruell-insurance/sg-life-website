@@ -468,6 +468,10 @@ footer a,.foot a{display:inline-block;padding:12px 8px}
     <h2>Word Duel</h2>
     <p>Outscore the Hollow Keeper, one word at a time — <b>free to play</b>.</p>
     <p class="w1-progress" id="w1Progress">Win your first match — outscore the Keeper before the tiles run out.</p>
+    <div id="winbackBox" hidden style="border:2px solid var(--gold,#c9a227);border-radius:14px;padding:10px 12px;margin:8px 0 4px;background:rgba(201,162,39,.08);">
+      <p id="winbackLine" style="font-weight:700;margin:0 0 8px;"></p>
+      <button type="button" class="btn" id="winbackBtn" style="width:100%;min-height:56px;font-size:1.05rem;font-weight:800;margin:0;">☀️ Play today's Daily Match</button>
+    </div>
     <p id="dailyLine" style="font-weight:700;margin:8px 0 4px;">☀️ Today's Daily Match is ready.</p>
     <button type="button" class="btn" id="dailyBtn" style="width:100%;min-height:56px;font-size:1.05rem;font-weight:800;margin:0 0 8px;">☀️ Play today's Daily Match</button>
     <div id="diffGate" aria-label="Difficulty">
@@ -1391,7 +1395,7 @@ function dailyMatchSpec(key, diff){
 }
 
 /* ================= Save / profile / sound (device-local only) ================= */
-function newSave(){ return { contentVersion:3, meta:{ bank:0, lifetime:0, hintTokens:0, owned:{} }, setsLit:{}, learned:[], stats:{ words:0, sets:0 }, daily:{ lastKey:null, streak:0, results:{} }, taught:{}, difficulty:'medium', wh:{ matches:0, wins:0, losses:0, ties:0, best:0, mode:'standard' }, whMatch:null }; }
+function newSave(){ return { contentVersion:3, meta:{ bank:0, lifetime:0, hintTokens:0, owned:{} }, setsLit:{}, learned:[], stats:{ words:0, sets:0 }, daily:{ lastKey:null, streak:0, results:{} }, visit:{ lastDay:null }, taught:{}, difficulty:'medium', wh:{ matches:0, wins:0, losses:0, ties:0, best:0, mode:'standard' }, whMatch:null }; }
 function loadSave(){
   var s = newSave();
   try {
@@ -1403,6 +1407,7 @@ function loadSave(){
     if (Array.isArray(d.learned)) s.learned = d.learned.filter(function(w){ return typeof w === 'string'; }).slice(0, 500);
     if (d.stats){ s.stats.words = d.stats.words|0; s.stats.sets = d.stats.sets|0; }
     if (d.daily){ s.daily.lastKey = d.daily.lastKey || null; s.daily.streak = d.daily.streak|0; if (d.daily.results && typeof d.daily.results === 'object') s.daily.results = d.daily.results; }
+    if (d.visit && typeof d.visit === 'object') s.visit.lastDay = d.visit.lastDay || null;
     if (d.taught && typeof d.taught === 'object') s.taught = d.taught;
     s.difficulty = (d.difficulty === 'easy' || d.difficulty === 'hard') ? d.difficulty : 'medium';
     if (d.wh && typeof d.wh === 'object'){ s.wh.matches = d.wh.matches|0; s.wh.wins = d.wh.wins|0; s.wh.losses = d.wh.losses|0; s.wh.ties = d.wh.ties|0; s.wh.best = d.wh.best|0; if (typeof d.wh.mode === 'string' && MODES[d.wh.mode]) s.wh.mode = d.wh.mode; }
@@ -1467,6 +1472,38 @@ var boardEl = $('board'), rackEl = $('rack'), msgEl = $('msg'), keeperLineEl = $
 
 var save = loadSave();
 var sound = loadSound();
+/* ---------- A4 win-back greeting (Christopher-approved additions 2026-12-07) ----------
+   If the player's last visit was 7+ days ago, the start gate opens with a
+   "Welcome back" moment presenting today's Daily Match as the waiting
+   reward, one tap to play it. Honesty rules: no loss framing, nothing
+   expired or taken away, streaks keep their grace. The visit stamp is a
+   targeted read-modify-write of the stored save, so an in-progress match
+   snapshot (whMatch) is never re-serialized by this code. */
+var winbackDue = false;
+try {
+  var wbToday = dateKeyLocal(new Date());
+  if (save.visit && save.visit.lastDay){
+    var wbGap = Math.round((Date.parse(wbToday) - Date.parse(save.visit.lastDay)) / 86400000);
+    if (wbGap >= 7) winbackDue = true;
+  }
+  save.visit = save.visit || { lastDay:null };
+  save.visit.lastDay = wbToday;
+  try {
+    var wbRaw = localStorage.getItem(THEME.saveKey);
+    if (wbRaw){ var wbObj = JSON.parse(wbRaw); if (wbObj && typeof wbObj === 'object'){ wbObj.visit = { lastDay: wbToday }; localStorage.setItem(THEME.saveKey, JSON.stringify(wbObj)); } }
+  } catch(e){}
+} catch(e){}
+function renderWinback(){
+  var box = $('winbackBox'), line = $('winbackLine');
+  if (!box || !line) return;
+  if (!winbackDue){ box.hidden = true; return; }
+  var key = dateKeyLocal(new Date());
+  var spec = dailyMatchSpec(key, save.difficulty);
+  line.textContent = '👋 Welcome back! Today\'s Daily Match is ready — starter: ' + spec.starterWord + '. '
+    + (save.daily.streak > 0 ? 'Your daily streak of ' + (save.daily.streak|0) + ' is right where you left it — one missed day is always forgiven. ' : '')
+    + 'Your banked Wonder never resets.';
+  box.hidden = false;
+}
 /* ---------- haptics (Wave 0.5): one guarded helper + the Vibration toggle.
    Every vibration in the game routes through vibe() — including the feel
    pack below, which delegates via window.__sgVibe. ---------- */
@@ -2362,6 +2399,14 @@ $('shareCopyBtn').addEventListener('click', function(){
 /* ---------- start gate + init ---------- */
 /* purchase door (Wave 0.6): Full Game button on the start screen opens the store sheet */
 $('gateFullBtn').addEventListener('click', function(){ var b = document.querySelector('.sg-storebtn'); if (b) b.click(); });
+$('winbackBtn').addEventListener('click', function(){
+  started = true;
+  $('startGate').hidden = true;
+  startDailyMatch();
+  if (match.turn === 'keeper' && !match.over){ match.turn = 'you'; }
+  teach('place', 'Tap one of your letter tiles below, then tap a square beside a letter already on the board.');
+  sfx('pick');
+});
 $('dailyBtn').addEventListener('click', function(){
   started = true;
   $('startGate').hidden = true;
@@ -2385,6 +2430,7 @@ ensureMatch();
 renderDiffUI();
 renderAll();
 renderDailyLine();
+renderWinback();
 renderBlooms();
 })();
 </script>
@@ -3444,7 +3490,7 @@ body.pc-playing .playbar .btn.big{min-height:48px;font-size:16.5px;padding:10px 
   }
   document.addEventListener('click',function(ev){
     var t=ev.target; if(!t || !t.closest) return;
-    if(t.closest('#startBtn') || t.closest('#dailyBtn')){ setTimeout(wStart,60); return; }
+    if(t.closest('#startBtn') || t.closest('#dailyBtn') || t.closest('#winbackBtn')){ setTimeout(wStart,60); return; }
     if(!wActive) return;
     if(wStep===1 && t.closest('.rtile')) wShow(2);
     else if(wStep===2 && t.closest('#board .cell')){
