@@ -552,6 +552,10 @@ footer a,.foot a,.workshop-main a{display:inline-block;padding:12px 8px}
       <div id="levelMapSummary">★ 0 total</div>
       <div id="chapterLine"></div>
     </div>
+    <div id="winbackBox" hidden style="text-align:left;font-size:14px;background:rgba(255,209,102,.14);border:1px solid rgba(255,209,102,.55);border-radius:12px;padding:10px 12px;margin:8px 0">
+      <p id="winbackLine" style="margin:0 0 8px"></p>
+      <button type="button" class="mbtn" id="winbackBtn" style="width:100%;min-height:52px;font-weight:800">📅 Play today's Daily Board</button>
+    </div>
     <button type="button" class="gate-start" id="startBtn">▶ Play</button>
     <button type="button" class="mbtn" id="gateFullBtn" style="margin-top:10px;">⭐ Full Game — $6.99</button>
     <p class="menu-hint">Tap Play to start your next level. Everything else is optional.</p>
@@ -1079,7 +1083,7 @@ function newSave(){
   return { meta: newMeta(), lvl: { n:1, solves:0 }, stats: { played:0, won:0 },
            streak: { count:0, lastKey:null }, bestStreak: 0,
            dailyResults: {}, mode: 'levels', hard: false, difficulty: 'medium', boardLevel: 1,
-           prefs: { theme:'default' }, taught: {},
+           prefs: { theme:'default' }, taught: {}, visit: { lastDay:'' },
            game: null, daily: null };
 }
 function loadSave(){
@@ -1106,6 +1110,7 @@ function loadSave(){
     s.boardLevel = Math.max(1, data.boardLevel|0);
     if (data.prefs && typeof data.prefs === 'object' && typeof data.prefs.theme === 'string' && data.prefs.theme) s.prefs.theme = data.prefs.theme;
     if (data.taught && typeof data.taught === 'object') s.taught = data.taught;
+    if (data.visit && typeof data.visit === 'object' && typeof data.visit.lastDay === 'string') s.visit.lastDay = data.visit.lastDay; /* A4 WIN-BACK (2026-12-08): additive last-visit day only; no economy fields touched */
     if (data.game && typeof data.game === 'object' && Array.isArray(data.game.grid)) s.game = data.game;
     if (data.daily && typeof data.daily === 'object' && Array.isArray(data.daily.grid)) s.daily = data.daily;
     return s;
@@ -1429,6 +1434,22 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   var save = loadSave();
   var today = todayKey();
   settleStreak(save, today);
+  /* A4 WIN-BACK GREETING (Christopher-approved addition, 2026-12-08): if the
+     player's last visit was 7+ days ago, the start gate opens with a Welcome
+     back moment presenting today's Daily Board as the waiting reward — one
+     tap (winbackBtn) starts that Daily board. Honesty rules: no loss
+     framing, nothing expired or taken away; the streak keeps its grace.
+     visit.lastDay is stamped on EVERY load (the boot persist() below writes
+     it, as it writes the rest of the save), so the greeting shows once per
+     return, never on a first-ever visit (no lastDay yet). The due check
+     runs BEFORE the stamp, and the streak line below reads the post-settle
+     count, so the copy never promises a streak the game did not keep. */
+  var winbackDue = false;
+  if (save.visit && save.visit.lastDay && save.visit.lastDay !== today){
+    if (keyDiffDays(save.visit.lastDay, today) >= 7) winbackDue = true;
+  }
+  if (!save.visit) save.visit = { lastDay:'' };
+  save.visit.lastDay = today;
   if (!save.boardLevel) save.boardLevel = 1;
 
   /* ---------- sound ---------- */
@@ -2694,6 +2715,27 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       $('gateLine').textContent = '\uD83C\uDFAF Level ' + st.level + ' is ready \u2014 starter word ' + st.starter + '. Free to play.';
     }
   })();
+  /* A4 WIN-BACK: render the greeting (computed at save load, above) and wire
+     its one-tap Daily Board start — same start steps as the Play button,
+     with the mode switched to today's Daily Board first. */
+  (function(){
+    var box = $('winbackBox'), line = $('winbackLine');
+    if (!box || !line) return;
+    if (!winbackDue){ box.hidden = true; return; }
+    box.hidden = false;
+    line.innerHTML = '👋 <b>Welcome back!</b> Today\'s Daily Board is waiting — the same starter word and tiles for everyone today.' + (save.streak.count > 0 ? ' Your daily streak of ' + save.streak.count + (save.streak.count === 1 ? ' day' : ' days') + ' is right where you left it.' : ' Everything you earned is right where you left it — your banked Runes never reset.');
+  })();
+  $('winbackBtn').addEventListener('click', function(){
+    save.mode = 'daily';
+    current();
+    selRack = -1; swapMode = false; swapSel = {};
+    persist();
+    $('startGate').hidden = true;
+    document.body.classList.add('playing');
+    ac();
+    if (sound.music) startMusic();
+    renderAll();
+  });
   $('gateShelfBtn').addEventListener('click', function(){
     $('startGate').hidden = true;
     document.body.classList.add('playing');
@@ -3430,5 +3472,73 @@ document.getElementById('wstd8Pause').addEventListener('click', function(){ pane
   },true);
 })();
 </script>
+
+<!-- DEC9 wordstones -->
+<style>
+#wsd9{max-width:560px;margin:8px auto;padding:12px 14px;background:#fff8e1;border:2px solid #d4941e;border-radius:16px;font-family:inherit;color:#231a04;box-sizing:border-box}
+#wsd9 h3{margin:0 0 4px;font-size:20px}#wsd9 p{margin:4px 0;font-size:16px;line-height:1.45}
+#wsd9 .sparks{font-size:26px;letter-spacing:4px;min-height:32px}
+#wsd9 button{min-height:48px;font-size:17px;font-weight:800;border-radius:12px;border:2px solid #231a04;background:#ffd166;color:#231a04;padding:10px 16px;cursor:pointer;width:100%}
+#wsd9 button:disabled{opacity:.45;cursor:default}
+</style>
+<div id="wsd9" role="region" aria-label="Hint Spark earned back">
+  <h3>✨ Hint Spark — earned back</h3>
+  <p>Play <b>3 good words in a row</b> and you earn a Hint Spark back. A wrong guess never ends your word — keep going, the word is always finishable.</p>
+  <div class="sparks" id="wsd9Sparks" aria-label="Hint Sparks banked">☆☆☆</div>
+  <p id="wsd9Status" aria-live="polite">Streak: 0 of 3 toward your next spark.</p>
+  <button type="button" id="wsd9Spend">Use a Hint Spark (uses the game's Hint button)</button>
+</div>
+<script>
+(function(){
+"use strict";
+try{
+  var KEY='wordstones.dec9.sparks.v1';
+  var NEED=3;
+  function load(){ try{ var d=JSON.parse(localStorage.getItem(KEY)||'{}'); return {sparks:Math.max(0,d.sparks|0), streak:Math.max(0,d.streak|0)}; }catch(e){ return {sparks:0,streak:0}; } }
+  function save(s){ try{ localStorage.setItem(KEY, JSON.stringify(s)); }catch(e){} }
+  var wsCard=document.getElementById('wsd9'); var wsAnchor=document.querySelector('.actions');
+  if(wsCard&&wsAnchor&&wsAnchor.parentNode){ wsAnchor.parentNode.insertBefore(wsCard, wsAnchor.nextSibling); }
+  var st=load();
+  var sparksEl=document.getElementById('wsd9Sparks'), statusEl=document.getElementById('wsd9Status'), spendBtn=document.getElementById('wsd9Spend');
+  function render(){
+    var dots=''; for(var i=0;i<Math.max(3,st.sparks);i++){ dots += (i<st.sparks?'✦':'☆'); }
+    if(sparksEl) sparksEl.textContent=dots;
+    if(statusEl) statusEl.textContent = st.sparks>0
+      ? 'You have '+st.sparks+' Hint Spark'+(st.sparks===1?'':'s')+' banked. Streak: '+st.streak+' of '+NEED+' toward the next one.'
+      : 'Streak: '+st.streak+' of '+NEED+' toward your next spark. Wrong guesses never end the word.';
+    if(spendBtn) spendBtn.disabled = st.sparks<=0;
+  }
+  if(spendBtn) spendBtn.addEventListener('click', function(){
+    if(st.sparks<=0) return;
+    var hb=document.getElementById('hintBtn');
+    if(!hb){ if(statusEl) statusEl.textContent='The game Hint button is not on screen right now — your spark stays banked.'; return; }
+    st.sparks--; save(st); render();
+    hb.click();
+    if(statusEl) statusEl.textContent='Spark spent — the game\u2019s own Hint is finding you a word.';
+  });
+  var msg=document.getElementById('msg'), lastText='';
+  function judge(){
+    if(!msg) return;
+    var t=(msg.textContent||'').trim();
+    if(!t || t===lastText) return; lastText=t;
+    var bad = msg.classList && msg.classList.contains('bad');
+    var good = !bad && /points|BINGO|scored/i.test(t);
+    var wrong = bad || /not a word|isn.t in|invalid|can.t play|no word/i.test(t);
+    if(good){
+      st.streak++;
+      if(st.streak>=NEED){ st.streak=0; st.sparks++; if(statusEl) statusEl.textContent='✨ Spark earned! Three good words in a row.'; }
+      save(st); render();
+    } else if(wrong){
+      st.streak=0; save(st); render();
+    }
+  }
+  if(msg && window.MutationObserver){ new MutationObserver(judge).observe(msg,{childList:true,characterData:true,attributes:true,attributeFilter:['class'],subtree:true}); }
+  render();
+  window.__wsd9={state:function(){return {sparks:st.sparks,streak:st.streak};}};
+}catch(e){ if(window.console) console.warn('wordstones dec9 module off:',e); }
+})();
+</script>
+<!-- /DEC9 wordstones -->
+
 </body>
 </html>
