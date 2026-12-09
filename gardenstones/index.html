@@ -4446,5 +4446,72 @@ window["__"+P]={open:open,close:close,panel:panel,chip:chip};
 }catch(e){ if(window.console) console.warn("gsd8 dec8 module off:",e); }
 })();
 </script>
+
+<!-- DEC9 gardenstones -->
+<style>
+#gsd9{max-width:440px;margin:8px auto;padding:12px 14px;border-radius:16px;font-family:inherit;color:#22301a;box-sizing:border-box;box-shadow:0 2px 10px rgba(0,0,0,.15);background:#fffdf4;border:2px solid #7a9a4d;position:relative;overflow:hidden}
+#gsd9 .awning{height:26px;border-radius:10px 10px 0 0;margin:-12px -14px 10px}
+#gsd9 h3{margin:0 0 4px;font-size:20px}#gsd9 p{margin:4px 0;font-size:16px;line-height:1.45}
+#gsd9 button{min-height:50px;font-size:17px;font-weight:800;border-radius:12px;border:2px solid #22301a;background:#ffd166;color:#22301a;padding:10px 16px;cursor:pointer;width:100%}
+#gsd9 button:disabled{opacity:.5;cursor:default}
+#gsd9Shelf{font-size:28px;min-height:38px;letter-spacing:4px}
+#gsd9 .burst{position:absolute;font-size:22px;pointer-events:none;animation:gsd9fall 1.6s ease-in forwards}
+@keyframes gsd9fall{0%{transform:translateY(-8px) rotate(0deg);opacity:1}100%{transform:translateY(150px) rotate(220deg);opacity:0}}
+</style>
+<div id="gsd9" role="region" aria-label="Garden stall">
+  <div class="awning" id="gsd9Awning" aria-hidden="true"></div>
+  <h3>🧺 The Garden Stall</h3>
+  <p id="gsd9Season"></p>
+  <p id="gsd9Peak" aria-live="polite"></p>
+  <button type="button" id="gsd9Present">Present a harvest basket 🧺</button>
+  <p><b>My seed-packet shelf</b> <span style="font-weight:400">(cosmetic keepsakes only)</span></p>
+  <div id="gsd9Shelf" aria-label="Seed packets collected on the shelf"></div>
+  <p>Everything at the stall is <b>cosmetic only</b> — no points, no Gold, no prices, nothing to lose. Just a celebration for your garden.</p>
+</div>
+<script>
+(function(){
+"use strict";
+try{
+  var KEY='gardenstones.dec9.stall.v1';
+  function load(){ try{ var d=JSON.parse(localStorage.getItem(KEY)||'{}'); return {packets:Array.isArray(d.packets)?d.packets:[]}; }catch(e){ return {packets:[]}; } }
+  function save(s){ try{ localStorage.setItem(KEY, JSON.stringify(s)); }catch(e){} }
+  var wsCard=document.getElementById('wsd9'); var wsAnchor=document.querySelector('.actions');
+  if(wsCard&&wsAnchor&&wsAnchor.parentNode){ wsAnchor.parentNode.insertBefore(wsCard, wsAnchor.nextSibling); }
+  var gsCard=document.getElementById('gsd9'); var gsAnchor=document.getElementById('gardenStrip');
+  if(gsCard&&gsAnchor&&gsAnchor.parentNode){ gsAnchor.parentNode.insertBefore(gsCard, gsAnchor.nextSibling); }
+  var st=load();
+  var month=new Date().getMonth();
+  var season = (month>=2&&month<=4)?'spring':(month>=5&&month<=7)?'summer':(month>=8&&month<=10)?'autumn':'winter';
+  var palettes={spring:{a:'#f7a8c4',b:'#a8dba8',label:'Spring — blossom pink & fresh green'},summer:{a:'#ffd166',b:'#5dbb63',label:'Summer — sunflower gold & leaf green'},autumn:{a:'#e07a3f',b:'#a63d2a',label:'Autumn — pumpkin orange & russet'},winter:{a:'#a8c8e8',b:'#f4f8ff',label:'Winter — frost blue & snow white'}};
+  var pal=palettes[season];
+  var awn=document.getElementById('gsd9Awning');
+  if(awn) awn.style.background='repeating-linear-gradient(90deg,'+pal.a+' 0 28px,'+pal.b+' 28px 56px)';
+  var seasonEl=document.getElementById('gsd9Season');
+  if(seasonEl) seasonEl.textContent='Awning season: '+pal.label+'. The awning re-colours itself with the real season.';
+  function dayKey(d){ return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate(); }
+  function isPeak(d){ var s=dayKey(d); var h=0; for(var i=0;i<s.length;i++){ h=(h*31+s.charCodeAt(i))>>>0; } return h%3===0; }
+  var today=new Date(), peak=isPeak(today);
+  var next=new Date(today); var guard=0; while(!isPeak(next)&&guard<10){ next.setDate(next.getDate()+1); guard++; }
+  var peakEl=document.getElementById('gsd9Peak'), btn=document.getElementById('gsd9Present'), shelf=document.getElementById('gsd9Shelf');
+  function renderShelf(){ if(shelf) shelf.textContent = st.packets.length? st.packets.map(function(){return '🌱';}).join(' ') : '— your shelf is waiting for its first packet —'; }
+  if(peak){ if(peakEl) peakEl.textContent='🌟 Today is a Peak Day at the stall! Present a basket for a leafy celebration and a keepsake seed packet.'; }
+  else { if(peakEl) peakEl.textContent='Today is a quiet stall day. The next Peak Day is '+next.toLocaleDateString()+ ' — the stall will be ready whenever you visit.'; if(btn) btn.disabled=true; if(btn) btn.textContent='Next Peak Day: '+next.toLocaleDateString(); }
+  if(btn) btn.addEventListener('click', function(){
+    if(!isPeak(new Date())) return;
+    var card=document.getElementById('gsd9');
+    var bits=['🍃','🌸','🍂','✨','🌿'];
+    for(var i=0;i<18;i++){ var s=document.createElement('span'); s.className='burst'; s.textContent=bits[i%bits.length]; s.style.left=(4+Math.random()*90)+'%'; s.style.top='0px'; s.style.animationDelay=(Math.random()*0.4)+'s'; if(card) card.appendChild(s); (function(el){ setTimeout(function(){ if(el.parentNode) el.parentNode.removeChild(el); },2200); })(s); }
+    var k=dayKey(new Date());
+    if(st.packets.indexOf(k)===-1){ st.packets.push(k); save(st); }
+    renderShelf();
+    if(peakEl) peakEl.textContent='🎉 Lovely basket! A keepsake seed packet was added to your shelf (cosmetic only). Come back on the next Peak Day for another.';
+  });
+  renderShelf();
+  window.__gsd9={season:season,peakToday:peak,packets:function(){return st.packets.slice();}};
+}catch(e){ if(window.console) console.warn('gardenstones dec9 module off:',e); }
+})();
+</script>
+<!-- /DEC9 gardenstones -->
+
 </body>
 </html>
