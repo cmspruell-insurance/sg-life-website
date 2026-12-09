@@ -4195,5 +4195,95 @@ window["__"+P]={open:open,close:close,panel:panel,chip:chip};
 }catch(e){ if(window.console) console.warn("aad8 dec8 module off:",e); }
 })();
 </script>
+<!-- DEC9 apexape -->
+<style id="dec9aa-style">
+#dec9aa-card{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:7000;width:min(400px,94vw);background:linear-gradient(160deg,#2e4a22,#1d3315);color:#f2ead8;border:2px solid #8ac926;border-radius:16px;padding:16px 18px;font-family:system-ui,-apple-system,sans-serif;box-shadow:0 14px 36px rgba(0,0,0,.5)}
+#dec9aa-card h3{margin:0 0 4px;font-size:20px;color:#c8f169}
+#dec9aa-card p{margin:5px 0;font-size:15.5px;line-height:1.45}
+#dec9aa-stamp{display:inline-block;border:3px dashed #ffd166;color:#ffd166;border-radius:10px;padding:7px 12px;font-weight:900;font-size:17px;transform:rotate(-3deg);margin:8px 0;background:rgba(0,0,0,.25)}
+#dec9aa-close{min-height:48px;width:100%;margin-top:8px;border-radius:999px;border:2px solid #ffd166;background:#ffd166;color:#231a04;font:900 16px system-ui,sans-serif;cursor:pointer}
+#dec9aa-btn{position:fixed;right:10px;bottom:10px;z-index:6900;min-height:50px;padding:11px 16px;border-radius:999px;border:2px solid #8ac926;background:#1d3315;color:#c8f169;font:800 15.5px system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+</style>
+<script id="dec9aa-script">
+/* DEC9 Apex Ape — Companion Leaf Postcard (I5).
+   A gentle story beat between climbs. The poller OBSERVES the game's own
+   exposed state (window.AA: state, stageIdx, cycle, bestRank — the same
+   girder-row height tracking the game itself cheers with "HIGHER!") and
+   remembers the peak girder row of the player's last finished climb in
+   this module's OWN key. The postcard is stamped with that height. The
+   game's save (apexape-save-v1) is read read-only, only to be honest when
+   no climb has been observed yet. Climbing, scoring and saves untouched. */
+(function(){try{
+  var KEY='apexape.dec9.postcard.v1';
+  var STAGE_NAMES=['The Girders','The Rivet Yard','The Crane','The Gate','The Paint Deck','The Cable Run','The Lantern Rows','The Crown Gantry'];
+  function store(){ try{ return JSON.parse(localStorage.getItem(KEY)||'{}')||{}; }catch(e){ return {}; } }
+  function saveStore(p){ try{ var d=store(); for(var k in p) d[k]=p[k]; localStorage.setItem(KEY,JSON.stringify(d)); }catch(e){} }
+  function gameSave(){ try{ return JSON.parse(localStorage.getItem('apexape-save-v1')||'null'); }catch(e){ return null; } }
+  function todayStr(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  var curKey=null, peak=0, peakStage=0, peakCycle=1;
+  function record(){
+    if(peak<=0) return;
+    saveStore({lastClimb:{rows:peak, stage:peakStage, cycle:peakCycle, date:todayStr()}, cards:(store().cards||0)+1});
+    renderCard();
+  }
+  setInterval(function(){
+    try{
+      var AA=window.AA; if(!AA) return;
+      var st=AA.state;
+      if(st==='playing'){
+        var key=(AA.stageIdx||0)+'|'+(AA.cycle||1)+'|'+(AA.dailyMode?'d':'n');
+        if(key!==curKey){ if(curKey) record(); curKey=key; peak=AA.bestRank||0; peakStage=AA.stageIdx||0; peakCycle=AA.cycle||1; }
+        else if((AA.bestRank||0)>peak){ peak=AA.bestRank||0; peakStage=AA.stageIdx||0; peakCycle=AA.cycle||1; }
+      } else if(curKey && st!=='playing'){
+        record(); curKey=null; peak=0;
+      }
+      var card=document.getElementById('dec9aa-card');
+      if(card && !card.hidden && st==='playing') card.hidden=true;
+    }catch(e){}
+  },400);
+  var btn=document.createElement('button'); btn.type='button'; btn.id='dec9aa-btn'; btn.textContent='🍃 Leaf Postcard';
+  document.body.appendChild(btn);
+  var card=document.createElement('div'); card.id='dec9aa-card'; card.hidden=true;
+  card.setAttribute('role','dialog'); card.setAttribute('aria-label','Companion leaf postcard');
+  document.body.appendChild(card);
+  function renderCard(){
+    var d=store(), lc=d.lastClimb, sv=gameSave();
+    var html='<h3>🍃 A leaf postcard arrived</h3>';
+    if(lc && lc.rows>0){
+      var stageName=STAGE_NAMES[lc.stage]||('Stage '+((lc.stage|0)+1));
+      html+='<p>Your little companion scampered down from the tower and left this on a leaf, stamped at the highest girder row of your last climb:</p>'+
+        '<div id="dec9aa-stamp">⬆ '+lc.rows+' girder row'+(lc.rows===1?'':'s')+' · '+stageName+(lc.cycle>1?(' · Loop '+lc.cycle):'')+' · '+lc.date+'</div>'+
+        '<p>Climb again and the next leaf will carry the new height. The leaves keep every trip — nothing is lost.</p>';
+    } else if(sv && ((sv.best|0)>0 || (sv.stats && (sv.stats.clears|0)>0))){
+      html+='<p>Your little companion is watching from the girders. You have climbed before — best score <b>'+(sv.best|0)+'</b>'+(sv.stats&&sv.stats.clears?(' · '+sv.stats.clears+' rescue'+(sv.stats.clears===1?'':'s')):'')+' — but no leaf has been stamped yet, because no climb has finished since the postcards began.</p>'+
+        '<p>Finish a climb and the first leaf arrives stamped with the height you reached.</p>';
+    } else {
+      html+='<p>Your little companion is waiting at the foot of the tower with a fresh leaf in hand.</p>'+
+        '<div id="dec9aa-stamp">🍃 First climb awaits</div>'+
+        '<p>Climb the girders, and when you come back down your companion will stamp this leaf with the height you reached.</p>';
+    }
+    html+='<button type="button" id="dec9aa-close">Keep climbing</button>';
+    card.innerHTML=html;
+    card.querySelector('#dec9aa-close').addEventListener('click', function(){ card.hidden=true; });
+  }
+  btn.addEventListener('click', function(){ renderCard(); card.hidden=false; });
+  /* Between climbs (menu / game over), show the postcard once per climb recorded */
+  var shownFor='';
+  setInterval(function(){
+    try{
+      var AA=window.AA; if(!AA) return;
+      var st=AA.state, d=store(), lc=d.lastClimb;
+      if(!lc) return;
+      var sig=lc.date+'|'+lc.rows+'|'+lc.stage+'|'+lc.cycle;
+      if((st==='over'||st==='clear'||st==='menu'||st==='title') && shownFor!==sig){
+        shownFor=sig; renderCard(); card.hidden=false;
+      }
+    }catch(e){}
+  },700);
+  renderCard();
+  window.__dec9ApexPostcard={store:store};
+}catch(e){}})();
+</script>
+
 </body>
 </html>
