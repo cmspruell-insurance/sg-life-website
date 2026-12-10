@@ -1763,5 +1763,76 @@ window.__dec9nm={key:KEY, add:addEntry, count:function(){return load().entries.l
 </script>
 <!-- /DEC9 nevermiss -->
 
+
+<!-- DEC10 nevermiss additive module -->
+<style id="dec10-style-nevermiss">
+.dec10nm{max-width:680px;margin:26px auto;background:var(--paper,#fff);border:1px solid var(--line,#ddd);border-radius:20px;box-shadow:var(--shadow,0 8px 24px rgba(0,0,0,.08));padding:22px;text-align:left}
+.dec10nm h3{margin:0 0 6px;font-size:1.25rem}
+.dec10nm p{margin:0 0 12px;color:#6B5B78}
+.dec10nm button{font:inherit;font-weight:800;min-height:48px;padding:12px 22px;border-radius:999px;border:none;background:var(--plum,#43235C);color:#fff;cursor:pointer}
+.dec10nm button.ghost{background:#fff;color:var(--plum,#43235C);border:2px solid var(--plum,#43235C)}
+.dec10nm textarea{width:100%;font:inherit;padding:13px 15px;border-radius:14px;border:1.5px solid rgba(127,127,127,.45);min-height:64px}
+.dec10nm [role=status]{font-weight:700;min-height:1.2em;margin-top:10px}
+.dec10nm .dec10nm-note{font-size:.88rem;opacity:.75;margin-top:12px}
+</style>
+<script id="dec10-script-nevermiss">
+(function(){
+"use strict";
+if(window.__dec10nevermiss)return; window.__dec10nevermiss=1;
+var KEY="nevermiss.dec10.dictatedline.v1";
+function save(o){try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
+function build(){
+  if(document.getElementById("dec10nmPanel"))return;
+  var sec=document.createElement("section");
+  sec.className="dec10nm"; sec.id="dec10nmPanel"; sec.setAttribute("data-dec10","dictated-line");
+  sec.innerHTML='<h3>\uD83C\uDF99\uFE0F Dictate your personal line</h3>'
+    +'<p>Speak the personal line for this card instead of typing it. You see the transcript first, you can edit every word, and only when you tap \u201CUse this line\u201D does it fill in the \u201CYour personal line\u201D field above \u2014 prefill only. Nothing is sent, submitted, or shared from here.</p>'
+    +'<button type="button" id="dec10nmMic">\uD83C\uDF99 Dictate my line</button>'
+    +'<p id="dec10nmStatus" role="status"></p>'
+    +'<label for="dec10nmText" style="font-weight:800;display:block;margin:10px 0 6px">Your dictated line \u2014 check it, edit it, then use it</label>'
+    +'<textarea id="dec10nmText" maxlength="90" placeholder="Your words will appear here\u2026"></textarea>'
+    +'<p style="margin-top:12px"><button type="button" id="dec10nmUse">Use this line in my card</button></p>'
+    +'<p class="dec10nm-note">Sender-side only: this is your own line, on your own device, for a card you are writing. The person receiving your card is never contacted or marketed to by this feature. Speech recognition, where offered, is your browser\u2019s built-in feature \u2014 not a cloud AI service.</p>';
+  var bv=document.getElementById("bv-nevermiss-panel");
+  var demo=document.getElementById("demoCard");
+  if(bv&&bv.parentNode)bv.parentNode.insertBefore(sec,bv.nextSibling);
+  else if(demo&&demo.parentNode)demo.parentNode.insertBefore(sec,demo.nextSibling);
+  else document.body.appendChild(sec);
+  var status=document.getElementById("dec10nmStatus");
+  var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  var mic=document.getElementById("dec10nmMic");
+  if(!SR){ mic.disabled=true; status.textContent="Voice typing isn\u2019t available in this browser \u2014 you can still type your line in the box above and tap \u201CUse this line\u201D."; }
+  else{
+    var rec=null;
+    mic.addEventListener("click",function(){
+      if(rec){try{rec.stop();}catch(e){} return;}
+      rec=new SR(); rec.lang="en-US"; rec.interimResults=false; rec.maxAlternatives=1;
+      status.textContent="Listening\u2026 say your line, then pause.";
+      rec.onresult=function(ev){
+        var txt=""; for(var i=0;i<ev.results.length;i++)txt+=ev.results[i][0].transcript;
+        document.getElementById("dec10nmText").value=txt;
+        status.textContent="That\u2019s what I heard \u2014 check it in the box, edit anything, then tap \u201CUse this line\u201D.";
+      };
+      rec.onerror=function(ev){ status.textContent="Speech recognition stopped ("+(ev.error||"unknown")+"). Typing your line in the box works too."; };
+      rec.onend=function(){ rec=null; };
+      try{rec.start();}catch(e){ status.textContent="Couldn\u2019t start listening in this browser \u2014 typing in the box works just as well."; rec=null; }
+    });
+  }
+  document.getElementById("dec10nmUse").addEventListener("click",function(){
+    var line=(document.getElementById("dec10nmText").value||"").trim();
+    if(!line){ status.textContent="Dictate or type your line first \u2014 the box above is empty."; return; }
+    var field=document.getElementById("bv-line-input");
+    if(!field){ status.textContent="The personal-line field isn\u2019t on this page right now, so nothing was changed. Your line is kept in the box above."; return; }
+    field.value=line;
+    field.dispatchEvent(new Event("input",{bubbles:true})); field.dispatchEvent(new Event("change",{bubbles:true}));
+    save({line:line,at:new Date().toISOString()});
+    status.textContent="Your line is now in the \u201CYour personal line\u201D field above \u2014 press \u201CReplay my line\u201D there to see it on the card. Nothing has been sent.";
+    field.scrollIntoView({block:"center",behavior:"smooth"});
+  });
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",build);else build();
+})();
+</script>
+
 </body>
 </html>
