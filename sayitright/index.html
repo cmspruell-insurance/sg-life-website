@@ -1312,5 +1312,89 @@ window.__dec9sayitright={key:KEY,classify:function(o){return classify(o).kind;},
 })();
 </script>
 
+
+<!-- DEC10 sayitright additive module -->
+<style id="dec10-style-sayitright">
+.dec10sir{max-width:680px;margin:26px auto;background:var(--paper,#fff);border:1px solid var(--line,#ddd);border-radius:20px;box-shadow:var(--shadow,0 8px 24px rgba(0,0,0,.08));padding:22px;text-align:left}
+.dec10sir h3{margin:0 0 6px;font-size:1.25rem}
+.dec10sir p{margin:0 0 12px;color:#6E5560}
+.dec10sir button{font:inherit;font-weight:800;min-height:48px;padding:12px 22px;border-radius:999px;border:none;background:var(--plum,#5B3350);color:#fff;cursor:pointer}
+.dec10sir button.ghost{background:#fff;color:var(--plum,#5B3350);border:2px solid var(--plum,#5B3350)}
+.dec10sir .dec10sir-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+@media(max-width:560px){.dec10sir .dec10sir-cols{grid-template-columns:1fr}}
+.dec10sir .dec10sir-box{border:1.5px solid rgba(127,127,127,.35);border-radius:14px;padding:14px;min-height:90px;white-space:pre-wrap}
+.dec10sir .dec10sir-lab{font-weight:900;font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px}
+.dec10sir .dec10sir-note{font-size:.88rem;opacity:.75;margin-top:12px}
+.dec10sir [role=status]{font-weight:700;min-height:1.2em}
+</style>
+<script id="dec10-script-sayitright">
+(function(){
+"use strict";
+if(window.__dec10sayitright)return; window.__dec10sayitright=1;
+var KEY="sayitright.dec10.speakfirst.v1";
+function save(o){try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
+function tidy(t){
+  // Basic local tidy-up ONLY: spacing, capitalization, filler-word trim. Not AI, not a rewrite.
+  var s=String(t||"").replace(/\s+/g," ").trim();
+  s=s.replace(/\b(um+|uh+|er+|hmm+)\b[,\s]*/gi,"");
+  s=s.replace(/\b(you know|i mean|like)\s*,\s*/gi,"");
+  s=s.replace(/\s+([,.!?])/g,"$1");
+  s=s.replace(/([.!?]\s+)([a-z])/g,function(m,p1,p2){return p1+p2.toUpperCase();});
+  if(s)s=s.charAt(0).toUpperCase()+s.slice(1);
+  if(s&&!/[.!?]$/.test(s))s+=".";
+  return s;
+}
+function build(){
+  var ta=document.getElementById("sirVoiceDraft");
+  if(!ta||document.getElementById("dec10sirPanel"))return;
+  var sec=document.createElement("section");
+  sec.className="dec10sir"; sec.id="dec10sirPanel"; sec.setAttribute("data-dec10","speak-first-draft");
+  sec.innerHTML='<h3>\uD83C\uDF99\uFE0F Speak it first</h3>'
+    +'<p>Say the messy version out loud. You will see exactly what you said, and beside it a tidy version \u2014 then you choose what goes into your draft above. Nothing is sent or saved anywhere but this device.</p>'
+    +'<button type="button" id="dec10sirMic">\uD83C\uDF99 Speak it first</button>'
+    +'<p id="dec10sirStatus" role="status" style="margin-top:10px"></p>'
+    +'<div class="dec10sir-cols" id="dec10sirCols" hidden>'
+    +'<div><div class="dec10sir-lab">What you said</div><div class="dec10sir-box" id="dec10sirRaw"></div></div>'
+    +'<div><div class="dec10sir-lab">Tidy version</div><div class="dec10sir-box" id="dec10sirTidy"></div></div></div>'
+    +'<p id="dec10sirApplyRow" hidden style="margin-top:14px"><button type="button" id="dec10sirUseTidy">Use the tidy version in my draft</button> <button type="button" class="ghost" id="dec10sirUseRaw">Use my exact words</button></p>'
+    +'<p class="dec10sir-note">Honest note: the tidy version is a simple local tidy-up \u2014 capitalization, spacing, and filler-word trim (um, uh, you know). It is not AI and it does not rewrite your meaning. The tone work still happens in the normal Say It Right flow.</p>';
+  ta.parentNode.insertBefore(sec,ta.nextSibling.nextSibling||ta.nextSibling);
+  var status=document.getElementById("dec10sirStatus");
+  var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  var mic=document.getElementById("dec10sirMic");
+  if(!SR){ mic.disabled=true; status.textContent="Voice typing isn\u2019t available in this browser \u2014 no problem: type your messy version in the draft box above instead. (Speech recognition here is your browser\u2019s built-in feature, never a cloud AI service.)"; return; }
+  var rec=null;
+  mic.addEventListener("click",function(){
+    if(rec){try{rec.stop();}catch(e){} return;}
+    rec=new SR(); rec.lang="en-US"; rec.interimResults=false; rec.maxAlternatives=1;
+    status.textContent="Listening\u2026 speak now, then pause.";
+    rec.onresult=function(ev){
+      var txt=""; for(var i=0;i<ev.results.length;i++)txt+=ev.results[i][0].transcript;
+      document.getElementById("dec10sirRaw").textContent=txt;
+      document.getElementById("dec10sirTidy").textContent=tidy(txt);
+      document.getElementById("dec10sirCols").hidden=false;
+      document.getElementById("dec10sirApplyRow").hidden=false;
+      status.textContent="Got it. Compare both versions, then choose one for your draft.";
+    };
+    rec.onerror=function(ev){ status.textContent="Speech recognition stopped ("+(ev.error||"unknown")+"). You can type your version in the draft box above instead."; };
+    rec.onend=function(){ rec=null; };
+    try{rec.start();}catch(e){ status.textContent="Couldn\u2019t start listening in this browser \u2014 typing in the draft box above works just as well."; rec=null; }
+  });
+  function apply(which){
+    var src=which==="tidy"?document.getElementById("dec10sirTidy"):document.getElementById("dec10sirRaw");
+    var d=document.getElementById("sirVoiceDraft"); if(!d||!src)return;
+    d.value=src.textContent;
+    d.dispatchEvent(new Event("input",{bubbles:true})); d.dispatchEvent(new Event("change",{bubbles:true}));
+    save({applied:which,at:new Date().toISOString()});
+    status.textContent="Added to your draft above \u2014 edit it there, then carry on with the normal flow.";
+    d.focus();
+  }
+  document.getElementById("dec10sirUseTidy").addEventListener("click",function(){apply("tidy");});
+  document.getElementById("dec10sirUseRaw").addEventListener("click",function(){apply("raw");});
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",build);else build();
+})();
+</script>
+
 </body>
 </html>
