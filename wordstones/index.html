@@ -411,7 +411,7 @@ footer a,.foot a,.workshop-main a{display:inline-block;padding:12px 8px}
   <p>🧭 <b>New chapter — The Compass Road (Levels 21–26):</b> six new boards with their own starter words — COMPASS, HARBOR, QUIVER, SAFFRON, TOPAZ and ZEPHYR — and targets that keep climbing the usual curve (780 up to 955). Reach Level 21 in normal play and the chapter is waiting on the level map; cleared chapter boards bank Runes and stars like any other level.</p>
   <p><b>Stars:</b> boards earn up to <b>★★★</b> by score — ★ for clearing, ★★ at 1.4× the target, ★★★ at 1.9× the target — and your best stars for each level are kept.</p>
   <p><b>📅 Daily Board:</b> one seeded board a day — same starter word and tiles for everyone. Clear it to grow your streak. Miss a day and your first miss is forgiven free; a Streak Shield covers the next one.</p>
-  <p><b>Runes:</b> clearing a board pays <b>40 Runes + 1 per 5 points</b> scored (Daily Board: <b>80 + 1 per 5</b>). Hard Boards pay double. Your bank <b>never resets</b>, and your Circle Level keeps rising.</p>
+  <p><b>Runes:</b> clearing a board pays <b>60 Runes + 3 per 10 points</b> scored (Daily Board: <b>120 + 3 per 10</b>). Hard Boards pay double. Your bank <b>never resets</b>, and your Circle Level keeps rising.</p>
   <p><b>🎚 Difficulty:</b> pick <b>Easy</b>, <b>Medium</b> or <b>Hard</b> on the start screen or in the ⏸ Menu — your choice is remembered. <b>Medium is the classic game, unchanged.</b> <b>Easy</b> serves shorter, common starter words, gives you <b>14 plays</b>, targets at <b>¾ size</b>, <b>3 free hints</b> and <b>2 free swaps</b> on every board. <b>Hard</b> serves longer, less-common starters, gives you <b>10 plays</b>, targets at <b>1.3× size</b>, and no free hints or swaps. Changing difficulty re-deals a board you haven't started; a board in progress is never touched.</p>
   <p><b>📖 The word list:</b> words are checked against the game's dictionary — the public-domain <b>ENABLE</b> list <b>completed with Collins Scrabble Words 2021 (CSW21)</b>: <b>249,756 words</b> of 2–12 letters, plus RA. Short tournament words the old list missed — <b>RA, EMO, QI and ZA</b> — are all in now. If a word isn't in the list, it isn't a word the game can take.</p>
   <p><b>✅ Every rack can be played:</b> every board opens with a real starter word from the list, and every rack you are dealt is checked before you see it — if no real word could be played from it, the tiles go back and a fresh rack is drawn, so a real solution always exists. The Daily Board is checked the same way.</p>
@@ -1024,7 +1024,7 @@ function targetFor(st){
   return Math.round(base * mult);
 }
 function clearPayout(st){
-  var runes = (st.mode === 'daily' ? 80 : 40) + Math.floor(st.score / 5);
+  var runes = (st.mode === 'daily' ? 120 : 60) + Math.floor(st.score * 0.3); /* D2 (2026-12-10): earned Runes +50% — base 40->60 / Daily 80->120, score share 1-per-5 -> 0.30/pt; prices/Stripe untouched */
   if (st.hard) runes *= 2;
   return runes;
 }
@@ -1443,10 +1443,21 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
      it, as it writes the rest of the save), so the greeting shows once per
      return, never on a first-ever visit (no lastDay yet). The due check
      runs BEFORE the stamp, and the streak line below reads the post-settle
-     count, so the copy never promises a streak the game did not keep. */
-  var winbackDue = false;
+     count, so the copy never promises a streak the game did not keep.
+     D1 (2026-12-10, Christopher's Dec 9 directive — BIGGER COMEBACK
+     PRIZES): a qualifying return now BANKS a comeback prize at this
+     moment — 750 Runes for a 7+ day return, 1,500 Runes for 30+ days
+     away — banked forever (bank + lifetime via awardRunes, so it counts
+     toward Circle Level like earned Runes), granted exactly once per
+     return because lastDay is stamped in the same load and the boot
+     persist() below writes the granted bank with the stamp. Prices/Stripe
+     untouched. */
+  var winbackDue = false, winbackGrant = 0;
+  function comebackRunesForGap(gap){ return gap >= 30 ? 1500 : (gap >= 7 ? 750 : 0); } /* D1 comeback prize ladder */
   if (save.visit && save.visit.lastDay && save.visit.lastDay !== today){
-    if (keyDiffDays(save.visit.lastDay, today) >= 7) winbackDue = true;
+    var wbGap = keyDiffDays(save.visit.lastDay, today);
+    if (wbGap >= 7) winbackDue = true;
+    if (winbackDue){ winbackGrant = comebackRunesForGap(wbGap); if (winbackGrant > 0) awardRunes(save.meta, winbackGrant); }
   }
   if (!save.visit) save.visit = { lastDay:'' };
   save.visit.lastDay = today;
@@ -2723,7 +2734,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (!box || !line) return;
     if (!winbackDue){ box.hidden = true; return; }
     box.hidden = false;
-    line.innerHTML = '👋 <b>Welcome back!</b> Today\'s Daily Board is waiting — the same starter word and tiles for everyone today.' + (save.streak.count > 0 ? ' Your daily streak of ' + save.streak.count + (save.streak.count === 1 ? ' day' : ' days') + ' is right where you left it.' : ' Everything you earned is right where you left it — your banked Runes never reset.');
+    line.innerHTML = '👋 <b>Welcome back!</b> We missed you — <b>+' + winbackGrant + ' Runes comeback prize is banked in your account!</b> Today\'s Daily Board is waiting — the same starter word and tiles for everyone today.' + (save.streak.count > 0 ? ' Your daily streak of ' + save.streak.count + (save.streak.count === 1 ? ' day' : ' days') + ' is right where you left it.' : ' Everything you earned is right where you left it — your banked Runes never reset.');
   })();
   $('winbackBtn').addEventListener('click', function(){
     save.mode = 'daily';
