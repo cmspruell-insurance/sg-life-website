@@ -6638,5 +6638,88 @@ window["__"+P]={open:open,close:close,panel:panel,chip:chip};
 }catch(e){}})();
 </script>
 
+
+<style id="dec10nc-style">
+#dec10nc-panel{max-width:560px;width:calc(100% - 16px);margin:10px auto;padding:12px;box-sizing:border-box;background:rgba(16,12,34,.95);border:2px solid #8f7fe8;border-radius:16px;color:#efeaff;font-family:inherit;text-align:center}
+#dec10nc-panel .nc10-title{font-size:12px;font-weight:800;letter-spacing:.08em;margin-bottom:6px}
+#dec10nc-panel .nc10-state{font-size:13px;line-height:1.45;color:#cfc4f5;min-height:20px}
+#dec10nc-panel .nc10-btn{margin-top:8px;background:#241a4d;color:#efeaff;border:2px solid #8f7fe8;border-radius:999px;padding:9px 16px;font-family:inherit;font-weight:800;cursor:pointer;min-height:44px}
+#dec10nc-panel .nc10-btn[aria-pressed="true"]{background:#8f7fe8;color:#120c26}
+#dec10nc-panel .nc10-note{font-size:11px;color:#a99ad8;margin-top:8px}
+canvas#game.dec10nc-shadow{filter:brightness(.12) contrast(1.15) saturate(0)}
+#dec10nc-shadowcv{position:absolute;pointer-events:none;z-index:30}
+</style>
+<div id="dec10nc-panel" data-dec10="ninjaclash-shadow-telegraph" hidden>
+  <div class="nc10-title">🥷 SHADOW TELEGRAPH — READ THE WIND-UP</div>
+  <div class="nc10-state" id="dec10nc-state">When your opponent starts a move, their shadow stretches toward the strike a beat early — that's the game's own wind-up, made visible.</div>
+  <button type="button" class="nc10-btn" id="dec10nc-shadowBtn" aria-pressed="false">🌑 Shadow-Only Mode for Next Bout: OFF</button>
+  <div class="nc10-note">Telegraph and silhouettes are visual study aids only — timing, damage, Honor and rewards are untouched. Shadow-Only is a toggle for your next bout (the game's Play Again flow still awards normally, so this mode is offered as a visual filter, not a separate no-reward replay).</div>
+</div>
+<script id="dec10nc-script">
+(function(){
+  "use strict";
+  try{
+    var KEY="ninjaclash.dec10.shadow.v1";
+    var panel=document.getElementById("dec10nc-panel");
+    var cv=document.getElementById("game");
+    if(!panel||!cv) return;
+    var stateEl=document.getElementById("dec10nc-state");
+    var btn=document.getElementById("dec10nc-shadowBtn");
+    var shadowOn=false;
+    try{ shadowOn=!!(JSON.parse(localStorage.getItem(KEY)||"null")||{}).shadow; }catch(e){}
+    function applyShadow(){
+      cv.classList.toggle("dec10nc-shadow", shadowOn);
+      if(btn){ btn.setAttribute("aria-pressed", shadowOn?"true":"false"); btn.textContent=shadowOn?"🌑 Shadow-Only Mode for Next Bout: ON":"🌑 Shadow-Only Mode for Next Bout: OFF"; }
+      try{ localStorage.setItem(KEY, JSON.stringify({shadow:shadowOn})); }catch(e){}
+    }
+    if(btn) btn.addEventListener("click", function(){ shadowOn=!shadowOn; applyShadow(); });
+    applyShadow();
+    /* overlay canvas over the arena for the telegraph shadow */
+    var host=cv.parentNode;
+    if(host && getComputedStyle(host).position==="static") host.style.position="relative";
+    var oc=document.createElement("canvas"); oc.id="dec10nc-shadowcv"; host.appendChild(oc);
+    var octx=oc.getContext("2d");
+    function syncSize(){ var r=cv.getBoundingClientRect(); oc.width=Math.max(1,Math.round(r.width)); oc.height=Math.max(1,Math.round(r.height)); oc.style.left=cv.offsetLeft+"px"; oc.style.top=cv.offsetTop+"px"; oc.style.width=r.width+"px"; oc.style.height=r.height+"px"; }
+    syncSize(); window.addEventListener("resize", syncSize);
+    var lastMsg="";
+    function tick(){
+      try{
+        syncSizeIfNeeded();
+        octx.clearRect(0,0,oc.width,oc.height);
+        var fs=null, mv=null;
+        try{ fs=(typeof fighters!=="undefined")?fighters:null; mv=(typeof MOVES!=="undefined")?MOVES:null; }catch(e){}
+        if(fs && fs.length>1 && mv){
+          var cpu=null;
+          for(var i=0;i<fs.length;i++){ if(fs[i] && fs[i].isCPU) cpu=fs[i]; }
+          if(cpu && cpu.state==="attack" && cpu.atk && mv[cpu.atk]){
+            var wind=mv[cpu.atk].windup||0;
+            if(cpu.stateT < wind){
+              var sx=oc.width/((cv.width||960));
+              var x=cpu.x*sx, gy=oc.height*0.87, dir=(cpu.face||-1);
+              var stretch=40+70*(1-(cpu.stateT/Math.max(1,wind)));
+              var grad=octx.createLinearGradient(x,gy,x+dir*stretch*1.6,gy);
+              grad.addColorStop(0,"rgba(10,6,26,.75)"); grad.addColorStop(1,"rgba(10,6,26,0)");
+              octx.fillStyle=grad;
+              octx.beginPath(); octx.ellipse(x+dir*stretch*0.7, gy, stretch, 9, 0, 0, 6.29); octx.fill();
+              var msg="🌑 Shadow stretches — opponent is winding up a "+(mv[cpu.atk].label||cpu.atk)+". Block or step back!";
+              if(msg!==lastMsg && stateEl){ stateEl.textContent=msg; lastMsg=msg; }
+              window.__dec10NinjaShadow.telegraphs++;
+            }
+          }
+        }
+      }catch(e){}
+      requestAnimationFrame(tick);
+    }
+    var lastW=0,lastH=0;
+    function syncSizeIfNeeded(){ var r=cv.getBoundingClientRect(); if(Math.abs(r.width-lastW)>2||Math.abs(r.height-lastH)>2){ lastW=r.width; lastH=r.height; syncSize(); } }
+    window.__dec10NinjaShadow={marker:"ninjaclash-shadow-telegraph",telegraphs:0,shadowMode:function(){return shadowOn;}};
+    var anchor=document.getElementById("stage")||cv;
+    if(anchor && anchor.parentNode) anchor.parentNode.insertBefore(panel, anchor.nextSibling); else document.body.appendChild(panel);
+    panel.hidden=false;
+    requestAnimationFrame(tick);
+  }catch(e){ /* additive module: never break the game */ }
+})();
+</script>
+
 </body>
 </html>
