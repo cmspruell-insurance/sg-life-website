@@ -1534,5 +1534,80 @@ window.__dec9cn={trace:trace, clear:clearTrace, last:function(){return lastInfo;
 </script>
 <!-- /DEC9 clearnotes -->
 
+
+<!-- DEC10 clearnotes additive module -->
+<style id="dec10-style-clearnotes">
+.dec10cn{max-width:680px;margin:26px auto;background:var(--paper,#fff);border:1px solid var(--line,#ddd);border-radius:20px;box-shadow:var(--shadow,0 8px 24px rgba(0,0,0,.08));padding:22px;text-align:left}
+.dec10cn h3{margin:0 0 6px;font-size:1.25rem}
+.dec10cn p{margin:0 0 12px;color:#54617C}
+.dec10cn .dec10cn-row{display:flex;gap:10px;flex-wrap:wrap}
+.dec10cn input{flex:1;min-width:220px;font:inherit;min-height:52px;padding:13px 18px;border-radius:999px;border:2px solid var(--line,#ddd);background:var(--paper,#fff)}
+.dec10cn button{font:inherit;font-weight:900;min-height:52px;padding:13px 24px;border-radius:999px;border:none;background:var(--amber,#E9A13B);color:#3A2703;cursor:pointer}
+.dec10cn ul{list-style:none;margin:14px 0 0;padding:0}
+.dec10cn li{padding:10px 0;border-top:1.5px dashed var(--line,#ddd)}
+.dec10cn .dec10cn-meta{display:block;font-size:.85rem;color:#8A94A9;margin-top:2px}
+.dec10cn .dec10cn-note{font-size:.88rem;opacity:.7;margin-top:12px}
+.dec10cn [role=status]{font-weight:700;min-height:1.2em;margin-top:10px}
+</style>
+<script id="dec10-script-clearnotes">
+(function(){
+"use strict";
+if(window.__dec10clearnotes)return; window.__dec10clearnotes=1;
+var KEY="clearnotes.dec10.waitingon.v1";
+function save(o){try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;");}
+function commitments(){
+  var out=[];
+  // 1) The commitments list rendered on this page (ul.commit) — text, due, source, done.
+  document.querySelectorAll("ul.commit li").forEach(function(li){
+    var t=li.querySelector(".ctask"); if(!t)return;
+    var due=li.querySelector(".due"), src=li.querySelector(".csrc");
+    out.push({text:t.textContent.replace(/\s+/g," ").trim(),due:due?due.textContent.trim():"",source:src?src.textContent.trim():"",done:li.classList.contains("done")});
+  });
+  // 2) The user's own quick-captured promises in the existing clearnotes.wb.v1 store.
+  try{
+    var wb=JSON.parse(localStorage.getItem("clearnotes.wb.v1")||"{}");
+    var pr=wb.promises||wb.quickCaptures||[];
+    if(Array.isArray(pr))pr.forEach(function(p){
+      var txt=typeof p==="string"?p:(p&&(p.text||p.promise||p.note))||"";
+      if(txt)out.push({text:String(txt),due:"",source:"Your quick capture",done:false});
+    });
+  }catch(e){}
+  return out;
+}
+function build(){
+  if(document.getElementById("dec10cnPanel"))return;
+  var host=document.getElementById("digestCard");
+  var sec=document.createElement("section");
+  sec.className="dec10cn"; sec.id="dec10cnPanel"; sec.setAttribute("data-dec10","waiting-filter");
+  sec.innerHTML='<h3>\uD83D\uDD0D Who am I waiting on?</h3>'
+    +'<p>Ask your own commitments a plain question. Type <b>waiting</b> to see everything still open, or type a name \u2014 like <b>Priya</b> \u2014 to see what involves them. This searches only your commitments on this device: no account, no AI, nothing leaves the page.</p>'
+    +'<div class="dec10cn-row"><input type="search" id="dec10cnQ" placeholder="Try: waiting \u2014 or a name, like Priya" aria-label="Filter your commitments"><button type="button" id="dec10cnGo">Look it up</button></div>'
+    +'<p id="dec10cnStatus" role="status"></p><ul id="dec10cnList"></ul>'
+    +'<p class="dec10cn-note">A simple local word-match over the commitment text, due note, and source shown in your digest \u2014 it finds the words you type, nothing smarter, and that is stated plainly on purpose.</p>';
+  if(host&&host.parentNode)host.parentNode.insertBefore(sec,host.nextSibling);else document.body.appendChild(sec);
+  function run(){
+    var q=(document.getElementById("dec10cnQ").value||"").trim().toLowerCase();
+    var list=document.getElementById("dec10cnList"), st=document.getElementById("dec10cnStatus");
+    var all=commitments();
+    if(!all.length){ st.textContent=""; list.innerHTML='<li><b>No commitments found on this device yet.</b> File one with \u201CCapture a promise\u201D above and it becomes searchable here.</li>'; return; }
+    var hits;
+    if(!q||q==="waiting"||q==="waiting on"||q.indexOf("waiting")===0){ hits=all.filter(function(c){return !c.done;}); }
+    else hits=all.filter(function(c){return (c.text+" "+c.due+" "+c.source).toLowerCase().indexOf(q)>-1;});
+    save({lastQuery:q,at:new Date().toISOString()});
+    if(!hits.length){ st.textContent=""; list.innerHTML='<li><b>Nothing in your commitments matches \u201C'+esc(q)+'\u201D.</b> Try the exact name as it appears in a commitment, or type \u201Cwaiting\u201D for everything still open.</li>'; return; }
+    st.textContent=hits.length+" matching commitment"+(hits.length===1?"":"s")+":";
+    list.innerHTML=hits.map(function(c){
+      return '<li>'+(c.done?"\u2713 ":"")+esc(c.text)+(c.due?' <span class="dec10cn-meta">Due: '+esc(c.due)+'</span>':"")+(c.source?'<span class="dec10cn-meta">'+esc(c.source)+'</span>':"")+'</li>';
+    }).join("");
+  }
+  document.getElementById("dec10cnGo").addEventListener("click",run);
+  document.getElementById("dec10cnQ").addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();run();}});
+  document.getElementById("dec10cnQ").addEventListener("input",function(){ if(this.value.trim().length>=3)run(); });
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",build);else build();
+})();
+</script>
+
 </body>
 </html>
