@@ -379,7 +379,7 @@ footer a,.foot a{display:inline-block;padding:12px 8px}
     <p><b>🔁 Swap:</b> tap Swap, tap the tiles you want to trade, then tap Swap again to trade them — it uses your turn. Tap Swap twice with no tiles chosen to pass.</p>
     <p><b>💡 Hint:</b> a hint finds a strong play for your tiles and lights up where it goes. Every match starts with <b>free hints by difficulty — Easy 3 · Medium 1 · Hard 0</b> — so a free player on Medium always has a hint. After those, a hint spends a hint token if you have one, otherwise 15 Wonder. Tokens come from the Store.</p>
     <p><b>The end:</b> when the tile bag is empty and one side plays its last tile, the match ends — the other side's leftover tile points pass to the player who went out. <b>Quiet turns:</b> a swap or a pass (by either side, with no word played in between) is a quiet turn — <b>four quiet turns in a row</b> end the match. <b>Leftover tiles:</b> when a match ends on quiet turns, or when you end it early, <b>each side loses the value of the tiles still on its rack</b> — that deduction can take a score below zero. (In the 🌙 Night Words race to 150, the match ends the moment the target is reached, with no leftover deduction.) Highest final score wins.</p>
-    <p><b>Earning Wonder:</b> when a match ends, you bank <b>1 Wonder for every full 5 points of your final score</b> — the score <i>after</i> any leftover-tile deduction — plus <b>25 more for a win</b>. A final score of 0 or below banks no score Wonder (so ending a match early on 3 points with 10 points of tiles on your rack settles at −7 and banks 0). Your bank <b>never resets</b>. Wonder packs are only a shortcut — everything can be earned by playing.</p>
+    <p><b>Earning Wonder:</b> when a match ends, you bank <b>3 Wonder for every full 10 points of your final score</b> — the score <i>after</i> any leftover-tile deduction — plus <b>38 more for a win</b>. A final score of 0 or below banks no score Wonder (so ending a match early on 3 points with 10 points of tiles on your rack settles at −7 and banks 0). Your bank <b>never resets</b>. Wonder packs are only a shortcut — everything can be earned by playing.</p>
     <p><b>Match modes:</b> 🌙 <b>The Deep Hollow</b> and <b>Night Words</b> (a race to 150 against the Keeper at full strength) are the Full Game's deeper matches, in the Store. The standard Keeper picks from among its best plays; the deep Keepers barely hold back. <b>🌙 The Penumbra Chapters</b> — a free chapter pack of five Night Words target races (first to 175, 200, 225, 250 and 275, each with its own starter word) — are open to everyone in Match mode, no unlock needed.</p>
     <p><b>☀️ Daily Match:</b> one seeded match a day — the same starter word and tiles for everyone. Finish it (win, lose or tie) to grow your daily streak. Miss a day? One missed day is always forgiven — the streak never punishes you.</p>
     <p><b>The stones:</b> a stone on the circle lights for every 50 points you score in a match.</p>
@@ -1163,7 +1163,7 @@ function finishMatch(m, reason, outSide){
 }
 function matchWonder(m){
   if (!m.over) return 0;
-  return Math.floor(Math.max(0, m.scores.you) / 5) + (m.winner === 'you' ? 25 : 0);
+  return Math.floor(Math.max(0, m.scores.you) * 0.3) + (m.winner === 'you' ? 38 : 0); /* D2 (2026-12-10): earned Wonder +50% — score share 1-per-5 -> 0.30/pt, win bonus 25->38; prices/Stripe untouched */
 }
 
 /* ================= Move generation (Keeper + Hint) ================= */
@@ -1478,19 +1478,29 @@ var sound = loadSound();
    reward, one tap to play it. Honesty rules: no loss framing, nothing
    expired or taken away, streaks keep their grace. The visit stamp is a
    targeted read-modify-write of the stored save, so an in-progress match
-   snapshot (whMatch) is never re-serialized by this code. */
-var winbackDue = false;
+   snapshot (whMatch) is never re-serialized by this code.
+   D1 (2026-12-10, Christopher's Dec 9 directive — BIGGER COMEBACK
+   PRIZES): a qualifying return now BANKS a comeback prize at this
+   moment — 750 Wonder for a 7+ day return, 1,500 Wonder for 30+ days
+   away — banked forever (bank + lifetime via awardWonder, so it counts
+   like earned Wonder), granted exactly once per return because lastDay
+   is stamped in the same load, and the grant is synced into the stored
+   save's meta with the stamp so it is durable even if the player closes
+   without playing. Prices/Stripe untouched. */
+var winbackDue = false, winbackGrant = 0;
+function comebackWonderForGap(gap){ return gap >= 30 ? 1500 : (gap >= 7 ? 750 : 0); } /* D1 comeback prize ladder */
 try {
   var wbToday = dateKeyLocal(new Date());
   if (save.visit && save.visit.lastDay){
     var wbGap = Math.round((Date.parse(wbToday) - Date.parse(save.visit.lastDay)) / 86400000);
     if (wbGap >= 7) winbackDue = true;
+    if (winbackDue){ winbackGrant = comebackWonderForGap(wbGap); if (winbackGrant > 0) awardWonder(save, winbackGrant); }
   }
   save.visit = save.visit || { lastDay:null };
   save.visit.lastDay = wbToday;
   try {
     var wbRaw = localStorage.getItem(THEME.saveKey);
-    if (wbRaw){ var wbObj = JSON.parse(wbRaw); if (wbObj && typeof wbObj === 'object'){ wbObj.visit = { lastDay: wbToday }; localStorage.setItem(THEME.saveKey, JSON.stringify(wbObj)); } }
+    if (wbRaw){ var wbObj = JSON.parse(wbRaw); if (wbObj && typeof wbObj === 'object'){ wbObj.visit = { lastDay: wbToday }; if (winbackGrant > 0 && wbObj.meta){ wbObj.meta.bank = save.meta.bank; wbObj.meta.lifetime = save.meta.lifetime; } localStorage.setItem(THEME.saveKey, JSON.stringify(wbObj)); } } /* D1: grant synced into the stored save with the stamp */
   } catch(e){}
 } catch(e){}
 function renderWinback(){
@@ -1499,7 +1509,7 @@ function renderWinback(){
   if (!winbackDue){ box.hidden = true; return; }
   var key = dateKeyLocal(new Date());
   var spec = dailyMatchSpec(key, save.difficulty);
-  line.textContent = '👋 Welcome back! Today\'s Daily Match is ready — starter: ' + spec.starterWord + '. '
+  line.textContent = '👋 Welcome back! We missed you — +' + winbackGrant + ' Wonder comeback prize is banked in your account! Today\'s Daily Match is ready — starter: ' + spec.starterWord + '. '
     + (save.daily.streak > 0 ? 'Your daily streak of ' + (save.daily.streak|0) + ' is right where you left it — one missed day is always forgiven. ' : '')
     + 'Your banked Wonder never resets.';
   box.hidden = false;
@@ -2286,7 +2296,7 @@ window.__wh = {
     var fy = match.scores.you - yv, fk = match.scores.keeper - kv;
     return { you: match.scores.you, keeper: match.scores.keeper, rackYou: yv, rackKeeper: kv,
              finalYou: fy, finalKeeper: fk,
-             wonder: Math.floor(Math.max(0, fy) / 5) + (fy > fk ? 25 : 0) };
+             wonder: Math.floor(Math.max(0, fy) * 0.3) + (fy > fk ? 38 : 0) }; /* D2 +50% (mirrors matchWonder) */
   };
   window.__whEndMatchNow = function(){
     if (!match || match.over) return false;
@@ -2377,7 +2387,7 @@ function renderModes(){
   if (match && !match.over){
     var erow = document.createElement('div'); erow.className = 'mode-row';
     var eleft = document.createElement('div');
-    eleft.innerHTML = '<div class="mn">🏳 End this match</div><div class="md">Settle now: each side loses the value of the tiles still on their rack, then the higher score wins. You bank Wonder on your final settled score — 1 for every full 5 points (0 if it ends at 0 or below), plus 25 if you win.</div>';
+    eleft.innerHTML = '<div class="mn">🏳 End this match</div><div class="md">Settle now: each side loses the value of the tiles still on their rack, then the higher score wins. You bank Wonder on your final settled score — 3 for every full 10 points (0 if it ends at 0 or below), plus 38 if you win.</div>';
     var eb = document.createElement('button');
     eb.type = 'button'; eb.className = 'btn'; eb.textContent = 'End match';
     eb.addEventListener('click', function(){ closePanels(); finishMatch(match, 'concede'); persistAll(); renderAll(); endFlow(); });
@@ -3688,7 +3698,7 @@ panel.addEventListener('click', function(e){ if(e.target===panel){ panel.classLi
     if (!pv){ box.hidden = true; return; }
     txt.textContent = 'Settle now? Each side loses the value of the tiles still on their rack: ' +
       'You ' + pv.you + ' \u2212 ' + pv.rackYou + ' = ' + pv.finalYou + ' \u00B7 Keeper ' + pv.keeper + ' \u2212 ' + pv.rackKeeper + ' = ' + pv.finalKeeper + '. ' +
-      'The higher final score wins. You bank ' + pv.wonder + ' Wonder (1 per full 5 points of your final score, plus 25 for a win; 0 if your final score is 0 or below).';
+      'The higher final score wins. You bank ' + pv.wonder + ' Wonder (3 per full 10 points of your final score, plus 38 for a win; 0 if your final score is 0 or below).';
     box.hidden = false;
   });
   no.addEventListener('click', function(){ box.hidden = true; });
