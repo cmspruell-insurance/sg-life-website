@@ -4772,5 +4772,83 @@ window["__"+P]={open:open,close:close,panel:panel,chip:chip};
 }catch(e){}})();
 </script>
 
+<!-- DEC10 #28: Kart Rush Clean-Room One-Thumb Mode (additive; cosmetic/input-routing only) -->
+<style id="kr-dec10-style">
+.kr-dec10-zone{position:absolute;top:0;bottom:0;width:50%;z-index:4;display:none;touch-action:none;-webkit-user-select:none;user-select:none}
+.kr-dec10-zone.left{left:0}.kr-dec10-zone.right{right:0}
+body.kr-dec10-clean .kr-dec10-zone{display:block}
+.kr-dec10-zone .kr-dec10-hint{position:absolute;bottom:34%;font-size:30px;font-weight:900;color:rgba(255,255,255,.20);pointer-events:none;text-shadow:0 2px 6px rgba(0,0,0,.4)}
+.kr-dec10-zone.left .kr-dec10-hint{left:14px}.kr-dec10-zone.right .kr-dec10-hint{right:14px}
+.kr-dec10-zone.on{background:rgba(255,255,255,.05)}
+body.kr-dec10-clean #hud .stat:has(#hudLapTime),body.kr-dec10-clean #hud .stat:has(#hudBest),body.kr-dec10-clean #hud .stat:has(#hudSpeed){display:none !important}
+body.kr-dec10-clean #itemSlot,body.kr-dec10-clean #minimap,body.kr-dec10-clean #speedBar,body.kr-dec10-clean #progressBar,body.kr-dec10-clean #ghostDelta,body.kr-dec10-clean #ttBig,body.kr-dec10-clean #fxHud,body.kr-dec10-clean #posBig,body.kr-dec10-clean #teachToast,body.kr-dec10-clean footer{display:none !important}
+#krDec10Btn{border:2px solid rgba(255,209,102,.65);background:rgba(8,10,22,.85);color:#ffd166;border-radius:999px;padding:6px 12px;font-weight:800;font-size:13px;cursor:pointer;white-space:nowrap}
+#krDec10Btn[aria-pressed="true"]{background:#ffd166;color:#231a04}
+</style>
+<script id="kr-dec10-script">
+(function(){
+'use strict';
+/* Kart Rush — Clean-Room One-Thumb Mode (Dec 10, item #28).
+   Optional, default OFF, stored ONLY under kartrush.dec10.onethumb.v1.
+   When ON: two touch zones cover the left/right halves of the stage and
+   steer by dispatching the game's OWN keyboard steering events
+   (ArrowLeft / ArrowRight keydown/keyup on document — the exact input
+   path input() already reads via key('arrowleft')/key('arrowright')),
+   so physics, scoring, rewards, prices and saves are untouched.
+   Non-essential HUD is folded away with a body class (CSS only).
+   Fully reversible mid-run from the same toggle button. */
+var KEY='kartrush.dec10.onethumb.v1';
+function load(){ try{ var v=JSON.parse(localStorage.getItem(KEY)||'null'); if(v&&typeof v==='object') return {on:!!v.on}; }catch(e){} return {on:false}; }
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify({on:st.on})); }catch(e){} }
+var st=load();
+var stage=document.getElementById('stage');
+if(!stage) return;
+function keyEv(type, key){
+  var ev;
+  try{ ev=new KeyboardEvent(type,{key:key,bubbles:true,cancelable:true}); }
+  catch(e){ ev=document.createEvent('Event'); ev.initEvent(type,true,true); ev.key=key; }
+  document.dispatchEvent(ev);
+}
+var zones=[];
+function makeZone(side){
+  var z=document.createElement('div');
+  z.className='kr-dec10-zone '+side;
+  z.setAttribute('data-dec10-zone', side);
+  z.setAttribute('role','button');
+  z.setAttribute('aria-label', side==='left'?'Steer left zone':'Steer right zone');
+  var hint=document.createElement('span'); hint.className='kr-dec10-hint'; hint.textContent= side==='left'?'◀':'▶';
+  z.appendChild(hint);
+  var pid=null;
+  var KEYNAME= side==='left'?'ArrowLeft':'ArrowRight';
+  function dn(e){ if(!st.on) return; if(pid!==null) return; pid=(e.pointerId!=null?e.pointerId:'mouse'); try{ z.setPointerCapture(e.pointerId); }catch(err){} z.classList.add('on'); keyEv('keydown',KEYNAME); if(e.cancelable) e.preventDefault(); }
+  function up(e){ if(pid===null) return; if(e.pointerId!=null && e.pointerId!==pid) return; pid=null; z.classList.remove('on'); keyEv('keyup',KEYNAME); }
+  z.addEventListener('pointerdown',dn);
+  z.addEventListener('pointerup',up);
+  z.addEventListener('pointercancel',up);
+  z.addEventListener('lostpointercapture',up);
+  z.addEventListener('contextmenu',function(e){ e.preventDefault(); });
+  stage.appendChild(z);
+  zones.push(z);
+  return z;
+}
+makeZone('left'); makeZone('right');
+var btn=document.createElement('button');
+btn.type='button'; btn.id='krDec10Btn';
+btn.setAttribute('data-dec10-onethumb-btn','1');
+var header=document.querySelector('header');
+if(header) header.appendChild(btn); else document.body.appendChild(btn);
+function apply(){
+  document.body.classList.toggle('kr-dec10-clean', st.on);
+  btn.setAttribute('aria-pressed', st.on?'true':'false');
+  btn.textContent= st.on?'🧹 Clean-room: ON (tap to exit)':'🧹 Clean-room one-thumb: OFF';
+  stage.setAttribute('data-dec10-onethumb', st.on?'on':'off');
+  if(!st.on){ zones.forEach(function(z){ z.classList.remove('on'); }); keyEv('keyup','ArrowLeft'); keyEv('keyup','ArrowRight'); }
+}
+btn.addEventListener('click', function(){ st.on=!st.on; save(); apply(); });
+apply();
+window.__krDec10OneThumb={ KEY:KEY, isOn:function(){ return st.on; }, set:function(on){ st.on=!!on; save(); apply(); } };
+})();
+</script>
+
 </body>
 </html>
