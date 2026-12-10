@@ -851,7 +851,7 @@ select{min-height:44px}
    Pure-logic helpers (also exercised by the node harness):
    championshipPoints(pos), computePositions(progressArray). */
 function championshipPoints(pos){ var T=[10,8,6,5,4,3,2,1]; return (pos>=1&&pos<=8)?T[pos-1]:0; }
-function finishBolts(pos){ var T=[200,160,120,100,80,60,40,30]; return (pos>=1&&pos<=8)?T[pos-1]:20; }
+function finishBolts(pos){ var T=[300,240,180,150,120,90,60,45]; return (pos>=1&&pos<=8)?T[pos-1]:30; } /* D2 (2026-12-09): finish Bolts raised +50% — larger rewards everywhere; prices/Stripe untouched */
 function computePositions(prog){ var order=prog.map(function(p,i){return i;}).sort(function(a,b){return prog[b]-prog[a];}); var pos=new Array(prog.length); order.forEach(function(idx,rank){ pos[idx]=rank+1; }); return pos; }
 function levelFromLifetime(l){ return 1+Math.floor(Math.pow(l||0,0.42)/3); }
 
@@ -1076,14 +1076,14 @@ function recordStar(m, trackIdx, pos){
   var st=starForPos(pos), key=String(trackIdx), prev=(m.stars&&m.stars[key])|0, bonus=0;
   if(!m.stars) m.stars={}; if(!m.starPaid) m.starPaid={};
   if(st>prev) m.stars[key]=st;
-  if(st===3&&!m.starPaid[key]){ m.starPaid[key]=true; bonus=300; }
+  if(st===3&&!m.starPaid[key]){ m.starPaid[key]=true; bonus=450; } /* D2: first 3-star bonus +50% */
   return { stars:Math.max(prev,st), earned:st, improved:st>prev, bonus:bonus };
 }
 function cupBonusFor(m, cupId, totalStars){
   if(!m.cupBest) m.cupBest={};
   var prev=m.cupBest[cupId]|0;
   if(totalStars<=prev) return 0;
-  m.cupBest[cupId]=totalStars; return (totalStars-prev)*150;
+  m.cupBest[cupId]=totalStars; return (totalStars-prev)*225; /* D2: cup star bonus +50% */
 }
 function cupStarTotal(m, cup){ var t=0; cup.tracks.forEach(function(ti){ t+=((m.stars&&m.stars[ti])|0); }); return t; }
 /*PURE-END*/
@@ -1609,18 +1609,27 @@ function renderDailySpot(){
    Welcome back moment presenting today's Daily Spotlight as the waiting
    reward — one tap (winbackBtn, wired to the same Daily start as
    dailySpotBtn) to play it. Honesty rules: no loss framing, nothing
-   expired or taken away, streaks keep their grace; no Bolts/Gold created.
+   expired or taken away, streaks keep their grace. (D1 supersedes the
+   original no-Bolts note: the comeback prize below DOES bank Bolts.)
    visit.lastDay is stamped on EVERY load, so the greeting shows once per
-   return, never on a first-ever visit (no lastDay yet). */
-var winbackDue=false;
+   return, never on a first-ever visit (no lastDay yet).
+   D1 (2026-12-09, Christopher's directive — BIGGER COMEBACK PRIZES): a
+   qualifying return now BANKS a comeback prize at this moment — 750 Bolts
+   for a 7+ day return, 1,500 Bolts for 30+ days away — earned-style and
+   banked forever (bank + lifetime), granted exactly once per return
+   because lastDay is stamped in the same check. Prices/Stripe untouched. */
+var winbackDue=false, winbackGrant=0;
+function comebackBoltsForGap(gap){ return gap>=30?1500:(gap>=7?750:0); } /* D1 comeback prize ladder */
 function winbackCheck(){
   var V=save.meta.visit, today=dayKey(new Date());
-  winbackDue=false;
+  winbackDue=false; winbackGrant=0;
   if(V && V.lastDay && V.lastDay!==today){
     var gap=Math.round((new Date(today+'T12:00:00') - new Date(V.lastDay+'T12:00:00'))/86400000);
     if(gap>=7) winbackDue=true;
+    if(winbackDue){ winbackGrant=comebackBoltsForGap(gap); if(winbackGrant>0){ save.meta.bank+=winbackGrant; save.meta.lifetime+=winbackGrant; } }
   }
   if(V){ V.lastDay=today; persist(); }
+  if(winbackGrant>0) refreshChips();
   renderWinback();
   return winbackDue;
 }
@@ -1629,7 +1638,7 @@ function renderWinback(){
   if(!box||!line) return;
   if(!winbackDue){ box.hidden=true; return; }
   var ti=dailyTrackIdx(), D=save.meta.dailySpot;
-  line.innerHTML='👋 <b>Welcome back!</b> Your Daily Spotlight is waiting — today\'s medal chase is <b>'+TRACKS[ti].name+'</b>.'+(D.streak>0?' Your 🔥 '+D.streak+'-day streak is right where you left it — one missed day is always forgiven.':' Everything you earned is right where you left it.');
+  line.innerHTML='👋 <b>Welcome back!</b> We missed you — <b>+'+winbackGrant+' 🔩 comeback Bolts are banked in your account!</b> Your Daily Spotlight is waiting — today\'s medal chase is <b>'+TRACKS[ti].name+'</b>.'+(D.streak>0?' Your 🔥 '+D.streak+'-day streak is right where you left it — one missed day is always forgiven.':' Everything you earned is right where you left it.');
   box.hidden=false;
 }
 /* MODIFIER RE-RUN MEDAL BOARD (2026-12-04, research item 28): the Daily
@@ -2091,7 +2100,7 @@ function updateKart(k,dt,inp){
     k.drift=false; k._autoD=false;
     if(k.driftCharge>=0.8){ /* FUN PASS: mini-turbo arms at 0.8s hold (research §6.3) */
       var tier2=k.driftCharge>=1.5?2:1; k.boostT=Math.max(k.boostT,(tier2===2?1.15:0.6)*(veh.boost||1));
-      if(k.isPlayer){ k.chain++; earn(Math.round((tier2===2?20:10)*(1+Math.min(4,k.chain-1)*0.25)), tier2===2?'SUPER BOOST!':'Mini-turbo!'); popup((tier2===2?'SUPER TURBO! 🔥':'MINI-TURBO!')+(k.chain>=2?' ×'+k.chain+' CHAIN!':''),'#ff8c42'); /* FEEL PASS 3: the chain count is SHOWN from ×2 up — the Bolts bonus already scaled with chain (×1.25/step, cap ×2 at chain 5); now the player can see the rhythm they are building */ Snd.whoosh(tier2); buzz(20); } /* FEEL PASS: double-pulse as the boost fires */
+      if(k.isPlayer){ k.chain++; earn(Math.round((tier2===2?30:15)*(1+Math.min(4,k.chain-1)*0.25)) /* D2: mini-turbo Bolts +50% (chain scaling unchanged) */, tier2===2?'SUPER BOOST!':'Mini-turbo!'); popup((tier2===2?'SUPER TURBO! 🔥':'MINI-TURBO!')+(k.chain>=2?' ×'+k.chain+' CHAIN!':''),'#ff8c42'); /* FEEL PASS 3: the chain count is SHOWN from ×2 up — the Bolts bonus already scaled with chain (×1.25/step, cap ×2 at chain 5); now the player can see the rhythm they are building */ Snd.whoosh(tier2); buzz(20); } /* FEEL PASS: double-pulse as the boost fires */
       spawnKartParts(k,'#ff8c42',10);
     }
     k.driftCharge=0;
@@ -2250,11 +2259,11 @@ function updateKart(k,dt,inp){
   /* peels */
   for(var pi=G.peels.length-1; pi>=0; pi--){ var pl=G.peels[pi]; var pdx=k.x-pl.x, pdy=k.y-pl.y; var kzP=zoneOfKart(k), crossLvl=(pl.zone===1&&kzP===2)||(pl.zone===2&&kzP===1); var prad=(k.radius||26)+10; if(pdx*pdx+pdy*pdy<prad*prad && !crossLvl){
     if(veh.hover){ /* hovers clean over the peel */ }
-    else if(veh.stomp){ G.peels.splice(pi,1); spawnKartParts(k,'#8ac926',8); if(k.isPlayer){ popup('STOMP!','#8ac926'); Snd.blip(160,0.12,'square',0.25); } if(pl.ownerRef && pl.ownerRef.isPlayer && !k.isPlayer) earn(30,'Peel hit!'); }
-    else { G.peels.splice(pi,1); if(k.comet<=0&&k.star<=0){ hitKart(k); if(pl.ownerRef && pl.ownerRef.isPlayer && !k.isPlayer) earn(30,'Peel hit!'); } }
+    else if(veh.stomp){ G.peels.splice(pi,1); spawnKartParts(k,'#8ac926',8); if(k.isPlayer){ popup('STOMP!','#8ac926'); Snd.blip(160,0.12,'square',0.25); } if(pl.ownerRef && pl.ownerRef.isPlayer && !k.isPlayer) earn(45,'Peel hit!') /* D2 +50% */; }
+    else { G.peels.splice(pi,1); if(k.comet<=0&&k.star<=0){ hitKart(k); if(pl.ownerRef && pl.ownerRef.isPlayer && !k.isPlayer) earn(45,'Peel hit!') /* D2 +50% */; } }
   } }
   /* comet / star-surge contact: rivals you touch spin out */
-  if(k.comet>0||k.star>0){ G.karts.forEach(function(o){ if(o===k) return; if(zonesCrossLevel(k,o)) return; /* FEEL PASS: no comet hits across the figure-eight bridge */ var cdx=o.x-k.x, cdy=o.y-k.y; var crad=(k.radius||26)+(o.radius||26)+6; if(cdx*cdx+cdy*cdy<crad*crad){ hitKart(o,true); if(k.isPlayer && !o.isPlayer) earn(30, k.star>0?'Star hit!':'Comet hit!'); } }); }
+  if(k.comet>0||k.star>0){ G.karts.forEach(function(o){ if(o===k) return; if(zonesCrossLevel(k,o)) return; /* FEEL PASS: no comet hits across the figure-eight bridge */ var cdx=o.x-k.x, cdy=o.y-k.y; var crad=(k.radius||26)+(o.radius||26)+6; if(cdx*cdx+cdy*cdy<crad*crad){ hitKart(o,true); if(k.isPlayer && !o.isPlayer) earn(45, k.star>0?'Star hit!':'Comet hit!') /* D2 +50% */; } }); }
   if(k.isPlayer){
     k.wrongWay = (Math.cos(k.heading)*Math.cos(tr.wps[k.wp].a)+Math.sin(k.heading)*Math.sin(tr.wps[k.wp].a)) < -0.4 && k.vf>90;
     if(def.water && offroad){ if(G.splashT>0) G.splashT-=dt; else { G.splashT=0.9; Snd.splash(); spawnKartParts(k,'#7df9ff',6); } }
@@ -2289,7 +2298,7 @@ function onLap(k){
   k.lap++;
   if(k.isPlayer){
     if(G.mode==='trial'){ G.ttLaps.push(lt); ghostCompleteLap(lt); popup('Lap '+G.ttLaps.length+' — '+fmtTime(lt),'#fff'); }
-    else { earn(20,'Lap complete'); Snd.crowdSwell(0.8); /* GFX PASS 2: crossing the line gets a banner + a crowd swell; the final lap gets its own fanfare */
+    else { earn(30,'Lap complete') /* D2 +50% */; Snd.crowdSwell(0.8); /* GFX PASS 2: crossing the line gets a banner + a crowd swell; the final lap gets its own fanfare */
       if(k.lap===totalLaps()){ showBanner('FINAL LAP!','Lap '+totalLaps()+' of '+totalLaps(),true); Snd.finalLap(); }
       else if(k.lap<totalLaps()){ showBanner('LAP '+Math.min(k.lap,totalLaps())+' / '+totalLaps(), TRACKS[G.trackIdx].name, false); Snd.blip(740,0.09,'triangle',0.13); } }
   }
@@ -2320,7 +2329,7 @@ function updateSeekers(dt){
     s.heading+=Math.max(-SEEKER_TURN*dt,Math.min(SEEKER_TURN*dt, angDiff(desired,s.heading)));
     s.x+=Math.cos(s.heading)*s.speed*dt; s.y+=Math.sin(s.heading)*s.speed*dt;
     var dx=t.x-s.x, dy=t.y-s.y;
-    if(dx*dx+dy*dy<44*44){ hitKart(t); if(s.owner.isPlayer && t!==G.player) earn(30,'Seeker hit!'); G.seekers.splice(i,1); }
+    if(dx*dx+dy*dy<44*44){ hitKart(t); if(s.owner.isPlayer && t!==G.player) earn(45,'Seeker hit!') /* D2 +50% */; G.seekers.splice(i,1); }
   }
   /* homing warning: while a live seeker targets the player, flash the
      #seekerWarn banner (CSS) + a flashing marker on the seeker itself
@@ -2436,8 +2445,8 @@ function finishRace(){
   else if(bestPosNow && pos===bestPosNow){ bestLine='🏅 Matched your personal best on '+TRACKS[G.trackIdx].name+' ('+ordinal(pos)+' · '+'★'.repeat(rec.stars)+') — one place better beats it!'; }
   else { bestLine='🏅 No track best yet on '+TRACKS[G.trackIdx].name+' — finish top 3 to set one (you were '+(pos-3)+' place'+((pos-3)===1?'':'s')+' off the podium).'; }
   if(pos===1){ var pv2=playerVeh(); var firstVehWin=!save.meta.vehicleWins[pv2.id]; save.meta.vehicleWins[pv2.id]=true; save.meta.classWins[pv2.cls]=(save.meta.classWins[pv2.cls]|0)+1;
-    if(!save.meta.classWinPaid[pv2.cls]){ save.meta.classWinPaid[pv2.cls]=true; save.meta.bank+=600; save.meta.lifetime+=600; G.raceBolts+=600; bonusLine+=' · +600 🔩 first win in the '+CLASS_NAMES[pv2.cls]+' class!'; }
-    if(firstVehWin){ var wonCount=VEHICLES.filter(function(v){ return save.meta.vehicleWins[v.id]; }).length; if(wonCount>=VEHICLES.length && !save.meta.masteryPaid){ save.meta.masteryPaid=true; save.meta.bank+=4000; save.meta.lifetime+=4000; G.raceBolts+=4000; bonusLine+=' · +4,000 🔩 VEHICLE MASTERY — a win in all '+VEHICLES.length+' vehicles!'; } }
+    if(!save.meta.classWinPaid[pv2.cls]){ save.meta.classWinPaid[pv2.cls]=true; save.meta.bank+=900; save.meta.lifetime+=900; G.raceBolts+=900; bonusLine+=' · +900 🔩 first win in the '+CLASS_NAMES[pv2.cls]+' class!'; }
+    if(firstVehWin){ var wonCount=VEHICLES.filter(function(v){ return save.meta.vehicleWins[v.id]; }).length; if(wonCount>=VEHICLES.length && !save.meta.masteryPaid){ save.meta.masteryPaid=true; save.meta.bank+=6000; save.meta.lifetime+=6000; G.raceBolts+=6000; bonusLine+=' · +6,000 🔩 VEHICLE MASTERY — a win in all '+VEHICLES.length+' vehicles!'; } }
   }
   save.meta.bank+=bolts; save.meta.lifetime+=bolts;
   var pts=championshipPoints(pos); G.champPoints[0]+=pts;
@@ -2506,12 +2515,12 @@ function ladderFinish(pos, pts){
     L.seriesDone=true;
     var rank=all.findIndex(function(r){ return r.me; })+1;
     var bonus=0, outcome='';
-    if(rank===1){ L.seriesWins++; bonus+=500; outcome='🥇 Series winner! +500 🔩'; }
+    if(rank===1){ L.seriesWins++; bonus+=750; outcome='🥇 Series winner! +750 🔩'; } /* D2: ladder bonuses +50% */
     if(L.tier>=LADDER_TIERS.length-1){
-      if(rank===1){ if(!L.champion){ L.champion=true; bonus+=2000; outcome+=' 👑 YOU BEAT THE CHAMPION — CROWN TAKEN! +2,000 🔩'; } else { bonus+=1000; outcome+=' 👑 Crown defended! +1,000 🔩'; } }
+      if(rank===1){ if(!L.champion){ L.champion=true; bonus+=3000; outcome+=' 👑 YOU BEAT THE CHAMPION — CROWN TAKEN! +3,000 🔩'; } else { bonus+=1500; outcome+=' 👑 Crown defended! +1,500 🔩'; } }
       else outcome+=' The Champion keeps the crown — win the series to take it.';
     } else if(rank<=3){
-      var promoBonus=600+L.tier*300; bonus+=promoBonus; L.tier++; L.promotions++;
+      var promoBonus=900+L.tier*450; bonus+=promoBonus; L.tier++; L.promotions++;
       outcome+=' ⬆️ PROMOTED to '+LADDER_TIERS[L.tier]+'! +'+promoBonus+' 🔩';
     } else outcome+=' Series rank '+rank+' — top 3 promotes. Run it back!';
     if(bonus){ save.meta.bank+=bonus; save.meta.lifetime+=bonus; G.raceBolts+=bonus; }
@@ -2537,12 +2546,12 @@ function finishTrial(){
   var modEntry = modRunNow ? modMedalRecord(G.trackIdx, modRunNow, medal, best) : null;
   var postcardNow = wasDailySpot ? postcardEarn(G.trackIdx, medal, best) : null;
   var award=0, awardLine='';
-  var tiers=[['g','gold',400],['s','silver',200],['b','bronze',100]];
+  var tiers=[['g','gold',600],['s','silver',300],['b','bronze',150]]; /* D2: medal Bolts +50% */
   if(!modRunNow) tiers.forEach(function(t){
     var target=G.track.tt[t[1]];
     if(best>0 && best<=target && !rec[t[0]]){ rec[t[0]]=1; award+=t[2]; awardLine+=' +'+t[2]+' 🔩 '+t[1]+' medal!'; }
   });
-  if(dailyDoneNow){ award+=150; awardLine+=' +150 🔩 Daily Spotlight bonus!'; }
+  if(dailyDoneNow){ award+=300; awardLine+=' +300 🔩 Daily Spotlight bonus!'; } /* D2: Daily bonus doubled */
   var newBest=false;
   if(!modRunNow && best>0 && (!rec.best || best<rec.best)){ rec.best=best; newBest=true; }
   if(award){ save.meta.bank+=award; save.meta.lifetime+=award; G.raceBolts+=award; }
@@ -3625,9 +3634,9 @@ function renderGarage(){
   kb+='<div style="font-size:11.5px;color:var(--muted)">Kits are permanent and also sell for cash in the 🛒 Store — Gold is the earn-it route: convert Bolts in the Bank (100 Bolts = 1 Gold).</div>';
   document.getElementById('kitBox').innerHTML=kb;
   var m='';
-  ['kart','super','fly','ship','dino','street'].forEach(function(c){ var w=(save.meta.classWins[c]|0); m+='<div>'+(w?'Done':'To do')+' — Win a race in a '+CLASS_NAMES[c]+': '+(w? (w+' win'+(w>1?'s':'')+' ·  +600 Bolts first-win bonus paid') : 'not yet · pays +600 Bolts')+'</div>'; });
+  ['kart','super','fly','ship','dino','street'].forEach(function(c){ var w=(save.meta.classWins[c]|0); m+='<div>'+(w?'Done':'To do')+' — Win a race in a '+CLASS_NAMES[c]+': '+(w? (w+' win'+(w>1?'s':'')+' ·  +900 Bolts first-win bonus paid') : 'not yet · pays +900 Bolts')+'</div>'; });
   var vw=VEHICLES.filter(function(v){ return save.meta.vehicleWins[v.id]; }).length;
-  m+='<div style="margin-top:6px">Win with every vehicle: '+vw+' / '+VEHICLES.length+(save.meta.masteryPaid?' ·  +4,000 Bolts paid!':' · pays +4,000 Bolts')+'</div>';
+  m+='<div style="margin-top:6px">Win with every vehicle: '+vw+' / '+VEHICLES.length+(save.meta.masteryPaid?' ·  +6,000 Bolts paid!':' · pays +6,000 Bolts')+'</div>';
   m+='<div style="margin-top:6px">Track stars: '+CUPS.map(function(c){ return c.name+' '+cupStarTotal(save.meta,c)+'/'+(c.tracks.length*3); }).join(' · ')+'</div>';
   document.getElementById('masteryBox').innerHTML=m;
   var cvn=document.getElementById('curVehName'); if(cvn) cvn.textContent=playerVeh().name;
