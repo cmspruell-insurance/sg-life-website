@@ -1911,5 +1911,218 @@ window.__dec9pawday={key:KEY,open:openCard,adventure:adv};
 </script>
 <!-- /DEC9 pawday -->
 
+<!-- DEC10 pawday: Hold-to-Speak Pet Update + Voice Note Keepsake (additive only) -->
+<style id="dec10-style-pawday">
+.dec10-voice{margin-top:16px;border-top:2px dashed #EFE3D2;padding-top:14px}
+.dec10-voice .dec10-v-title{font-weight:900;font-size:1.05rem;margin:0 0 4px;color:#8A3B12}
+.dec10-voice .dec10-v-help{font-size:.95rem;line-height:1.5;margin:0 0 10px;color:#5C4636}
+.dec10-hold{min-height:56px;width:100%;font:inherit;font-weight:900;font-size:1.05rem;border-radius:999px;border:2px solid #E8622C;background:#E8622C;color:#fff;cursor:pointer;touch-action:none;-webkit-user-select:none;user-select:none}
+.dec10-hold.rec{background:#B34700;border-color:#B34700}
+.dec10-hold:disabled{background:#D8C9BC;border-color:#D8C9BC;cursor:default}
+.dec10-hold:active{transform:scale(.98)}
+.dec10-v-status{font-size:.92rem;font-weight:700;color:#2E5B34;min-height:1.25em;margin:8px 0 0}
+.dec10-v-confirm{margin-top:10px;background:#FFF8F0;border:1.5px solid #EFE3D2;border-radius:14px;padding:12px}
+.dec10-v-confirm label{font-weight:800;font-size:.92rem;color:#5C4636;display:block}
+.dec10-v-confirm textarea{width:100%;box-sizing:border-box;font:inherit;font-size:1rem;line-height:1.45;border:1.5px solid #EFE3D2;border-radius:10px;padding:10px;margin-top:6px;background:#fff;color:#222}
+.dec10-v-parsed{font-size:.95rem;line-height:1.5;margin:10px 0 0;color:#5C4636}
+.dec10-v-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.dec10-v-btn{min-height:48px;padding:10px 18px;border-radius:999px;border:2px solid #E8622C;background:#E8622C;color:#fff;font:inherit;font-weight:800;cursor:pointer}
+.dec10-v-btn.alt{background:transparent;color:#B34700}
+.dec10-v-btn:active{transform:scale(.97)}
+.dec10-diary{margin-top:14px}
+.dec10-diary .dec10-diary-label{font-weight:800;font-size:.95rem;margin:0 0 6px;color:#8A3B12}
+.dec10-diary ul{list-style:none;margin:0;padding:0}
+.dec10-diary li{padding:7px 10px;border-bottom:1px dashed #EFE3D2;font-size:.95rem;line-height:1.45;color:#3D2C1E}
+.dec10-diary li .dec10-diary-date{font-weight:800;color:#B34700;white-space:nowrap}
+.dec10-diary .dec10-diary-empty{font-size:.9rem;color:#8A7360;margin:0}
+</style>
+<script id="dec10-script-pawday">
+/* Dec 10 — Hold-to-Speak Pet Update + Voice Note Keepsake (additive only).
+   A press-and-hold strip on the existing check-in card (#ck-card) using the
+   browser's built-in speech recognition (webkitSpeechRecognition /
+   SpeechRecognition) — on-device browser tech, never a cloud AI claim.
+   The cleaned transcript is shown for confirmation BEFORE anything is
+   saved. On Save: any mood / appetite words it heard are applied through
+   the existing check-in's own API (window.__ck.features.checkin.set), and
+   the words themselves are kept as a dated diary line under the card,
+   stored ONLY under the new key pawday.dec10.voicenotes.v1 (newest first,
+   max 30). Existing check-in data (pawday.checkin.v1) is never written
+   directly by this module. Honest fallback copy when speech recognition
+   is unavailable: the update can be typed instead. */
+(function(){
+"use strict";
+if(window.__dec10pawday) return;
+var KEY="pawday.dec10.voicenotes.v1";
+var SR=window.SpeechRecognition||window.webkitSpeechRecognition||null;
+function dayKey(d){d=d||new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function loadNotes(){try{var v=JSON.parse(localStorage.getItem(KEY)||"[]");if(Array.isArray(v))return v;}catch(e){}return[];}
+function saveNotes(n){try{localStorage.setItem(KEY,JSON.stringify(n.slice(0,30)));}catch(e){}}
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function petName(){try{if(window.__wb&&window.__wb.features.continueCard.petName)return window.__wb.features.continueCard.petName()||"";}catch(e){}return "";}
+function clean(t){
+  t=String(t||"").replace(/\s+/g," ").trim();
+  if(!t)return "";
+  t=t.charAt(0).toUpperCase()+t.slice(1);
+  if(!/[.!?]$/.test(t))t+=".";
+  return t;
+}
+function parse(t){
+  var s=" "+String(t||"").toLowerCase()+" ";
+  var out={};
+  if(/didn'?t eat|did not eat|wouldn'?t eat|refused|no appetite|skipped (his|her|their)? ?(food|meal|breakfast|dinner)/.test(s))out.appetite="skipped";
+  else if(/picky|barely ate|picked at|not very hungry|nibbled/.test(s))out.appetite="picky";
+  else if(/ate well|eating well|finished (his|her|their)? ?(food|bowl|breakfast|dinner|meal)|great appetite|ate (it )?all/.test(s))out.appetite="well";
+  if(/unwell|sick|limp|poorly|hurt|sore|off (his|her|their)? ?(food|colour|color)|not (himself|herself)/.test(s))out.mood="unwell";
+  else if(/sleepy|tired|drowsy|sleeping|nap/.test(s))out.mood="sleepy";
+  else if(/calm|relaxed|settled|chilled|quiet/.test(s))out.mood="calm";
+  else if(/happy|playful|bouncy|cheerful|excited/.test(s))out.mood="happy";
+  return out;
+}
+var MOOD_LABEL={happy:"Happy",calm:"Calm",sleepy:"Sleepy",unwell:"Unwell"};
+var APP_LABEL={well:"Ate well",picky:"Picky",skipped:"Skipped"};
+var ui=null,rec=null,recOn=false,finalText="";
+function fmtDate(iso){
+  try{var d=new Date(iso);return d.toLocaleDateString("en-US",{month:"short",day:"numeric"})+", "+d.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});}catch(e){return "";}
+}
+function renderDiary(){
+  if(!ui)return;
+  var notes=loadNotes();
+  var ul=ui.querySelector("#dec10Diary");
+  var empty=ui.querySelector("#dec10DiaryEmpty");
+  if(!ul)return;
+  ul.innerHTML=notes.map(function(n){
+    return '<li><span class="dec10-diary-date">'+esc(fmtDate(n.ts||n.date))+'</span> — '+esc(n.text)+'</li>';
+  }).join("");
+  if(empty)empty.style.display=notes.length?"none":"";
+}
+function setStatus(t){if(ui)ui.querySelector("#dec10VStatus").textContent=t||"";}
+function showConfirm(text){
+  if(!ui)return;
+  var box=ui.querySelector("#dec10VConfirm");
+  var ta=ui.querySelector("#dec10VText");
+  box.hidden=false;
+  ta.value=text||"";
+  updateParsed();
+}
+function updateParsed(){
+  if(!ui)return;
+  var ta=ui.querySelector("#dec10VText");
+  var p=parse(ta.value);
+  var bits=[];
+  if(p.mood)bits.push("Mood — "+MOOD_LABEL[p.mood]);
+  if(p.appetite)bits.push("Appetite — "+APP_LABEL[p.appetite]);
+  var el=ui.querySelector("#dec10VParsed");
+  if(bits.length)el.textContent="Heard as: "+bits.join(" · ")+". Saving sets those on today's check-in (through the check-in's own buttons) and keeps your words below as a keepsake.";
+  else el.textContent="No mood or appetite words spotted — saving keeps your words below as a keepsake line only. Nothing else changes.";
+  return p;
+}
+function stopRec(){
+  if(rec&&recOn){try{rec.stop();}catch(e){}}
+}
+function startRec(){
+  if(!SR||recOn)return;
+  try{
+    rec=new SR();
+    rec.lang="en-US";rec.interimResults=true;rec.continuous=true;
+    finalText="";
+    rec.onresult=function(ev){
+      var interim="",fin="";
+      for(var i=ev.resultIndex;i<ev.results.length;i++){
+        if(ev.results[i].isFinal)fin+=ev.results[i][0].transcript;
+        else interim+=ev.results[i][0].transcript;
+      }
+      if(fin)finalText=(finalText?finalText+" ":"")+fin.trim();
+      showConfirm(clean(finalText+(interim?" "+interim:"")));
+    };
+    rec.onerror=function(ev){
+      recOn=false;ui.querySelector("#dec10Hold").classList.remove("rec");
+      if(ev&&ev.error==="not-allowed")setStatus("Microphone permission was blocked, so nothing was heard. You can type the update in the box instead — it saves the same way.");
+      else if(ev&&ev.error==="no-speech")setStatus("Nothing was heard that time — hold the button and try again, or type the update instead.");
+      else setStatus("Speech recognition stopped ("+((ev&&ev.error)||"unknown")+"). You can type the update in the box instead.");
+    };
+    rec.onend=function(){
+      recOn=false;
+      var b=ui.querySelector("#dec10Hold");if(b)b.classList.remove("rec");
+      var ta=ui.querySelector("#dec10VText");
+      if(ta&&ta.value.trim()){ta.value=clean(ta.value);updateParsed();setStatus("Those are your words — check them, then tap Save. Nothing is saved yet.");}
+    };
+    rec.start();
+    recOn=true;
+    ui.querySelector("#dec10Hold").classList.add("rec");
+    setStatus("Listening… speak now, and let go of the button when you are done.");
+  }catch(e){
+    setStatus("Speech recognition could not start here — you can type the update in the box instead.");
+  }
+}
+function build(){
+  var card=document.getElementById("ck-card");
+  if(!card||document.getElementById("dec10Voice"))return !!card;
+  var name=petName();
+  ui=document.createElement("div");
+  ui.className="dec10-voice";
+  ui.id="dec10Voice";
+  ui.setAttribute("data-dec10-feature","hold-to-speak");
+  var help=SR
+    ? "Press and hold the button and say how "+(name||"your pet")+" is doing — like “ate well, a bit sleepy today”. Your words appear below for a check before anything is saved."
+    : "Voice isn't available in this browser — speech recognition here needs a browser like Chrome or Safari with microphone permission, so nothing can be heard on this device. You can still type an update below and save it as a keepsake line.";
+  ui.innerHTML='<p class="dec10-v-title">🎙️ Say today&rsquo;s update</p>'
+    +'<p class="dec10-v-help">'+esc(help)+'</p>'
+    +'<button type="button" class="dec10-hold" id="dec10Hold" '+(SR?"":"disabled")+'>'+(SR?"Hold to speak":"🎙️ Voice not available here")+'</button>'
+    +'<p class="dec10-v-status" id="dec10VStatus" role="status"></p>'
+    +'<div class="dec10-v-confirm" id="dec10VConfirm" hidden>'
+    +'<label for="dec10VText">Your words — check or edit them before saving</label>'
+    +'<textarea id="dec10VText" rows="3" placeholder="e.g. Ate well, a bit sleepy today"></textarea>'
+    +'<p class="dec10-v-parsed" id="dec10VParsed"></p>'
+    +'<div class="dec10-v-btns"><button type="button" class="dec10-v-btn" id="dec10VSave">Save this update</button>'
+    +'<button type="button" class="dec10-v-btn alt" id="dec10VDiscard">Discard</button></div></div>'
+    +'<div class="dec10-diary"><p class="dec10-diary-label">📔 Voice-note keepsakes</p>'
+    +'<p class="dec10-diary-empty" id="dec10DiaryEmpty">No spoken updates kept yet — your confirmed updates will sit here as little dated diary lines.</p>'
+    +'<ul id="dec10Diary"></ul></div>';
+  card.appendChild(ui);
+  var hold=ui.querySelector("#dec10Hold");
+  if(SR){
+    hold.addEventListener("pointerdown",function(e){e.preventDefault();startRec();});
+    hold.addEventListener("pointerup",stopRec);
+    hold.addEventListener("pointerleave",stopRec);
+    hold.addEventListener("pointercancel",stopRec);
+    hold.addEventListener("keydown",function(e){if(e.key===" "||e.key==="Enter"){e.preventDefault();startRec();}});
+    hold.addEventListener("keyup",function(e){if(e.key===" "||e.key==="Enter"){e.preventDefault();stopRec();}});
+  }
+  var ta=ui.querySelector("#dec10VText");
+  ta.addEventListener("input",updateParsed);
+  ta.addEventListener("focus",function(){ui.querySelector("#dec10VConfirm").hidden=false;});
+  ui.querySelector("#dec10VDiscard").addEventListener("click",function(){
+    ui.querySelector("#dec10VConfirm").hidden=true;ta.value="";setStatus("Discarded — nothing was saved.");
+  });
+  ui.querySelector("#dec10VSave").addEventListener("click",function(){
+    var text=clean(ta.value);
+    if(!text){setStatus("There are no words to save yet — hold the button and speak, or type an update first.");return;}
+    var p=parse(text);
+    var applied=[];
+    try{
+      var ck=window.__ck&&window.__ck.features&&window.__ck.features.checkin;
+      if(ck&&typeof ck.set==="function"){
+        if(p.mood){ck.set("mood",p.mood);applied.push("mood");}
+        if(p.appetite){ck.set("appetite",p.appetite);applied.push("appetite");}
+      }
+    }catch(e){}
+    var notes=loadNotes();
+    notes.unshift({date:dayKey(),ts:new Date().toISOString(),text:text});
+    saveNotes(notes);
+    renderDiary();
+    ui.querySelector("#dec10VConfirm").hidden=true;ta.value="";
+    setStatus("Saved ✓ — kept as a keepsake line below"+(applied.length?", and today's check-in was updated through its own buttons.":"."));
+  });
+  renderDiary();
+  return true;
+}
+var tries=0;
+var iv=setInterval(function(){tries++;if(build()||tries>50)clearInterval(iv);},300);
+build();
+window.__dec10pawday={key:KEY,build:build,parse:parse,notes:loadNotes,speechAvailable:!!SR};
+})();
+</script>
+<!-- /DEC10 pawday -->
+
 </body>
 </html>
