@@ -4066,5 +4066,122 @@ try{
 })();
 </script>
 </body>
+<!-- DEC10 #30: Longshot Ridge Ask Your Field Notes (additive; local filter over the player's OWN stored entries only) -->
+<style id="ls-dec10-style">
+#ls-dec10-fieldnotes{flex-basis:100%;border-top:1px solid rgba(255,209,102,.25);padding-top:8px;margin-top:2px;font-size:.92rem}
+#ls-dec10-fieldnotes .ls-dec10-chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+#ls-dec10-fieldnotes .ls-dec10-chip{min-height:36px;padding:6px 12px;border-radius:999px;cursor:pointer;border:1px solid rgba(255,209,102,.45);background:rgba(8,10,22,.35);color:inherit;font-weight:700}
+#ls-dec10-fieldnotes .ls-dec10-chip[aria-pressed="true"]{background:#ffd166;color:#231a04}
+#ls-dec10-fieldnotes input{min-height:36px;border-radius:8px;padding:6px 8px;max-width:100%}
+#ls-dec10-fieldnotes .ls-dec10-cards{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+#ls-dec10-fieldnotes .ls-dec10-card{flex:1 1 200px;max-width:320px;border:1px solid rgba(255,209,102,.3);border-radius:10px;padding:8px 10px;background:rgba(8,10,22,.25)}
+#ls-dec10-fieldnotes .ls-dec10-empty{opacity:.85;font-style:italic}
+</style>
+<script id="ls-dec10-script">
+(function(){
+'use strict';
+/* Longshot Ridge — Ask Your Field Notes (Dec 10, item #30).
+   A LOCAL filter over the player's OWN stored entries only:
+     - longshotridge.reads.v1    (Daily Target wind reads: guess/actual/note/close)
+     - longshotridge.notebook.v1 (per-ridge qualitative reads, when present)
+     - longshotridge.logbook.v1  (story chapter log entries)
+   Read-only: this module never writes to those keys, never invents an
+   entry, and makes no AI claim — it is a plain filter over your own
+   notes. The only key it writes is its own filter preference,
+   longshotridge.dec10.fieldnotes.v1. */
+var PREF_KEY='longshotridge.dec10.fieldnotes.v1';
+function parse(key){ try{ var v=JSON.parse(localStorage.getItem(key)||'null'); return (v&&typeof v==='object')?v:null; }catch(e){ return null; } }
+function fmtW(w){ if(w===0) return 'Calm 0'; return (w>0?'\u2192 ':'\u2190 ')+Math.abs(w); }
+function condOf(actual){ var a=Math.abs(actual|0); return a===0?'calm':(a<=3?'light':'windy'); }
+function collect(){
+  var out=[];
+  var reads=parse('longshotridge.reads.v1');
+  if(reads && Array.isArray(reads.entries)){
+    reads.entries.forEach(function(e){
+      if(!e || typeof e!=='object') return;
+      out.push({ kind:'Wind read', date:String(e.date||''), cond:condOf(e.actual),
+        close:!!e.close,
+        text:'Your guess '+fmtW(e.guess|0)+' \u00B7 actual '+fmtW(e.actual|0)+' (base '+(e.baseWind|0)+(e.gust?' + gust '+(e.gust|0):'')+')'+(e.close?' \u00B7 \u2705 close read':'')+((e.dist|0)?' \u00B7 target '+(e.dist|0)+' yd':''),
+        note:String(e.note||'') });
+    });
+  }
+  var book=parse('longshotridge.notebook.v1');
+  if(book && Array.isArray(book.reads)){
+    book.reads.forEach(function(e){
+      if(!e || typeof e!=='object') return;
+      out.push({ kind:'Ridge note', date:String(e.date||''), cond:'ridge', close:false,
+        text:String(e.ridge||'ridge')+': \u201C'+String(e.read||'')+'\u201D', note:'' });
+    });
+  }
+  var log=parse('longshotridge.logbook.v1');
+  if(log && log.chapters && typeof log.chapters==='object'){
+    Object.keys(log.chapters).forEach(function(k){
+      var c=log.chapters[k]; if(!c || typeof c!=='object') return;
+      out.push({ kind:'Chapter log', date:String(c.date||'').slice(0,10), cond:'chapter', close:false,
+        text:String(c.title||('Chapter '+((c.chapter|0)+1)))+' \u00B7 grouping '+(c.grouping|0)+' \u00B7 '+(c.hits|0)+'/'+(c.shots|0)+' hits'+((c.bestDist|0)?' \u00B7 best '+(c.bestDist|0)+' yd':''), note:'' });
+    });
+  }
+  out.sort(function(a,b){ return a.date<b.date?-1:(a.date>b.date?1:0); });
+  return out;
+}
+function loadPref(){ try{ var v=JSON.parse(localStorage.getItem(PREF_KEY)||'null'); if(v&&typeof v==='object') return {chip:String(v.chip||'all'), q:String(v.q||'')}; }catch(e){} return {chip:'all', q:''}; }
+function savePref(){ try{ localStorage.setItem(PREF_KEY, JSON.stringify(pref)); }catch(e){} }
+var pref=loadPref();
+var bar=document.getElementById('ba-long-bar');
+var panel=document.createElement('div');
+panel.id='ls-dec10-fieldnotes';
+panel.setAttribute('data-dec10-fieldnotes','1');
+panel.innerHTML='<div><b>\uD83D\uDCD3 Ask Your Field Notes</b> \u2014 filter your OWN notebook entries (stored on this device only; nothing is sent anywhere, and no entry is ever made up).</div>';
+var chips=document.createElement('div'); chips.className='ls-dec10-chips'; panel.appendChild(chips);
+var CHIPS=[['all','All notes'],['calm','\uD83C\uDF43 Calm'],['light','Light air'],['windy','\uD83D\uDCA8 Windy'],['close','\u2705 Close reads']];
+var chipBtns={};
+CHIPS.forEach(function(c){
+  var b=document.createElement('button'); b.type='button'; b.className='ls-dec10-chip'; b.textContent=c[1];
+  b.setAttribute('data-chip', c[0]);
+  b.addEventListener('click', function(){ pref.chip=c[0]; savePref(); render(); });
+  chips.appendChild(b); chipBtns[c[0]]=b;
+});
+var q=document.createElement('input'); q.type='text'; q.maxLength=60; q.placeholder='Search your notes\u2026 (e.g. a word from a note)';
+q.setAttribute('aria-label','Search your own field notes');
+q.value=pref.q;
+q.addEventListener('input', function(){ pref.q=q.value; savePref(); render(); });
+panel.appendChild(q);
+var cards=document.createElement('div'); cards.className='ls-dec10-cards'; panel.appendChild(cards);
+var status=document.createElement('div'); status.setAttribute('role','status'); panel.appendChild(status);
+function matches(e){
+  if(pref.chip==='calm' && e.cond!=='calm') return false;
+  if(pref.chip==='light' && e.cond!=='light') return false;
+  if(pref.chip==='windy' && e.cond!=='windy') return false;
+  if(pref.chip==='close' && !e.close) return false;
+  var needle=pref.q.trim().toLowerCase();
+  if(needle){ var hay=(e.kind+' '+e.date+' '+e.text+' '+e.note).toLowerCase(); if(hay.indexOf(needle)<0) return false; }
+  return true;
+}
+function render(){
+  CHIPS.forEach(function(c){ chipBtns[c[0]].setAttribute('aria-pressed', pref.chip===c[0]?'true':'false'); });
+  var all=collect();
+  var shown=all.filter(matches);
+  cards.innerHTML='';
+  if(!all.length){
+    cards.innerHTML='<div class="ls-dec10-empty">No field notes yet \u2014 log a wind read in the Wind-Reading Notebook above, or finish a story chapter, and your own past reads will show up here to compare before the Daily Target.</div>';
+  } else if(!shown.length){
+    cards.innerHTML='<div class="ls-dec10-empty">None of your '+all.length+' stored note'+(all.length===1?'':'s')+' match that filter. Try a different chip or clear the search.</div>';
+  } else {
+    shown.slice().reverse().forEach(function(e){
+      var d=document.createElement('div'); d.className='ls-dec10-card';
+      d.textContent=(e.date?e.date+' \u00B7 ':'')+e.kind+' \u2014 '+e.text+(e.note?' \u00B7 \u201C'+e.note+'\u201D':'');
+      cards.appendChild(d);
+    });
+  }
+  status.textContent='Showing '+shown.length+' of '+all.length+' of your own stored notes.';
+  panel.setAttribute('data-note-count', String(all.length));
+  panel.setAttribute('data-shown-count', String(shown.length));
+}
+if(bar) bar.appendChild(panel); else document.body.appendChild(panel);
+render();
+window.__lsDec10FieldNotes={ KEY:PREF_KEY, panel:panel, entries:collect, render:render };
+})();
+</script>
+
 </body>
 </html>
