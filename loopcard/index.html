@@ -1263,5 +1263,151 @@ window.__dec9loopcard={juice:juice,key:KEY};
 </script>
 <!-- /DEC9 loopcard -->
 
+<!-- DEC10 loopcard: One Perfect Card, With a Reason (additive only) -->
+<style id="dec10-style-loopcard">
+.dec10-perfect{max-width:640px;margin:22px auto;background:#fff;border:1.5px solid rgba(124,92,255,.45);border-radius:20px;padding:22px;box-shadow:0 2px 10px rgba(51,34,46,.06);text-align:left;color:#33222E;font-family:inherit;box-sizing:border-box}
+.dec10-perfect h3{margin:0 0 4px;font-size:1.25rem}
+.dec10-perfect p{margin:0 0 10px;font-size:.98rem;line-height:1.5;opacity:.85}
+.dec10-perfect .dec10-lab{font-weight:800;margin:14px 0 6px;font-size:.95rem}
+.dec10-perfect .dec10-chips{display:flex;gap:8px;flex-wrap:wrap}
+.dec10-perfect .dec10-chip{border:1.5px solid rgba(51,34,46,.25);background:#fff;color:#33222E;border-radius:999px;padding:9px 15px;font:inherit;font-weight:700;cursor:pointer;min-height:44px}
+.dec10-perfect .dec10-chip[aria-pressed="true"]{border-color:#FF5C8A;background:#FFE3EE}
+.dec10-perfect .dec10-go{margin-top:18px;border:none;background:#7C5CFF;color:#fff;border-radius:999px;padding:12px 22px;font:inherit;font-weight:800;cursor:pointer;min-height:48px}
+.dec10-perfect .dec10-use{margin-top:10px;border:1.5px solid #7C5CFF;background:#fff;color:#33222E;border-radius:999px;padding:10px 18px;font:inherit;font-weight:800;cursor:pointer;min-height:44px}
+.dec10-perfect .dec10-result{margin-top:16px;background:linear-gradient(160deg,#FFF6EC,#FFE3EE);border:1.5px solid rgba(255,92,138,.4);border-radius:16px;padding:16px;display:none}
+.dec10-perfect .dec10-result.show{display:block}
+.dec10-perfect .dec10-design{font-size:1.12rem;font-weight:900}
+.dec10-perfect .dec10-line{font-style:italic;margin-top:8px;line-height:1.55}
+.dec10-perfect .dec10-why{margin-top:8px;font-weight:700}
+.dec10-perfect .dec10-status{margin-top:10px;font-size:.92rem;min-height:1.3em}
+</style>
+<script id="dec10-script-loopcard">
+(function(){
+"use strict";
+var KEY="loopcard.dec10.perfectcard.v1";
+/* Designs that actually exist in LoopCard: the four envelope liners and three
+   covers from the CardCameo builder, the six occasion tiles, the three tone
+   icons, and the scripted opening lines (window.lcLines) for Birthday,
+   Thank-You and Sorry. This module only ever picks from those. */
+var OCCASIONS=["Birthday","Thank-You","Sorry","Congrats","Get Well","Just Because"];
+var RELS=["Family","Close friend","Partner","My child","Coworker","Someone I admire"];
+var TONES=[{k:"funny",label:"Funny"},{k:"tender",label:"Tender"},{k:"formal",label:"Formal"}];
+var FALLBACK_LINERS=["Confetti Stripe","Dot Pop","Navy Ribbon","Gold Sprinkle"];
+var COVERS={stationery:"Stationery",poster:"Poster",night:"Night"};
+var FALLBACK_LINES=[
+ "\u201CHi Maya! Marcus asked me to tell you out loud: happy birthday to the only person who still laughs at his terrible jokes. Cake first. Dishes are his.\u201D",
+ "\u201CDad, this one's from Jess: thank you for teaching her to change a tire in the rain and never once making her feel small about it. She remembers. So does her car.\u201D",
+ "\u201CHey Sam. Alex here \u2014 well, Alex's card. He's sorry he missed the move. Pizza, his truck, and his whole Saturday are yours. He said to say the thing about the couch was his fault.\u201D"
+];
+var LINE_FOR={"Birthday":0,"Thank-You":1,"Sorry":2};
+var STARTER={"Congrats":"new job, new baby, big win","Get Well":"a smile on a rough day","Just Because":"no reason needed"};
+function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||"null");if(v&&typeof v==="object")return v;}catch(e){}return null;}
+function save(v){try{localStorage.setItem(KEY,JSON.stringify(v));}catch(e){}}
+function linerNames(){
+ var btns=document.querySelectorAll("#bvLiners [data-bv-liner]");
+ if(btns.length===4){var names=[];for(var i=0;i<btns.length;i++)names.push(btns[i].textContent.trim());return names;}
+ return FALLBACK_LINERS.slice();
+}
+function pick(occ,rel,tone){
+ var names=linerNames();
+ var score=[0,0,0,0];
+ function add(name,n){var i=names.indexOf(name);if(i>=0)score[i]+=n;}
+ if(tone==="funny"){add("Dot Pop",3);add("Confetti Stripe",2);}
+ if(tone==="tender"){add("Gold Sprinkle",3);add("Confetti Stripe",1);}
+ if(tone==="formal"){add("Navy Ribbon",3);add("Gold Sprinkle",1);}
+ if(occ==="Birthday")add("Confetti Stripe",2);
+ if(occ==="Thank-You")add("Gold Sprinkle",2);
+ if(occ==="Sorry"){add("Gold Sprinkle",1);add("Navy Ribbon",1);}
+ if(occ==="Congrats")add("Dot Pop",2);
+ if(occ==="Get Well")add("Gold Sprinkle",2);
+ if(occ==="Just Because"){add("Dot Pop",1);add("Confetti Stripe",1);}
+ if(rel==="Coworker")add("Navy Ribbon",1);
+ if(rel==="My child")add("Dot Pop",1);
+ if(rel==="Partner")add("Gold Sprinkle",1);
+ var best=0;for(var i=1;i<score.length;i++)if(score[i]>score[best])best=i;
+ var coverKey=tone==="funny"?"poster":(tone==="tender"?"night":"stationery");
+ if(occ==="Birthday")coverKey="poster";
+ if(occ==="Get Well")coverKey="stationery";
+ var line=null,lineKind="";
+ if(LINE_FOR.hasOwnProperty(occ)){
+   var idx=LINE_FOR[occ];
+   line=(window.lcLines&&window.lcLines[idx])?window.lcLines[idx]:FALLBACK_LINES[idx];
+   lineKind="LoopCard's own scripted opening line for "+occ+":";
+ }else{
+   line="\u201C"+STARTER[occ]+" \u2014 said out loud, in LoopCard's script style, with your one personal detail woven in.\u201D";
+   lineKind="Starter line in LoopCard's script style (there's no pre-scripted "+occ+" line, so this one starts from the occasion tile's own words):";
+ }
+ var toneWord=tone==="funny"?"a good laugh":(tone==="tender"?"something warm and heartfelt":"something polished and proper");
+ var why="Why it fits them: a "+occ.toLowerCase()+" card for "+rel.toLowerCase()+" calls for "+toneWord+" \u2014 so the "+names[best]+" liner and "+COVERS[coverKey]+" cover carry that feeling before the card is even opened.";
+ return {occasion:occ,relationship:rel,tone:tone,linerIndex:best,linerName:names[best],coverKey:coverKey,coverName:COVERS[coverKey],line:line,lineKind:lineKind,why:why};
+}
+var host=document.getElementById("csSignup");
+var panel=document.createElement("section");
+panel.className="dec10-perfect";panel.id="dec10Perfect";panel.setAttribute("data-dec10","loopcard-perfect");
+panel.setAttribute("aria-label","One perfect card, with a reason");
+panel.innerHTML='<h3>\u2728 One perfect card, with a reason</h3>'
+ +'<p>Answer three quick prompts about the person. LoopCard proposes ONE design from its own liners and covers \u2014 plus the opening line \u2014 and tells you why it fits them. Browsing optional.</p>'
+ +'<div class="dec10-lab" id="dec10LabOcc">1. What\u2019s the occasion?</div><div class="dec10-chips" role="group" aria-labelledby="dec10LabOcc" id="dec10Occ"></div>'
+ +'<div class="dec10-lab" id="dec10LabRel">2. Who are they to you?</div><div class="dec10-chips" role="group" aria-labelledby="dec10LabRel" id="dec10Rel"></div>'
+ +'<div class="dec10-lab" id="dec10LabTone">3. What tone fits them?</div><div class="dec10-chips" role="group" aria-labelledby="dec10LabTone" id="dec10Tone"></div>'
+ +'<button type="button" class="dec10-go" id="dec10Go">Find my one perfect card</button>'
+ +'<div class="dec10-result" id="dec10Result" aria-live="polite"></div>'
+ +'<p class="dec10-status" id="dec10Status" role="status"></p>';
+if(host&&host.parentNode)host.parentNode.insertBefore(panel,host);else document.body.appendChild(panel);
+var sel={occasion:null,relationship:null,tone:null};
+function chipGroup(elId,items,getKey,setKey){
+ var hostEl=document.getElementById(elId);if(!hostEl)return;
+ items.forEach(function(it){
+  var label=typeof it==="string"?it:it.label, val=typeof it==="string"?it:it.k;
+  var b=document.createElement("button");b.type="button";b.className="dec10-chip";b.textContent=label;b.setAttribute("aria-pressed","false");
+  b.addEventListener("click",function(){setKey(val);hostEl.querySelectorAll(".dec10-chip").forEach(function(c){c.setAttribute("aria-pressed",c===b?"true":"false");});});
+  hostEl.appendChild(b);
+ });
+}
+chipGroup("dec10Occ",OCCASIONS,null,function(v){sel.occasion=v;});
+chipGroup("dec10Rel",RELS,null,function(v){sel.relationship=v;});
+chipGroup("dec10Tone",TONES,null,function(v){sel.tone=v;});
+var lastPick=null;
+function showPick(p,restored){
+ lastPick=p;
+ var r=document.getElementById("dec10Result");
+ r.innerHTML="";
+ var d=document.createElement("div");d.className="dec10-design";d.textContent="\uD83C\uDFA8 "+p.linerName+" liner \u00B7 "+p.coverName+" cover";
+ var lk=document.createElement("p");lk.style.cssText="margin:8px 0 0;font-size:.9rem;font-weight:700;opacity:.75";lk.textContent=p.lineKind;
+ var ln=document.createElement("p");ln.className="dec10-line";ln.textContent=p.line;
+ var wh=document.createElement("p");wh.className="dec10-why";wh.textContent=p.why;
+ var use=document.createElement("button");use.type="button";use.className="dec10-use";use.textContent="Use this design \u2014 show it on the envelope";
+ use.addEventListener("click",applyPick);
+ r.appendChild(d);r.appendChild(lk);r.appendChild(ln);r.appendChild(wh);r.appendChild(use);
+ r.classList.add("show");
+ if(restored)document.getElementById("dec10Status").textContent="Your last perfect-card pick, restored from this device.";
+}
+function applyPick(){
+ if(!lastPick)return;
+ var st=document.getElementById("dec10Status");
+ var done=[];
+ try{
+  if(window.__bv&&__bv.features&&__bv.features.envelope&&__bv.features.envelope.setLiner){__bv.features.envelope.setLiner(lastPick.linerIndex);done.push("liner set to "+lastPick.linerName);}
+  if(window.__bv&&__bv.features&&__bv.features.cover&&__bv.features.cover.set){__bv.features.cover.set(lastPick.coverKey);done.push("cover set to "+lastPick.coverName);}
+ }catch(e){}
+ try{ if(window.__lcTone&&__lcTone.set){__lcTone.set([lastPick.tone]);done.push("tone icon set");} }catch(e){}
+ var env=document.getElementById("bvLoopcard")||document.getElementById("bvEnvelope");
+ if(env&&env.scrollIntoView)env.scrollIntoView({behavior:"smooth",block:"center"});
+ st.textContent=done.length?("Applied: "+done.join(" \u00B7 ")+". The send form below is untouched \u2014 review everything there as usual."):("The design builder isn\u2019t on this page copy, so nothing was changed \u2014 your pick is saved above.");
+}
+document.getElementById("dec10Go").addEventListener("click",function(){
+ var st=document.getElementById("dec10Status");
+ if(!sel.occasion||!sel.relationship||!sel.tone){st.textContent="Pick one chip in each of the three rows first \u2014 occasion, who they are to you, and tone.";return;}
+ var p=pick(sel.occasion,sel.relationship,sel.tone);
+ p.savedAt=new Date().toISOString();save(p);showPick(p,false);
+ st.textContent="One pick, from LoopCard\u2019s own designs \u2014 saved on this device under "+KEY+".";
+});
+var prev=load();
+if(prev&&prev.linerName)showPick(prev,true);
+window.__dec10loopcard={key:KEY,pick:pick,marker:"dec10-perfect"};
+})();
+</script>
+<!-- /DEC10 loopcard -->
+
 </body>
 </html>
