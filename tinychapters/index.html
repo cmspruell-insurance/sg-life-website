@@ -1639,5 +1639,123 @@ window.__dec9tinychapters={key:KEY,render:render,collect:collect};
 </script>
 <!-- /DEC9 tinychapters -->
 
+<!-- DEC10 tinychapters: Ask Your Year (additive only, local search + family quiz) -->
+<style id="dec10-style-tinychapters">
+.dec10-askyear{max-width:640px;margin:22px auto;background:#FFFDF7;border:1.5px solid rgba(127,127,127,.35);border-radius:20px;padding:22px;box-sizing:border-box;font-family:inherit;text-align:left}
+.dec10-askyear h3{margin:0 0 4px;font-size:1.25rem}
+.dec10-askyear p{margin:0 0 10px;font-size:.98rem;line-height:1.5;opacity:.85}
+.dec10-askyear .dec10-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.dec10-askyear input[type="search"]{flex:1 1 220px;box-sizing:border-box;font:inherit;padding:11px 14px;border-radius:12px;border:1.5px solid rgba(127,127,127,.45);background:transparent;color:inherit;min-height:48px}
+.dec10-askyear .dec10-btn{border:1.5px solid rgba(127,127,127,.5);background:transparent;color:inherit;border-radius:999px;padding:10px 18px;font:inherit;font-weight:800;cursor:pointer;min-height:48px}
+.dec10-askyear .dec10-match{border-top:1px solid rgba(127,127,127,.25);padding:10px 2px}
+.dec10-askyear .dec10-when{font-size:.8rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;opacity:.65}
+.dec10-askyear .dec10-quiz{margin-top:18px;border-top:2px dashed rgba(127,127,127,.35);padding-top:14px}
+.dec10-askyear .dec10-q{margin:14px 0}
+.dec10-askyear .dec10-q p{font-weight:700;opacity:1}
+.dec10-askyear .dec10-opt{display:block;width:100%;text-align:left;margin:6px 0;border:1.5px solid rgba(127,127,127,.45);background:transparent;color:inherit;border-radius:12px;padding:10px 14px;font:inherit;cursor:pointer;min-height:44px}
+.dec10-askyear .dec10-opt.right{border-color:#2E7D32;background:rgba(46,125,50,.12)}
+.dec10-askyear .dec10-opt.wrong{border-color:#C0392B;background:rgba(192,57,43,.10)}
+.dec10-askyear .dec10-status{min-height:1.3em;font-weight:700;margin-top:10px}
+</style>
+<script id="dec10-script-tinychapters">
+(function(){
+"use strict";
+var KEY="tinychapters.dec10.askyear.v1";
+var ENTRIES="tinychapters.entries.v1", CIRCLE="tinychapters.circle.v1";
+function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||"null");if(v&&typeof v==="object")return v;}catch(e){}return{};}
+function save(v){try{localStorage.setItem(KEY,JSON.stringify(v));}catch(e){}}
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+/* Every capture this module can see: dated circle captures {date,text,by}
+   plus the undated saved lines (strings, honestly labelled dateless). */
+function collect(){
+ var out=[];
+ try{var c=JSON.parse(localStorage.getItem(CIRCLE)||"{}");
+  if(c&&typeof c==="object")Object.keys(c).sort().forEach(function(ds){var day=c[ds];((day&&day.captures)||[]).forEach(function(cap){if(cap&&cap.text)out.push({date:ds,text:String(cap.text),by:cap.by||""});});});
+ }catch(e){}
+ try{var a=JSON.parse(localStorage.getItem(ENTRIES)||"[]");
+  if(Array.isArray(a))a.forEach(function(e){if(typeof e==="string"&&e.trim())out.push({date:null,text:e,by:""});else if(e&&typeof e==="object"&&(e.text||e.line))out.push({date:e.date||null,text:String(e.text||e.line),by:e.by||""});});
+ }catch(e){}
+ return out;
+}
+function fmtDate(ds){var d=new Date(ds+"T12:00:00");if(isNaN(d))return ds;return d.toLocaleDateString(undefined,{weekday:"long",year:"numeric",month:"long",day:"numeric"});}
+var host=document.getElementById("tcSaved");
+var panel=document.createElement("section");
+panel.className="dec10-askyear";panel.id="dec10AskYear";panel.setAttribute("data-dec10","tinychapters-askyear");
+panel.setAttribute("aria-label","Ask your year");
+panel.innerHTML='<h3>\uD83D\uDD0D Ask Your Year</h3>'
+ +'<p>Type a name, or a word like \u201Crainy\u201D, and search the captures saved on this device \u2014 only yours, nothing uploaded, no AI. Then build a little family quiz out of your real moments.</p>'
+ +'<div class="dec10-row"><input type="search" id="dec10AskInput" placeholder="Search your captures\u2026" aria-label="Search your own captures"><button type="button" class="dec10-btn" id="dec10AskGo">Search</button></div>'
+ +'<div id="dec10AskResults" aria-live="polite"></div>'
+ +'<div class="dec10-quiz"><h3>\uD83C\uDFB2 Family Quiz</h3>'
+ +'<p>Questions built only from your own real captures \u2014 who added them, when they happened, and how the line goes. Nothing is invented.</p>'
+ +'<button type="button" class="dec10-btn" id="dec10QuizGo">Build a family quiz</button>'
+ +'<div id="dec10QuizBody"></div><p class="dec10-status" id="dec10QuizStatus" role="status"></p></div>';
+if(host&&host.parentNode&&host.parentNode.parentNode)host.parentNode.parentNode.appendChild(panel);
+else if(host&&host.parentNode)host.parentNode.appendChild(panel);
+else document.body.appendChild(panel);
+function doSearch(){
+ var q=(document.getElementById("dec10AskInput").value||"").trim().toLowerCase();
+ var box=document.getElementById("dec10AskResults");
+ var all=collect();
+ if(!all.length){box.innerHTML='<p style="margin-top:12px">No captures saved on this device yet \u2014 save a line above and Ask Your Year can search it.</p>';return;}
+ if(!q){box.innerHTML='<p style="margin-top:12px">Type a word or a name first \u2014 for example \u201Crainy\u201D or a child\u2019s name.</p>';return;}
+ var terms=q.split(/\s+/);
+ var hits=all.filter(function(c){var t=c.text.toLowerCase();return terms.every(function(term){return t.indexOf(term)>=0;});});
+ if(!hits.length){box.innerHTML='<p style="margin-top:12px">No matches for \u201C'+esc(q)+'\u201D in your '+all.length+' saved capture'+(all.length===1?"":"s")+'. Try a shorter word or a name.</p>';return;}
+ box.innerHTML='<p style="margin-top:12px"><b>'+hits.length+' match'+(hits.length===1?"":"es")+'</b> in your own captures:</p>'+hits.map(function(c){
+   return '<div class="dec10-match"><div class="dec10-when">'+(c.date?esc(fmtDate(c.date)):"Saved line \u00B7 no date stored")+(c.by?" \u00B7 added by "+esc(c.by):"")+'</div><div>\u201C'+esc(c.text)+'\u201D</div></div>';
+ }).join("");
+}
+document.getElementById("dec10AskGo").addEventListener("click",doSearch);
+document.getElementById("dec10AskInput").addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();doSearch();}});
+function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
+function buildQuiz(){
+ var all=collect(),body=document.getElementById("dec10QuizBody"),st=document.getElementById("dec10QuizStatus");
+ body.innerHTML="";st.textContent="";
+ if(all.length<2){st.textContent="The quiz needs at least two saved captures to build real questions \u2014 right now there "+(all.length===1?"is only 1":"are none")+" on this device. Save another moment above and try again. Nothing here is ever made up.";return;}
+ var qs=[];
+ var dated=all.filter(function(c){return c.date;});
+ if(dated.length>=2){
+   var dates=[];dated.forEach(function(c){if(dates.indexOf(c.date)<0)dates.push(c.date);});
+   if(dates.length>=2){var c1=dated[Math.floor(Math.random()*dated.length)];
+     var others=shuffle(dates.filter(function(d){return d!==c1.date;})).slice(0,2);
+     qs.push({q:"When did we save this moment: \u201C"+c1.text+"\u201D?",opts:shuffle([fmtDate(c1.date)].concat(others.map(fmtDate))),answer:fmtDate(c1.date)});}
+ }
+ var byed=all.filter(function(c){return c.by;});
+ var bys=[];byed.forEach(function(c){if(bys.indexOf(c.by)<0)bys.push(c.by);});
+ if(byed.length&&bys.length>=2){var c2=byed[Math.floor(Math.random()*byed.length)];
+   qs.push({q:"Who added this moment: \u201C"+c2.text+"\u201D?",opts:shuffle(bys.slice(0,3).indexOf(c2.by)>=0?bys.slice(0,3):[c2.by].concat(bys.filter(function(b){return b!==c2.by;}).slice(0,2))),answer:c2.by});}
+ var long=all.filter(function(c){return c.text.split(/\s+/).length>=6;});
+ if(long.length>=2){var c3=long[Math.floor(Math.random()*long.length)];
+   var words=c3.text.split(/\s+/),half=Math.ceil(words.length/2);
+   var first=words.slice(0,half).join(" "),correct=words.slice(half).join(" ");
+   var decoys=long.filter(function(c){return c!==c3;}).map(function(c){var w=c.text.split(/\s+/);return w.slice(Math.ceil(w.length/2)).join(" ");}).filter(function(s){return s&&s!==correct;}).slice(0,2);
+   if(decoys.length)qs.push({q:"Finish the line: \u201C"+first+" \u2026\u201D",opts:shuffle([correct].concat(decoys)),answer:correct});}
+ if(!qs.length){st.textContent="Your captures are saved, but the quiz needs either two dated moments, two different people adding moments, or two longer lines to build honest questions from. Nothing was invented.";return;}
+ var answered=0,right=0;
+ qs.slice(0,3).forEach(function(item){
+   var div=document.createElement("div");div.className="dec10-q";
+   var p=document.createElement("p");p.textContent=item.q;div.appendChild(p);
+   item.opts.forEach(function(opt){
+     var b=document.createElement("button");b.type="button";b.className="dec10-opt";b.textContent=opt;
+     b.addEventListener("click",function(){
+       if(div.getAttribute("data-done"))return;div.setAttribute("data-done","1");answered++;
+       if(opt===item.answer){b.classList.add("right");right++;}
+       else{b.classList.add("wrong");div.querySelectorAll(".dec10-opt").forEach(function(o){if(o.textContent===item.answer)o.classList.add("right");});}
+       st.textContent="Score so far: "+right+" of "+answered+" right"+(answered===qs.slice(0,3).length?" \u2014 that\u2019s the quiz! Every question came from your own captures.":"");
+       var s=load();s.lastQuiz={right:right,answered:answered,at:new Date().toISOString()};save(s);
+     });
+     div.appendChild(b);
+   });
+   body.appendChild(div);
+ });
+ st.textContent=qs.slice(0,3).length+" question"+(qs.length===1?"":"s")+" built from your real captures. Good luck!";
+}
+document.getElementById("dec10QuizGo").addEventListener("click",buildQuiz);
+window.__dec10tinychapters={key:KEY,collect:collect,search:doSearch,quiz:buildQuiz,marker:"dec10-askyear"};
+})();
+</script>
+<!-- /DEC10 tinychapters -->
+
 </body>
 </html>
