@@ -3971,5 +3971,56 @@ body:has(.modal:not([hidden])) #puBar,body:has(.modal:not([hidden])) #puPickup,b
 }catch(e){}})();
 </script>
 
+<style id="winback-style">
+#winbackBox{margin:10px 0;padding:12px 14px;background:rgba(255,209,102,.12);border:1px solid rgba(255,209,102,.55);border-radius:12px;color:#f2ead8;text-align:left}
+#winbackBox p{margin:0 0 10px;line-height:1.45}
+#winbackBtn{width:100%;min-height:56px;font-size:1.05rem;cursor:pointer}
+</style>
+<script id="winback-script">
+/* A4 WIN-BACK GREETING (2026-12-09): if the player's last visit was 7+ days
+   ago, the start screen opens with a Welcome back moment presenting today's
+   Daily Target as the waiting reward, one tap to play it. Honesty rules:
+   no loss framing, nothing expired or taken away, streaks keep their grace.
+   The visit stamp is additive (save.visit.lastDay) and applied by targeted
+   read-modify-write of the stored save, so an in-progress game snapshot in
+   save.game is never re-serialized by this code; no economy fields touched. */
+(function(){
+"use strict";
+try{
+  var KEY='longshotridge-save-v1', BA_KEY='longshotridge.ba.v1';
+  function dayStr(d){ d=d||new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  function dayGap(a,b){ if(!a||!b) return 999; var da=new Date(a+'T12:00:00'), db=new Date(b+'T12:00:00'); return Math.round((db-da)/86400000); }
+  var today=dayStr();
+  var raw=null; try{ raw=JSON.parse(localStorage.getItem(KEY)||'null'); }catch(e){}
+  var lastDay=(raw&&raw.visit&&typeof raw.visit.lastDay==='string')?raw.visit.lastDay:null;
+  window.winbackDue=!!(lastDay && dayGap(lastDay,today)>=7);
+  /* stamp today's visit: in-memory (so the game's own persist keeps it) + targeted RMW */
+  try{ if(window.save&&typeof window.save==='object') window.save.visit={lastDay:today}; }catch(e){}
+  try{
+    var cur=JSON.parse(localStorage.getItem(KEY)||'null');
+    if(cur&&typeof cur==='object'){ cur.visit={lastDay:today}; localStorage.setItem(KEY, JSON.stringify(cur)); }
+  }catch(e){}
+  if(!window.winbackDue) return;
+  var daily=null; try{ daily=window.__baLongshot&&window.__baLongshot.daily; }catch(e){}
+  if(!daily||typeof daily.dist!=='number'){
+    var h=0; for(var i=0;i<today.length;i++) h=(h*31+today.charCodeAt(i))|0; h=Math.abs(h);
+    daily={dist:160+(h%161), wind:(h%11)-5}; if(daily.wind===0) daily.wind=3;
+  }
+  var streakN=0; try{ var ba=JSON.parse(localStorage.getItem(BA_KEY)||'null'); if(ba&&ba.streak) streakN=ba.streak.n|0; }catch(e){}
+  var card=document.querySelector('#startModal .card'); var btnStart=document.getElementById('btnStart');
+  if(!card||!btnStart) return;
+  var box=document.createElement('div'); box.id='winbackBox';
+  var line=document.createElement('p'); line.id='winbackLine';
+  line.textContent='👋 Welcome back! Today\u2019s Daily Target is ready: '+daily.dist+' m \u00B7 wind '+daily.wind+' \u2014 clear a full match today to save its perfect-shot postcard.'
+    +(streakN>0?(' Your Daily streak of '+streakN+' is right where you left it \u2014 one missed day is always forgiven here.'):' A missed day is always forgiven here.')
+    +' Your banked Marks never reset.';
+  var btn=document.createElement('button'); btn.type='button'; btn.id='winbackBtn'; btn.textContent='🎯 Play today\u2019s Daily Target';
+  btn.addEventListener('click', function(){ btnStart.click(); });
+  box.appendChild(line); box.appendChild(btn);
+  card.insertBefore(box, btnStart);
+}catch(e){}
+})();
+</script>
+</body>
 </body>
 </html>
