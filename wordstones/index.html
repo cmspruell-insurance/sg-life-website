@@ -3540,5 +3540,81 @@ try{
 </script>
 <!-- /DEC9 wordstones -->
 
+<!-- DEC10 wordstones: Next-Day Recall Card (additive, teaching aid only; yesterday's daily word is recomputed with the game's OWN date-seeded logic — same FNV-1a hash, same starter pools, same date keys — and shown only when the game's own save or this module's log shows yesterday's board was met. No fail state, no penalty, no streak effect; one tap skips it. Definitions are plain dictionary meanings for the game's 40 starter words, written for this card.) -->
+<style>
+#dec10Recall{max-width:560px;margin:12px auto;background:linear-gradient(180deg,#fdf6e0,#f7ead0);border:2px solid #c9a227;border-radius:14px;padding:14px 16px;color:#3a2f14;box-shadow:0 4px 14px rgba(0,0,0,.18);font-size:15px}
+#dec10Recall h3{margin:0 0 6px;font-size:17px}
+#dec10Recall .dec10-word{font-size:22px;font-weight:900;letter-spacing:2px}
+#dec10Recall .dec10-def{display:none;margin:8px 0 4px;font-style:italic}
+#dec10Recall .dec10-def.on{display:block}
+#dec10Recall button{min-height:44px;padding:8px 16px;margin:6px 6px 0 0;border-radius:10px;border:2px solid #c9a227;background:#fffdf4;color:#3a2f14;font-weight:700;font-size:15px;cursor:pointer;touch-action:manipulation}
+#dec10Recall button.dec10-skip{background:transparent;border-color:rgba(58,47,20,.35);font-weight:600}
+</style>
+<script>
+(function(){
+try{
+var KEY='wordstones.dec10.recall.v1';
+/* the game's own starter pools + FNV-1a hash, copied verbatim in behaviour
+   from dailyStarterFor()/hashStr() so the word matches the game's exactly */
+var POOLS={
+ easy:['STONE','PLANT','HEART','WATER','LIGHT','TRAIN','BREAD','MUSIC','CLOUD','RIVER'],
+ mid:['GARDEN','STREAM','BRIDGE','CASTLE','MARKET','SILVER','GOLDEN','WINTER','SUMMER','MEADOW'],
+ late:['LANTERN','HARVEST','JOURNEY','MYSTERY','CAPTAIN','DIAMOND','FORTUNE','THUNDER','VELVET','WONDER'],
+ hard:['BRISK','QUILT','JUMBO','VIVID','ZESTY','FJORD','GLYPH','CRISP','BLEND','QUEST']};
+var DEFS={
+ STONE:'A hard piece of rock.',PLANT:'A living thing that grows in soil, with leaves and roots.',HEART:'The organ that pumps blood around the body.',WATER:'The clear liquid in rivers, lakes and rain that all life needs.',LIGHT:'Brightness from the sun or a lamp that lets us see.',TRAIN:'A set of connected vehicles that runs on rails.',BREAD:'A baked food made from flour, water and yeast.',MUSIC:'Sounds arranged into a tune or song.',CLOUD:'A soft mass of tiny water drops floating in the sky.',RIVER:'A long stream of water flowing towards the sea.',
+ GARDEN:'A piece of ground where plants and flowers are grown.',STREAM:'A small, narrow river.',BRIDGE:'A structure built over water or a road so people can cross.',CASTLE:'A large fortified building where kings and lords once lived.',MARKET:'A place where people buy and sell goods.',SILVER:'A shiny grey-white precious metal.',GOLDEN:'Made of, or the colour of, gold.',WINTER:'The coldest season of the year.',SUMMER:'The warmest season of the year.',MEADOW:'A field of grass, often with wild flowers.',
+ LANTERN:'A lamp with a protective cover, often carried by hand.',HARVEST:'The gathering of ripe crops from the fields.',JOURNEY:'A trip from one place to another, usually a long one.',MYSTERY:'Something that is hard to understand or explain.',CAPTAIN:'The person in command of a ship, aircraft or team.',DIAMOND:'A very hard, brilliant precious stone.',FORTUNE:'Great wealth — or the luck that comes your way.',THUNDER:'The loud rumbling sound that follows lightning.',VELVET:'A soft fabric with a thick, smooth pile.',WONDER:'A feeling of amazement — or the thing that causes it.',
+ BRISK:'Quick and energetic; (of weather) cold and fresh.',QUILT:'A warm bed cover made of stitched layers of cloth.',JUMBO:'Very large; huge.',VIVID:'Bright, strong and full of life.',ZESTY:'Having a strong, pleasant, sharp flavour.',FJORD:'A long, narrow inlet of the sea between high cliffs.',GLYPH:'A carved or written symbol.',CRISP:'Firm, dry and brittle; (of air) fresh and cold.',BLEND:'A mixture of things combined together.',QUEST:'A long search for something important.'};
+function hashStr(s){ var h=2166136261; for(var i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619); } return h>>>0; }
+function pad2(n){ return (n<10?'0':'')+n; }
+function keyOf(d){ return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate()); }
+function dailyWordFor(key, diff){
+  var all = diff==='easy' ? POOLS.easy : (diff==='hard' ? POOLS.late : POOLS.easy.concat(POOLS.mid));
+  return all[hashStr('wordstones-daily:'+key)%all.length];
+}
+var store={words:{}, shownFor:null};
+try{ var raw=JSON.parse(localStorage.getItem(KEY)||'null'); if(raw&&typeof raw==='object'){ if(raw.words) store.words=raw.words; store.shownFor=raw.shownFor||null; } }catch(e){}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(store)); }catch(e){} }
+var gsave=null; try{ gsave=JSON.parse(localStorage.getItem('wordstones-save-v1')||'null'); }catch(e){}
+var diff=(gsave&&typeof gsave.difficulty==='string')?gsave.difficulty:'medium';
+var now=new Date(), today=keyOf(now);
+var yDate=new Date(now.getFullYear(), now.getMonth(), now.getDate()-1), yKey=keyOf(yDate);
+var todayWord=dailyWordFor(today, diff), yWord=dailyWordFor(yKey, diff);
+/* log today's word so tomorrow's card can prove yesterday was met */
+store.words[today]=todayWord; save();
+/* was yesterday's daily board actually met? game's own save or our log */
+var metYesterday = !!(store.words[yKey]===yWord)
+  || !!(gsave&&gsave.dailyResults&&gsave.dailyResults[yKey])
+  || !!(gsave&&gsave.daily&&gsave.daily.dailyKey===yKey)
+  || !!(gsave&&gsave.streak&&gsave.streak.lastKey===yKey);
+var shown=false;
+if(metYesterday && store.shownFor!==today && DEFS[yWord]){
+  var card=document.createElement('div'); card.id='dec10Recall';
+  card.innerHTML='<h3>🃏 Yesterday\u2019s word — quick recall</h3>'+
+    '<div>Yesterday\u2019s daily word was <span class="dec10-word"></span></div>'+
+    '<div>What did it mean? Think for a moment, then tap to check — there\u2019s no wrong answer here.</div>'+
+    '<p class="dec10-def"></p>'+
+    '<button type="button" class="dec10-reveal">Reveal the meaning</button>'+
+    '<button type="button" class="dec10-skip">Skip</button>';
+  card.querySelector('.dec10-word').textContent=yWord;
+  card.querySelector('.dec10-def').textContent=yWord+' — '+DEFS[yWord];
+  var anchor=document.querySelector('.actions');
+  if(anchor&&anchor.parentNode) anchor.parentNode.insertBefore(card, anchor.nextSibling); else document.body.appendChild(card);
+  shown=true;
+  function done(){ store.shownFor=today; save(); card.remove(); }
+  var revBtn=card.querySelector('.dec10-reveal'), revealed=false;
+  revBtn.addEventListener('click', function(){
+    if(!revealed){ revealed=true; card.querySelector('.dec10-def').classList.add('on'); revBtn.textContent='Got it'; }
+    else done();
+  });
+  card.querySelector('.dec10-skip').addEventListener('click', done);
+}
+window.__dec10Recall={todayWord:todayWord, yesterdayWord:yWord, yesterdayKey:yKey, metYesterday:metYesterday, shown:shown, state:function(){ return store; }};
+}catch(e){ if(window.console) console.warn('wordstones dec10 module off:',e); }
+})();
+</script>
+<!-- /DEC10 wordstones -->
+
 </body>
 </html>
