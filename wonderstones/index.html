@@ -5107,5 +5107,102 @@ try{ localStorage.setItem('wonderstones.dec9.synergy.v1', JSON.stringify({mode:'
 </script>
 <!-- /DEC9 wonderstones -->
 
+<!-- DEC10 wonderstones: Dotted Roadmap Hint (additive, cosmetic only; after 20s without a drag/move it draws ONE suggested next link as a fading dotted path, computed read-only from the game's own rendered board + tray using the game's own placement rule — a piece fits only on empty cells. It never plays the move, never awards anything, and disappears on the next drag) -->
+<style>
+#dec10Roadmap{position:absolute;inset:0;pointer-events:none;z-index:6}
+#dec10Roadmap .dec10-road-path{fill:none;stroke:rgba(230,235,255,.92);stroke-width:5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:.1 11}
+#dec10Roadmap .dec10-road-dot{fill:rgba(230,235,255,.92)}
+#dec10Roadmap.dec10-show{animation:dec10RoadFade 3.4s ease-in-out infinite}
+@keyframes dec10RoadFade{0%{opacity:.12}30%{opacity:.85}70%{opacity:.85}100%{opacity:.25}}
+@media(prefers-reduced-motion:reduce){#dec10Roadmap.dec10-show{animation:none;opacity:.7}}
+</style>
+<script>
+(function(){
+try{
+var board=document.getElementById('board'), tray=document.getElementById('tray');
+if(!board||!tray) return;
+var KEY='wonderstones.dec10.roadmap.v1';
+var store={shown:0};
+try{ var raw=JSON.parse(localStorage.getItem(KEY)||'null'); if(raw&&typeof raw==='object') store.shown=raw.shown|0; }catch(e){}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(store)); }catch(e){} }
+var svg=document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.id='dec10Roadmap';
+var lastAct=Date.now(), visible=false;
+/* read the game's own rendered board: .cell elements in row-major order */
+function readBoard(){
+  var cells=Array.prototype.slice.call(board.querySelectorAll('.cell'));
+  var n=Math.round(Math.sqrt(cells.length));
+  if(!n||n*n!==cells.length) return null;
+  var grid=[], els=[];
+  for(var r=0;r<n;r++){ grid.push([]); els.push([]); for(var c=0;c<n;c++){ var el=cells[r*n+c]; els[r][c]=el; grid[r][c]=el.classList.contains('filled')?1:0; } }
+  return {n:n, grid:grid, els:els};
+}
+/* read the game's own tray: unused .piece buttons, shape from their .pcell grid */
+function readTray(){
+  var out=[];
+  Array.prototype.forEach.call(tray.querySelectorAll('.piece'), function(p, slot){
+    if(p.classList.contains('used')) return;
+    var m=/repeat\(\s*(\d+)/.exec(p.style.gridTemplateColumns||'');
+    var pcells=Array.prototype.slice.call(p.querySelectorAll('.pcell'));
+    if(!m||!pcells.length) return;
+    var w=+m[1], h=Math.floor(pcells.length/w); if(!w||!h) return;
+    var shape=[], color=null;
+    for(var r=0;r<h;r++) for(var c=0;c<w;c++){ var pc=pcells[r*w+c]; if(pc&&pc.classList.contains('on')){ shape.push([r,c]); if(!color){ try{ color=getComputedStyle(pc).backgroundColor; }catch(e){} } } }
+    if(shape.length) out.push({slot:slot, shape:shape, color:color});
+  });
+  return out;
+}
+/* one suggested next link: prefer the placement that touches the most
+   same-colour stones already on the board (a link in the making); fall back
+   to the first placement the game's rule allows. Read-only. */
+function findMove(){
+  var B=readBoard(); if(!B) return null;
+  var pieces=readTray(); if(!pieces.length) return null;
+  var best=null;
+  for(var pi=0; pi<pieces.length; pi++){
+    var piece=pieces[pi];
+    for(var r=0;r<B.n;r++) for(var c=0;c<B.n;c++){
+      var ok=true, cells=[];
+      for(var i=0;i<piece.shape.length;i++){ var rr=r+piece.shape[i][0], cc=c+piece.shape[i][1]; if(rr<0||rr>=B.n||cc<0||cc>=B.n||B.grid[rr][cc]){ ok=false; break; } cells.push([rr,cc]); }
+      if(!ok) continue;
+      var link=0;
+      if(piece.color){ cells.forEach(function(cell){ [[1,0],[-1,0],[0,1],[0,-1]].forEach(function(d){ var nr=cell[0]+d[0], nc=cell[1]+d[1]; if(nr>=0&&nr<B.n&&nc>=0&&nc<B.n&&B.grid[nr][nc]){ try{ if(getComputedStyle(B.els[nr][nc]).backgroundColor===piece.color) link++; }catch(e){} } }); }); }
+      if(!best||link>best.link) best={slot:piece.slot, cells:cells, link:link, els:cells.map(function(cell){ return B.els[cell[0]][cell[1]]; })};
+      if(best.link===0 && pi===0){ /* keep scanning other pieces for a real link before settling */ }
+    }
+  }
+  return best;
+}
+function center(el){ var b=board.getBoundingClientRect(), r=el.getBoundingClientRect(); return {x:r.left-b.left+r.width/2, y:r.top-b.top+r.height/2}; }
+function hide(){ if(svg.parentNode) svg.innerHTML=''; svg.classList.remove('dec10-show'); visible=false; }
+function show(){
+  if(visible) return;
+  var ov=document.getElementById('overlay'); if(ov&&!ov.hidden) return;
+  if(!board.clientWidth) return;
+  var mv=findMove(); if(!mv||mv.cells.length<1) return;
+  if(!board.contains(svg)) board.appendChild(svg);
+  svg.setAttribute('viewBox','0 0 '+board.clientWidth+' '+board.clientHeight); svg.innerHTML='';
+  var pts=mv.els.map(center);
+  var pl=document.createElementNS('http://www.w3.org/2000/svg','polyline');
+  pl.setAttribute('points',pts.map(function(p){return p.x+','+p.y;}).join(' ')); pl.setAttribute('class','dec10-road-path');
+  svg.appendChild(pl);
+  pts.forEach(function(p){ var cEl=document.createElementNS('http://www.w3.org/2000/svg','circle'); cEl.setAttribute('cx',p.x); cEl.setAttribute('cy',p.y); cEl.setAttribute('r','3.2'); cEl.setAttribute('class','dec10-road-dot'); svg.appendChild(cEl); });
+  svg.classList.add('dec10-show'); visible=true; store.shown++; save();
+}
+function activity(){ lastAct=Date.now(); if(visible) hide(); }
+document.addEventListener('pointerdown', activity, true);
+document.addEventListener('keydown', activity, true);
+/* a real move changes the filled-cell signature — count that as activity too
+   (pure re-renders with an identical board do not reset the idle clock) */
+var lastSig='';
+function sig(){ var B=readBoard(); if(!B) return ''; var s=''; for(var r=0;r<B.n;r++) for(var c=0;c<B.n;c++) s+=B.grid[r][c]; var u=0; Array.prototype.forEach.call(tray.querySelectorAll('.piece'),function(p){ if(!p.classList.contains('used')) u++; }); return s+'/'+u; }
+lastSig=sig();
+new MutationObserver(function(){ var s=sig(); if(s&&s!==lastSig){ lastSig=s; activity(); } }).observe(board,{childList:true,subtree:true});
+setInterval(function(){ if(!visible && Date.now()-lastAct>=20000) show(); },1000);
+window.__dec10Roadmap={showNow:show, hide:hide, findMove:findMove, state:function(){ return {shown:store.shown, visible:visible, idleMs:Date.now()-lastAct}; }};
+}catch(e){ if(window.console) console.warn('wonderstones dec10 module off:',e); }
+})();
+</script>
+<!-- /DEC10 wonderstones -->
+
 </body>
 </html>
