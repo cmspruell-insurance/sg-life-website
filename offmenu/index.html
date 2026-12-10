@@ -2514,5 +2514,152 @@ window.__dec9om={windowFor:windowFor, render:render};
 </script>
 <!-- /DEC9 offmenu -->
 
+<!-- DEC10 offmenu: Shopkeeper's Tonight Pick + Reason Swap (additive only) -->
+<style id="dec10-style-offmenu">
+#dec10Shopkeeper{max-width:760px;margin:18px auto 0;background:#111827;border:2px solid #F59E0B;border-radius:18px;padding:20px;color:#FFF7ED;box-sizing:border-box}
+#dec10Shopkeeper .dec10-kicker{font-size:.8rem;font-weight:900;letter-spacing:.07em;text-transform:uppercase;color:#F59E0B;margin:0 0 4px}
+#dec10Shopkeeper .dec10-name{font-size:1.55rem;font-weight:900;line-height:1.25;margin:0}
+#dec10Shopkeeper .dec10-meta{font-size:1rem;opacity:.85;margin:5px 0 0}
+#dec10Shopkeeper .dec10-reason{font-size:1.08rem;line-height:1.55;margin:12px 0 0}
+#dec10Shopkeeper .dec10-reason b{color:#FCD34D}
+#dec10Shopkeeper .dec10-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+#dec10Shopkeeper .dec10-swap{min-height:52px;padding:12px 22px;border-radius:999px;border:2px solid #F59E0B;background:transparent;color:#FCD34D;font:inherit;font-weight:900;font-size:1rem;cursor:pointer}
+#dec10Shopkeeper .dec10-swap:active{transform:scale(.97)}
+#dec10Shopkeeper .dec10-note{font-size:.88rem;opacity:.75;margin:0}
+</style>
+<script id="dec10-script-offmenu">
+/* Dec 10 — Shopkeeper's Tonight Pick + Reason Swap (additive only).
+   ONE place for tonight, chosen deterministically from the app's own
+   GEMS data: places with listed hours today first, evening-open places
+   ahead of the rest, then least-recently-shown by THIS module (its own
+   history under the new key), then highest Gem Score, then rating.
+   The one-line reason is built ONLY from that place's real listed
+   attributes — cuisine, city, rating + review count, distance from the
+   app's own reference position, today's listed hours, its listed
+   "order this", a cosy mood flag, and the visitor's own real saved
+   state (Gem Passport stamp / truck follow). Nothing is invented.
+   "Not tonight" swaps in the next-best single pick with a fresh reason —
+   never a list. The existing Tonight's Secret card is not touched.
+   New storage key only: offmenu.dec10.shopkeeper.v1. */
+(function(){
+"use strict";
+if(window.__dec10offmenu) return;
+var KEY="offmenu.dec10.shopkeeper.v1";
+function dayStr(d){d=d||new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function loadState(){try{var o=JSON.parse(localStorage.getItem(KEY)||"null");if(o&&typeof o==="object")return o;}catch(e){}return{history:{},rejected:{}};}
+function saveState(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
+var state=loadState();
+if(!state.history||typeof state.history!=="object")state.history={};
+if(!state.rejected||typeof state.rejected!=="object")state.rejected={};
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function gems(){try{return (window.GEMS||[]).slice();}catch(e){return[];}}
+function refPos(){
+  try{if(window.userPos&&window.userPos.lat!=null)return window.userPos;}catch(e){}
+  try{if(window.HOME&&window.HOME.lat!=null)return window.HOME;}catch(e){}
+  return{lat:36.297,lng:-115.311};
+}
+function hav(a,b,c,d){var R=3958.8,dl=(c-a)*Math.PI/180,dn=(d-b)*Math.PI/180;var x=Math.sin(dl/2)*Math.sin(dl/2)+Math.cos(a*Math.PI/180)*Math.cos(c*Math.PI/180)*Math.sin(dn/2)*Math.sin(dn/2);return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));}
+function fmtD(d){return (d<10?d.toFixed(1):String(Math.round(d)))+" mi";}
+function fmtH(h){
+  h=((h%24)+24)%24;var hr=Math.floor(h),mn=Math.round((h-hr)*60);
+  if(mn===60){hr=(hr+1)%24;mn=0;}
+  var ap=hr>=12?"PM":"AM";var h12=hr%12;if(h12===0)h12=12;
+  return h12+(mn?":"+String(mn).padStart(2,"0"):"")+" "+ap;
+}
+function priceStr(p){var s="";for(var i=0;i<(p||0);i++)s+="$";return s;}
+function eveningOpen(g,day){var hrs=g.hours&&g.hours[day];if(!hrs)return false;return hrs[0]<=19&&hrs[1]>=21;}
+function savedFlags(g){
+  var flags={passport:false,follow:false};
+  try{var p=JSON.parse(localStorage.getItem("offmenu_passport_v1")||"{}");if(p&&p[g.id])flags.passport=true;}catch(e){}
+  try{var f=JSON.parse(localStorage.getItem("offmenu_follows_v1")||"{}");if(f&&f[g.id])flags.follow=true;}catch(e){}
+  return flags;
+}
+function rankList(){
+  var all=gems();
+  var day=new Date().getDay();
+  var withHours=all.filter(function(g){return g.hours&&g.hours[day];});
+  var pool=withHours.length?withHours:all;
+  var today=dayStr();
+  var rejected=state.rejected[today]||[];
+  var cands=pool.filter(function(g){return rejected.indexOf(g.id)<0;});
+  if(!cands.length)cands=pool.slice();
+  cands.sort(function(a,b){
+    var ea=eveningOpen(a,day)?0:1, eb=eveningOpen(b,day)?0:1;
+    if(ea!==eb)return ea-eb;
+    var ha=state.history[a.id]||"", hb=state.history[b.id]||"";
+    if(ha!==hb)return ha<hb?-1:1; /* never-shown ("") first, then least recently shown */
+    if((b.gem||0)!==(a.gem||0))return (b.gem||0)-(a.gem||0);
+    if((b.rating||0)!==(a.rating||0))return (b.rating||0)-(a.rating||0);
+    return String(a.name).localeCompare(String(b.name));
+  });
+  return cands;
+}
+function reasonFor(g){
+  var day=new Date().getDay();
+  var clauses=[];
+  var flags=savedFlags(g);
+  if(flags.passport)clauses.push("it is already stamped in your Gem Passport — a proven favourite");
+  else if(flags.follow)clauses.push("you follow this truck, so its stop tonight is worth knowing");
+  var where=(g.cuisine||"")+(g.city?" in "+g.city:"");
+  var dist=null;
+  try{if(g.lat!=null&&g.lng!=null){var rp=refPos();dist=hav(rp.lat,rp.lng,g.lat,g.lng);}}catch(e){}
+  var placeBit=where?(where+(dist!=null?", about "+fmtD(dist)+" away":"")):(dist!=null?"about "+fmtD(dist)+" away":"");
+  if(placeBit)clauses.push(placeBit);
+  if(g.rating)clauses.push("rated "+Number(g.rating).toFixed(1)+"★"+(g.reviews?" across "+g.reviews+" listed reviews":""));
+  var hrs=g.hours&&g.hours[day];
+  if(hrs){
+    if(hrs[1]>=24)clauses.push("open tonight until past midnight ("+fmtH(hrs[1])+")");
+    else clauses.push("open tonight until "+fmtH(hrs[1]));
+  }else if(g.hoursText){
+    clauses.push("listed hours: "+g.hoursText);
+  }
+  if(g.mood&&g.mood.indexOf("cosy")>-1&&!g.bar)clauses.push("a cosy room, per its listing");
+  if(g.orderThis)clauses.push("order the "+g.orderThis);
+  var picked=clauses.slice(0,3);
+  if(!picked.length)return "The shopkeeper picked it from tonight's listed places — one confident pick, no shortlist.";
+  return "The shopkeeper's reason: "+picked.join("; ")+".";
+}
+var panel=null,current=null;
+function render(){
+  var list=rankList();
+  if(!list.length)return null;
+  current=list[0];
+  var today=dayStr();
+  if(state.history[current.id]!==today){state.history[current.id]=today;saveState();}
+  if(!panel){
+    panel=document.createElement("div");
+    panel.id="dec10Shopkeeper";
+    panel.setAttribute("data-dec10-feature","shopkeeper-pick");
+    var card=document.getElementById("tonight-card");
+    if(card&&card.parentNode)card.parentNode.insertBefore(panel,card.nextSibling);
+    else{
+      var sec=document.getElementById("tonight");
+      if(sec)sec.appendChild(panel);else document.body.appendChild(panel);
+    }
+  }
+  var meta=[current.cuisine||"",priceStr(current.price),current.city||"",current.rating?("★ "+Number(current.rating).toFixed(1)):"",current.gem?("Gem Score "+current.gem):""].filter(Boolean).join(" · ");
+  panel.innerHTML='<p class="dec10-kicker">🧑‍🍳 Shopkeeper&rsquo;s Tonight Pick</p>'
+    +'<h3 class="dec10-name">'+esc(current.name)+'</h3>'
+    +(meta?'<p class="dec10-meta">'+esc(meta)+'</p>':"")
+    +'<p class="dec10-reason">'+esc(reasonFor(current))+'</p>'
+    +'<div class="dec10-row"><button type="button" class="dec10-swap" id="dec10Swap">Not tonight</button>'
+    +'<p class="dec10-note">One pick only. Tap “Not tonight” and the shopkeeper swaps in the next-best single place, with a fresh reason — never a list.</p></div>';
+  var btn=panel.querySelector("#dec10Swap");
+  if(btn)btn.addEventListener("click",function(){
+    var t=dayStr();
+    if(!Array.isArray(state.rejected[t]))state.rejected[t]=[];
+    if(state.rejected[t].indexOf(current.id)<0)state.rejected[t].push(current.id);
+    saveState();render();
+  });
+  return current.id;
+}
+var tries=0;
+var iv=setInterval(function(){tries++;if(render()||tries>40)clearInterval(iv);},400);
+render();
+window.__dec10offmenu={key:KEY,render:render,pick:function(){return current?current.id:null;},reason:function(){return current?reasonFor(current):null;},rank:function(){return rankList().map(function(g){return g.id;});}};
+})();
+</script>
+<!-- /DEC10 offmenu -->
+
 </body>
 </html>
