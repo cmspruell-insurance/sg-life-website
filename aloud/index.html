@@ -6007,5 +6007,227 @@ render();
 </script>
 <!-- /DEC9 aloud -->
 
+<!-- DEC10 aloud: Bookseller's Next-Story Pick + First-Page Taste (additive only) -->
+<style id="dec10-style-aloud">
+#dec10Pick{max-width:1060px;margin:22px auto;padding:22px 20px;background:#FFFDF8;border:2px solid #FFB703;border-radius:20px;color:#274156;box-sizing:border-box}
+#dec10Pick .dec10-kicker{font-size:.8rem;font-weight:900;letter-spacing:.07em;text-transform:uppercase;color:#B34700;margin:0 0 4px}
+#dec10Pick .dec10-title{font-size:1.5rem;font-weight:900;line-height:1.25;margin:0}
+#dec10Pick .dec10-meta{font-size:.98rem;opacity:.8;margin:4px 0 0}
+#dec10Pick .dec10-reason{font-size:1.08rem;line-height:1.55;margin:10px 0 0;font-weight:700}
+#dec10Pick .dec10-taste{margin-top:14px;border:1.5px dashed #C98A1B;border-radius:14px;padding:14px 16px;background:#FFF8E8}
+#dec10Pick .dec10-taste-label{font-size:.78rem;font-weight:900;letter-spacing:.06em;text-transform:uppercase;color:#8A5A00;margin:0 0 6px}
+#dec10Pick .dec10-taste-text{font-size:1.05rem;line-height:1.7;margin:0;white-space:pre-wrap}
+#dec10Pick .dec10-taste-note{font-size:.88rem;opacity:.75;margin:8px 0 0}
+#dec10Pick .dec10-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+#dec10Pick .dec10-btn{min-height:52px;padding:12px 22px;border-radius:999px;border:2px solid #FFB703;background:#FFB703;color:#3A2703;font:inherit;font-weight:900;font-size:1.02rem;cursor:pointer}
+#dec10Pick .dec10-btn.alt{background:transparent;color:#8A5A00;border-color:#C98A1B}
+#dec10Pick .dec10-btn:active{transform:scale(.97)}
+</style>
+<script id="dec10-script-aloud">
+/* Dec 10 — Bookseller's Next-Story Pick + First-Page Taste (additive only).
+   One recommended next story from Aloud's OWN existing catalogs
+   (KIDS_CATALOG shelf + the built-in LIBRARY), with a one-line "because…"
+   reason derived from the reader's actual history in existing storage:
+   aloud.log.v1 (finished books), aloud.pos.<id> (saved places) and
+   aloud.own.<id> (books already on this device). The pick's first page is
+   shown inline before committing: instantly for LIBRARY stories (their
+   text lives in the page) and for shelf books already saved on this
+   device; otherwise a "Fetch the first page" button uses the app's own
+   fetchKidsText() — the same download the Read button would make.
+   "Not this one" swaps to the next-best pick. The read-along engine and
+   narration are never touched; opening a pick calls the app's own
+   loadKidsBook() / openBook(). New storage key only:
+   aloud.dec10.bookseller.v1 = { rejected:[ids], lastPick:id, shownAt }. */
+(function(){
+"use strict";
+if(window.__dec10aloud) return;
+var KEY="aloud.dec10.bookseller.v1";
+function loadState(){try{var o=JSON.parse(localStorage.getItem(KEY)||"null");if(o&&typeof o==="object")return o;}catch(e){}return{rejected:[],lastPick:null,shownAt:null};}
+function saveState(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
+var state=loadState();
+if(!Array.isArray(state.rejected))state.rejected=[];
+var fetchedText={};
+var fetchFailed=false, tasteForId=null;
+var justFinishedId=null;
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function catalog(){
+  var out=[];
+  try{(window.KIDS_CATALOG||[]).forEach(function(d){out.push({id:d.id,title:d.title,author:d.author,kind:"kids",def:d,band:d.band||"",len:d.len||"",note:d.note||"",emoji:d.emoji||"📖"});});}catch(e){}
+  try{(window.LIBRARY||[]).forEach(function(b){out.push({id:b.id,title:b.title,author:b.author,kind:"library",book:b,band:b.badge||"",len:"",note:b.note||"",emoji:"📖"});});}catch(e){}
+  return out;
+}
+function byId(cat,id){for(var i=0;i<cat.length;i++)if(cat[i].id===id)return cat[i];return null;}
+function genreOf(c){try{if(typeof window.genreFor==="function"&&c)return window.genreFor(c.id,c.title);}catch(e){}return "";}
+var GENRE_LABEL={animal:"animal tale",sea:"sea adventure",wonder:"wonder-and-magic tale",bedtime:"gentle bedtime story"};
+function history(cat){
+  var log=[];
+  try{var v=JSON.parse(localStorage.getItem("aloud.log.v1")||"[]");if(Array.isArray(v))log=v;}catch(e){}
+  var fin={},last=null;
+  log.forEach(function(e){if(e&&e.id){fin[e.id]=(fin[e.id]||0)+1;last=e;}});
+  var lastCat=last?byId(cat,last.id):null;
+  var gc={};
+  Object.keys(fin).forEach(function(id){var c=byId(cat,id);var g=c?genreOf(c):"";if(g)gc[g]=(gc[g]||0)+fin[id];});
+  var topGenre=null,topN=0;
+  Object.keys(gc).forEach(function(g){if(gc[g]>topN){topN=gc[g];topGenre=g;}});
+  return{fin:fin,last:last,lastCat:lastCat,lastGenre:lastCat?genreOf(lastCat):"",topGenre:topGenre};
+}
+function hasPlace(id){try{var v=JSON.parse(localStorage.getItem("aloud.pos."+id)||"null");return !!(v&&v.i>0);}catch(e){return false;}}
+function rank(){
+  var cat=catalog();
+  if(!cat.length)return{cat:cat,list:[]};
+  var H=history(cat);
+  var curId=null;
+  try{if(window.S&&window.S.book)curId=window.S.book.id;}catch(e){}
+  var scored=cat.map(function(c,i){
+    var s=0,reason=null;
+    var g=genreOf(c);
+    if(H.lastCat&&c.author&&H.lastCat.author===c.author&&c.id!==H.lastCat.id){s+=100;reason="author";}
+    else if(H.lastGenre&&g&&g===H.lastGenre){s+=60;reason="genreLast";}
+    else if(H.topGenre&&g&&g===H.topGenre&&!H.fin[c.id]){s+=40;reason="genreTop";}
+    else if(hasPlace(c.id)){s+=30;reason="place";}
+    if(/short/i.test(c.len))s+=5;
+    if(H.fin[c.id])s-=50;
+    return{c:c,i:i,s:s,reason:reason,H:H};
+  });
+  scored.sort(function(a,b){return (b.s-a.s)||(a.i-b.i);});
+  var pool=scored.filter(function(x){return x.c.id!==curId&&x.c.id!==justFinishedId;});
+  if(!pool.length)pool=scored;
+  var fresh=pool.filter(function(x){return state.rejected.indexOf(x.c.id)<0;});
+  if(fresh.length)pool=fresh;
+  else{state.rejected=[];saveState();}
+  return{cat:cat,list:pool};
+}
+function reasonFor(x){
+  var c=x.c,H=x.H;
+  if(x.reason==="author"&&H.lastCat)return "Because you finished “"+H.lastCat.title+"” — this is another story by "+c.author+".";
+  if(x.reason==="genreLast"&&H.lastCat)return "Because you finished “"+H.lastCat.title+"” — here is another "+(GENRE_LABEL[genreOf(c)]||"story in the same spirit")+" from the shelf.";
+  if(x.reason==="genreTop")return "Because "+(GENRE_LABEL[genreOf(c)]||"story")+"s are the kind you finish most — and this one is still waiting for its first finish.";
+  if(x.reason==="place")return "Because you have a place saved in this one — your next story can pick up right where you left off.";
+  if(justFinishedId&&H.lastCat&&justFinishedId===H.lastCat.id)return "Because you just finished “"+H.lastCat.title+"” — the bookseller's next suggestion is this one.";
+  var bits=[];
+  if(c.len)bits.push("it is "+c.len.charAt(0).toLowerCase()+c.len.slice(1));
+  if(c.band)bits.push(c.band.replace(/·.*$/,"").trim().toLowerCase());
+  if(bits.length)return "Because "+bits.join(", and ")+" — and its first page is right here, so you can taste it before you commit.";
+  return "Because the bookseller would start here — and its first page is right here, so you can taste it before you commit.";
+}
+function stripGutenberg(raw){
+  var t=String(raw||"");
+  var m=t.search(/\*\*\* START OF/);
+  if(m>=0){var nl=t.indexOf("\n",m);if(nl>=0)t=t.slice(nl+1);}
+  return t;
+}
+function tasteText(t){
+  t=String(t||"").replace(/\s+/g," ").trim();
+  if(t.length>560){
+    t=t.slice(0,560);
+    var cut=Math.max(t.lastIndexOf(". "),t.lastIndexOf("! "),t.lastIndexOf("? "));
+    if(cut>200)t=t.slice(0,cut+1);else t=t+"…";
+  }
+  return t;
+}
+function firstPage(c){
+  if(c.kind==="library"){
+    var secs=(c.book&&c.book.sections)||[];
+    var paras=(secs[0]&&secs[0].paras)||[];
+    if(paras.length)return{heading:secs[0].heading||"First page",text:tasteText(paras.join(" "))};
+    return null;
+  }
+  var raw=fetchedText[c.id]||null;
+  if(!raw){try{raw=localStorage.getItem("aloud.own."+c.id);}catch(e){}}
+  if(raw&&raw.length>200)return{heading:"First page",text:tasteText(stripGutenberg(raw))};
+  return null;
+}
+var panel=null,current=null,fetching=false;
+function render(){
+  var cat=catalog();
+  if(!cat.length)return null;
+  var r=rank();
+  if(!r.list.length)return null;
+  var x=r.list[0];
+  current=x.c;
+  if(tasteForId!==current.id){tasteForId=current.id;fetchFailed=false;}
+  if(!panel){
+    panel=document.createElement("section");
+    panel.id="dec10Pick";
+    panel.setAttribute("data-dec10-feature","bookseller-pick");
+    var wrap=document.querySelector(".kids-wrap");
+    var shelf=document.getElementById("kidsShelf");
+    var lib=document.getElementById("library");
+    var anchor=shelf||lib;
+    if(wrap&&anchor&&anchor.parentNode===wrap)wrap.insertBefore(panel,anchor);
+    else if(wrap)wrap.appendChild(panel);
+    else document.body.appendChild(panel);
+  }
+  var fp=firstPage(current);
+  var meta=[current.author?("by "+current.author):"",current.band||"",current.len||""].filter(Boolean).join(" · ");
+  var taste;
+  if(fp){
+    taste='<div class="dec10-taste"><p class="dec10-taste-label">📖 First page — a taste before you commit</p>'
+      +'<p class="dec10-taste-text">'+esc(fp.text)+'</p>'
+      +'<p class="dec10-taste-note">That is the real opening of this story, shown here so a child can veto it before it starts.</p></div>';
+  }else{
+    taste='<div class="dec10-taste"><p class="dec10-taste-label">📖 First page — a taste before you commit</p>'
+      +'<p class="dec10-taste-text" id="dec10TasteText">'+(fetchFailed?"The first page could not be fetched just now — the free library service did not answer. Check your connection and try again, or tap “Read this pick” and the book itself will come down the same way.":"This story is not saved on this device yet, so its first page travels with the book.")+'</p>'
+      +'<p class="dec10-taste-note"><button type="button" class="dec10-btn alt" id="dec10FetchPage" '+(fetching?"disabled":"")+'>'+(fetching?"Fetching the first page…":"Fetch the first page")+'</button></p></div>';
+  }
+  panel.innerHTML='<p class="dec10-kicker">📚 Bookseller&rsquo;s pick — your next story</p>'
+    +'<h3 class="dec10-title">'+esc(current.emoji+" "+current.title)+'</h3>'
+    +(meta?'<p class="dec10-meta">'+esc(meta)+'</p>':"")
+    +'<p class="dec10-reason">'+esc(reasonFor(x))+'</p>'
+    +taste
+    +'<div class="dec10-row"><button type="button" class="dec10-btn" id="dec10ReadPick">▶ Read this pick</button>'
+    +'<button type="button" class="dec10-btn alt" id="dec10NotThis">Not this one</button></div>';
+  if(state.lastPick!==current.id){state.lastPick=current.id;state.shownAt=new Date().toISOString();saveState();}
+  var rb=panel.querySelector("#dec10ReadPick");
+  if(rb)rb.addEventListener("click",function(){
+    try{
+      if(current.kind==="kids"&&typeof window.loadKidsBook==="function")window.loadKidsBook(current.def,null);
+      else if(current.kind==="library"&&typeof window.openBook==="function")window.openBook(current.book);
+    }catch(e){}
+    var rd=document.getElementById("reader");
+    if(rd)rd.scrollIntoView({behavior:"smooth"});
+  });
+  var nb=panel.querySelector("#dec10NotThis");
+  if(nb)nb.addEventListener("click",function(){
+    if(state.rejected.indexOf(current.id)<0)state.rejected.push(current.id);
+    saveState();render();
+  });
+  var fb=panel.querySelector("#dec10FetchPage");
+  if(fb)fb.addEventListener("click",function(){
+    if(fetching||typeof window.fetchKidsText!=="function"){
+      var tt=panel.querySelector("#dec10TasteText");
+      if(tt)tt.textContent="The first page could not be fetched just now — tap “Read this pick” and the book itself will come down the same way.";
+      return;
+    }
+    fetching=true;fetchFailed=false;render();
+    var def=current.def;
+    Promise.resolve(window.fetchKidsText(def,45000)).then(function(text){
+      fetching=false;
+      if(text)fetchedText[current.id]=text;
+      else fetchFailed=true;
+      render();
+    }).catch(function(){fetching=false;fetchFailed=true;render();});
+  });
+  return current.id;
+}
+var prog=document.getElementById("progress");
+if(prog&&window.MutationObserver){
+  new MutationObserver(function(){
+    var tx=prog.textContent||"";
+    if(/^Finished/.test(tx)){
+      var bid=null;
+      try{if(window.S&&window.S.book)bid=window.S.book.id;}catch(e){}
+      if(bid&&bid!==justFinishedId){justFinishedId=bid;render();}
+    }
+  }).observe(prog,{childList:true,characterData:true,subtree:true});
+}
+var tries=0;
+var iv=setInterval(function(){tries++;if(render()||tries>40)clearInterval(iv);},400);
+render();
+window.__dec10aloud={key:KEY,render:render,pick:function(){return current?current.id:null;},rank:function(){return rank().list.map(function(x){return x.c.id;});}};
+})();
+</script>
+<!-- /DEC10 aloud -->
+
 </body>
 </html>
