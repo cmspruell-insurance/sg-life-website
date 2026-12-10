@@ -4129,5 +4129,76 @@ window["__"+P]={open:open,close:close,panel:panel,chip:chip};
 }catch(e){}})();
 </script>
 
+<!-- DEC10 #29: Starlight Leap Eclipse Shadow Timing (additive; cosmetic overlay only) -->
+<style id="sl-dec10-style">
+#sl-dec10-shadow{position:absolute;pointer-events:none;z-index:3}
+</style>
+<script id="sl-dec10-script">
+(function(){
+'use strict';
+/* Starlight Leap — Eclipse Shadow Timing (Dec 10, item #29).
+   Each moving platform casts a travelling shadow on the level floor
+   (the ground surface at row 10, y = 10*TILE = 400 world px). The
+   shadow is the platform's own current x-position projected vertically
+   onto the floor, drawn on a pointer-events:none overlay canvas that
+   only READS window.world.plats / window.cam — it never writes game
+   state, so physics, scoring and saves are untouched. For y-axis
+   platforms the shadow deepens as the platform nears the lowest,
+   most landable point of its cycle (sin(pl.t) -> +1). */
+var cv=document.getElementById('game');
+if(!cv) return;
+var host=cv.parentElement;
+if(!host) return;
+try{ if(getComputedStyle(host).position==='static') host.style.position='relative'; }catch(e){}
+var ov=document.createElement('canvas');
+ov.id='sl-dec10-shadow';
+ov.setAttribute('data-dec10-eclipse-shadow','1');
+ov.setAttribute('aria-hidden','true');
+host.appendChild(ov);
+var ctx=ov.getContext('2d');
+var FLOOR_Y=400; /* ground top: grid rows 10-11 are '#', TILE=40 */
+var lastCount=-1;
+function frame(){
+  try{
+    var r=cv.getBoundingClientRect();
+    if(r.width>0 && r.height>0){
+      if(ov.width!==Math.round(r.width) || ov.height!==Math.round(r.height)){
+        ov.width=Math.round(r.width); ov.height=Math.round(r.height);
+        ov.style.left=cv.offsetLeft+'px'; ov.style.top=cv.offsetTop+'px';
+        ov.style.width=r.width+'px'; ov.style.height=r.height+'px';
+      }
+      ctx.clearRect(0,0,ov.width,ov.height);
+      var w=window.world, cam=window.cam, state=window.state;
+      var count=0;
+      if(w && cam && state==='play' && Array.isArray(w.plats)){
+        var fx=ov.width/(cv.width||960), fy=ov.height/(cv.height||480);
+        w.plats.forEach(function(pl){
+          if(!pl || typeof pl.x!=='number') return;
+          var cx=(pl.x - cam.x + pl.w/2)*fx;
+          if(cx < -80 || cx > ov.width+80) return;
+          var rx=Math.max(10,(pl.w/2)*fx*0.92), ry=Math.max(3,7*fy);
+          var a=0.30;
+          if(pl.axis==='y'){ var s=Math.sin(pl.t||0); a=0.16+0.34*((s+1)/2); }
+          var cy=FLOOR_Y*fy;
+          var g=ctx.createRadialGradient(cx,cy,1,cx,cy,rx);
+          g.addColorStop(0,'rgba(8,6,26,'+a.toFixed(3)+')');
+          g.addColorStop(0.7,'rgba(8,6,26,'+(a*0.55).toFixed(3)+')');
+          g.addColorStop(1,'rgba(8,6,26,0)');
+          ctx.fillStyle=g;
+          ctx.save(); ctx.translate(cx,cy); ctx.scale(1, ry/rx); ctx.translate(-cx,-cy);
+          ctx.beginPath(); ctx.arc(cx,cy,rx,0,7); ctx.fill(); ctx.restore();
+          count++;
+        });
+      }
+      if(count!==lastCount){ lastCount=count; ov.setAttribute('data-shadow-count', String(count)); }
+    }
+  }catch(e){}
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.__slDec10Shadow={ canvas:ov, count:function(){ return lastCount; }, floorY:FLOOR_Y };
+})();
+</script>
+
 </body>
 </html>
