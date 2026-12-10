@@ -4110,5 +4110,81 @@ window["__"+P]={open:open,close:close,panel:panel,chip:chip};
   });
 })();
 </script>
+
+<style id="dec10mm-style">
+#dec10mm-panel{max-width:560px;width:calc(100% - 16px);margin:10px auto;padding:10px;box-sizing:border-box;background:rgba(20,18,44,.95);border:2px solid #7fd4e8;border-radius:16px;color:#eaf7ff;font-family:inherit;text-align:center}
+#dec10mm-panel .mm10-title{font-size:12px;font-weight:800;letter-spacing:.08em}
+#dec10mm-panel .mm10-note{font-size:11px;color:#a9c8d8;margin-top:4px}
+#dec10mm-arrowcv{position:absolute;pointer-events:none;z-index:35}
+</style>
+<div id="dec10mm-panel" data-dec10="mazemuncher-one-arrow" hidden>
+  <div class="mm10-title">➡️ ONE-ARROW JUNCTIONS</div>
+  <div class="mm10-note">At each junction in the maze, one faint arrow briefly suggests the safer turn — toward open routes and remaining dots, away from dead ends. A hint only: it never moves you and never changes your score.</div>
+</div>
+<script id="dec10mm-script">
+(function(){
+  "use strict";
+  try{
+    var KEY="mazemuncher.dec10.arrows.v1";
+    var panel=document.getElementById("dec10mm-panel");
+    var cv=document.getElementById("game");
+    if(!panel||!cv) return;
+    var host=cv.parentNode;
+    if(host && getComputedStyle(host).position==="static") host.style.position="relative";
+    var oc=document.createElement("canvas"); oc.id="dec10mm-arrowcv"; host.appendChild(oc);
+    var octx=oc.getContext("2d");
+    var DIRS=[{x:1,y:0},{x:-1,y:0},{x:0,y:1},{x:0,y:-1}];
+    var lastJunction="", arrowUntil=0, arrowDir=null, arrowTile=null, hints=0;
+    try{ localStorage.setItem(KEY, JSON.stringify({enabled:true})); }catch(e){}
+    function syncSize(){ var r=cv.getBoundingClientRect(); oc.width=Math.max(1,Math.round(r.width)); oc.height=Math.max(1,Math.round(r.height)); oc.style.left=cv.offsetLeft+"px"; oc.style.top=cv.offsetTop+"px"; oc.style.width=r.width+"px"; oc.style.height=r.height+"px"; }
+    syncSize(); window.addEventListener("resize", syncSize);
+    function open(x,y){ try{ return (typeof mazeChar==="function") ? mazeChar(x,y)!=="#" : false; }catch(e){ return false; } }
+    function isDot(x,y){ try{ var c=mazeChar(x,y); return c==="."||c==="o"; }catch(e){ return false; } }
+    function scoreDir(tx,ty,d){
+      /* BFS up to 40 steps from the candidate tile: reward reachable dots, punish dead ends */
+      var seen={}, q=[{x:tx+d.x,y:ty+d.y,dist:1}], dots=0, frontier=0;
+      seen[(tx+d.x)+","+(ty+d.y)]=1;
+      while(q.length){ var n=q.shift(); if(n.dist>12) continue; if(isDot(n.x,n.y)) dots++;
+        var deg=0;
+        for(var i=0;i<4;i++){ var nx=n.x+DIRS[i].x, ny=n.y+DIRS[i].y; if(open(nx,ny)){ deg++; if(!seen[nx+","+ny]){ seen[nx+","+ny]=1; q.push({x:nx,y:ny,dist:n.dist+1}); } } }
+        if(n.dist>=3 && deg<=1) frontier-=3;
+      }
+      return dots*2+frontier;
+    }
+    function tick(now){
+      try{
+        octx.clearRect(0,0,oc.width,oc.height);
+        var p=null, MWv=0, MHv=0;
+        try{ p=(typeof player!=="undefined")?player:null; MWv=(typeof MW!=="undefined")?MW:0; MHv=(typeof MH!=="undefined")?MH:0; }catch(e){}
+        if(p && MWv && MHv){
+          var tx=Math.floor(p.x), ty=Math.floor(p.y);
+          var openDirs=DIRS.filter(function(d){ return open(tx+d.x,ty+d.y); });
+          var key=tx+","+ty;
+          if(openDirs.length>=3 && key!==lastJunction){
+            lastJunction=key;
+            var best=null, bestScore=-1e9;
+            openDirs.forEach(function(d){ var s=scoreDir(tx,ty,d); if(s>bestScore){ bestScore=s; best=d; } });
+            if(best){ arrowDir=best; arrowTile={x:tx,y:ty}; arrowUntil=now+500; hints++; window.__dec10MazeArrows.hints=hints; }
+          }
+          if(arrowDir && arrowTile && now<arrowUntil){
+            var sx=oc.width/MWv, sy=oc.height/MHv;
+            var cx=(arrowTile.x+0.5)*sx, cy=(arrowTile.y+0.5)*sy;
+            var a=0.55*(1-(arrowUntil-now)/500)+0.2;
+            octx.save(); octx.globalAlpha=a; octx.translate(cx,cy); octx.rotate(Math.atan2(arrowDir.y,arrowDir.x));
+            octx.fillStyle="#ffe066"; octx.beginPath();
+            octx.moveTo(sx*0.42,0); octx.lineTo(sx*0.05,-sy*0.22); octx.lineTo(sx*0.05,-sy*0.08); octx.lineTo(-sx*0.35,-sy*0.08); octx.lineTo(-sx*0.35,sy*0.08); octx.lineTo(sx*0.05,sy*0.08); octx.lineTo(sx*0.05,sy*0.22); octx.closePath(); octx.fill(); octx.restore();
+          }
+        }
+      }catch(e){}
+      requestAnimationFrame(tick);
+    }
+    window.__dec10MazeArrows={marker:"mazemuncher-one-arrow",hints:0};
+    if(cv.parentNode) cv.parentNode.insertBefore(panel, cv.nextSibling);
+    panel.hidden=false;
+    requestAnimationFrame(tick);
+  }catch(e){ /* additive module: never break the game */ }
+})();
+</script>
+
 </body>
 </html>
