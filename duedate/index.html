@@ -1629,5 +1629,122 @@ window.__dec9duedate={progress:progress,render:render,storageKey:null};
 })();
 </script>
 
+<!-- DEC10 duedate: One-Action Morning Roadmap (additive only) -->
+<style id="dec10-style-duedate">
+#dec10Roadmap{background:#0B4F4A;color:#FFFDF8;border-radius:16px;padding:14px 16px;margin:0 0 12px;box-shadow:0 8px 22px rgba(11,79,74,.18)}
+#dec10Roadmap .dec10-kicker{font-size:.78rem;font-weight:900;letter-spacing:.07em;text-transform:uppercase;color:#F2A93B;margin:0 0 4px}
+#dec10Roadmap .dec10-action{font-size:1.25rem;font-weight:900;line-height:1.3;margin:0}
+#dec10Roadmap .dec10-action .dec10-date{font-weight:700;font-size:1rem;color:#FDEBC8}
+#dec10Roadmap .dec10-why{font-size:.98rem;line-height:1.5;margin:6px 0 0;opacity:.95}
+#dec10Roadmap .dec10-toggle{margin-top:10px;font:inherit;font-weight:800;font-size:.92rem;border-radius:999px;padding:10px 16px;min-height:44px;cursor:pointer;border:1.5px solid #F2A93B;background:transparent;color:#FFFDF8}
+#dec10Roadmap .dec10-toggle:active{transform:scale(.97)}
+#bvRows .bv-row.dec10-next{border-color:#F2A93B;box-shadow:0 0 0 2px rgba(242,169,59,.45)}
+</style>
+<script id="dec10-script-duedate">
+/* Dec 10 — One-Action Morning Roadmap (additive only, presentation only).
+   Reads the existing morning brief rows (#bvRows .bv-row, owned by the bv
+   module) and collapses them to ONE highlighted next action: the first
+   unfinished row, with a one-line why taken from that row's own text.
+   The remaining rows are folded (display:none) behind a tap-to-expand
+   toggle; the next action's own row stays visible so its existing
+   Done / Snooze buttons keep working. Nothing is written to any existing
+   store; the only state kept is the expand toggle, under the NEW key
+   duedate.dec10.roadmap.v1. If the brief has no rows, nothing is shown. */
+(function(){
+"use strict";
+if(window.__dec10duedate) return;
+var KEY="duedate.dec10.roadmap.v1";
+function loadState(){try{var o=JSON.parse(localStorage.getItem(KEY)||"null");if(o&&typeof o==="object")return o;}catch(e){}return{expanded:false};}
+function saveState(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
+var state=loadState();
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+var panel=null,lastSig="__none__",writing=false;
+function rowInfo(r){
+  var main=r.querySelector(".bv-row-main")||r;
+  var b=main.querySelector("b");
+  var name=b?b.textContent.trim():"";
+  var txt=(main.textContent||"").replace(/\s+/g," ").trim();
+  if(!name)name=txt;
+  var date="";
+  var parts=txt.split("·");
+  if(parts.length>1)date=parts.slice(1).join("·").trim();
+  var done=r.classList.contains("bv-row-done")||!!r.querySelector(".bv-done-tag");
+  return{name:name,date:date,done:done,el:r};
+}
+function collect(){
+  var box=document.getElementById("bvRows");
+  if(!box)return null;
+  var rows=Array.prototype.slice.call(box.querySelectorAll(".bv-row"));
+  if(!rows.length)return null;
+  return{box:box,infos:rows.map(rowInfo)};
+}
+function render(){
+  var wrap=document.getElementById("bvWrap");
+  var data=collect();
+  if(!wrap||!data){
+    if(panel&&panel.parentNode)panel.parentNode.removeChild(panel);
+    panel=null;lastSig="__none__";return null;
+  }
+  var open=data.infos.filter(function(i){return !i.done;});
+  if(!open.length){
+    if(panel&&panel.parentNode)panel.parentNode.removeChild(panel);
+    panel=null;
+    data.infos.forEach(function(i){i.el.style.display="";i.el.classList.remove("dec10-next");});
+    lastSig="__alldone__";return null;
+  }
+  var next=open[0];
+  var rest=data.infos.length-1;
+  var sig=data.infos.map(function(i){return i.name+(i.done?"#d":"#o");}).join("|")+"|exp:"+(state.expanded?"1":"0");
+  /* Fold / highlight — applied every render because the bv module
+     rebuilds the rows' innerHTML on its own renders. */
+  writing=true;
+  data.infos.forEach(function(i){
+    var isNext=i.el===next.el;
+    i.el.classList.toggle("dec10-next",isNext);
+    i.el.style.display=(!state.expanded&&!isNext)?"none":"";
+  });
+  writing=false;
+  if(sig===lastSig&&panel&&panel.parentNode)return next.name;
+  lastSig=sig;
+  if(!panel){
+    panel=document.createElement("div");
+    panel.id="dec10Roadmap";
+    panel.setAttribute("data-dec10-feature","roadmap");
+    panel.setAttribute("role","status");
+  }
+  if(panel.parentNode!==wrap)wrap.insertBefore(panel,data.box);
+  else if(panel.nextSibling!==data.box)wrap.insertBefore(panel,data.box);
+  var why;
+  if(next.date)why="Due "+next.date+" — it is the first unfinished item on today's brief, so it is the one to start. Everything else can wait its turn.";
+  else why="It is the first unfinished item on today's brief, so it is the one to start. Everything else can wait its turn.";
+  var html='<p class="dec10-kicker">☀️ Your one next action</p>'
+    +'<p class="dec10-action">'+esc(next.name)+(next.date?' <span class="dec10-date">· '+esc(next.date)+'</span>':"")+'</p>'
+    +'<p class="dec10-why">'+esc(why)+'</p>';
+  if(rest>0){
+    html+='<button type="button" class="dec10-toggle" id="dec10RoadmapToggle" aria-expanded="'+(state.expanded?"true":"false")+'">'
+      +(state.expanded?"Hide the rest of the brief":"Show the rest of today's brief ("+rest+" more)")+'</button>';
+  }
+  panel.innerHTML=html;
+  var tgl=panel.querySelector("#dec10RoadmapToggle");
+  if(tgl)tgl.addEventListener("click",function(){state.expanded=!state.expanded;saveState();lastSig="__none__";render();});
+  return next.name;
+}
+var tries=0;
+var iv=setInterval(function(){tries++;render();if(document.getElementById("bvRows")||tries>40)clearInterval(iv);},300);
+setInterval(render,2500);
+var wrapEl=document.getElementById("bvWrap");
+if(wrapEl&&window.MutationObserver){
+  var pending=false;
+  new MutationObserver(function(){
+    if(writing||pending)return;pending=true;
+    setTimeout(function(){pending=false;render();},80);
+  }).observe(wrapEl,{childList:true,subtree:true});
+}
+render();
+window.__dec10duedate={key:KEY,render:render,next:function(){var d=collect();if(!d)return null;var o=d.infos.filter(function(i){return !i.done;});return o.length?o[0].name:null;}};
+})();
+</script>
+<!-- /DEC10 duedate -->
+
 </body>
 </html>
