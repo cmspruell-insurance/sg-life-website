@@ -273,6 +273,7 @@ body.pc-practice #w1Teach{bottom:calc(228px + env(safe-area-inset-bottom))}
     <p>Wind drifts every shot sideways by distance — hold off into the wind. Red CEASE FIRE boards and range flags are NO-SHOOT: hitting one costs points and breaks your combo.</p>
     <p><b>Example:</b> Wind says 3 → aim one dot INTO the wind at long range, hold still a breath to steady, then fire.</p>
     <p>60 seconds a round, 3 rounds, harder each round. Golden plates are brief and worth big points.</p>
+    <p><b>🎯 More than plates now:</b> the range has grown a whole menagerie — a big brass <b>GONG</b> on chains (easy to hit, pays ring score ×1.5), a turning four-vane <b>SPINNER</b> (300), a tiny brass <b>BELL</b> that only stays a few seconds (400 — the richest shot on the range), green glass <b>BOTTLES</b> that shatter (180) and bright <b>TIN CANS</b> (150). Learn each one's shape; the small ones pay for the sharp eye.</p>
     <p><b>The view:</b> you start in the open — Reed is right there with his rifle, over your shoulder. Tap 🔍 ZOOM and the scope lens opens over the scene, up close on the target area; zoom again to go closer, once more to come back out.</p>
     <p><b>Two-thumb controls:</b> your <b>right thumb</b> drags anywhere on the view to swing your aim — keep dragging right through the shot, the swing never stops — and your <b>left thumb</b> taps the big red <b>FIRE</b> button at the left of the control bar. <b>DUCK</b> and <b>RELOAD</b> sit beside it. On a mouse: drag to aim, click to shoot.</p>
     <p><b>Hit zones on a man:</b> where your shot lands is what counts. <b>HEAD</b> — he drops instantly, and a headshot pays <b>+50 bonus Marks</b> in Story chapters (+75 points on the practice dummies). <b>CHEST</b> — a clean body shot, down he goes. <b>LEGS</b> — he drops to one knee, wounded and stumbling — a leg hit does <i>not</i> count as the kill until you finish him with another shot. The game shows you the zone on his body every time.</p>
@@ -934,12 +935,18 @@ function newTarget(){
   var type='bull';
   if(curMode()==='warzone' && roll>=0.16 && roll<0.44) type='soldier';
   else if(curMode()==='warzone' && roll<0.16) type='vehicle';
-  else if(roll<0.14) type='noshoot'; else if(roll<0.20) type='gold'; else if(roll<0.48) type='moving';
+  else if(roll<0.14) type='noshoot'; else if(roll<0.20) type='gold'; else if(roll<0.26) type='spinner'; else if(roll<0.31) type='bell'; else if(roll<0.38) type='bottle'; else if(roll<0.44) type='can'; else if(roll<0.50) type='gong'; else if(roll<0.70) type='moving';
   var dist=Math.round((50+Math.random()*350)/10)*10;
   var t={type:type, dist:dist, x:0.12+Math.random()*0.76, y:0.38+Math.random()*0.34,
     r: Math.max(14, 46 - dist/12) * (type==='gold'?0.55:1) * (1-(r-1)*0.08),
     vx: type==='vehicle' ? (Math.random()<0.5?-1:1)*(0.09+Math.random()*0.05) : type==='moving' ? (Math.random()<0.5?-1:1)*(0.02+Math.random()*0.03)*(1+(r-1)*0.4)*roundRamp : 0,
     life: type==='gold'?2.2: type==='vehicle'?9: 6+Math.random()*3, maxLife:6, cardT:0, value: type==='vehicle'?350:0};
+  /* D3 TARGET VARIETY (2026-12-09): gongs are big and patient, bells tiny and brief, spinners/bottles/cans in between */
+  if(type==='gong'){ t.r*=1.35; t.life=8+Math.random()*3; }
+  else if(type==='spinner'){ t.r*=0.8; t.life=5+Math.random()*2; }
+  else if(type==='bell'){ t.r*=0.5; t.life=3.5; }
+  else if(type==='bottle'){ t.r*=0.72; t.life=6+Math.random()*3; }
+  else if(type==='can'){ t.r*=0.6; t.life=5+Math.random()*2; }
   if(type==='soldier'){ var rk=['rifleman','rifleman','corporal','sergeant'][Math.floor(Math.random()*4)]; var cu2=cuesFor(rk); t.rank=rk; t.color='#4c5548'; t.pants='#3a4038'; t.skin='#d9a066'; t.headgear=cu2.headgear; t.board=cu2.board; t.pips=cu2.pips; t.collar=cu2.collar; t.chevron=cu2.chevron; t.binocs=cu2.binocs; t.mapcase=cu2.mapcase; t.sniper=(round>=3 && Math.random()<0.2); t.shoot=null; t.r=Math.max(16, 40-dist/14); t.life=7+Math.random()*3; t.shoot=mkShooter(t); }
   /* MOVEMENT PATTERNS (anti-stale): the round's character picks how movers
      travel; warzone soldiers sometimes work cover. */
@@ -1277,7 +1284,7 @@ function fire(now){
   var graze = hitNorm>1.0;
   var rs=ringScore(Math.min(hitNorm,1.0));
   combo++;
-  var basePts = hit.type==='gold'?500 : hit.type==='vehicle'? hit.value||350 : rs.pts;
+  var basePts = hit.type==='gold'?500 : hit.type==='vehicle'? hit.value||350 : hit.type==='bell'?400 : hit.type==='spinner'?300 : hit.type==='bottle'?180 : hit.type==='can'?150 : hit.type==='gong'? Math.round(rs.pts*1.5) : rs.pts;
   var pts=Math.round(basePts * distMult(hit.dist) * comboMult(combo) / 4 * modeScoreMult(curMode()));
   score+=pts;
   /* STREAK BONUS (substance): every 5-hit streak pays a bonus that grows with
@@ -1291,7 +1298,7 @@ function fire(now){
   if(hitNorm<=0.25){ hitStopT=0.22; slowT=Math.max(slowT,0.7); } /* bullseye: hit-stop freeze, then the kill-cam */
   else if(hit.type==='gold') slowT=Math.max(slowT,0.6); /* kill-cam slow-mo on golden kills */
   if(timeLeft<=3) slowT=Math.max(slowT,0.5); /* final-seconds drama */
-  popup((hit.type==='gold'?'GOLDEN PLATE':hit.type==='vehicle'?'TRUCK DOWN':graze?'GRAZE':rs.label)+' +'+pts+(combo>1?' \u00d7'+combo:''), hitSx, hitSy-40, hit.type==='gold'?'#ffd700':'#7CFC98', 24);
+  popup((hit.type==='gold'?'GOLDEN PLATE':hit.type==='vehicle'?'TRUCK DOWN':hit.type==='bell'?'BELL RUNG!':hit.type==='spinner'?'SPINNER DOWN':hit.type==='bottle'?'BOTTLE SMASHED':hit.type==='can'?'CAN CLATTERED':hit.type==='gong'?'GONG RUNG!':graze?'GRAZE':rs.label)+' +'+pts+(combo>1?' \u00d7'+combo:''), hitSx, hitSy-40, hit.type==='gold'?'#ffd700':'#7CFC98', 24);
   for(var j=0;j<12;j++) addParticle({x:hitSx,y:hitSy,vx:(Math.random()-0.5)*4,vy:(Math.random()-0.5)*4,life:0.55,c:'#d8c9a0',r:2+Math.random()*3}); /* impact dust at the true ballistic point */
   for(var s2=0;s2<10;s2++) addParticle({x:hitSx,y:hitSy,vx:(Math.random()-0.5)*8,vy:(Math.random()-0.5)*8,life:0.4,c:Math.random()<0.5?'#ffd166':'#fff3b0',r:1.5+Math.random()*1.5}); /* sparks */
   if(teachActive){ teachHits++; if(teachHits>=4){ teachActive=false; save.taught=true; persist(); popups.push({txt:'"Basics down. The whole range is yours now."',x:W/2,y:H*0.24,c:'#7CFC98',sz:20,life:3}); } else { teachStage=teachHits; if(teachStage===2) wind=3; spawnTeachTarget(teachStage); } }
@@ -1472,7 +1479,7 @@ function drawWorldContent(mode,t){
         ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(tx,ty-ph*0.02,tr*0.10,0,7); ctx.fill();
       }
       if(tg.wounded||tg.kneeled){ ctx.fillStyle='#ffb347'; ctx.font='bold '+(12*devicePixelRatio)+'px sans-serif'; ctx.textAlign='center'; ctx.fillText('WOUNDED — FINISH HIM', tx, ty-ph*1.3); }
-    } else if(mode==='night' && tg.type!=='noshoot'){
+    } else if(mode==='night' && (tg.type==='bull'||tg.type==='moving'||tg.type==='gold')){
       var hg2=ctx.createRadialGradient(tx,ty,1,tx,ty,tr*1.15); hg2.addColorStop(0,'rgba(255,255,245,.98)'); hg2.addColorStop(0.5, tg.type==='gold'?'rgba(255,215,0,.95)':'rgba(255,150,50,.92)'); hg2.addColorStop(1,'rgba(255,70,0,0)'); ctx.fillStyle=hg2; ctx.beginPath(); ctx.arc(tx,ty,tr*1.15,0,7); ctx.fill();
       ctx.fillStyle='rgba(10,10,10,.85)'; ctx.beginPath(); ctx.arc(tx,ty,tr*0.14,0,7); ctx.fill();
     } else if(tg.type==='drum'){ /* R&D: fuel drum — shoot it and the blast does the work (ACCIDENT) */
@@ -1488,12 +1495,44 @@ function drawWorldContent(mode,t){
     } else if(tg.type==='noshoot'){
       ctx.fillStyle='#c1272d'; ctx.fillRect(tx-tr,ty-tr*0.7,tr*2,tr*1.4);
       ctx.fillStyle='#fff'; ctx.font='bold '+(tr*0.5)+'px sans-serif'; ctx.textAlign='center'; ctx.fillText('CEASE FIRE',tx,ty+tr*0.18);
+    } else if(tg.type==='gong'){ /* D3: a big brass gong on chains — hammered rings, centre boss */
+      ctx.strokeStyle='rgba(50,42,28,.8)'; ctx.lineWidth=Math.max(1.5,devicePixelRatio*1.5); ctx.beginPath(); ctx.moveTo(tx-tr*0.62,ty-tr*1.5); ctx.lineTo(tx-tr*0.30,ty-tr*0.82); ctx.moveTo(tx+tr*0.62,ty-tr*1.5); ctx.lineTo(tx+tr*0.30,ty-tr*0.82); ctx.stroke();
+      ctx.fillStyle='#6d5320'; ctx.fillRect(tx-tr*0.78,ty-tr*1.58,tr*1.56,tr*0.13);
+      ctx.save(); ctx.shadowColor='rgba(0,0,0,.45)'; ctx.shadowBlur=6*devicePixelRatio; ctx.shadowOffsetY=3*devicePixelRatio;
+      var gg=ctx.createRadialGradient(tx-tr*0.3,ty-tr*0.3,tr*0.1,tx,ty,tr); gg.addColorStop(0,'#ffe9a8'); gg.addColorStop(0.55,'#d9a441'); gg.addColorStop(1,'#9a742a'); ctx.fillStyle=gg; ctx.beginPath(); ctx.arc(tx,ty,tr,0,7); ctx.fill(); ctx.restore();
+      ctx.strokeStyle='rgba(120,84,20,.55)'; for(var gr2=0.82;gr2>0.3;gr2-=0.17){ ctx.beginPath(); ctx.arc(tx,ty,tr*gr2,0,7); ctx.stroke(); }
+      ctx.fillStyle='#f7d774'; ctx.beginPath(); ctx.arc(tx,ty,tr*0.20,0,7); ctx.fill(); ctx.fillStyle='rgba(120,84,20,.6)'; ctx.beginPath(); ctx.arc(tx,ty,tr*0.20,0,7); ctx.stroke();
+    } else if(tg.type==='spinner'){ /* D3: a four-vane windmill spinner — it turns while you watch */
+      var sa=t*2.2+tg.x*17; ctx.save(); ctx.translate(tx,ty); ctx.rotate(sa);
+      for(var vn=0;vn<4;vn++){ ctx.rotate(Math.PI/2); ctx.fillStyle=vn%2?'#f7f3e8':'#d92b2b'; ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(tr*0.30,-tr*0.16); ctx.lineTo(tr,0); ctx.lineTo(tr*0.30,tr*0.16); ctx.closePath(); ctx.fill(); ctx.strokeStyle='rgba(60,50,30,.5)'; ctx.stroke(); }
+      ctx.restore(); ctx.fillStyle='#3a3428'; ctx.beginPath(); ctx.arc(tx,ty,tr*0.20,0,7); ctx.fill(); ctx.fillStyle='#ffd166'; ctx.beginPath(); ctx.arc(tx,ty,tr*0.09,0,7); ctx.fill();
+    } else if(tg.type==='bell'){ /* D3: a small brass bell — tiny, brief, worth the most */
+      ctx.strokeStyle='rgba(50,42,28,.8)'; ctx.lineWidth=Math.max(1,devicePixelRatio); ctx.beginPath(); ctx.moveTo(tx,ty-tr*1.5); ctx.lineTo(tx,ty-tr*0.72); ctx.stroke();
+      var bg=ctx.createLinearGradient(tx-tr,ty-tr,tx+tr,ty+tr); bg.addColorStop(0,'#fff0b3'); bg.addColorStop(0.5,'#e9b949'); bg.addColorStop(1,'#a87e22'); ctx.fillStyle=bg;
+      ctx.beginPath(); ctx.moveTo(tx,ty-tr*0.78); ctx.quadraticCurveTo(tx+tr*0.72,ty-tr*0.55,tx+tr*0.72,ty+tr*0.28); ctx.quadraticCurveTo(tx+tr*0.72,ty+tr*0.52,tx+tr*0.92,ty+tr*0.62); ctx.lineTo(tx-tr*0.92,ty+tr*0.62); ctx.quadraticCurveTo(tx-tr*0.72,ty+tr*0.52,tx-tr*0.72,ty+tr*0.28); ctx.quadraticCurveTo(tx-tr*0.72,ty-tr*0.55,tx,ty-tr*0.78); ctx.fill();
+      ctx.strokeStyle='rgba(120,84,20,.7)'; ctx.stroke(); ctx.fillStyle='#8a6420'; ctx.beginPath(); ctx.arc(tx,ty+tr*0.78,tr*0.17,0,7); ctx.fill();
+      ctx.fillStyle='rgba(255,255,255,.55)'; ctx.beginPath(); ctx.ellipse(tx-tr*0.30,ty-tr*0.05,tr*0.10,tr*0.34,0.2,0,7); ctx.fill();
+    } else if(tg.type==='bottle'){ /* D3: a green glass bottle on the rail — it shatters */
+      ctx.fillStyle='rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(tx,ty+tr*0.95,tr*0.55,tr*0.14,0,0,7); ctx.fill();
+      var og=ctx.createLinearGradient(tx-tr,ty,tx+tr,ty); og.addColorStop(0,'#1e6b3a'); og.addColorStop(0.45,'#3fae62'); og.addColorStop(1,'#14532a'); ctx.fillStyle=og;
+      ctx.beginPath(); ctx.moveTo(tx-tr*0.20,ty-tr*0.95); ctx.lineTo(tx-tr*0.20,ty-tr*0.35); ctx.quadraticCurveTo(tx-tr*0.20,ty-tr*0.62,tx-tr*0.52,ty-tr*0.78); ctx.lineTo(tx-tr*0.52,ty+tr*0.85); ctx.quadraticCurveTo(tx-tr*0.52,ty+tr,tx-tr*0.36,ty+tr); ctx.lineTo(tx+tr*0.36,ty+tr); ctx.quadraticCurveTo(tx+tr*0.52,ty+tr,tx+tr*0.52,ty+tr*0.85); ctx.lineTo(tx+tr*0.52,ty-tr*0.78); ctx.quadraticCurveTo(tx+tr*0.20,ty-tr*0.62,tx+tr*0.20,ty-tr*0.35); ctx.lineTo(tx+tr*0.20,ty-tr*0.95); ctx.closePath(); ctx.fill();
+      ctx.fillStyle='#c9a86a'; ctx.fillRect(tx-tr*0.21,ty-tr*1.12,tr*0.42,tr*0.18);
+      ctx.fillStyle='#e8dcc0'; ctx.fillRect(tx-tr*0.40,ty-tr*0.05,tr*0.80,tr*0.52);
+      ctx.fillStyle='rgba(255,255,255,.5)'; ctx.fillRect(tx-tr*0.36,ty-tr*0.6,tr*0.13,tr*1.3);
+    } else if(tg.type==='can'){ /* D3: a tin can — small, bright, clatters */
+      ctx.fillStyle='rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(tx,ty+tr*0.85,tr*0.6,tr*0.15,0,0,7); ctx.fill();
+      var cg=ctx.createLinearGradient(tx-tr,ty,tx+tr,ty); cg.addColorStop(0,'#9aa3ab'); cg.addColorStop(0.4,'#e8edf0'); cg.addColorStop(1,'#78828a'); ctx.fillStyle=cg; ctx.fillRect(tx-tr*0.62,ty-tr*0.8,tr*1.24,tr*1.6);
+      ctx.fillStyle='#c1272d'; ctx.fillRect(tx-tr*0.62,ty-tr*0.22,tr*1.24,tr*0.62);
+      ctx.fillStyle='#fff'; ctx.font='bold '+(tr*0.34)+'px sans-serif'; ctx.textAlign='center'; ctx.fillText('TIN',tx,ty+tr*0.20);
+      ctx.strokeStyle='rgba(60,66,72,.65)'; ctx.strokeRect(tx-tr*0.62,ty-tr*0.8,tr*1.24,tr*1.6); ctx.beginPath(); ctx.moveTo(tx-tr*0.62,ty-tr*0.52); ctx.lineTo(tx+tr*0.62,ty-tr*0.52); ctx.moveTo(tx-tr*0.62,ty+tr*0.52); ctx.lineTo(tx+tr*0.62,ty+tr*0.52); ctx.stroke();
     } else {
       ctx.save(); ctx.shadowColor='rgba(0,0,0,.45)'; ctx.shadowBlur=6*devicePixelRatio; ctx.shadowOffsetY=3*devicePixelRatio;
       var cols=tg.type==='gold'?['#ffd700','#fff3b0','#ffd700','#b8860b']:['#f7f3e8','#d92b2b','#f7f3e8','#d92b2b'];
       for(var i=3;i>=0;i--){ var rg=ctx.createRadialGradient(tx-tr*0.3,ty-tr*0.3,tr*0.1,tx,ty,tr*(0.3+i*0.23)); rg.addColorStop(0,cols[i]); rg.addColorStop(1,cols[i]); ctx.fillStyle=rg; ctx.beginPath(); ctx.arc(tx,ty,tr*(0.3+i*0.23),0,7); ctx.fill(); }
       ctx.restore();
       ctx.strokeStyle='rgba(60,50,30,.55)'; ctx.lineWidth=Math.max(1,devicePixelRatio); ctx.beginPath(); ctx.arc(tx,ty,tr*0.99,0,7); ctx.stroke();
+      /* rim bolts (D3 richer plate art): six bolt heads seated on the steel rim */
+      ctx.fillStyle='rgba(70,62,45,.85)'; for(var bt=0;bt<6;bt++){ var ba=bt*Math.PI/3+0.26; ctx.beginPath(); ctx.arc(tx+Math.cos(ba)*tr*0.90,ty+Math.sin(ba)*tr*0.90,Math.max(1.4,tr*0.055),0,7); ctx.fill(); } ctx.fillStyle='rgba(255,255,255,.35)'; for(var bt2=0;bt2<6;bt2++){ var ba2=bt2*Math.PI/3+0.26; ctx.beginPath(); ctx.arc(tx+Math.cos(ba2)*tr*0.90-tr*0.02,ty+Math.sin(ba2)*tr*0.90-tr*0.02,Math.max(0.7,tr*0.022),0,7); ctx.fill(); }
       /* painted-ring wear: chips + scratches, deterministic per plate so they don't flicker */
       var wr=lrRand(Math.floor(tg.dist*7+tr)); ctx.fillStyle='rgba(90,80,60,.5)';
       for(var wc=0;wc<7;wc++){ var wa=wr()*6.28, wd=tr*(0.35+wr()*0.6); ctx.beginPath(); ctx.arc(tx+Math.cos(wa)*wd,ty+Math.sin(wa)*wd,(0.8+wr()*1.8)*devicePixelRatio,0,7); ctx.fill(); }
@@ -1513,6 +1552,11 @@ function drawWorldContent(mode,t){
     else if(f.type==='drum'){ ctx.fillStyle='#8e2f26'; ctx.fillRect(-fr*0.52,-fr*0.8,fr*1.04,fr*1.6); ctx.fillStyle='#d8c9a0'; ctx.fillRect(-fr*0.52,-fr*0.15,fr*1.04,fr*0.3); }
     else if(f.type==='vehicle'){ ctx.fillStyle='#5d6644'; ctx.fillRect(-fr*1.5,-fr*0.55,fr*3,fr*0.95); ctx.fillStyle='#191919'; [-1,1].forEach(function(sgn){ ctx.beginPath(); ctx.arc(sgn*fr*0.95,fr*0.48,fr*0.3,0,7); ctx.fill(); }); }
     else if(f.type==='noshoot'){ ctx.fillStyle='#c1272d'; ctx.fillRect(-fr,-fr*0.7,fr*2,fr*1.4); }
+    else if(f.type==='gong'){ ctx.fillStyle='#d9a441'; ctx.beginPath(); ctx.arc(0,0,fr,0,7); ctx.fill(); ctx.fillStyle='#f7d774'; ctx.beginPath(); ctx.arc(0,0,fr*0.2,0,7); ctx.fill(); }
+    else if(f.type==='spinner'){ ctx.fillStyle='#d92b2b'; for(var fv=0;fv<4;fv++){ ctx.save(); ctx.rotate(fv*Math.PI/2); ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(fr*0.3,-fr*0.16); ctx.lineTo(fr,0); ctx.lineTo(fr*0.3,fr*0.16); ctx.closePath(); ctx.fill(); ctx.restore(); } }
+    else if(f.type==='bell'){ ctx.fillStyle='#e9b949'; ctx.beginPath(); ctx.arc(0,0,fr*0.8,0,7); ctx.fill(); }
+    else if(f.type==='bottle'){ ctx.fillStyle='#2c8a4c'; ctx.fillRect(-fr*0.5,-fr*0.9,fr,fr*1.8); ctx.fillStyle='rgba(120,255,170,.7)'; for(var fb=0;fb<5;fb++){ ctx.fillRect((fb-2)*fr*0.22, fr*0.6+((fb%2)*fr*0.2), fr*0.12, fr*0.12); } }
+    else if(f.type==='can'){ ctx.fillStyle='#c8ced4'; ctx.fillRect(-fr*0.62,-fr*0.8,fr*1.24,fr*1.6); ctx.fillStyle='#c1272d'; ctx.fillRect(-fr*0.62,-fr*0.22,fr*1.24,fr*0.62); }
     else { var fcols=f.type==='gold'?['#ffd700','#fff3b0','#ffd700','#b8860b']:['#f7f3e8','#d92b2b','#f7f3e8','#d92b2b']; for(var fi=3;fi>=0;fi--){ ctx.fillStyle=fcols[fi]; ctx.beginPath(); ctx.arc(0,0,fr*(0.3+fi*0.23),0,7); ctx.fill(); } }
     ctx.restore(); });
   drawZoneFx(ctx);
