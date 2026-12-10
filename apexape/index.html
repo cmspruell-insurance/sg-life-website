@@ -4285,5 +4285,95 @@ window["__"+P]={open:open,close:close,panel:panel,chip:chip};
 }catch(e){}})();
 </script>
 
+<!-- DEC10 #31: Apex Ape Next-Grip Roadmap Glow (additive; cosmetic overlay only) -->
+<style id="aa-dec10-style">
+#aa-dec10-grip{position:absolute;pointer-events:none;z-index:3}
+</style>
+<script id="aa-dec10-script">
+(function(){
+'use strict';
+/* Apex Ape — Next-Grip Roadmap Glow (Dec 10, item #31).
+   On the climb, only the SINGLE next grip glows: the ladder whose base
+   stands on Sal's current girder (L.lo === current girder index) and
+   that is nearest to Sal — taken from the game's own stage.ladders
+   data. The glow sits at the ladder's base (the grab point) and fades
+   out the moment Sal grabs that ladder (player.mode==='ladder').
+   Purely visual: this module only READS window.stage / window.player /
+   window.state / window.girderIndexOf and draws on its own overlay
+   canvas. No path beyond the one grip is ever shown; saves, Rivets,
+   scoring and prices are untouched. No storage is used. */
+var cv=document.getElementById('game');
+if(!cv) return;
+var host=cv.parentElement;
+if(!host) return;
+try{ if(getComputedStyle(host).position==='static') host.style.position='relative'; }catch(e){}
+var ov=document.createElement('canvas');
+ov.id='aa-dec10-grip';
+ov.setAttribute('data-dec10-nextgrip','1');
+ov.setAttribute('aria-hidden','true');
+host.appendChild(ov);
+var ctx=ov.getContext('2d');
+var HEAD_PAD=120; /* the game's own draw() translates y by HEAD_PAD */
+var fade=0, grabbedKey=null, lastKey='';
+function pickTarget(){
+  try{
+    var st=window.stage, p=window.player, state=window.state;
+    if(!st || !p || !Array.isArray(st.ladders)) return null;
+    if(state!=='playing' && state!=='ready') return null;
+    if(typeof window.girderIndexOf!=='function' || !p.girder) return null;
+    if(p.mode==='ladder') return null;
+    var cur=window.girderIndexOf(p.girder);
+    if(cur<0) return null;
+    var best=null, bestD=1e12;
+    st.ladders.forEach(function(L){
+      if(!L || L.lo!==cur || typeof L.x!=='number') return;
+      var d=Math.abs(L.x - p.x);
+      if(d<bestD){ bestD=d; best=L; }
+    });
+    return best;
+  }catch(e){ return null; }
+}
+function frame(now){
+  try{
+    var r=cv.getBoundingClientRect();
+    if(r.width>0 && r.height>0){
+      if(ov.width!==Math.round(r.width) || ov.height!==Math.round(r.height)){
+        ov.width=Math.round(r.width); ov.height=Math.round(r.height);
+        ov.style.left=cv.offsetLeft+'px'; ov.style.top=cv.offsetTop+'px';
+        ov.style.width=r.width+'px'; ov.style.height=r.height+'px';
+      }
+      ctx.clearRect(0,0,ov.width,ov.height);
+      var p=window.player;
+      /* fade once grabbed: Sal is on a ladder -> the grip was taken */
+      if(p && p.mode==='ladder' && p.ladder){ grabbedKey=p.ladder.lo+'-'+p.ladder.hi+'-'+p.ladder.x; fade=Math.max(0, fade-0.06); }
+      var L=pickTarget();
+      var key=L?(L.lo+'-'+L.hi+'-'+L.x):'';
+      if(L && key!==grabbedKey){ fade=Math.min(1, fade+0.05); }
+      if(key!==lastKey){ lastKey=key; ov.setAttribute('data-grip-target', key); }
+      if(L && fade>0){
+        var fx=ov.width/(cv.width||960), fy=ov.height/(cv.height||760);
+        var gx=L.x*fx, gy=(L.yBot+HEAD_PAD)*fy;
+        var pulse=0.72+0.28*Math.sin((now||0)/280);
+        var a=(0.55*pulse*fade).toFixed(3);
+        var R=30*Math.max(fx,fy);
+        var g=ctx.createRadialGradient(gx,gy,2,gx,gy,R);
+        g.addColorStop(0,'rgba(255,209,102,'+a+')');
+        g.addColorStop(0.55,'rgba(255,209,102,'+(a*0.45).toFixed(3)+')');
+        g.addColorStop(1,'rgba(255,209,102,0)');
+        ctx.fillStyle=g;
+        ctx.beginPath(); ctx.arc(gx,gy,R,0,7); ctx.fill();
+        ctx.strokeStyle='rgba(255,230,150,'+(0.85*fade).toFixed(3)+')';
+        ctx.lineWidth=Math.max(1.5,2.2*fx);
+        ctx.beginPath(); ctx.arc(gx,gy,(13+3*Math.sin((now||0)/280))*fx,0,7); ctx.stroke();
+      }
+    }
+  }catch(e){}
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.__aaDec10NextGrip={ canvas:ov, target:pickTarget };
+})();
+</script>
+
 </body>
 </html>
