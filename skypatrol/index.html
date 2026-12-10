@@ -6017,5 +6017,78 @@ try{
 </script>
 <!-- /DEC9 skypatrol -->
 
+
+<style id="dec10sp-style">
+#dec10sp-panel{max-width:560px;width:calc(100% - 16px);margin:10px auto;padding:12px;box-sizing:border-box;background:rgba(13,28,52,.95);border:2px solid #7fb2e8;border-radius:16px;color:#eaf2ff;font-family:inherit}
+#dec10sp-panel .sp10-title{font-size:12px;font-weight:800;letter-spacing:.08em;text-align:center;margin-bottom:8px}
+#dec10sp-panel .sp10-cards{display:flex;gap:8px}
+#dec10sp-panel .sp10-card{flex:1 1 0;background:#0d2142;border:2px solid #5b7ba6;border-radius:12px;padding:8px;cursor:pointer;color:#eaf2ff;font-family:inherit;text-align:left;min-height:44px}
+#dec10sp-panel .sp10-card.active{border-color:#ffd166;box-shadow:0 0 0 2px rgba(255,209,102,.35)}
+#dec10sp-panel .sp10-card h4{margin:0 0 4px;font-size:13px}
+#dec10sp-panel .sp10-body{display:none;font-size:12.5px;line-height:1.45;color:#cfe0f5}
+#dec10sp-panel .sp10-card.active .sp10-body{display:block}
+#dec10sp-panel .sp10-note{font-size:11px;color:#9db8d8;text-align:center;margin-top:8px}
+</style>
+<div id="dec10sp-panel" data-dec10="skypatrol-flight-plan" hidden>
+  <div class="sp10-title">🗺️ FLIGHT PLAN — TODAY'S SORTIE IN THREE STEPS</div>
+  <div class="sp10-cards">
+    <button type="button" class="sp10-card active" data-stage="launch"><h4>🚀 Launch</h4><div class="sp10-body"></div></button>
+    <button type="button" class="sp10-card" data-stage="weather"><h4>🌦️ Weather</h4><div class="sp10-body"></div></button>
+    <button type="button" class="sp10-card" data-stage="landing"><h4>🛬 Landing</h4><div class="sp10-body"></div></button>
+  </div>
+  <div class="sp10-note">Tap a card to expand it. Plan only — your sortie, points and sky are unchanged.</div>
+</div>
+<script id="dec10sp-script">
+(function(){
+  "use strict";
+  try{
+    var KEY="skypatrol.dec10.flightplan.v1";
+    var panel=document.getElementById("dec10sp-panel");
+    if(!panel) return;
+    function txt(sel){ var el=document.querySelector(sel); return el? (el.textContent||"").replace(/\s+/g," ").trim() : ""; }
+    function briefingText(){
+      var parts=[];
+      ["#draftSkyBar","#runBanner","#msg","#overlayCard","#overlay"].forEach(function(s){
+        var t=txt(s); if(t && parts.indexOf(t)<0) parts.push(t);
+      });
+      return parts.join(" ");
+    }
+    function build(){
+      var all=briefingText();
+      var weather="";
+      var wm=all.match(/[^.!?]*\b(dawn|storm|cloud|wind|weather|sky|dusk|clear|rain|fog)\b[^.!?]*[.!?]?/i);
+      if(wm) weather=wm[0].trim();
+      var draft=document.getElementById("draftSkyBar");
+      var draftTxt=draft? (draft.textContent||"").replace(/\s+/g," ").trim() : "";
+      var bodies={
+        launch: draftTxt ? ("From today's sortie briefing: "+draftTxt.slice(0,220)) : "Tap Daily, pick your sky card when it appears, and launch — Launch is your one next step.",
+        weather: weather || draftTxt || "Watch the sky lane you drafted at launch — the weather shown in the sortie briefing above is the weather you fly.",
+        landing: "Bring the sortie home: finish the run, then check your score and stars on the results card — same scoring as always."
+      };
+      panel.querySelectorAll(".sp10-card").forEach(function(card){
+        var body=card.querySelector(".sp10-body");
+        if(body) body.textContent=bodies[card.getAttribute("data-stage")]||"";
+        card.addEventListener("click",function(){
+          panel.querySelectorAll(".sp10-card").forEach(function(c){c.classList.remove("active");});
+          card.classList.add("active");
+          try{ localStorage.setItem(KEY, JSON.stringify({stage:card.getAttribute("data-stage")})); }catch(e){}
+        });
+      });
+      try{
+        var saved=JSON.parse(localStorage.getItem(KEY)||"null");
+        if(saved && saved.stage){
+          panel.querySelectorAll(".sp10-card").forEach(function(c){ c.classList.toggle("active", c.getAttribute("data-stage")===saved.stage); });
+        }
+      }catch(e){}
+      panel.hidden=false;
+    }
+    var anchor=document.getElementById("draftSkyBar")||document.getElementById("dailyBtn")||document.getElementById("gameCanvas");
+    if(anchor && anchor.parentNode) anchor.parentNode.insertBefore(panel, anchor.nextSibling);
+    build();
+    window.__dec10SkyPlan={marker:"skypatrol-flight-plan",stages:["launch","weather","landing"]};
+  }catch(e){ /* additive module: never break the game */ }
+})();
+</script>
+
 </body>
 </html>
