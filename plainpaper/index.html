@@ -1136,5 +1136,101 @@ window.__dec9plainpaper={key:KEY,counts:readCounts,isComplete:isComplete,check:c
 })();
 </script>
 
+<!-- DEC10 plainpaper: Speak a Reply, See It Clean (additive only, nothing sent) -->
+<style id="dec10-style-plainpaper">
+.dec10-speakreply{max-width:680px;margin:22px auto;background:#FFF8EC;border:2px solid #E4B95E;border-radius:16px;padding:18px;box-sizing:border-box;color:#1E2A44;font-family:system-ui,sans-serif;text-align:left}
+.dec10-speakreply h3{margin:0 0 4px;font-size:1.25rem;font-family:Georgia,serif}
+.dec10-speakreply p{font-size:.98rem;line-height:1.55;margin:4px 0;color:#44506A}
+.dec10-speakreply label{font-weight:800;font-size:.92rem;display:block;margin-top:10px}
+.dec10-speakreply select{width:100%;box-sizing:border-box;font:inherit;padding:10px 12px;border-radius:10px;border:1.5px solid #C9CEDA;background:#fff;color:#1E2A44;margin-top:6px;min-height:48px}
+.dec10-speakreply textarea{display:block;width:100%;max-width:65ch;box-sizing:border-box;font-family:Georgia,'Times New Roman',serif;font-size:1.08rem;line-height:1.65;padding:14px;border-radius:12px;border:1.5px solid #C9CEDA;background:#fff;color:#1E2A44;margin-top:6px;min-height:110px}
+.dec10-speakreply .dec10-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.dec10-speakreply .dec10-btn{border:1.5px solid #1E2A44;background:#1E2A44;color:#fff;border-radius:999px;padding:10px 18px;font:inherit;font-weight:800;cursor:pointer;min-height:48px}
+.dec10-speakreply .dec10-btn.ghost{background:transparent;color:#1E2A44}
+.dec10-speakreply .dec10-btn.listening{background:#C0392B;border-color:#C0392B}
+.dec10-speakreply .dec10-status{min-height:1.3em;font-weight:700;color:#1E2A44;margin-top:10px}
+</style>
+<script id="dec10-script-plainpaper">
+(function(){
+"use strict";
+var KEY="plainpaper.dec10.speakreply.v1";
+function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||"null");if(v&&typeof v==="object")return v;}catch(e){}return{};}
+function save(v){try{localStorage.setItem(KEY,JSON.stringify(v));}catch(e){}}
+function clean(t){
+ var s=String(t||"").replace(/\s+/g," ").trim();
+ s=s.replace(/\s+([,.!?;:])/g,"$1");
+ s=s.replace(/([,.!?;:])([A-Za-z])/g,"$1 $2");
+ s=s.replace(/(^\s*[a-z])|([.!?]\s+[a-z])/g,function(m){return m.toUpperCase();});
+ s=s.replace(/\bi\b/g,"I");
+ if(s&&!/[.!?]$/.test(s))s=s+".";
+ return s;
+}
+var panel=document.createElement("section");
+panel.className="dec10-speakreply";panel.id="dec10SpeakReply";panel.setAttribute("data-dec10","plainpaper-speakreply");
+panel.setAttribute("aria-label","Speak a reply, see it clean");
+panel.innerHTML='<h3>\uD83C\uDFA4 Speak a Reply, See It Clean</h3>'
+ +'<p>Pick a digest item, tap Dictate, and say your reply out loud. You\u2019ll see the cleaned-up text here \u2014 in PlainPaper\u2019s reading measure \u2014 before you copy it anywhere. <b>Nothing is sent by this panel, ever.</b> The words stay on this device until you paste them yourself.</p>'
+ +'<label for="dec10Item">Replying to</label><select id="dec10Item"></select>'
+ +'<label for="dec10ReplyText">Your reply, cleaned up</label>'
+ +'<textarea id="dec10ReplyText" placeholder="Your dictated (or typed) reply will appear here, tidied: capitals, spacing and punctuation smoothed."></textarea>'
+ +'<div class="dec10-row"><button type="button" class="dec10-btn" id="dec10Dictate">\uD83C\uDFA4 Dictate reply</button>'
+ +'<button type="button" class="dec10-btn ghost" id="dec10Copy">Copy the cleaned reply</button></div>'
+ +'<p class="dec10-status" id="dec10SpeakStatus" role="status"></p>';
+function place(){
+ var wrap=document.getElementById("bvWrap");
+ if(wrap&&wrap.parentNode){wrap.parentNode.insertBefore(panel,wrap.nextSibling);return true;}
+ if(document.body){document.body.appendChild(panel);return true;}
+ return false;
+}
+var tries=0;(function wait(){if(place()){init();return;}if(++tries>40)return;setTimeout(wait,250);})();
+function init(){
+ var sel=document.getElementById("dec10Item"),ta=document.getElementById("dec10ReplyText"),st=document.getElementById("dec10SpeakStatus");
+ var items=[];
+ document.querySelectorAll(".ba-item .ba-what").forEach(function(el){var t=el.textContent.trim();if(t&&items.indexOf(t)<0)items.push(t);});
+ if(!items.length)document.querySelectorAll("#bvWrap .bv-env .bv-meta").forEach(function(el){var t=el.textContent.trim();if(t&&items.indexOf(t)<0&&items.length<8)items.push(t);});
+ if(!items.length)items.push("Today\u2019s digest");
+ sel.innerHTML="";
+ items.forEach(function(t){var o=document.createElement("option");o.value=t;o.textContent=t;sel.appendChild(o);});
+ var prev=load();
+ if(prev.item&&items.indexOf(prev.item)>=0)sel.value=prev.item;
+ if(prev.text)ta.value=prev.text;
+ function persist(){var s=load();s.item=sel.value;s.text=ta.value;s.updated=new Date().toISOString();save(s);}
+ sel.addEventListener("change",persist);
+ ta.addEventListener("input",persist);
+ var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ var rec=null,listening=false;
+ var btn=document.getElementById("dec10Dictate");
+ if(!SR){btn.disabled=true;st.textContent="Speech recognition isn\u2019t available in this browser, so dictation can\u2019t run here \u2014 you can still type your reply in the box and copy the cleaned text out.";}
+ btn.addEventListener("click",function(){
+   if(!SR)return;
+   if(listening&&rec){try{rec.stop();}catch(e){}return;}
+   try{
+     rec=new SR();rec.lang="en-US";rec.interimResults=false;rec.maxAlternatives=1;
+     rec.onresult=function(ev){
+       var raw="";for(var i=0;i<ev.results.length;i++)raw+=ev.results[i][0].transcript+" ";
+       var cleaned=clean(raw);
+       ta.value=(ta.value?ta.value.replace(/\s+$/,"")+" ":"")+cleaned;
+       persist();
+       st.textContent="Heard you \u2014 cleaned text is in the box. Read it over, edit anything, then copy it out yourself. Nothing was sent.";
+     };
+     rec.onerror=function(ev){listening=false;btn.classList.remove("listening");btn.textContent="\uD83C\uDFA4 Dictate reply";st.textContent="Dictation stopped ("+(ev.error||"unknown error")+") \u2014 nothing was captured or sent. You can try again, or type in the box.";};
+     rec.onend=function(){listening=false;btn.classList.remove("listening");btn.textContent="\uD83C\uDFA4 Dictate reply";};
+     rec.start();listening=true;btn.classList.add("listening");btn.textContent="\u23F9 Listening\u2026 tap to stop";
+     st.textContent="Listening\u2026 speak your reply, then tap stop.";
+   }catch(e){st.textContent="Dictation couldn\u2019t start in this browser \u2014 typing in the box works just the same.";}
+ });
+ document.getElementById("dec10Copy").addEventListener("click",function(){
+   var text=clean(ta.value);ta.value=text;persist();
+   if(!text){st.textContent="Nothing to copy yet \u2014 dictate or type your reply first.";return;}
+   function done(){st.textContent="Copied. Paste it wherever you send your replies \u2014 PlainPaper sent nothing.";}
+   if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(done,function(){ta.select();try{document.execCommand("copy");done();}catch(e){st.textContent="Copy didn\u2019t work automatically \u2014 the text is selected-ready in the box; long-press or Ctrl+C to copy it.";}});}
+   else{ta.select();try{document.execCommand("copy");done();}catch(e){st.textContent="Copy didn\u2019t work automatically \u2014 select the text in the box and copy it manually.";}}
+ });
+ window.__dec10plainpaper={key:KEY,clean:clean,marker:"dec10-speakreply"};
+}
+})();
+</script>
+<!-- /DEC10 plainpaper -->
+
 </body>
 </html>
