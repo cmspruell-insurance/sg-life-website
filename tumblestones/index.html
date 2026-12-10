@@ -5681,5 +5681,82 @@ try{ localStorage.setItem('tumblestones.dec9.juice.v1', JSON.stringify({installe
 </script>
 <!-- /DEC9 tumblestones -->
 
+<!-- DEC10 tumblestones: Shadow-Landing Preview + Shadow Streak (additive, cosmetic only; observes the game's own .preview-ok aim state, .pop-in landings, .nope mis-drops and the end overlay — never touches scoring, economy or saves) -->
+<style>
+.cell.dec10-shadow{position:relative}
+.cell.dec10-shadow::after{content:'';position:absolute;inset:10%;border-radius:24%;background:radial-gradient(ellipse at 50% 62%,rgba(4,6,16,.66),rgba(4,6,16,.30) 60%,transparent 78%);box-shadow:0 2px 6px rgba(0,0,0,.35);pointer-events:none;z-index:3;animation:dec10Sharpen .55s ease-out forwards}
+@keyframes dec10Sharpen{0%{opacity:.25;filter:blur(7px);transform:scale(.88)}100%{opacity:.9;filter:blur(0);transform:scale(1)}}
+#dec10Ribbon{position:absolute;inset:0;pointer-events:none;z-index:7}
+#dec10StreakTag{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7002;background:rgba(8,10,22,.93);color:#cfd6ff;font-weight:800;font-size:15px;padding:7px 16px;border-radius:999px;border:2px solid rgba(140,150,255,.75);display:none;pointer-events:none;white-space:nowrap}
+@media(prefers-reduced-motion:reduce){.cell.dec10-shadow::after{animation:none}}
+</style>
+<script>
+(function(){
+try{
+var board=document.getElementById('board'); if(!board) return;
+var KEY='tumblestones.dec10.shadow.v1';
+var store={streak:0,best:0,landings:0};
+try{ var raw=JSON.parse(localStorage.getItem(KEY)||'null'); if(raw&&typeof raw==='object'){ store.streak=raw.streak|0; store.best=raw.best|0; store.landings=raw.landings|0; } }catch(e){}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(store)); }catch(e){} }
+save();
+var svg=document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.id='dec10Ribbon';
+var tag=document.createElement('div'); tag.id='dec10StreakTag'; document.body.appendChild(tag);
+/* ---- Shadow-Landing Preview: shadow sits on the exact cells the game's own
+   aim preview (.preview-ok) marks, and sharpens as the aim settles. ---- */
+var shadowEls=[], shadowKey='';
+function refreshShadow(){
+  var cells=Array.prototype.slice.call(board.querySelectorAll('.cell.preview-ok'));
+  var key=cells.map(function(c){return c.dataset.r+','+c.dataset.c;}).join('|');
+  if(key===shadowKey) return;
+  shadowEls.forEach(function(el){ el.classList.remove('dec10-shadow'); });
+  shadowEls=[]; shadowKey=key;
+  cells.forEach(function(c){ c.classList.add('dec10-shadow'); });
+  shadowEls=cells;
+}
+new MutationObserver(refreshShadow).observe(board,{subtree:true,attributes:true,attributeFilter:['class']});
+/* ---- Shadow Streak: a "clean landing" = a placement (cells gaining the
+   game's .pop-in landing animation) with no mis-drop (.nope) and no
+   game-over (end overlay) since the previous landing. Cosmetic only. ---- */
+var landedCells=[], landingTimer=null;
+function center(el){ var b=board.getBoundingClientRect(), r=el.getBoundingClientRect(); return {x:r.left-b.left+r.width/2, y:r.top-b.top+r.height/2}; }
+function showRibbon(cells){
+  if(!board.contains(svg)) board.appendChild(svg);
+  svg.setAttribute('viewBox','0 0 '+board.clientWidth+' '+board.clientHeight); svg.innerHTML='';
+  if(cells.length){
+    var pts=cells.map(center);
+    var mk=function(w,stroke,op){ var pl=document.createElementNS('http://www.w3.org/2000/svg','polyline'); pl.setAttribute('points',pts.map(function(p){return p.x+','+p.y;}).join(' ')); pl.setAttribute('fill','none'); pl.setAttribute('stroke',stroke); pl.setAttribute('stroke-width',w); pl.setAttribute('stroke-linecap','round'); pl.setAttribute('stroke-linejoin','round'); pl.setAttribute('opacity',op); return pl; };
+    svg.appendChild(mk(13,'rgba(10,12,30,.55)','.55'));
+    svg.appendChild(mk(4,'rgba(180,190,255,.9)','.9'));
+    pts.forEach(function(p){ var cEl=document.createElementNS('http://www.w3.org/2000/svg','circle'); cEl.setAttribute('cx',p.x); cEl.setAttribute('cy',p.y); cEl.setAttribute('r','9'); cEl.setAttribute('fill','rgba(10,12,30,.45)'); svg.appendChild(cEl); });
+  }
+  tag.textContent='🌑 Shadow Streak ×'+store.streak+' — clean landings in a row';
+  tag.style.display='block';
+  setTimeout(function(){ svg.innerHTML=''; tag.style.display='none'; },1600);
+}
+function onLanding(){
+  var cells=landedCells; landedCells=[];
+  store.streak++; store.landings++; if(store.streak>store.best) store.best=store.streak; save();
+  if(store.streak>=3) showRibbon(cells);
+}
+function onBreak(){ if(store.streak){ store.streak=0; save(); } }
+new MutationObserver(function(muts){
+  muts.forEach(function(m){
+    var t=m.target; if(!t.classList) return;
+    var oldCls=m.oldValue||'';
+    /* count only the TRANSITION into .pop-in (the game's landing animation):
+       other class changes on a cell that happens to carry pop-in (the game's
+       own hint pulses etc.) must not double-count a landing */
+    if(board.contains(t) && t.classList.contains('pop-in') && !/(^|\s)pop-in(\s|$)/.test(oldCls)){ if(landedCells.indexOf(t)===-1) landedCells.push(t); clearTimeout(landingTimer); landingTimer=setTimeout(onLanding,90); }
+    if(t.classList.contains('nope') && !/(^|\s)nope(\s|$)/.test(oldCls)) onBreak();
+  });
+}).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class'],attributeOldValue:true});
+var overlay=document.getElementById('overlay');
+if(overlay){ new MutationObserver(function(){ if(!overlay.hidden) onBreak(); }).observe(overlay,{attributes:true,attributeFilter:['hidden']}); }
+window.__dec10Shadow={state:function(){ return {streak:store.streak,best:store.best,landings:store.landings,shadowCells:shadowEls.length}; },refresh:refreshShadow};
+}catch(e){ if(window.console) console.warn('tumblestones dec10 module off:',e); }
+})();
+</script>
+<!-- /DEC10 tumblestones -->
+
 </body>
 </html>
