@@ -1881,5 +1881,97 @@ window.__dec9homework={key:KEY,state:function(){return JSON.parse(JSON.stringify
 })();
 </script>
 
+
+<!-- DEC10 homeworkhelper additive module -->
+<style id="dec10-style-homeworkhelper">
+.dec10hh{max-width:680px;margin:26px auto;background:var(--paper,#fff);border:1px solid var(--line,#ddd);border-radius:20px;box-shadow:var(--shadow,0 8px 24px rgba(0,0,0,.08));padding:22px;text-align:left}
+.dec10hh h3{margin:0 0 6px;font-size:1.25rem}
+.dec10hh p{margin:0 0 12px;color:#55506e}
+.dec10hh button{font:inherit;font-weight:800;min-height:48px;padding:12px 22px;border-radius:999px;border:none;background:var(--indigo,#4a3f9e);color:#fff;cursor:pointer}
+.dec10hh .dec10hh-q{border-top:1.5px dashed var(--line,#ddd);padding:14px 0}
+.dec10hh .dec10hh-q b{display:block;font-size:1.08rem;margin-bottom:8px}
+.dec10hh input{font:inherit;padding:10px 14px;border-radius:12px;border:1.5px solid rgba(127,127,127,.45);min-height:48px;width:min(260px,100%)}
+.dec10hh .dec10hh-check{margin-left:8px;background:#fff;color:var(--indigo,#4a3f9e);border:2px solid var(--indigo,#4a3f9e)}
+.dec10hh .dec10hh-fb{font-weight:700;margin-top:8px;min-height:1.2em}
+.dec10hh .dec10hh-note{font-size:.88rem;opacity:.7;margin-top:10px}
+</style>
+<script id="dec10-script-homeworkhelper">
+(function(){
+"use strict";
+if(window.__dec10homework)return; window.__dec10homework=1;
+var KEY="homeworkhelper.dec10.quizme.v1";
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||{};}catch(e){return{};}}
+function save(o){try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;");}
+function norm(s){return String(s||"").toLowerCase().replace(/answer:/g,"").replace(/[$,\s]/g,"").replace(/\.0+$/,"");}
+function numVal(s){s=String(s||"").replace(/answer:/ig,"").replace(/[$,]/g,"").trim();if(!s)return null;var m=s.match(/^(-?\d+)\s+(\d+)\/(\d+)$/);if(m){var d=+m[3];return d?(+m[1])+(+m[2])/d:null;}m=s.match(/^(-?\d+)\/(\d+)$/);if(m){var d2=+m[2];return d2?(+m[1])/d2:null;}if(/^-?\d+(\.\d+)?%?$/.test(s))return parseFloat(s);return null;}
+function solvedSet(){
+  var host=document.getElementById("hhResults"); if(!host)return[];
+  var out=[],cards=host.querySelectorAll(".prob-card");
+  for(var i=0;i<cards.length;i++){
+    var pt=cards[i].querySelector(".p-text"), an=cards[i].querySelector(".answer");
+    if(pt&&an){var a=an.textContent.replace(/^\s*Answer:\s*/i,"").trim(); if(a) out.push({q:pt.textContent.trim(),a:a});}
+  }
+  return out;
+}
+function vary(item){
+  // Lightly vary numbers ONLY for plain arithmetic / fraction expressions the app's own solver can re-solve honestly.
+  try{
+    if(!window.HHSolver||!window.HHSolver.solveText)return null;
+    if(!/^[\d\s+\-*\/().%]+$/.test(item.q))return null;
+    var m=item.q.match(/\d+/); if(!m)return null;
+    var n=parseInt(m[0],10); if(isNaN(n))return null;
+    var vq=item.q.replace(/\d+/,String(n+1));
+    if(vq===item.q)return null;
+    var r=window.HHSolver.solveText(vq);
+    if(r&&r[0]&&r[0].answer!=null&&String(r[0].answer).trim()!=="")return{q:vq,a:String(r[0].answer).trim(),varied:true};
+  }catch(e){}
+  return null;
+}
+function build(){
+  var anchor=document.getElementById("answers")||document.getElementById("hhResults");
+  if(!anchor||document.getElementById("dec10hhPanel"))return;
+  var sec=document.createElement("section");
+  sec.className="dec10hh"; sec.id="dec10hhPanel"; sec.setAttribute("data-dec10","homework-quiz");
+  sec.innerHTML='<h3>\uD83C\uDFAF Quiz me from my own work</h3>'
+    +'<p>One tap turns today\u2019s solved problems \u2014 the ones actually solved on this page \u2014 into a quick 3-question check, in the same format. Nothing is graded, gated, or added to any score: it is just practice from your own work.</p>'
+    +'<button type="button" id="dec10hhGo">Quiz me from today\u2019s solved set</button>'
+    +'<div id="dec10hhBody" aria-live="polite"></div>'
+    +'<p class="dec10hh-note">Questions come only from problems solved above. Where a problem is plain arithmetic, one number may be lightly changed and re-solved by the app\u2019s own solver; everything else is re-asked exactly as solved.</p>';
+  anchor.parentNode.insertBefore(sec,anchor.nextSibling);
+  document.getElementById("dec10hhGo").addEventListener("click",run);
+}
+function run(){
+  var body=document.getElementById("dec10hhBody"); if(!body)return;
+  var set=solvedSet();
+  if(!set.length){
+    body.innerHTML='<p style="margin-top:14px"><b>No solved set yet today.</b> Solve a problem above first \u2014 then this button builds your check from the problems you actually finished. Nothing is made up.</p>';
+    return;
+  }
+  var qs=set.slice(0,3).map(function(it){return vary(it)||it;});
+  var html='<p style="margin-top:14px">Your check \u2014 '+qs.length+' question'+(qs.length===1?"":"s")+' from today\u2019s work:</p>';
+  qs.forEach(function(it,i){
+    html+='<div class="dec10hh-q"><b>Q'+(i+1)+'. What is '+esc(it.q)+'?'+(it.varied?' <span style="font-weight:600;font-size:.85rem">(one number changed)</span>':'')+'</b>'
+      +'<input type="text" id="dec10hhIn'+i+'" aria-label="Your answer to question '+(i+1)+'" autocomplete="off">'
+      +'<button type="button" class="dec10hh-check" data-dec10hh-check="'+i+'">Check</button>'
+      +'<div class="dec10hh-fb" id="dec10hhFb'+i+'" role="status"></div></div>';
+  });
+  body.innerHTML=html;
+  var o=load(); o.lastRun=new Date().toISOString(); o.lastCount=qs.length; save(o);
+  body.querySelectorAll("[data-dec10hh-check]").forEach(function(btn){
+    btn.addEventListener("click",function(){
+      var i=+btn.getAttribute("data-dec10hh-check");
+      var inp=document.getElementById("dec10hhIn"+i), fb=document.getElementById("dec10hhFb"+i);
+      var rawG=inp?inp.value:"", given=norm(rawG), want=norm(qs[i].a), ok=false;
+      if(given&&want){ if(given===want)ok=true; else {var g=numVal(rawG),w=numVal(qs[i].a); if(g!==null&&w!==null&&Math.abs(g-w)<0.011)ok=true;} }
+      fb.textContent=ok?"\u2705 That\u2019s right \u2014 nice recall!":"Not quite \u2014 the solved answer was "+qs[i].a+". Scroll up to see the worked steps, then try the next one.";
+      fb.style.color=ok?"#1E7A46":"#9A4A12";
+    });
+  });
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",build);else build();
+})();
+</script>
+
 </body>
 </html>
