@@ -689,7 +689,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
     <p><b>Spin a piece:</b> tapping a piece only picks it up — it never turns it. To spin, tap <b>🔄 Transform</b> (or press R), then tap the piece: it turns 90°. A piece that won't fit one way often fits turned — and a row you complete <b>bursts</b> off the board.</p>
     <p><b>🏆 The endless run:</b> the main board (10×10) has no level to finish — play until the board fills up and chase your highest score. Pieces start small and easy, then bigger and trickier pieces join in as your score climbs through the stages (Easy Trail → Warming Up → Getting Tricky → Rocky Ground → Hard Stretch → Expert Country → Master Quarry (2,400) → Legend Depths (3,400)). Score milestones are celebrated along the way.</p>
     <p><b>🧡 The little Muse:</b> she lives on your board — cheering your clears, scurrying out of the way of pieces and falling stones. If the board fills up, she gets squished… that's the moment the run is in trouble.</p>
-    <p><b>✦ Earned specials:</b> clear <b>2 lines with one placement</b> and a <b>striped blaster</b> stone appears on the board — clear a line through it and it takes its whole row or column with it. Clear <b>3+ lines at once</b> and you earn a <b>prism stone</b> instead — clear it and every stone of the board's most common colour goes too. Specials are earned by big plays only, never sold.</p>
+    <p><b>✦ Earned specials:</b> clear <b>2 lines with one placement</b> and a <b>striped blaster</b> stone appears on the board — clear a line through it and it takes its whole row or column with it. Clear <b>3+ lines at once</b> and you earn a <b>prism stone</b> instead — clear it and every stone of the board's most common colour goes too. Specials are earned by big plays only, never sold. <b>🍬 Sugar Crush:</b> win a Chaser level or finish the Daily board and any specials still on the board detonate one by one for bonus score before the celebration.</p>
     <p><b>Boosts — earned in play, never sold:</b> clear <b>2 lines at once</b> (or start a chain) to earn a 🎨 <b>Recolour boost</b>; clear <b>3+ lines at once</b> (or a ×2 chain) to earn a 💣 <b>Bomb boost</b>. You can hold up to 3 of each. <b>Bomb:</b> tap the boost, then tap the board — it blasts a 3×3 area clear and the stones above tumble down. <b>Recolour:</b> pick a tray piece (its colour is the paint), tap the boost, then tap a stone to repaint it — line up colour groups and golden stones. Boosts also work as a squish-save when no moves are left.</p>
     <p><b>Scoring:</b> 1 point per stone placed, 10 per line cleared — clearing 2 or 3 lines at once multiplies the line points ×2 or ×3.</p>
     <p><b>Tumble:</b> when a line clears, every stone above the gap <b>drops down</b> to fill it — that's the tumble. If a falling stone finishes a new line, that line clears too and starts a <b>chain</b>: the first chain line pays double, the next triple. Set up deep boards and let them fall.</p>
@@ -1909,6 +1909,66 @@ function spawnEarnedSpecial(game, placedCells, anchorR, anchorC, linesCount, dir
   var sp = { type: type, dir: dirHint === 'col' ? 'col' : 'row', color: game.board[cand[0]][cand[1]] };
   game.specialCells[cand[0] + ',' + cand[1]] = sp;
   return { type: type, dir: sp.dir, color: sp.color, cell: cand };
+}
+/* ---- CC2 SUGAR CRUSH FINALE (2026-12-10, Candy Crush layer) ----
+   When a run is WON (a Chaser level cleared, or the Daily board
+   finished), specials still on the board detonate one by one instead of
+   vanishing with the round. Each detonation pays exactly like a clear
+   step in place(): score 10*eff^2, Glow 60*eff^2 (comboCharm x1.5 when
+   eff>=2, golden stones +120 Glow each, Grand board pays double Glow),
+   then the board settles with gravity and cascade chains pay x2/x3.
+   eff = the detonation count (this special + any specials it chains). The UI steps
+   these ~180 ms apart before the celebration card; sugarCrushFinale
+   runs them all at once (harness / fallback). Earned only — the finale
+   creates nothing, it only spends what big plays already earned. */
+function sugarCrushStep(game, meta){
+  if (!game || !game.specialCells) return null;
+  var keys = Object.keys(game.specialCells).sort();
+  if (!keys.length) return null;
+  var parts = keys[0].split(','), r = +parts[0], c = +parts[1];
+  var sp = game.specialCells[keys[0]];
+  var clearedCells = [[r, c]];
+  game.board[r][c] = 0;
+  var expS = expandSpecials(game, [[r, c]]);
+  clearedCells = clearedCells.concat(expS.extra);
+  var eff = Math.max(1, expS.triggers); /* triggers counts this special's own detonation (expandSpecials semantics, same as place()) */
+  var scoreGain = 10 * eff * eff;
+  var linePoints = 60 * eff * eff;
+  if (eff >= 2 && meta && meta.owned && meta.owned.comboCharm) linePoints = Math.round(linePoints * 1.5);
+  var goldenHit = 0;
+  if (game.goldenCells){ clearedCells.forEach(function(cell){ var k = cell[0] + ',' + cell[1]; if (game.goldenCells[k]){ goldenHit++; delete game.goldenCells[k]; } }); }
+  linePoints += 120 * goldenHit;
+  var st = settleBoard(game, meta, { pay: true, chainMult: true, firstStep: 1 });
+  clearedCells = clearedCells.concat(st.clearedCells);
+  scoreGain += st.scoreGain;
+  linePoints += st.linePoints;
+  goldenHit += st.goldenHit;
+  var pointsGain = linePoints; /* no placement base pay — nothing was placed */
+  if (isBigBoard(game)) pointsGain *= 2;   /* Grand/Mega Board pays double Glow, same as place() */
+  game.score += scoreGain;
+  awardPoints(game, meta, pointsGain);
+  return { ok: true, cell: [r, c], type: sp ? sp.type : 'stripe', clearedCells: clearedCells,
+           lines: eff + st.lines, scoreGain: scoreGain, pointsGain: pointsGain,
+           goldenHit: goldenHit, falls: st.falls,
+           remaining: Object.keys(game.specialCells || {}).length };
+}
+function sugarCrushFinale(game, meta){
+  var out = { steps: 0, scoreGain: 0, pointsGain: 0, lines: 0, clearedCells: [] };
+  if (!game) return out;
+  var guard = 0;
+  while (guard++ < 64){
+    var st = sugarCrushStep(game, meta);
+    if (!st) break;
+    out.steps++;
+    out.scoreGain += st.scoreGain;
+    out.pointsGain += st.pointsGain;
+    out.lines += st.lines;
+    out.clearedCells = out.clearedCells.concat(st.clearedCells);
+  }
+  game.sugarCrushed = true;
+  game.sugarBonusScore = (game.sugarBonusScore || 0) + out.scoreGain;
+  game.sugarBonusPoints = (game.sugarBonusPoints || 0) + out.pointsGain;
+  return out;
 }
 /* Settle after an initial clear (which was step `firstStep`): drop the
    stones, then keep clearing lines the fall completes. opts.pay scores each
@@ -3718,6 +3778,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
           : 'No moves left, and the Chaser closed in. You scored <b>' + game.score + '</b> of the ' + ch.goal + ' needed.')) + '</p>' +
       '<div class="big-score">' + game.score + '</div>' +
       '<p>Bank: ' + meta.bank + ' ' + THEME.currency + ' — your ' + THEME.currency + ' never resets.</p>' +
+      (won && game.sugarBonusScore ? '<p>\u{1F36C} <b>Sugar Crush bonus: +' + game.sugarBonusScore + ' score \u00B7 +' + (game.sugarBonusPoints|0) + ' ' + THEME.currency + '</b> — your leftover specials detonated before the celebration.</p>' : '') +
       (won ? '<button type="button" class="btn primary" id="chaserNextBtn">▶ Chaser Level ' + (ch.level + 1) + '</button>' : '') +
       '<button type="button" class="btn' + (won ? '' : ' primary') + '" id="chaserAgainBtn">▶ Play Again — Level ' + ch.level + '</button>' +
       '<button type="button" class="btn" id="chaserMenuBtn">Back to Menu</button>';
@@ -4733,7 +4794,37 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     boardEl.classList.add('rebuilding');
     setTimeout(function(){ boardEl.classList.remove('rebuilding'); }, 720);
   }
+  /* ---- CC2 Sugar Crush finale (UI): on a win, leftover specials
+     detonate in sequence (~180 ms apart, floats + bursts) BEFORE the
+     celebration card. Wins only: a Chaser level cleared, or the Daily
+     board finished. A caught Chaser / filled board gets no finale. ---- */
+  var sugarRunning = false;
+  function sugarCrushApplies(){
+    if (!game || game.sugarCrushed || sugarRunning) return false;
+    if (!game.specialCells || !Object.keys(game.specialCells).length) return false;
+    if (runMode === 'chaser') return !!(game.chaser && (game.chaser.result === 'won' || game.score >= game.chaser.goal));
+    return runMode === 'daily';
+  }
+  function runSugarCrushFinale(done){
+    sugarRunning = true; game.sugarCrushed = true;
+    overlayEl.hidden = true;
+    say('\u{1F36C} Sugar Crush! Your leftover specials go out with a bang\u2026');
+    var stepDelay = REDUCED_MOTION ? 60 : 180;
+    (function next(){
+      var st = sugarCrushStep(game, meta);
+      if (!st){ sugarRunning = false; persist(); renderAll(); if (done) done(); return; }
+      game.sugarBonusScore = (game.sugarBonusScore || 0) + st.scoreGain;
+      game.sugarBonusPoints = (game.sugarBonusPoints || 0) + st.pointsGain;
+      renderAll(null, null, fallsMapOf(st.falls));
+      var g = fxGeom(), xy = fxCellXY(g, st.cell[0], st.cell[1]);
+      fxFloat('\u{1F36C} +' + st.scoreGain, xy.x, xy.y - g.cw * 0.5, 'big');
+      fxBurst(xy.x, xy.y, ['#ffe66d', '#ff8ac2', '#ffffff'], 16, { speed: 200, up: 140, size: 7, by: g.oy + g.bh - 6, life: 700 });
+      sfx('clear', 2); vibe(25);
+      setTimeout(next, stepDelay);
+    })();
+  }
   function showGameOver(){
+    if (sugarCrushApplies()){ runSugarCrushFinale(function(){ showGameOver(); }); return; }
     vibe([40,60,40]); /* Wave 0.5: round end */
     if (runMode === 'chaser'){ showChaserEnd(); return; }
     if (isBigBoard(game)) collectFeat('grand');
@@ -4770,6 +4861,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       '<p>Best: ' + save.best + ' · This round earned ' + game.roundPoints + ' ' + THEME.currency + '</p>' +
       '<p>Bank: ' + meta.bank + ' ' + THEME.currency + ' · Circle Level ' + li.level + ' — nothing resets but the board.</p>' +
       verdict +
+      (game.sugarBonusScore ? '<p>\u{1F36C} <b>Sugar Crush bonus: +' + game.sugarBonusScore + ' score \u00B7 +' + (game.sugarBonusPoints|0) + ' ' + THEME.currency + '</b> — your leftover specials detonated before the celebration.</p>' : '') +
       '<button type="button" class="btn primary" id="againBtn">▶ Play Again</button>' +
       '<button type="button" class="btn" id="ovShareBtn">📤 Share result</button>' +
       '<button type="button" class="btn" id="ovPackBtn">💛 Get Glow now — packs from $0.99</button>' +
@@ -4872,7 +4964,7 @@ if (typeof module !== 'undefined' && module.exports){
     loadProfile: loadProfile, storeProfile: storeProfile, PROFILE_KEY: PROFILE_KEY,
     loadSound: loadSound, storeSound: storeSound, SOUND_KEY: SOUND_KEY,
     persistSave: persistSave, serializeGame: serializeGame, deserializeGame: deserializeGame,
-    serializePiece: serializePiece, expandSpecials: expandSpecials, spawnEarnedSpecial: spawnEarnedSpecial, mostCommonColor: mostCommonColor
+    serializePiece: serializePiece, expandSpecials: expandSpecials, spawnEarnedSpecial: spawnEarnedSpecial, mostCommonColor: mostCommonColor, sugarCrushStep: sugarCrushStep, sugarCrushFinale: sugarCrushFinale
   };
 }
 </script>
