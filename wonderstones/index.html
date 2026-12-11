@@ -50,6 +50,10 @@
     touch-action:none;user-select:none;
   }
   .cell{aspect-ratio:1;border-radius:22%;background:var(--cell);position:relative;}
+.cell.frosted{ box-shadow:inset 0 0 0 2px rgba(190,230,255,.95), inset 0 0 10px rgba(170,220,255,.75), 0 0 7px rgba(150,210,255,.55); }
+.cell.frosted::after{ content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none; z-index:3; background:linear-gradient(135deg, rgba(225,245,255,.55), rgba(160,215,255,.18) 55%, rgba(225,245,255,.42)); }
+.cell.frosted.frost-1::after{ background:linear-gradient(115deg, transparent 46%, rgba(240,250,255,.85) 47.5%, rgba(240,250,255,.85) 49%, transparent 50.5%), linear-gradient(35deg, transparent 60%, rgba(240,250,255,.6) 61.5%, transparent 63%), linear-gradient(135deg, rgba(225,245,255,.30), rgba(160,215,255,.08) 55%, rgba(225,245,255,.22)); }
+.cell .frostfx{ position:absolute; right:1px; top:0; font-size:10px; line-height:1.2; pointer-events:none; z-index:4; filter:drop-shadow(0 1px 1px rgba(20,60,90,.6)); }
   /* ===== PASS 4: Grand Board, mode picker, themes ===== */
   #board.finish-glass .cell.filled{box-shadow:inset 0 -3px 0 rgba(0,0,0,.18),inset 0 4px 0 rgba(255,255,255,.55),inset 3px 0 0 rgba(255,255,255,.35),inset -3px 0 0 rgba(0,0,0,.08),0 3px 6px rgba(0,0,0,.25);}
   #board.finish-glow .cell.filled{box-shadow:inset 0 -4px 0 rgba(0,0,0,.30),inset 0 2px 0 rgba(255,255,255,.40),0 0 12px 2px rgba(255,190,90,.45),0 3px 6px rgba(0,0,0,.35);}
@@ -571,6 +575,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
     <p><b>Scoring:</b> 1 point per stone placed, 10 per line cleared — clearing 2 or 3 lines at once multiplies the line points ×2 or ×3.</p>
     <p><b>✛ Cross Blaster (earned):</b> melt a Wonder Link of <b>10 or more stones</b> in one placement and a Cross Blaster appears in your tray, in the slot that piece just used. Drop it anywhere empty and it detonates — its <b>whole row and whole column</b> melt clear, paying like a bomb blast, and the stones above drop down as usual. Earned by big links only — never dealt at random, never sold.</p>
     <p><b>🍬 Sugar Crush:</b> when a run ends, any <b>Bomb stones or Cross Blasters still sitting in your tray</b> go out with a bang — they detonate <b>one by one</b> for bonus score and Wonder before the final card, and a detonation whose cascades melt 10+ linked stones earns one more blaster into the finale. Nothing you earned ever goes to waste.</p>
+    <p><b>🧊 Frosted squares:</b> the Daily and Challenge boards — and normal runs once you reach Circle Level 2 — seed squares wearing ice. Fill one and clear a line through it, or melt a Wonder Link through it, to crack the ice; a second clear or melt through it thaws it for good. The frost count sits next to the goal line — thaw them all for a clean board. (Bomb and blaster blasts alone don't crack ice — only real clears and melts do.)</p>
     <p><b>Wonder Links:</b> connect <b>6 or more</b> stones of one colour — up, down, left or right — and the whole link <b>melts away</b>, paying 15 Wonder for every 2 stones in it. After any melt or line clear, the stones above <b>drop down</b> to fill the gaps — and a stone that drops into place can finish a line or form a whole new link.</p>
     <p><b>⛓ Duo-Link Stones:</b> every colour is a family — <b>Ember, Tide, Storm, Solar, Arcane, Grove, Bloom, Amber</b>. Melt both families of a pairing in <b>one placement's chain</b> (first melt plus its cascades) and they fuse into a named duo with a bonus effect: <b>Ember+Tide = Steam Veil</b> (the fused row melts), <b>Solar+Grove = Sunshower</b> (the largest group left melts too), <b>Storm+Arcane = Tempest Arc</b> (a 3×3 blast at the fusion point), <b>Bloom+Amber = Golden Hour</b> (the fused column melts), <b>Ember+Solar = Wildfire</b> (row and column both melt), <b>Tide+Storm = Maelstrom</b> (every remaining stone of both families melts). While you drag or hover a piece, a <b>preview label names the duo and its effect before it resolves</b> — and every duo effect pays with the game's usual line, link and bomb rates.</p>
     <p><b>Wonder:</b> every line clear pays 60 Wonder (combo clears pay 120, 180 or more per line), plus 3 per piece placed. Your Wonder bank <b>never resets</b> — a finished round only ends the board, never your bank or your Circle Level.</p>
@@ -1502,7 +1507,14 @@ function createGame(meta, rng, boardMode, gentle, ramp){
   var game = {
     board: emptyBoard(bm === 'mega' ? 20 : ((bm === 'grand' || bm === 'medium') ? 10 : 8)), boardMode: bm, tray: [], score: 0, roundPoints: 0,
     rerollsUsed: 0, secondUsed: false, retriesUsed: 0, retryLimit: MAX_RETRIES, ramp: !!ramp, over: false, pendingSecond: false,
-    dealId: 0, lastMove: null, selected: -1, gentle: !!gentle, lastDealReshuffled: false
+    dealId: 0, lastMove: null, selected: -1, gentle: !!gentle, lastDealReshuffled: false,
+    /* CC3 (2026-12-11): frosted squares — seeded ONLY by startRun for the
+       seeded boards (Daily/Challenge) and for normal runs at Circle
+       Level 2+ (see seedFrostCells). Frost belongs to the SQUARE, not
+       the stone, so gravity never moves it. In-run only: serializeRun
+       does not write it, so the save format is unchanged and a resumed
+       run's squares simply play unfrosted. */
+    frostCells: {}, frostSeeded: 0
   };
   dealTray(game, meta, rng);
   return game;
@@ -1864,10 +1876,11 @@ function nearWinInfo(board, placedCells){
    by the caller; Second Chance calls this and pays nothing. */
 function settleWonder(game, meta){
   var track = makeIdGrid(game.board);
-  var out = { clearedCells: [], lines: 0, chains: 0, linePoints: 0, scoreGain: 0, linkStones: 0, linkGroups: 0, falls: [], meltGroups: [] };
+  var out = { clearedCells: [], lines: 0, chains: 0, linePoints: 0, scoreGain: 0, linkStones: 0, linkGroups: 0, falls: [], meltGroups: [], frostCracked: [], frostThawed: [] };
   gravityStep(game, track.ids);
   var guard = 0;
   while (guard++ < 12){
+    var stepStart = out.clearedCells.length;
     var lines = findLines(game.board);
     var groups = findLinkGroups(game.board, null);
     if (!lines.count && !groups.length) break;
@@ -1887,6 +1900,9 @@ function settleWonder(game, meta){
       g.forEach(function(cell){ if (game.board[cell[0]][cell[1]] !== 0){ game.board[cell[0]][cell[1]] = 0; track.ids[cell[0]][cell[1]] = 0; out.clearedCells.push(cell); mCells.push(cell); melted++; } });
       if (melted){ out.linkGroups++; out.linkStones += melted; out.linePoints += Math.round(7.5 * melted); /* D2 +50% link melt (was 5/stone) */ out.scoreGain += 2 * melted; out.meltGroups.push({ cells: mCells, color: mColor }); }
     });
+    var fhW = frostHitCells(game, out.clearedCells.slice(stepStart));   /* CC3: this cascade step's line clears + melts crack frost */
+    out.frostCracked = out.frostCracked.concat(fhW.cracked);
+    out.frostThawed = out.frostThawed.concat(fhW.thawed);
     gravityStep(game, track.ids);
   }
   out.falls = collectFalls(track);
@@ -1925,7 +1941,7 @@ function place(game, meta, slot, r, c, rng){
     if (cst.linkStones >= 10){ entry.piece = crossBlasterPiece(crossEarnColor(cst.meltGroups, piece.color)); entry.used = false; crossSelfEarned = 1; }
     if (game.tray.every(function(t){ return t.used; })) dealTray(game, meta, rng);
     afterMove(game);
-    return { ok:true, cross:true, removed:cremoved, clearedCells:crossCleared, lines:cst.lines, chains:cst.chains, falls:cst.falls, linkStones:cst.linkStones, linkGroups:cst.linkGroups, meltGroups:cst.meltGroups, scoreGain:crossScore, pointsGain:crossPts, crossEarned:crossSelfEarned };
+    return { ok:true, cross:true, removed:cremoved, clearedCells:crossCleared, lines:cst.lines, chains:cst.chains, falls:cst.falls, linkStones:cst.linkStones, linkGroups:cst.linkGroups, meltGroups:cst.meltGroups, scoreGain:crossScore, pointsGain:crossPts, crossEarned:crossSelfEarned, frostCracked:cst.frostCracked || [], frostThawed:cst.frostThawed || [] };
   }
   if (piece.bomb){
     var removed = 0;
@@ -1952,7 +1968,7 @@ function place(game, meta, slot, r, c, rng){
     if (bst.linkStones >= 10){ entry.piece = crossBlasterPiece(crossEarnColor(bst.meltGroups, 1)); entry.used = false; bombCrossEarned = 1; }
     if (game.tray.every(function(t){ return t.used; })) dealTray(game, meta, rng);
     afterMove(game);
-    return { ok:true, bomb:true, removed:removed, clearedCells:bombCleared, lines:bst.lines, chains:bst.chains, falls:bst.falls, linkStones:bst.linkStones, linkGroups:bst.linkGroups, meltGroups:bst.meltGroups, scoreGain:bombScore, pointsGain:bombPts, crossEarned:bombCrossEarned };
+    return { ok:true, bomb:true, removed:removed, clearedCells:bombCleared, lines:bst.lines, chains:bst.chains, falls:bst.falls, linkStones:bst.linkStones, linkGroups:bst.linkGroups, meltGroups:bst.meltGroups, scoreGain:bombScore, pointsGain:bombPts, crossEarned:bombCrossEarned, frostCracked:bst.frostCracked || [], frostThawed:bst.frostThawed || [] };
   }
 
   for (i = 0; i < piece.shape.cells.length; i++){
@@ -1965,6 +1981,7 @@ function place(game, meta, slot, r, c, rng){
   var linkGroupsNow = findLinkGroups(game.board, placedCells);
   var clearedCells = [];
   var falls = [], totalLines = 0, chains = 0, linkStones = 0, linkGroups = 0, meltGroups = [];
+  var frostCracked = [], frostThawed = [];
   var duoResult = null;   /* Idea #16: at most one Duo-Link per placement */
   if (lines.count > 0 || linkGroupsNow.length){
     if (lines.count > 0){
@@ -1983,6 +2000,9 @@ function place(game, meta, slot, r, c, rng){
       g.forEach(function(cell){ if (game.board[cell[0]][cell[1]] !== 0){ game.board[cell[0]][cell[1]] = 0; clearedCells.push(cell); mCells.push(cell); melted++; } });
       if (melted){ linkGroups++; linkStones += melted; pointsGain += Math.round(7.5 * melted); /* D2 +50% link melt (was 5/stone) */ scoreGain += 2 * melted; meltGroups.push({ cells: mCells, color: mColor }); }
     });
+    var fh0 = frostHitCells(game, clearedCells);   /* CC3: the placement's own line clear + Link melt cracks frost */
+    frostCracked = frostCracked.concat(fh0.cracked);
+    frostThawed = frostThawed.concat(fh0.thawed);
     /* The stones above drop down — and a fall can finish a line or form a
        brand-new Wonder Link, which melts too (Wonder's chain). */
     var st = settleWonder(game, meta);
@@ -1994,6 +2014,8 @@ function place(game, meta, slot, r, c, rng){
     linkStones += st.linkStones;
     linkGroups += st.linkGroups;
     meltGroups = meltGroups.concat(st.meltGroups);
+    frostCracked = frostCracked.concat(st.frostCracked || []);
+    frostThawed = frostThawed.concat(st.frostThawed || []);
     falls = st.falls;
     /* Idea #16 DUO-LINK: if this chain melted both families of a pairing,
        they fuse — the duo's effect fires once, then the board settles
@@ -2003,6 +2025,9 @@ function place(game, meta, slot, r, c, rng){
       var dEff = applyDuoEffect(game, meta, duoHit.duo, duoHit.centroid);
       if (dEff.cells.length){
         clearedCells = clearedCells.concat(dEff.cells);
+        var fhD = frostHitCells(game, dEff.cells);   /* CC3: a Duo-Link melt is a melt — it cracks frost too */
+        frostCracked = frostCracked.concat(fhD.cracked);
+        frostThawed = frostThawed.concat(fhD.thawed);
         scoreGain += dEff.scoreGain;
         pointsGain += dEff.pointsGain;
       }
@@ -2016,6 +2041,8 @@ function place(game, meta, slot, r, c, rng){
       linkStones += dst.linkStones;
       linkGroups += dst.linkGroups;
       meltGroups = meltGroups.concat(dst.meltGroups);
+      frostCracked = frostCracked.concat(dst.frostCracked || []);
+      frostThawed = frostThawed.concat(dst.frostThawed || []);
       falls = falls.concat(dst.falls);
     }
   }
@@ -2033,7 +2060,57 @@ function place(game, meta, slot, r, c, rng){
   if (game.tray.every(function(t){ return t.used; })) dealTray(game, meta, rng);
   afterMove(game);
   return { ok:true, bomb:false, placed:placedCells, clearedCells:clearedCells, nearWin:nearWin,
-           lines:totalLines, chains:chains, falls:falls, linkStones:linkStones, linkGroups:linkGroups, meltGroups:meltGroups, scoreGain:scoreGain, pointsGain:pointsGain, duo:duoResult, crossEarned:crossEarned };
+           lines:totalLines, chains:chains, falls:falls, linkStones:linkStones, linkGroups:linkGroups, meltGroups:meltGroups, scoreGain:scoreGain, pointsGain:pointsGain, duo:duoResult, crossEarned:crossEarned, frostCracked:frostCracked, frostThawed:frostThawed };
+}
+/* ---- CC3 FROSTED CELLS (2026-12-11, Candy Crush layer) ----
+   Selected boards seed frosted squares: an ice layer sits on the SQUARE
+   itself (game.frostCells[key] = layers left, 2 or 1), so stones fall
+   under it and the frost stays put. A frosted square must be part of
+   TWO clears to thaw: each clear step — a line clear OR a Wonder Link
+   melt — whose cleared cells include the square cracks one layer off;
+   the second thaws it for good. Hits and thaws pay nothing — no score,
+   no Wonder — so the economy is untouched; the prize is the cleared
+   objective, shown next to the run's goal line. Bomb and Cross Blaster
+   blasts are NOT clears and never crack frost (the cascade clears a
+   blast triggers do, via settleWonder). */
+function seedFrostCells(game, runSeed, count){
+  if (!game || !game.board) return [];
+  game.frostCells = {};
+  var N = game.board.length;
+  var rng = mulberry32(((runSeed >>> 0) ^ 0xF2057CED) >>> 0);
+  var placed = [], guard = 0;
+  while (placed.length < count && guard++ < 400){
+    var r = Math.floor(rng() * N), c = Math.floor(rng() * N), k = r + ',' + c;
+    if (game.board[r][c] !== 0 || game.frostCells[k]) continue;
+    var ok = true;
+    for (var i = 0; i < placed.length; i++)
+      if (Math.abs(placed[i][0] - r) + Math.abs(placed[i][1] - c) < 2){ ok = false; break; }
+    if (!ok) continue;
+    game.frostCells[k] = 2;
+    placed.push([r, c]);
+  }
+  game.frostSeeded = placed.length;
+  return placed;
+}
+function frostRemaining(game){
+  return (game && game.frostCells) ? Object.keys(game.frostCells).length : 0;
+}
+/* One clear step's worth of frost damage: every frosted square in the
+   cleared/melted cells loses one layer; squares reaching 0 thaw.
+   Returns the squares cracked (still frosted) and thawed this step. */
+function frostHitCells(game, cells){
+  var out = { cracked: [], thawed: [] };
+  if (!game || !game.frostCells || !cells || !cells.length) return out;
+  var seen = {};
+  cells.forEach(function(cell){
+    var k = cell[0] + ',' + cell[1];
+    if (seen[k]) return; seen[k] = true;
+    if (!game.frostCells[k]) return;
+    game.frostCells[k]--;
+    if (game.frostCells[k] <= 0){ delete game.frostCells[k]; out.thawed.push([cell[0], cell[1]]); }
+    else out.cracked.push([cell[0], cell[1]]);
+  });
+  return out;
 }
 /* ---- CC2 SUGAR CRUSH FINALE (2026-12-11, Candy Crush layer) ----
    Wonder has no level-complete card: a run completes when it ends
@@ -2279,7 +2356,8 @@ function deserializeRun(data){
       retriesUsed: (typeof data.retriesUsed === 'number') ? data.retriesUsed|0 : (data.secondUsed ? 1 : 0),
       retryLimit: (typeof data.retryLimit === 'number') ? data.retryLimit|0 : MAX_RETRIES, ramp: !!data.ramp,
       wwFreeRerolls: data.wwFreeRerolls|0, wwFreeUndo: data.wwFreeUndo|0, over: false,
-      pendingSecond: !!data.pendingSecond, dealId: data.dealId|0, lastMove: lm, selected: -1
+      pendingSecond: !!data.pendingSecond, dealId: data.dealId|0, lastMove: lm, selected: -1,
+      frostCells: {}, frostSeeded: 0
     };
   } catch(e){ return null; }
 }
@@ -2697,6 +2775,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
         if (fx && fx >= 2){ var rg = document.createElement('span'); rg.className = 'ring'; d.appendChild(rg); }
       }
       else if (v !== 0){ d.classList.add('filled'); d.dataset.col = v; if (v === PRISM_VAL){ d.classList.add('prism', 'prism-sheen'); } else { d.style.background = THEME.palette[v - 1]; var gsF = gsFaceBg(v); if (gsF){ d.style.backgroundImage = gsF; d.style.backgroundSize = 'cover'; } } }
+      if (game.frostCells && game.frostCells[key]){ d.classList.add('frosted'); d.classList.add(game.frostCells[key] <= 1 ? 'frost-1' : 'frost-2'); var fxF = document.createElement('span'); fxF.className = 'frostfx'; fxF.textContent = '\u2744'; d.appendChild(fxF); }
       if (fallsMap && fallsMap[key] && v !== 0){ d.classList.add('falling'); d.style.transform = 'translateY(calc(' + (-fallsMap[key]) + ' * (100% + 3px)))'; fallEls.push(d); }
       boardEl.appendChild(d);
     }
@@ -2874,7 +2953,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       maybeSurprise(res);
       setTimeout(function(){ renderAll(null, null, fallsMap); }, fxLvl >= 2 ? FUN.CLEAR_BIG_MS : FUN.CLEAR_MS);
     } else { renderAll(); popPlacedCells(entry, r, c); if (res.bomb) wfxBomb(r, c); else wfxPlace(res.placed); }
-    if (res.duo) say('\u26d3 Duo-Link \u2014 ' + res.duo.name + '! ' + FAMILY_NAMES[res.duo.a] + ' + ' + FAMILY_NAMES[res.duo.b] + ' fused: ' + res.duo.blurb + ' \u2014 +' + res.pointsGain + ' ' + THEME.currency);
+    if (res.frostThawed && res.frostThawed.length) say('🧊 Frost thawed! ' + (frostRemaining(game) > 0 ? frostRemaining(game) + ' frosted square' + (frostRemaining(game) === 1 ? '' : 's') + ' left on this board.' : 'That was the last one — the board is frost-free!'));
+    else if (res.frostCracked && res.frostCracked.length) say('🧊 Ice cracked! One more clear or melt through that square thaws it.');
+    else if (res.duo) say('\u26d3 Duo-Link \u2014 ' + res.duo.name + '! ' + FAMILY_NAMES[res.duo.a] + ' + ' + FAMILY_NAMES[res.duo.b] + ' fused: ' + res.duo.blurb + ' \u2014 +' + res.pointsGain + ' ' + THEME.currency);
     else if (res.cross) say('\u271b Cross Blaster! Row and column cleared — ' + res.removed + ' stones (+' + res.pointsGain + ' ' + THEME.currency + ')');
     else if (res.bomb) say('💣 Boom! ' + res.removed + ' stones blasted (+' + res.pointsGain + ' ' + THEME.currency + ')');
     else if (res.linkStones > 0 && res.lines > 0) say('🔗 Wonder Link! ' + res.linkStones + ' stones melted + ' + res.lines + (res.lines === 1 ? ' line' : ' lines') + ' — +' + res.pointsGain + ' ' + THEME.currency);
@@ -3444,6 +3525,13 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
        options. Daily/Challenge keep 8x8 so seeded deals are untouched. */
     game = createGame(meta, rngForRun, mode === 'normal' ? (chosenMode === 'classic' ? 'medium' : chosenMode) : 'classic', mode === 'normal' && (save.lvl || 1) <= 2, mode === 'normal');
     game.retryLimit = (mode === 'normal') ? MAX_RETRIES : 1;
+    /* CC3: frosted squares on the selected boards — Daily + Challenge
+       (the seeded boards, same for everyone) get 4; a normal run gets
+       frost once the player reaches Circle Level 2+ (2 at CL2, +1 per
+       level, capped at 6). seedFrostCells runs on its OWN rng stream,
+       so the seeded deal sequences are untouched. */
+    if (mode === 'daily' || mode === 'challenge') seedFrostCells(game, seed, 4);
+    else if (mode === 'normal'){ var cc3cl = levelInfo(meta.lifetime).level; if (cc3cl >= 2) seedFrostCells(game, seed, Math.min(2 + (cc3cl - 2), 6)); }
     if (window.__wwModGrant){ game.wwFreeRerolls = window.__wwModGrant.rerolls | 0; game.wwFreeUndo = window.__wwModGrant.undos | 0; window.__wwModGrant = null; } /* One-Modifier Wonder Board grant, applied to this run only */
     selected = -1;
     overlayEl.hidden = true;
@@ -3451,6 +3539,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (mode === 'challenge') say('Challenge board dealt — the exact stones your friend got. Good luck!');
     else if (mode === 'daily') say('Daily board dealt — everyone gets these same stones today.');
     teachShow('spin', 'Tap a piece to pick it up — spin it only in 🔄 Transform mode');
+    if (game.frostSeeded) teachShow('frost', '🧊 Frosted squares on this board: a line clear or a Wonder Link melt through one cracks its ice — clear or melt through it twice to thaw it. The frost count sits next to the goal line.');
   }
   function startDailyRun(){
     startRun('daily', dailySeedForDate(dateKeyLocal(new Date())), 0);
@@ -3464,7 +3553,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
         : '🎯 Challenge! Your friend scored ' + challengeTarget + ' on this exact board — beat it!';
     } else if (runMode === 'daily'){
       b.hidden = false;
-      b.textContent = '🗓️ Today\'s Daily board — the same stones for everyone today. Finish it to build your daily streak!';
+      b.textContent = '🗓️ Today\'s Daily board — the same stones for everyone today. Finish it to build your daily streak!' + (game.frostSeeded ? ' 🧊 ' + game.frostSeeded + ' frosted squares today — clear or melt through each one twice to thaw it.' : '');
     } else if (game && isBigBoard(game)){
       b.hidden = false;
       b.textContent = game.boardMode === 'mega'
@@ -4461,9 +4550,11 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (chip) chip.textContent = runMode === 'normal'
       ? '🏔 ' + rampStageFor(game ? game.score : 0).name + (totalStars(save.stars) ? ' · ★ ' + totalStars(save.stars) : '')
       : 'Lv ' + n + (totalStars(save.stars) ? ' · ★ ' + totalStars(save.stars) : '');
-    if (goal) goal.textContent = runMode === 'normal'
+    if (goal){ var lvlBase = runMode === 'normal'
       ? '🏆 Endless run — how high can you score? Next milestone: score ' + nextMilestone(game ? game.score : 0) + ' · ' + Math.max(0, nextMilestone(game ? game.score : 0) - (game ? game.score : 0)) + ' to go'
       : (runMode === 'challenge' ? '🎯 Challenge target: ' + challengeTarget + ' · ' + Math.max(0, challengeTarget - game.score) + ' to go' : '');
+      var lvlFrost = (game && game.frostSeeded) ? (frostRemaining(game) > 0 ? '🧊 Frost: ' + frostRemaining(game) + ' to thaw' : '🧊 Frost thawed ✔') : '';
+      goal.textContent = lvlFrost ? (lvlBase ? lvlBase + ' · ' + lvlFrost : lvlFrost) : lvlBase; }
   }
   function crumbleBoard(done){
     fx3GlassFall(); fx3Flash();
@@ -4585,6 +4676,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
         '</div>' +
         '<p>' + (ccDiff > 0 ? '🏆 You win by <b>' + ccDiff + '</b>!' : ccDiff === 0 ? '🤝 <b>Dead tie!</b>' : 'Your friend wins by <b>' + (-ccDiff) + '</b> this time — Play Again deals the same board.') + '</p>';
     }
+    var frostLine = game.frostSeeded ? '<p>🧊 <b>Frost: thawed ' + (game.frostSeeded - frostRemaining(game)) + ' of ' + game.frostSeeded + ' frosted squares</b>' + (frostRemaining(game) === 0 ? ' — a perfectly clean board! ✔' : '.') + '</p>' : '';
     var sugarLine = game.sugarBonusScore ? '<p>\u{1F36C} <b>Sugar Crush bonus: +' + game.sugarBonusScore + ' score \u00B7 +' + (game.sugarBonusPoints|0) + ' ' + THEME.currency + '</b> \u2014 your unused bombs and blasters detonated before the celebration.</p>' : '';
     overlayCard.innerHTML =
       '<h2>Round over — your stones keep their ' + THEME.currency.toLowerCase() + '</h2>' +
@@ -4595,6 +4687,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       '<p>Bank: ' + meta.bank + ' ' + THEME.currency + ' · Circle Level ' + li.level + ' — nothing resets but the board.</p>' +
       verdict +
       sugarLine +
+      frostLine +
       ccCompare +
       '<button type="button" class="btn primary" id="againBtn">▶ Play Again</button>' +
       '<button type="button" class="btn" id="ovShareBtn">📤 Share result</button>' +
@@ -4843,6 +4936,7 @@ if (typeof module !== 'undefined' && module.exports){
     loadSave: loadSave, starsForScore: starsForScore, totalStars: totalStars, STAR_RATIOS: STAR_RATIOS,
     persistSave: persistSave, serializeRun: serializeRun, deserializeRun: deserializeRun,
     rotateShape: rotateShape, dealTray: dealTray, findLinkGroups: findLinkGroups, nearWinInfo: nearWinInfo, PRISM_VAL: PRISM_VAL, PRISM_GLYPH: PRISM_GLYPH, PRISM_RATE: PRISM_RATE, CROSS_PIECE: CROSS_PIECE, CROSS_GLYPH: CROSS_GLYPH, crossBlasterPiece: crossBlasterPiece, crossEarnColor: crossEarnColor, sugarUnusedSpecials: sugarUnusedSpecials, sugarBombCell: sugarBombCell, sugarCrossCell: sugarCrossCell, sugarDetonate: sugarDetonate, sugarCrushStep: sugarCrushStep, sugarCrushFinale: sugarCrushFinale,
+    seedFrostCells: seedFrostCells, frostHitCells: frostHitCells, frostRemaining: frostRemaining,
     FAMILY_NAMES: FAMILY_NAMES, DUO_LINKS: DUO_LINKS, duoForColors: duoForColors, duoFromMeltGroups: duoFromMeltGroups, duoPreviewFor: duoPreviewFor, applyDuoEffect: applyDuoEffect, largestBoardComponent: largestBoardComponent,
     loadProfile: loadProfile, storeProfile: storeProfile, PROFILE_KEY: PROFILE_KEY,
     loadSound: loadSound, storeSound: storeSound, SOUND_KEY: SOUND_KEY, THEME: THEME
