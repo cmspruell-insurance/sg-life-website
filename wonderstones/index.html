@@ -570,6 +570,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
     <p><b>Spin a piece:</b> tapping a piece only picks it up — it never turns it, so it always lands exactly as the tray shows it. To spin, tap <b>🔄 Transform</b> (or press R), then tap the piece: it turns 90°. A piece that won't fit one way often fits turned — and a row you complete <b>melts</b> off the board.</p>
     <p><b>Scoring:</b> 1 point per stone placed, 10 per line cleared — clearing 2 or 3 lines at once multiplies the line points ×2 or ×3.</p>
     <p><b>✛ Cross Blaster (earned):</b> melt a Wonder Link of <b>10 or more stones</b> in one placement and a Cross Blaster appears in your tray, in the slot that piece just used. Drop it anywhere empty and it detonates — its <b>whole row and whole column</b> melt clear, paying like a bomb blast, and the stones above drop down as usual. Earned by big links only — never dealt at random, never sold.</p>
+    <p><b>🍬 Sugar Crush:</b> when a run ends, any <b>Bomb stones or Cross Blasters still sitting in your tray</b> go out with a bang — they detonate <b>one by one</b> for bonus score and Wonder before the final card, and a detonation whose cascades melt 10+ linked stones earns one more blaster into the finale. Nothing you earned ever goes to waste.</p>
     <p><b>Wonder Links:</b> connect <b>6 or more</b> stones of one colour — up, down, left or right — and the whole link <b>melts away</b>, paying 15 Wonder for every 2 stones in it. After any melt or line clear, the stones above <b>drop down</b> to fill the gaps — and a stone that drops into place can finish a line or form a whole new link.</p>
     <p><b>⛓ Duo-Link Stones:</b> every colour is a family — <b>Ember, Tide, Storm, Solar, Arcane, Grove, Bloom, Amber</b>. Melt both families of a pairing in <b>one placement's chain</b> (first melt plus its cascades) and they fuse into a named duo with a bonus effect: <b>Ember+Tide = Steam Veil</b> (the fused row melts), <b>Solar+Grove = Sunshower</b> (the largest group left melts too), <b>Storm+Arcane = Tempest Arc</b> (a 3×3 blast at the fusion point), <b>Bloom+Amber = Golden Hour</b> (the fused column melts), <b>Ember+Solar = Wildfire</b> (row and column both melt), <b>Tide+Storm = Maelstrom</b> (every remaining stone of both families melts). While you drag or hover a piece, a <b>preview label names the duo and its effect before it resolves</b> — and every duo effect pays with the game's usual line, link and bomb rates.</p>
     <p><b>Wonder:</b> every line clear pays 60 Wonder (combo clears pay 120, 180 or more per line), plus 3 per piece placed. Your Wonder bank <b>never resets</b> — a finished round only ends the board, never your bank or your Circle Level.</p>
@@ -2033,6 +2034,116 @@ function place(game, meta, slot, r, c, rng){
   afterMove(game);
   return { ok:true, bomb:false, placed:placedCells, clearedCells:clearedCells, nearWin:nearWin,
            lines:totalLines, chains:chains, falls:falls, linkStones:linkStones, linkGroups:linkGroups, meltGroups:meltGroups, scoreGain:scoreGain, pointsGain:pointsGain, duo:duoResult, crossEarned:crossEarned };
+}
+/* ---- CC2 SUGAR CRUSH FINALE (2026-12-11, Candy Crush layer) ----
+   Wonder has no level-complete card: a run completes when it ends
+   (the board fills / the player ends it), and the end card is its
+   celebration. So the finale fires at run end, before that card:
+   every Bomb stone and Cross Blaster still UNUSED in the tray
+   detonates in tray order instead of vanishing with the round.
+   Each detonation pays exactly like the same special dropped by
+   hand in place(): the bomb formula (round(4.5 x stones removed)
+   Wonder, +1 score per stone), then settleWonder runs gravity +
+   cascades for their usual pay, and a Grand/Mega board doubles the
+   Wonder as usual. A bomb aims at the densest 3x3 area of the board
+   and a blaster at the fullest row+column crossing (both scans are
+   deterministic, row-major tie-break). A detonation whose cascades
+   melt 10+ linked stones earns a fresh Cross Blaster INTO THE
+   FINALE QUEUE (the same earn rule as place()), so earned specials
+   chain; the queue is capped at 12 steps. The UI steps these
+   ~180 ms apart before the end card; sugarCrushFinale runs them
+   all at once (harness / fallback). Earned only — the finale
+   creates nothing the player did not already earn, and the bonus
+   lands in game.score / roundPoints BEFORE the end card (and
+   before recordDaily), exactly like Tumble's CC2. */
+function sugarUnusedSpecials(game){
+  var out = [];
+  if (!game || !game.tray) return out;
+  game.tray.forEach(function(t, i){ if (t && !t.used && t.piece && (t.piece.bomb || t.piece.cross)) out.push({ slot: i, kind: t.piece.cross ? 'cross' : 'bomb' }); });
+  return out;
+}
+function sugarBombCell(game){
+  var N = game.board.length, best = null, bestN = -1, r, c, dr, dc;
+  for (r = 0; r < N; r++) for (c = 0; c < N; c++){
+    var n = 0;
+    for (dr = -1; dr <= 1; dr++) for (dc = -1; dc <= 1; dc++){
+      var rr = r + dr, cc = c + dc;
+      if (rr >= 0 && rr < N && cc >= 0 && cc < N && game.board[rr][cc] !== 0) n++;
+    }
+    if (n > bestN){ bestN = n; best = [r, c]; }
+  }
+  return best;
+}
+function sugarCrossCell(game){
+  var N = game.board.length, rowN = [], colN = [], i, j;
+  for (i = 0; i < N; i++){ rowN.push(0); colN.push(0); }
+  for (i = 0; i < N; i++) for (j = 0; j < N; j++) if (game.board[i][j] !== 0){ rowN[i]++; colN[j]++; }
+  var best = [0, 0], bestN = -1;
+  for (i = 0; i < N; i++) for (j = 0; j < N; j++){
+    var n = rowN[i] + colN[j] - (game.board[i][j] !== 0 ? 1 : 0);
+    if (n > bestN){ bestN = n; best = [i, j]; }
+  }
+  return best;
+}
+function sugarDetonate(game, meta, kind, r, c){
+  var N = game.board.length, removed = 0, clearedCells = [], i, j;
+  if (kind === 'cross'){
+    for (i = 0; i < N; i++){
+      if (game.board[r][i] !== 0){ game.board[r][i] = 0; removed++; clearedCells.push([r, i]); }
+      if (game.board[i][c] !== 0){ game.board[i][c] = 0; removed++; clearedCells.push([i, c]); }
+    }
+  } else {
+    for (i = -1; i <= 1; i++) for (j = -1; j <= 1; j++){
+      var rr = r + i, cc = c + j;
+      if (rr >= 0 && rr < N && cc >= 0 && cc < N && game.board[rr][cc] !== 0){ game.board[rr][cc] = 0; removed++; clearedCells.push([rr, cc]); }
+    }
+  }
+  var pts = Math.round(4.5 * removed); /* bomb formula, same as place() */
+  var sc = removed;
+  var st = settleWonder(game, meta);
+  pts += st.linePoints;
+  sc += st.scoreGain;
+  clearedCells = clearedCells.concat(st.clearedCells);
+  if (isBigBoard(game)) pts *= 2;   /* Grand/Mega Board pays double Wonder */
+  game.score += sc;
+  awardPoints(game, meta, pts);
+  return { ok: true, kind: kind, cell: [r, c], removed: removed, clearedCells: clearedCells,
+           lines: st.lines, chains: st.chains, falls: st.falls, linkStones: st.linkStones,
+           linkGroups: st.linkGroups, meltGroups: st.meltGroups, scoreGain: sc, pointsGain: pts };
+}
+function sugarCrushStep(game, meta){
+  if (!game) return null;
+  if (!game.sugarQueue){
+    game.sugarQueue = sugarUnusedSpecials(game).map(function(u){ return u.kind; });
+    game.tray.forEach(function(t){ if (t && !t.used && t.piece && (t.piece.bomb || t.piece.cross)) t.used = true; });
+    game.sugarSteps = 0;
+  }
+  if (!game.sugarQueue.length || (game.sugarSteps | 0) >= 12) return null;
+  var kind = game.sugarQueue.shift();
+  var cell = kind === 'cross' ? sugarCrossCell(game) : sugarBombCell(game);
+  var st = sugarDetonate(game, meta, kind, cell[0], cell[1]);
+  game.sugarSteps = (game.sugarSteps | 0) + 1;
+  if (st.linkStones >= 10 && game.sugarQueue.length < 12) game.sugarQueue.push('cross'); /* earned chain, same 10+ melt rule as place() */
+  game.sugarBonusScore = (game.sugarBonusScore || 0) + st.scoreGain;
+  game.sugarBonusPoints = (game.sugarBonusPoints || 0) + st.pointsGain;
+  st.remaining = game.sugarQueue.length;
+  return st;
+}
+function sugarCrushFinale(game, meta){
+  var out = { steps: 0, scoreGain: 0, pointsGain: 0, lines: 0, clearedCells: [] };
+  if (!game) return out;
+  var guard = 0;
+  while (guard++ < 24){
+    var st = sugarCrushStep(game, meta);
+    if (!st) break;
+    out.steps++;
+    out.scoreGain += st.scoreGain;
+    out.pointsGain += st.pointsGain;
+    out.lines += st.lines;
+    out.clearedCells = out.clearedCells.concat(st.clearedCells);
+  }
+  game.sugarCrushed = true;
+  return out;
 }
 function useReroll(game, meta, rng){
   rng = rng || Math.random;
@@ -4407,7 +4518,34 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       setTimeout(function(){ if (a.parentNode) a.remove(); }, 4600);
     }, 2100);
   }
+  /* ---- CC2 Sugar Crush finale (UI): on run end, unused tray specials
+     detonate one by one (~180 ms apart, 60 ms reduced-motion) with a
+     spoken score line per detonation, before the end card. ---- */
+  var sugarRunning = false;
+  function sugarApplies(){
+    if (!game || game.sugarCrushed || sugarRunning) return false;
+    return sugarUnusedSpecials(game).length > 0;
+  }
+  function runSugarFinale(done){
+    sugarRunning = true; game.sugarCrushed = true;
+    say('\u{1F36C} Sugar Crush! Your unused specials go out with a bang\u2026');
+    vibe([30, 40, 30]);
+    (function step(){
+      var st = sugarCrushStep(game, meta);
+      if (!st){ sugarRunning = false; persist(); if (done) done(); return; }
+      renderAll(null, null, fallsMapOf(st.falls));
+      say(st.kind === 'cross'
+        ? '\u{1F36C} Sugar Crush: \u271b Cross Blaster detonates \u2014 ' + st.removed + ' stones (+' + st.scoreGain + ' score \u00B7 +' + st.pointsGain + ' ' + THEME.currency + ')'
+        : '\u{1F36C} Sugar Crush: \u{1F4A3} Bomb detonates \u2014 ' + st.removed + ' stones (+' + st.scoreGain + ' score \u00B7 +' + st.pointsGain + ' ' + THEME.currency + ')');
+      vibe(25);
+      setTimeout(step, REDUCED_MOTION ? 60 : 180);
+    })();
+  }
   function showGameOver(){
+    if (sugarApplies()){ runSugarFinale(function(){ showGameOverInner(); }); return; }
+    showGameOverInner();
+  }
+  function showGameOverInner(){
     vibe([40,60,40]); /* Wave 0.5: round end */
     /* ADDENDUM 8: survival runs end with the SQUISH — the little Muse
        gets squished, a beat passes, then the final score screen. There is
@@ -4447,6 +4585,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
         '</div>' +
         '<p>' + (ccDiff > 0 ? '🏆 You win by <b>' + ccDiff + '</b>!' : ccDiff === 0 ? '🤝 <b>Dead tie!</b>' : 'Your friend wins by <b>' + (-ccDiff) + '</b> this time — Play Again deals the same board.') + '</p>';
     }
+    var sugarLine = game.sugarBonusScore ? '<p>\u{1F36C} <b>Sugar Crush bonus: +' + game.sugarBonusScore + ' score \u00B7 +' + (game.sugarBonusPoints|0) + ' ' + THEME.currency + '</b> \u2014 your unused bombs and blasters detonated before the celebration.</p>' : '';
     overlayCard.innerHTML =
       '<h2>Round over — your stones keep their ' + THEME.currency.toLowerCase() + '</h2>' +
       (runMode === 'normal' ? '<p>🏔 You reached the <b>' + rampStageFor(game.score).name + '</b> stage · ' + milestonesPassed(game.score) + (milestonesPassed(game.score) === 1 ? ' milestone' : ' milestones') + ' cleared · ' + (game.retriesUsed | 0) + ((game.retriesUsed | 0) === 1 ? ' retry' : ' retries') + ' used. The little Muse believes in you — one more run?</p>' : '') +
@@ -4455,6 +4594,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       '<p>Best: ' + save.best + ' · This round earned ' + game.roundPoints + ' ' + THEME.currency + '</p>' +
       '<p>Bank: ' + meta.bank + ' ' + THEME.currency + ' · Circle Level ' + li.level + ' — nothing resets but the board.</p>' +
       verdict +
+      sugarLine +
       ccCompare +
       '<button type="button" class="btn primary" id="againBtn">▶ Play Again</button>' +
       '<button type="button" class="btn" id="ovShareBtn">📤 Share result</button>' +
@@ -4702,7 +4842,7 @@ if (typeof module !== 'undefined' && module.exports){
     dailySeedForDate: dailySeedForDate, encodeChallengeCode: encodeChallengeCode, decodeChallengeCode: decodeChallengeCode,
     loadSave: loadSave, starsForScore: starsForScore, totalStars: totalStars, STAR_RATIOS: STAR_RATIOS,
     persistSave: persistSave, serializeRun: serializeRun, deserializeRun: deserializeRun,
-    rotateShape: rotateShape, dealTray: dealTray, findLinkGroups: findLinkGroups, nearWinInfo: nearWinInfo, PRISM_VAL: PRISM_VAL, PRISM_GLYPH: PRISM_GLYPH, PRISM_RATE: PRISM_RATE, CROSS_PIECE: CROSS_PIECE, CROSS_GLYPH: CROSS_GLYPH, crossBlasterPiece: crossBlasterPiece, crossEarnColor: crossEarnColor,
+    rotateShape: rotateShape, dealTray: dealTray, findLinkGroups: findLinkGroups, nearWinInfo: nearWinInfo, PRISM_VAL: PRISM_VAL, PRISM_GLYPH: PRISM_GLYPH, PRISM_RATE: PRISM_RATE, CROSS_PIECE: CROSS_PIECE, CROSS_GLYPH: CROSS_GLYPH, crossBlasterPiece: crossBlasterPiece, crossEarnColor: crossEarnColor, sugarUnusedSpecials: sugarUnusedSpecials, sugarBombCell: sugarBombCell, sugarCrossCell: sugarCrossCell, sugarDetonate: sugarDetonate, sugarCrushStep: sugarCrushStep, sugarCrushFinale: sugarCrushFinale,
     FAMILY_NAMES: FAMILY_NAMES, DUO_LINKS: DUO_LINKS, duoForColors: duoForColors, duoFromMeltGroups: duoFromMeltGroups, duoPreviewFor: duoPreviewFor, applyDuoEffect: applyDuoEffect, largestBoardComponent: largestBoardComponent,
     loadProfile: loadProfile, storeProfile: storeProfile, PROFILE_KEY: PROFILE_KEY,
     loadSound: loadSound, storeSound: storeSound, SOUND_KEY: SOUND_KEY, THEME: THEME
