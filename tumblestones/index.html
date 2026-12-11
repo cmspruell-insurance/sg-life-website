@@ -248,6 +248,12 @@
   #board.thud-big{animation:boardThudBig .5s ease-out;}
   @keyframes boardThudBig{0%{transform:translateY(0);}22%{transform:translateY(5px) scale(.994);}48%{transform:translateY(-2px);}72%{transform:translateY(2px);}100%{transform:translateY(0);}}
   .cell.pop-in{animation:tPopIn .26s ease-out;}
+  /* ===== CC4 Juicy gloss pass (2026-12-11): candy gloss + squash-and-stretch landing ===== */
+  .cell .cc4-gloss{position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;background:radial-gradient(ellipse 62% 34% at 32% 16%,rgba(255,255,255,.62),rgba(255,255,255,.18) 55%,rgba(255,255,255,0) 72%),radial-gradient(ellipse 92% 92% at 50% 50%,rgba(255,255,255,0) 60%,rgba(255,255,255,.17) 88%,rgba(0,0,0,.10) 100%);box-shadow:inset 0 0 10px rgba(255,255,255,.28),inset 0 -6px 10px rgba(0,0,0,.12);}
+  .pcell.on::before,.gcell.on::before{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;background:radial-gradient(ellipse 62% 34% at 32% 16%,rgba(255,255,255,.62),rgba(255,255,255,.18) 55%,rgba(255,255,255,0) 72%);box-shadow:inset 0 0 6px rgba(255,255,255,.25);}
+  .cell.cc4-squash{animation:cc4Squash .38s cubic-bezier(.3,1.4,.4,1);}
+  @keyframes cc4Squash{0%{transform:scale(1.14,.80);}35%{transform:scale(.93,1.10);}65%{transform:scale(1.04,.96);}100%{transform:scale(1,1);}}
+  @media (prefers-reduced-motion: reduce){ .cell.cc4-squash{animation:none !important;} }
   @keyframes tPopIn{0%{transform:scale(.78);}55%{transform:scale(1.07);}100%{transform:scale(1);}}
   .boulder{position:absolute;top:2px;width:30px;height:30px;border-radius:46% 54% 52% 48%;pointer-events:none;z-index:5;background:radial-gradient(circle at 34% 30%,#ffe98a,#f4b942 55%,#b57f1f);box-shadow:0 0 16px 5px rgba(244,185,66,.55);animation:boulderRoll 1.5s cubic-bezier(.3,.6,.6,1) forwards;}
   @keyframes boulderRoll{from{left:-36px;transform:rotate(0);}to{left:102%;transform:rotate(660deg);}}
@@ -2794,6 +2800,14 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     fxRing(xy.x, xy.y, '#ffb703', g.cw * 2.1, 480);
     fxShake(8); fxReactBg(g);
   }
+  /* CC4: particle burst on EVERY line clear; the burst grows with the number
+     of lines in that clear (10 + 8 per line, capped at 46 particles). */
+  function cc4BurstCount(lines){ var n = Math.max(1, lines | 0); return Math.min(46, 10 + 8 * n); }
+  function cc4LineBurst(lines, x, y, color){
+    var g2 = fxGeom();
+    fxBurst(x, y, [color, '#ffffff', color], cc4BurstCount(lines), { speed: 170 + 18 * Math.max(1, lines | 0), up: 130, size: 7, life: 760, by: g2.oy + g2.bh - 6 });
+  }
+  window.__cc4Tumble = { burstCount: cc4BurstCount };
   function fxOnClear(res, preColors, preGolden, placedColor){
     var g = fxGeom(), by = g.oy + g.bh - 6, now = performance.now();
     var rowN = {}, colN = {};
@@ -2803,6 +2817,10 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     Object.keys(colN).forEach(function(c){ if (colN[c] === boardN()){ var xy = fxCellXY(g, 0, +c);
       fxSweeps.push({ row: false, x: xy.x - g.cw / 2, y: g.oy + 6, w: g.cw, h: g.bh - 12, start: now }); } });
     fxRun();
+    (function(){ var cnt2 = {}, dom2 = placedColor, dn2 = 0, bx2 = 0, by2 = 0;
+      res.clearedCells.forEach(function(cell){ var v2 = preColors[cell[0]][cell[1]]; var cc5 = v2 ? THEME.palette[v2 - 1] : placedColor; cnt2[cc5] = (cnt2[cc5] || 0) + 1; if (cnt2[cc5] > dn2){ dn2 = cnt2[cc5]; dom2 = cc5; } var xy3 = fxCellXY(g, cell[0], cell[1]); bx2 += xy3.x; by2 += xy3.y; });
+      if (res.clearedCells.length) cc4LineBurst(res.lines || 1, bx2 / res.clearedCells.length, by2 / res.clearedCells.length, dom2);
+    })();
     (function(){ var cnt = {}, dom = placedColor, dn = 0;
       res.clearedCells.forEach(function(cell){ var v = preColors[cell[0]][cell[1]]; var cc2 = v ? THEME.palette[v - 1] : placedColor; cnt[cc2] = (cnt[cc2] || 0) + 1; if (cnt[cc2] > dn){ dn = cnt[cc2]; dom = cc2; } });
       var hx = 0, hy = 0; res.clearedCells.forEach(function(cell){ var xy2 = fxCellXY(g, cell[0], cell[1]); hx += xy2.x; hy += xy2.y; });
@@ -3100,6 +3118,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
         }
       }
       else if (v !== 0){ d.classList.add('filled'); d.dataset.col = v; d.style.background = THEME.palette[v - 1]; var gsF = gsFaceBg(v); if (gsF){ d.style.backgroundImage = gsF; d.style.backgroundSize = 'cover'; }
+        var cc4gloss = document.createElement('span'); cc4gloss.className = 'cc4-gloss'; cc4gloss.setAttribute('aria-hidden', 'true'); d.appendChild(cc4gloss);
         var spc = game.specialCells && game.specialCells[key];
         if (spc){ d.classList.add(spc.type === 'prism' ? 'special-prism' : 'special-stripe'); var spg = document.createElement('span'); spg.className = 'ch-glyph'; spg.textContent = spc.type === 'prism' ? '\u2726' : (spc.dir === 'col' ? '\u21D5' : '\u21D4'); d.appendChild(spg); }
         if (game.crackedCells && game.crackedCells[key]){ d.classList.add('cracked'); var crk = document.createElement('span'); crk.className = 'crackfx'; d.appendChild(crk); } }
@@ -3111,7 +3130,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (fallEls.length){
       void boardEl.offsetWidth;   /* commit the raised positions, then let go */
       requestAnimationFrame(function(){ fallEls.forEach(function(el){ el.style.transform = 'translateY(0)'; }); });
-      setTimeout(function(){ fallEls.forEach(function(el){ el.classList.remove('falling'); el.style.transform = ''; }); }, 450);
+      setTimeout(function(){ fallEls.forEach(function(el){ el.classList.remove('falling'); el.style.transform = ''; el.classList.add('cc4-squash'); }); }, 450);
     }
     if (flashMap && fx && fx >= 2) boardEl.classList.add(fx >= 3 ? 'thud-big' : 'thud');
   }
@@ -3205,7 +3224,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (!entry || !entry.piece || !entry.piece.shape) return;
     entry.piece.shape.cells.forEach(function(cell){
       var el = boardEl.children[(r + cell[0]) * boardN() + (c + cell[1])];
-      if (el) el.classList.add('pop-in');
+      if (el){ el.classList.add('pop-in'); el.classList.add('cc4-squash'); }
     });
   }
   function comboSfx(res){
@@ -4298,6 +4317,18 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
         x.shadowColor = 'rgba(255,200,90,0.85)'; x.shadowBlur = 14;
         x.lineWidth = 3; x.strokeStyle = 'rgba(255,210,110,0.55)'; x.strokeRect(3, 3, S - 6, S - 6); x.shadowBlur = 0;
       }
+      /* CC4 gloss: glossy candy top highlight (soft white ellipse, upper-left)
+         + an inner-glow rim so the stone reads lit from inside. */
+      x.save();
+      x.translate(S * 0.34, S * 0.22); x.rotate(-0.45); x.scale(1, 0.52);
+      var cc4g = x.createRadialGradient(0, 0, 2, 0, 0, S * 0.36);
+      cc4g.addColorStop(0, 'rgba(255,255,255,0.68)'); cc4g.addColorStop(0.55, 'rgba(255,255,255,0.22)'); cc4g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = cc4g; x.beginPath(); x.arc(0, 0, S * 0.36, 0, 6.283); x.fill();
+      x.restore();
+      x.save();
+      x.shadowColor = 'rgba(255,255,255,0.55)'; x.shadowBlur = 9;
+      x.lineWidth = 3; x.strokeStyle = 'rgba(255,255,255,0.30)'; x.strokeRect(4, 4, S - 8, S - 8);
+      x.restore();
       var gl = GLYPHS[(colorIdx - 1 + GLYPHS.length) % GLYPHS.length];
       x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 46px Georgia, serif';
       x.fillStyle = 'rgba(0,0,0,0.42)'; x.fillText(gl, S / 2, S / 2 + 3);
