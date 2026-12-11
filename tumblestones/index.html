@@ -188,6 +188,9 @@
 .piece.golden-piece{ box-shadow:0 0 0 2px #ffd94d, 0 0 14px #ffd94d99; }
 .piece.golden-piece .pcell.on{ background:linear-gradient(135deg,#ffe97a,#f5b921) !important; }
 .cell.goldcell{ background:linear-gradient(135deg,#ffe97a,#f5b921) !important; box-shadow:inset 0 0 8px #fff8, 0 0 8px #ffd94d88; }
+/* CC1 earned specials (2026-12-10): striped blaster + prism stones */
+.cell.special-stripe{ box-shadow:inset 0 0 0 3px #fff, inset 0 -4px 0 rgba(0,0,0,.32), 0 0 10px rgba(255,255,255,.65); }
+.cell.special-prism{ box-shadow:inset 0 0 0 3px #fff, inset 0 0 12px rgba(255,255,255,.85), 0 0 14px rgba(180,120,255,.8); }
 /* ===== Full-screen layout pass (2026-11-29): slim bars, the game fills the screen ===== */
   .wrap{padding:0 10px 8px;}
   .screen{height:100vh;height:100dvh;display:flex;flex-direction:column;}
@@ -686,6 +689,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
     <p><b>Spin a piece:</b> tapping a piece only picks it up — it never turns it. To spin, tap <b>🔄 Transform</b> (or press R), then tap the piece: it turns 90°. A piece that won't fit one way often fits turned — and a row you complete <b>bursts</b> off the board.</p>
     <p><b>🏆 The endless run:</b> the main board (10×10) has no level to finish — play until the board fills up and chase your highest score. Pieces start small and easy, then bigger and trickier pieces join in as your score climbs through the stages (Easy Trail → Warming Up → Getting Tricky → Rocky Ground → Hard Stretch → Expert Country → Master Quarry (2,400) → Legend Depths (3,400)). Score milestones are celebrated along the way.</p>
     <p><b>🧡 The little Muse:</b> she lives on your board — cheering your clears, scurrying out of the way of pieces and falling stones. If the board fills up, she gets squished… that's the moment the run is in trouble.</p>
+    <p><b>✦ Earned specials:</b> clear <b>2 lines with one placement</b> and a <b>striped blaster</b> stone appears on the board — clear a line through it and it takes its whole row or column with it. Clear <b>3+ lines at once</b> and you earn a <b>prism stone</b> instead — clear it and every stone of the board's most common colour goes too. Specials are earned by big plays only, never sold.</p>
     <p><b>Boosts — earned in play, never sold:</b> clear <b>2 lines at once</b> (or start a chain) to earn a 🎨 <b>Recolour boost</b>; clear <b>3+ lines at once</b> (or a ×2 chain) to earn a 💣 <b>Bomb boost</b>. You can hold up to 3 of each. <b>Bomb:</b> tap the boost, then tap the board — it blasts a 3×3 area clear and the stones above tumble down. <b>Recolour:</b> pick a tray piece (its colour is the paint), tap the boost, then tap a stone to repaint it — line up colour groups and golden stones. Boosts also work as a squish-save when no moves are left.</p>
     <p><b>Scoring:</b> 1 point per stone placed, 10 per line cleared — clearing 2 or 3 lines at once multiplies the line points ×2 or ×3.</p>
     <p><b>Tumble:</b> when a line clears, every stone above the gap <b>drops down</b> to fill it — that's the tumble. If a falling stone finishes a new line, that line clears too and starts a <b>chain</b>: the first chain line pays double, the next triple. Set up deep boards and let them fall.</p>
@@ -1447,10 +1451,12 @@ function serializeGame(game){
     dealId: game.lastMove.dealId|0, cells: game.lastMove.cells.map(function(cell){ return [cell[0]|0, cell[1]|0]; }) };
   var golden = {};
   if (game.goldenCells) Object.keys(game.goldenCells).forEach(function(k){ golden[k] = true; });
+  var specials = {};
+  if (game.specialCells) Object.keys(game.specialCells).forEach(function(k){ var sp = game.specialCells[k]; if (sp) specials[k] = { type: sp.type === 'prism' ? 'prism' : 'stripe', dir: sp.dir === 'col' ? 'col' : 'row', color: sp.color|0 }; });
   return { board: board, boardMode: (game.boardMode === 'grand' || game.boardMode === 'mega' || game.boardMode === 'medium') ? game.boardMode : 'classic', tray: tray, score: game.score|0, roundPoints: game.roundPoints|0,
            rerollsUsed: game.rerollsUsed|0, secondUsed: !!game.secondUsed, retriesUsed: game.retriesUsed|0, retryLimit: retryLimit(game), ramp: !!game.ramp,
            pendingSecond: !!game.pendingSecond, over: !!game.over, dealId: game.dealId|0,
-           lastMove: lm, goldenCells: golden, chaser: serializeChaser(game) };
+           lastMove: lm, goldenCells: golden, specialCells: specials, chaser: serializeChaser(game) };
 }
 function deserializeGame(data){
   if (!data || typeof data !== 'object') return null;
@@ -1487,6 +1493,9 @@ function deserializeGame(data){
   var golden = {};
   if (data.goldenCells && typeof data.goldenCells === 'object')
     Object.keys(data.goldenCells).forEach(function(key){ var gp = key.split(','); if (gp.length === 2 && +gp[0] >= 0 && +gp[0] < N && +gp[1] >= 0 && +gp[1] < N) golden[key] = true; });
+  var specialsIn = {};
+  if (data.specialCells && typeof data.specialCells === 'object')
+    Object.keys(data.specialCells).forEach(function(key){ var gp = key.split(','); var sv = data.specialCells[key]; if (gp.length === 2 && +gp[0] >= 0 && +gp[0] < N && +gp[1] >= 0 && +gp[1] < N && sv && typeof sv === 'object') specialsIn[key] = { type: sv.type === 'prism' ? 'prism' : 'stripe', dir: sv.dir === 'col' ? 'col' : 'row', color: sv.color|0 }; });
   var chaserState = null;
   if (data.chaser && typeof data.chaser === 'object' && N === 8){
     var cg = data.chaser;
@@ -1500,7 +1509,7 @@ function deserializeGame(data){
            retriesUsed: (typeof data.retriesUsed === 'number') ? data.retriesUsed|0 : (data.secondUsed ? 1 : 0),
            retryLimit: (typeof data.retryLimit === 'number') ? data.retryLimit|0 : MAX_RETRIES, ramp: !!data.ramp,
            pendingSecond: !!data.pendingSecond, over: !!data.over, dealId: data.dealId|0,
-           lastMove: lm, selected: -1, goldenCells: golden, holdPiece: null, holdLocked: false, chaser: chaserState };
+           lastMove: lm, selected: -1, goldenCells: golden, specialCells: specialsIn, holdPiece: null, holdLocked: false, chaser: chaserState };
 }
 
 /* ================= Player profile (device-local only — never uploaded) ================= */
@@ -1743,7 +1752,7 @@ function createGame(meta, rng, boardMode, gentle, ramp){
     board: emptyBoard(bm === 'mega' ? 20 : ((bm === 'grand' || bm === 'medium') ? 10 : 8)), boardMode: bm, tray: [], score: 0, roundPoints: 0,
     rerollsUsed: 0, secondUsed: false, retriesUsed: 0, retryLimit: MAX_RETRIES, ramp: !!ramp, over: false, pendingSecond: false,
     dealId: 0, lastMove: null, selected: -1, gentle: !!gentle, lastDealReshuffled: false,
-    holdPiece: null, holdLocked: false
+    holdPiece: null, holdLocked: false, specialCells: {}
   };
   dealTray(game, meta, rng);
   return game;
@@ -1810,6 +1819,7 @@ function gravityStep(game, ids){
           game.board[write][c] = game.board[r][c]; game.board[r][c] = 0;
           if (ids){ ids[write][c] = ids[r][c]; ids[r][c] = 0; }
           if (game.goldenCells && game.goldenCells[r + ',' + c]){ game.goldenCells[write + ',' + c] = true; delete game.goldenCells[r + ',' + c]; }
+          if (game.specialCells && game.specialCells[r + ',' + c]){ game.specialCells[write + ',' + c] = game.specialCells[r + ',' + c]; delete game.specialCells[r + ',' + c]; }
         }
         write--;
       }
@@ -1831,6 +1841,75 @@ function collectFalls(track){
   }
   return falls;
 }
+/* ---- CC1 EARNED SPECIALS (2026-12-10, Candy Crush layer) ----
+   Clearing 2+ lines with ONE placement earns a striped blaster stone on
+   the board; clearing 3+ earns a prism stone. When a special is itself
+   cleared by a line, it detonates: a striped blaster takes its full row
+   (dir 'row') or column (dir 'col'); a prism takes every stone of the
+   board's most common colour (its own colour is stored as a fallback for
+   an empty board). Each detonation counts as one extra line for that
+   step's pay. Specials are earned only — never sold, never dealt. */
+function mostCommonColor(board){
+  var counts = {}, best = 0, bestN = 0, r, c, v;
+  for (r = 0; r < board.length; r++) for (c = 0; c < board.length; c++){
+    v = board[r][c]; if (!v) continue;
+    counts[v] = (counts[v] || 0) + 1;
+    if (counts[v] > bestN){ bestN = counts[v]; best = v; }
+  }
+  return best;
+}
+function expandSpecials(game, cells){
+  var out = { extra: [], triggers: 0 };
+  if (!game.specialCells) return out;
+  var inSet = {};
+  cells.forEach(function(cell){ inSet[cell[0] + ',' + cell[1]] = true; });
+  var queue = cells.slice(), qi = 0, guard = 0;
+  function take(r, c){
+    var k = r + ',' + c;
+    if (inSet[k] || game.board[r][c] === 0) return;
+    inSet[k] = true; game.board[r][c] = 0;
+    out.extra.push([r, c]); queue.push([r, c]);
+  }
+  while (qi < queue.length && guard++ < 500){
+    var cell = queue[qi++], k2 = cell[0] + ',' + cell[1];
+    var sp = game.specialCells[k2];
+    if (!sp) continue;
+    delete game.specialCells[k2];
+    out.triggers++;
+    var r, c;
+    if (sp.type === 'prism'){
+      var col = mostCommonColor(game.board) || sp.color || 0;
+      if (col) for (r = 0; r < game.board.length; r++) for (c = 0; c < game.board.length; c++)
+        if (game.board[r][c] === col) take(r, c);
+    } else { /* striped blaster */
+      if (sp.dir === 'col'){ for (r = 0; r < game.board.length; r++) take(r, cell[1]); }
+      else { for (c = 0; c < game.board.length; c++) take(cell[0], c); }
+    }
+  }
+  return out;
+}
+function spawnEarnedSpecial(game, placedCells, anchorR, anchorC, linesCount, dirHint){
+  if (!linesCount || linesCount < 2) return null;
+  game.specialCells = game.specialCells || {};
+  var cand = null, i, r, c;
+  for (i = 0; i < placedCells.length; i++){
+    r = placedCells[i][0]; c = placedCells[i][1];
+    if (game.board[r][c] !== 0 && !game.specialCells[r + ',' + c]){ cand = [r, c]; break; }
+  }
+  if (!cand){
+    var bestD = 1e9;
+    for (r = 0; r < game.board.length; r++) for (c = 0; c < game.board.length; c++){
+      if (game.board[r][c] === 0 || game.specialCells[r + ',' + c]) continue;
+      var d = Math.abs(r - anchorR) + Math.abs(c - anchorC);
+      if (d < bestD){ bestD = d; cand = [r, c]; }
+    }
+  }
+  if (!cand) return null;
+  var type = linesCount >= 3 ? 'prism' : 'stripe';
+  var sp = { type: type, dir: dirHint === 'col' ? 'col' : 'row', color: game.board[cand[0]][cand[1]] };
+  game.specialCells[cand[0] + ',' + cand[1]] = sp;
+  return { type: type, dir: sp.dir, color: sp.color, cell: cand };
+}
 /* Settle after an initial clear (which was step `firstStep`): drop the
    stones, then keep clearing lines the fall completes. opts.pay scores each
    cascade step with the standard formula; opts.chainMult (Tumble's
@@ -1846,14 +1925,17 @@ function settleBoard(game, meta, opts){
   while (lines.count > 0 && guard++ < 12){
     step++;
     var cells = clearLineCells(game, lines);
+    var expS = expandSpecials(game, cells);
+    cells = cells.concat(expS.extra);
+    var effCount = lines.count + expS.triggers;
     cells.forEach(function(cell){ track.ids[cell[0]][cell[1]] = 0; });
     out.clearedCells = out.clearedCells.concat(cells);
-    out.lines += lines.count;
+    out.lines += effCount;
     out.chains++;
     if (opts.pay){
-      out.scoreGain += 10 * lines.count * lines.count;
-      var lp = 60 * lines.count * lines.count; /* D2 +50% */
-      if (lines.count >= 2 && meta.owned.comboCharm) lp = Math.round(lp * 1.5);
+      out.scoreGain += 10 * effCount * effCount;
+      var lp = 60 * effCount * effCount; /* D2 +50% */
+      if (effCount >= 2 && meta.owned.comboCharm) lp = Math.round(lp * 1.5);
       if (opts.chainMult && step >= 2) lp *= step;   /* chain bonus: step 2 pays ×2, step 3 ×3 */
       var sg = 0;
       if (game.goldenCells){ cells.forEach(function(cell){ var k = cell[0] + ',' + cell[1]; if (game.goldenCells[k]){ sg++; delete game.goldenCells[k]; } }); }
@@ -1911,6 +1993,7 @@ function place(game, meta, slot, r, c, rng){
       if (rr >= 0 && rr < game.board.length && cc >= 0 && cc < game.board.length && game.board[rr][cc] !== 0){
         game.board[rr][cc] = 0; removed++; placedCells.push([rr, cc]);
         if (game.goldenCells) delete game.goldenCells[rr + ',' + cc];
+        if (game.specialCells) delete game.specialCells[rr + ',' + cc];
       }
     }
     var bombPts = removed * 3;
@@ -1943,15 +2026,19 @@ function place(game, meta, slot, r, c, rng){
   var lines = findLines(game.board);
   var clearedCells = [];
   var falls = [], totalLines = 0, chains = 0;
+  var effLines = lines.count;
   if (lines.count > 0){
     clearedCells = clearLineCells(game, lines);
-    scoreGain += 10 * lines.count * lines.count;      /* 10/line, ×2/×3 combo multiplier */
-    var linePoints = 60 * lines.count * lines.count;  /* D2: 60/line, combo pays 120/180+ per line (was 40) */
-    if (lines.count >= 2 && meta.owned.comboCharm) linePoints = Math.round(linePoints * 1.5);
+    var exp0 = expandSpecials(game, clearedCells);
+    clearedCells = clearedCells.concat(exp0.extra);
+    effLines = lines.count + exp0.triggers;
+    scoreGain += 10 * effLines * effLines;      /* 10/line, ×2/×3 combo multiplier */
+    var linePoints = 60 * effLines * effLines;  /* D2: 60/line, combo pays 120/180+ per line (was 40) */
+    if (effLines >= 2 && meta.owned.comboCharm) linePoints = Math.round(linePoints * 1.5);
     if (game.goldenCells){ clearedCells.forEach(function(cell){ var k = cell[0] + ',' + cell[1]; if (game.goldenCells[k]){ goldenHit++; delete game.goldenCells[k]; } }); }
     if (goldenHit) linePoints += 120 * goldenHit; /* D2 +50% (was 80) */
     pointsGain += linePoints;
-    totalLines = lines.count;
+    totalLines = effLines;
     /* TUMBLE: the stones above the clear drop down — and a drop that
        finishes a new line starts a chain (cascade steps pay ×2, ×3). */
     var st = settleBoard(game, meta, { pay: true, chainMult: true, firstStep: 1 });
@@ -1966,13 +2053,20 @@ function place(game, meta, slot, r, c, rng){
   if (isBigBoard(game)) pointsGain *= 2;   /* Grand/Mega Board pays double Glow */
   game.score += scoreGain;
   awardPoints(game, meta, pointsGain);
+  /* CC1: a 2+ line placement earns a special on the board (3+ = prism).
+     Spawned AFTER the settle so gravity can never drop it mid-resolution. */
+  var earnedSpecial = null;
+  if (lines.count >= 2){
+    var dirHint = piece.shape.w >= piece.shape.h ? 'row' : 'col';
+    earnedSpecial = spawnEarnedSpecial(game, placedCells, r, c, lines.count, dirHint);
+  }
   entry.used = true;
   game.holdLocked = false;
   game.lastMove = { slot: slot, cells: placedCells, hadClear: totalLines > 0, dealId: game.dealId };
   if (game.tray.every(function(t){ return t.used; })) dealTray(game, meta, rng);
   afterMove(game);
   return { ok:true, bomb:false, placed:placedCells, clearedCells:clearedCells,
-           lines:totalLines, chains:chains, falls:falls, scoreGain:scoreGain, pointsGain:pointsGain, goldenHit:goldenHit };
+           lines:totalLines, chains:chains, falls:falls, scoreGain:scoreGain, pointsGain:pointsGain, goldenHit:goldenHit, earnedSpecial:earnedSpecial };
 }
 /* ---- CHASER MODE pathing (pure logic; exported for tests) ----
    One step for the Chaser: BFS through empty cells toward the gem; if the
@@ -2756,7 +2850,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
           d.appendChild(du);
         }
       }
-      else if (v !== 0){ d.classList.add('filled'); d.dataset.col = v; d.style.background = THEME.palette[v - 1]; var gsF = gsFaceBg(v); if (gsF){ d.style.backgroundImage = gsF; d.style.backgroundSize = 'cover'; } }
+      else if (v !== 0){ d.classList.add('filled'); d.dataset.col = v; d.style.background = THEME.palette[v - 1]; var gsF = gsFaceBg(v); if (gsF){ d.style.backgroundImage = gsF; d.style.backgroundSize = 'cover'; }
+        var spc = game.specialCells && game.specialCells[key];
+        if (spc){ d.classList.add(spc.type === 'prism' ? 'special-prism' : 'special-stripe'); var spg = document.createElement('span'); spg.className = 'ch-glyph'; spg.textContent = spc.type === 'prism' ? '\u2726' : (spc.dir === 'col' ? '\u21D5' : '\u21D4'); d.appendChild(spg); } }
       else if (glowSet[key]) d.classList.add('nearglow');
       if (fallsMap && fallsMap[key] && v !== 0){ d.classList.add('falling'); d.style.transform = 'translateY(calc(' + (-fallsMap[key]) + ' * (100% + 3px)))'; fallEls.push(d); }
       boardEl.appendChild(d);
@@ -2924,6 +3020,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       else if (res.lines > 0) fxOnClear(res, preColors, preGolden, color);
       if (res.chains > 0) fxChainAmbience(res.chains + 1);
     if (res.goldenHit){ sfx('clear'); say('✨ Golden stone cleared! +' + (80 * res.goldenHit) + ' bonus ' + THEME.currency + ' — quarry gold!'); }
+    if (res.earnedSpecial){ if (res.earnedSpecial.type === 'prism') teach('earnedprism', '✦ Prism stone earned! Clear a line through it and it takes EVERY stone of the board\'s most common colour.'); else teach('earnedstripe', '⇔ Striped blaster earned! Clear a line through it and it blasts its whole ' + (res.earnedSpecial.dir === 'col' ? 'column' : 'row') + ' clear.'); }
       popPlacedCells(entry, r, c);
       comboSfx(res);
       maybeSurprise(res);
@@ -4775,7 +4872,7 @@ if (typeof module !== 'undefined' && module.exports){
     loadProfile: loadProfile, storeProfile: storeProfile, PROFILE_KEY: PROFILE_KEY,
     loadSound: loadSound, storeSound: storeSound, SOUND_KEY: SOUND_KEY,
     persistSave: persistSave, serializeGame: serializeGame, deserializeGame: deserializeGame,
-    serializePiece: serializePiece
+    serializePiece: serializePiece, expandSpecials: expandSpecials, spawnEarnedSpecial: spawnEarnedSpecial, mostCommonColor: mostCommonColor
   };
 }
 </script>
