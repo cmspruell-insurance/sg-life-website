@@ -332,7 +332,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
     <p><b>It never really ends:</b> Photon Lances, Aegis Shield Weave and Omega Overclock rank up forever, four Wingman buddies can join your formation — and with Dock & Merge they fuse into one flagship. The <b>Omni Array</b> adds side cannons, a rear gun and spiral shots, so top ships fire in every direction. Your hull visibly evolves as you climb: new colors, new silhouette, more barrels. And the sky keeps score — waves, bosses and enemy hulls scale up right alongside your power.</p>
     <p><b>Pause & resume:</b> tap ⏸ any time (top bar), or just switch apps — the game auto-pauses and saves your run on this device, and offers <b>Resume</b> when you come back. Daily runs are the one exception: they always start fresh.</p>
     <p><b>Know your enemy:</b> open the 👾 <b>Field Guide</b> from the menu — every enemy's trick, and the tell that gives it away.</p>
-    <p><b>Challenge a friend:</b> share your score and they fly the <i>exact same waves</i> you did. The 🗓️ <b>Daily Run</b> is one seeded sky per day, the same for everyone — finish it to build your streak (one missed day is always forgiven), and the first Daily flight of each day banks +50 bonus Stars.</p>
+    <p><b>Challenge a friend:</b> share your score and they fly the <i>exact same waves</i> you did. The 🗓️ <b>Daily Run</b> is one seeded sky per day, the same for everyone — finish it to build your streak (one missed day is always forgiven), and the first Daily flight of each day banks +75 bonus Stars.</p>
     <p><b>🌆 Dusk Sortie (optional):</b> the same day's sky at dusk — low fog drifts across the deck and every score pays <b>×1.5</b>. It is always optional, its results are kept separately, and it never touches your Daily streak, the normal Daily Run or Calm Sky mode.</p>
     <p><button type="button" class="btn" id="w1ReplayTeach">↻ Replay the walkthrough</button></p>
   </div>
@@ -812,7 +812,7 @@ function dateKeyLocal(d){
 }
 
 /* ================= Meta & the Hangar ================= */
-function newMeta(){ return { bank:0, lifetime:0, owned:{}, shipLevel:1, ownedShips:['trusty'], activeShip:'trusty' }; }
+function newMeta(){ return { bank:0, lifetime:0, owned:{}, shipLevel:1, ownedShips:['trusty'], activeShip:'trusty', starHalf:0 }; }
 var SHOP = [
   { id:'wing',    name:'Wing Cannons',  price:800, perm:true,
     desc:'Two extra cannons on your wings — more fire at every gun level.' },
@@ -1134,6 +1134,10 @@ function buyUpgrade(meta, id){
 function maxHull(meta){ return Math.max(1, 3 + (meta.owned.armor ? 2 : 0) + upgradeCount(meta, 'aegis') + (activeShipDef(meta).hullDelta || 0)); }
 function fireInterval(meta){ return meta.owned.rapid ? 0.092 : 0.13; }
 function magnetRadius(meta){ return Math.round((meta.owned.magnet ? 118 : 36) * (activeShipDef(meta).magnetMul || 1)); }
+function starCreditFor(raw, carry){ /* D2 (2026-12-10, Christopher's Dec 9 directive — LARGER REWARDS): earned Stars +50% — every raw Star credits 1.5 Stars on average; the half-Star remainder carries in meta.starHalf (0/1) so nothing is lost or created. Paid pack crediting (creditPack) does NOT pass through here. */
+  var halves = (raw|0) * 3 + (carry ? 1 : 0);
+  return { credit: Math.floor(halves / 2), carry: halves % 2 };
+}
 
 /* ================= Save ================= */
 function loadSave(){
@@ -1150,6 +1154,7 @@ function loadSave(){
       meta.owned = data.meta.owned || {};
       meta.shipLevel = data.meta.shipLevel|0;
       meta.shipLevel = shipLevelOf(meta); /* stored value, floored by the array migration */
+      meta.starHalf = data.meta.starHalf ? 1 : 0; /* D2 half-Star carry (0/1) — additive, migration-safe */
       if (data.meta.ownedShips && data.meta.ownedShips.length) meta.ownedShips = data.meta.ownedShips.slice();
       if (data.meta.activeShip && shipOwned(meta, data.meta.activeShip)) meta.activeShip = data.meta.activeShip;
     }
@@ -1359,25 +1364,35 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
      reward, one tap to fly it. Honesty rules: no loss framing, nothing
      expired or taken away, streaks keep their grace. The visit stamp is a
      targeted read-modify-write of the stored save, so nothing else in the
-     save is re-serialized by this code. */
-  var winbackDue = false;
+     save is re-serialized by this code.
+     D1 (2026-12-10, Christopher's Dec 9 directive — BIGGER COMEBACK
+     PRIZES): a qualifying return now BANKS a comeback prize at this
+     moment — 750 Stars for a 7+ day return, 1,500 Stars for 30+ days
+     away — banked forever (bank + lifetime, so it counts like earned
+     Stars), granted exactly once per return because lastDay is stamped
+     in the same load, and the grant is synced into the stored save's
+     meta with the stamp so it is durable even if the player closes
+     without playing. Prices/Stripe untouched. */
+  var winbackDue = false, winbackGrant = 0;
+  function comebackStarsForGap(gap){ return gap >= 30 ? 1500 : (gap >= 7 ? 750 : 0); } /* D1 comeback prize ladder */
   try {
     var wbToday = dateKeyLocal(new Date());
     if (save.visit && save.visit.lastDay){
       var wbGap = Math.round((Date.parse(wbToday) - Date.parse(save.visit.lastDay)) / 86400000);
       if (wbGap >= 7) winbackDue = true;
+      if (winbackDue){ winbackGrant = comebackStarsForGap(wbGap); if (winbackGrant > 0){ meta.bank += winbackGrant; meta.lifetime += winbackGrant; } }
     }
     save.visit = save.visit || { lastDay:null };
     save.visit.lastDay = wbToday;
     try {
       var wbRaw = localStorage.getItem(THEME.saveKey);
-      if (wbRaw){ var wbObj = JSON.parse(wbRaw); if (wbObj && typeof wbObj === 'object'){ wbObj.visit = { lastDay: wbToday }; localStorage.setItem(THEME.saveKey, JSON.stringify(wbObj)); } }
+      if (wbRaw){ var wbObj = JSON.parse(wbRaw); if (wbObj && typeof wbObj === 'object'){ wbObj.visit = { lastDay: wbToday }; if (winbackGrant > 0 && wbObj.meta){ wbObj.meta.bank = meta.bank; wbObj.meta.lifetime = meta.lifetime; } localStorage.setItem(THEME.saveKey, JSON.stringify(wbObj)); } } /* D1: grant synced into the stored save with the stamp */
     } catch(e){}
   } catch(e){}
   function winbackHTML(){
     if (!winbackDue) return '';
     return '<div id="winbackBox" style="border:2px solid #ffd166;border-radius:14px;padding:10px 12px;margin:8px 0;background:rgba(255,209,102,.08);">'
-      + '<p id="winbackLine" style="font-weight:700;margin:0 0 8px;">👋 Welcome back! Today\'s Daily Sortie is ready — one seeded sky for everyone, and the first Daily flight of the day banks a bonus of earned Stars. '
+      + '<p id="winbackLine" style="font-weight:700;margin:0 0 8px;">👋 Welcome back! We missed you — +' + winbackGrant + ' Stars comeback prize is banked in your account! Today\'s Daily Sortie is ready — one seeded sky for everyone, and the first Daily flight of the day banks a bonus of earned Stars. '
       + (save.daily.streak > 0 ? 'Your daily streak of ' + (save.daily.streak|0) + ' is right where you left it — one missed day is always forgiven. ' : '')
       + 'Your banked Stars never reset.</p>'
       + '<button type="button" class="btn primary" id="winbackBtn" style="width:100%;min-height:56px;font-size:1.05rem;font-weight:800;margin:0;">☀️ Fly today\'s Daily Sortie</button></div>';
@@ -2273,7 +2288,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     });
     return '<h3 style="margin-top:12px;">🏆 Top Scores (this device)</h3>' + rows.join('');
   }
-  var DAILY_FIRST_FLIGHT_STARS = 50; /* Daily Habit Standard: the day's first Daily Sortie pays an earned bonus */
+  var DAILY_FIRST_FLIGHT_STARS = 75; /* Daily Habit Standard: the day's first Daily Sortie pays an earned bonus. D2 (2026-12-10): +50% — was 50 */
   function dailyDayNum(key){ return Math.round(Date.parse(key + 'T12:00:00') / 86400000); }
   function dailyStreakNext(lastKey, streak, todayKey){
     /* Streak WITH GRACE (house rule, same math as the other games): a gap of
@@ -3571,7 +3586,9 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       /* STAR SURGE doubles the take; the MAGNETAR hull twins about a third of its Stars */
       var starGain = surgeT > 0 ? 2 : 1;
       if (rngRun() < (activeShipDef(meta).starBonus || 0)) starGain += 1;
-      runStars += starGain; meta.bank += starGain; meta.lifetime += starGain; sfx('star');
+      var starCredit = starCreditFor(starGain, meta.starHalf); /* D2: +50% earned Stars, half-Star carries */
+      meta.starHalf = starCredit.carry;
+      runStars += starCredit.credit; meta.bank += starCredit.credit; meta.lifetime += starCredit.credit; sfx('star');
     }
     else if (u.kind === 'gun'){
       var cap = maxGunLevel(meta);
@@ -5228,7 +5245,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       w1ProgressLine() +
       winbackHTML() +
       '<p>Best: <b>' + save.best + '</b> · Bank: <b>' + meta.bank + ' Stars</b> · Free to play</p>' +
-      '<p>☀️ <b>Today\'s Daily Sortie is ready</b> — one seeded sky for everyone. First Daily flight of the day banks +25 Stars.' + (save.daily.streak > 0 ? ' Daily streak: <b>' + save.daily.streak + '</b> 🔥' : '') + '</p>' +
+      '<p>☀️ <b>Today\'s Daily Sortie is ready</b> — one seeded sky for everyone. First Daily flight of the day banks +75 Stars.' + (save.daily.streak > 0 ? ' Daily streak: <b>' + save.daily.streak + '</b> 🔥' : '') + '</p>' +
       (noteHTML || '') +
       '<button type="button" class="btn primary start-big" id="startGateBtn">Start playing</button>' +
       '<button type="button" class="btn" id="startFullBtn" style="border-color:#ffd166;color:#ffd166;font-weight:800">⭐ Full Game — $6.99</button>' +
