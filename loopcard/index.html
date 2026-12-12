@@ -800,6 +800,12 @@ window.addEventListener('scroll',function(){if(!ticking){ticking=true;requestAni
 .bv-stamp{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#FFE9A8,#F4A93B 60%,#C98A12);box-shadow:0 2px 6px rgba(0,0,0,.25),inset 0 0 0 2px rgba(255,255,255,.5);font-size:17px}
 .bv-sentrow{border-top:1px dashed rgba(124,92,255,.4);padding:10px 0;font-size:.95rem}
 @media (prefers-reduced-motion:reduce){.bv-flap,.bv-videocard,.bv-liner{transition:none!important}.bv-namefx.bv-playing span{animation:none;opacity:1;transform:none}}
+.bv-photo-img{width:100%;display:block}
+.bv-photo-btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.bv-pf-gold{box-shadow:0 0 0 5px #C98A12,0 0 0 8px #F4A93B,0 12px 26px rgba(0,0,0,.35)}
+.bv-pf-polaroid{background:#fff;padding:10px 10px 36px;border:1px solid #ddd;box-shadow:0 10px 24px rgba(0,0,0,.25)}
+.bv-pf-glow{box-shadow:0 0 36px rgba(244,169,59,.8)}
+.bv-pf-glow video,.bv-pf-glow .bv-photo-img{filter:saturate(1.25) brightness(1.05)}
 </style>
 <script id="bv-script-loopcard">
 (function(){
@@ -814,10 +820,15 @@ function senderName(){var el=$("csF2");var v=el&&el.value.trim();return v||"Marc
 var state=load(); if(!Array.isArray(state.stamps)) state.stamps=[]; if(typeof state.liner!=="number") state.liner=0; if(!state.cover) state.cover="stationery";
 var LINERS=["Confetti Stripe","Dot Pop","Navy Ribbon","Gold Sprinkle"];
 var COVERS={stationery:"Stationery",poster:"Poster",night:"Night"};
+var PHOTO_FRAMES={clean:"Clean",gold:"Gold frame",polaroid:"Polaroid",glow:"Warm glow"};
+if(!state.photoFrame||!PHOTO_FRAMES[state.photoFrame]) state.photoFrame="clean";
+if(state.photo!==null&&typeof state.photo!=="object") state.photo=null;
 var params=new URLSearchParams(location.search);
 var isRecipient=params.get("view")==="card"||params.get("bvRecipient")==="1"||location.hash==="#card";
 if(params.get("liner")!==null){var pl=parseInt(params.get("liner"),10); if(pl>=0&&pl<4) state.liner=pl;}
 if(params.get("cover")&&COVERS[params.get("cover")]) state.cover=params.get("cover");
+if(params.get("pf")&&PHOTO_FRAMES[params.get("pf")]) state.photoFrame=params.get("pf");
+if(params.get("photo")!==null){var pt=parseFloat(params.get("photo")); if(!isNaN(pt)&&pt>=0) state.photo={t:Math.round(pt*10)/10,frame:state.photoFrame,snap:null};}
 /* ---------- host ---------- */
 var host=document.createElement("section"); host.className="bv-wrap"; host.id="bvLoopcard";
 host.innerHTML=
@@ -826,8 +837,15 @@ host.innerHTML=
  +'<p style="margin:0;opacity:.8;">Pick the envelope liner and the cover your recipient sees first — both travel in the card link.</p>'
  +'<p style="margin:12px 0 0;font-weight:800;">Envelope liner</p><div class="bv-liners" id="bvLiners" role="group" aria-label="Envelope liner"></div>'
  +'<p style="margin:8px 0 0;font-weight:800;">Cover frame (Poster Mode)</p><div class="bv-covers" id="bvCovers" role="group" aria-label="Cover treatment"></div>'
- +'<div class="bv-coverwrap bv-cover-'+esc(state.cover)+'" id="bvCoverWrap" data-bv-feature="A06"><video src="loopcard-demo-v5.mp4" poster="loopcard-demo-v5-poster.png" muted playsinline preload="metadata"></video><div class="bv-cover-name" id="bvCoverName"></div></div>'
+ +'<div class="bv-coverwrap bv-cover-'+esc(state.cover)+'" id="bvCoverWrap" data-bv-feature="A06"><video id="bvCoverVideo" src="loopcard-demo-v5.mp4" poster="loopcard-demo-v5-poster.png" muted playsinline preload="metadata"></video><img class="bv-photo-img" id="bvPhotoImg" alt="Your frozen cover frame" hidden><div class="bv-cover-name" id="bvCoverName"></div></div>'
  +'<p style="font-size:.88rem;opacity:.75;margin:6px 0 0;">Recipient link preview: <code id="bvLinkPreview"></code></p>'
+ +'<div class="bv-photo" id="bvPhoto" data-bv-feature="A09">'
+ +'<p style="margin:12px 0 0;font-weight:800;">📸 Photo Mode — freeze the perfect frame</p>'
+ +'<p style="margin:0;opacity:.8;font-size:.9rem;">Play the card preview, pause it on the moment you love, and freeze it — that frozen frame, with the frame you pick, becomes the cover your card sends with.</p>'
+ +'<div class="bv-photo-btns"><button type="button" class="bv-chip" id="bvPhotoPlay">▶ Play preview</button><button type="button" class="bv-chip" id="bvPhotoFreeze">📸 Freeze this frame</button><button type="button" class="bv-chip" id="bvPhotoClear">Use the moving cover</button></div>'
+ +'<p style="margin:8px 0 0;font-weight:800;">Frame for the frozen cover</p><div class="bv-covers" id="bvPhotoFrames" role="group" aria-label="Frozen frame treatment"></div>'
+ +'<p id="bvPhotoStatus" style="font-size:.88rem;opacity:.75;margin:6px 0 0;" aria-live="polite"></p>'
+ +'</div>'
  +'</div>'
  +'<div class="bv-card" id="bvRecipientCard" data-bv-feature="A05 A07 A08" style="margin-top:16px;">'
  +'<h3 style="margin:0 0 4px;font-size:1.2rem;">💌 The card they open</h3>'
@@ -851,11 +869,12 @@ function renderPickers(){
   $("bvLiners").querySelectorAll("[data-bv-liner]").forEach(function(b){b.addEventListener("click",function(){setLiner(+b.getAttribute("data-bv-liner"));});});
   $("bvCovers").querySelectorAll("[data-bv-cover]").forEach(function(b){b.addEventListener("click",function(){setCover(b.getAttribute("data-bv-cover"));});});
   $("bvCoverName").textContent="For "+recipientName();
-  $("bvLinkPreview").textContent="?view=card&liner="+state.liner+"&cover="+state.cover;
+  $("bvLinkPreview").textContent=linkText();
 }
+function linkText(){var s="?view=card&liner="+state.liner+"&cover="+state.cover; if(state.photo) s+="&photo="+state.photo.t+"&pf="+state.photoFrame; return s;}
 function setLiner(i){ if(i<0||i>3) return false; state.liner=i; save(state); var l=$("bvLiner"); l.className="bv-liner bv-liner-"+i; renderPickers(); return i; }
 function setCover(k){ if(!COVERS[k]) return false; state.cover=k; save(state); var w=$("bvCoverWrap"); w.className="bv-coverwrap bv-cover-"+k; w.setAttribute("data-bv-cover",k); renderPickers(); return k; }
-renderPickers(); setCover(state.cover);
+renderPickers(); setCover(state.cover); applyPhoto();
 /* ---------- A05 envelope open ---------- */
 var opened=false;
 function openEnvelope(){
@@ -893,9 +912,73 @@ var bvLastReact={emoji:"",at:0};
 function bvReact(b){var e=b.getAttribute("data-bv-react"),now=Date.now(); if(bvLastReact.emoji===e&&now-bvLastReact.at<600) return; bvLastReact={emoji:e,at:now}; addStamp(e,b.textContent.trim());}
 $("bvReactions").querySelectorAll("[data-bv-react]").forEach(function(b){b.addEventListener("click",function(){bvReact(b);}); b.addEventListener("pointerup",function(){bvReact(b);});});
 renderStamps();
+/* ---------- A09 Photo Mode: freeze a preview frame as the cover ---------- */
+function renderPhotoFrames(){
+  var host=$("bvPhotoFrames"); if(!host) return;
+  host.innerHTML=Object.keys(PHOTO_FRAMES).map(function(k){return '<button type="button" class="bv-chip" data-bv-pframe="'+k+'" aria-pressed="'+(state.photoFrame===k)+'">'+PHOTO_FRAMES[k]+'</button>';}).join("");
+  host.querySelectorAll("[data-bv-pframe]").forEach(function(b){b.addEventListener("click",function(){setPhotoFrame(b.getAttribute("data-bv-pframe"));});});
+}
+function setPhotoFrame(k){ if(!PHOTO_FRAMES[k]) return false; state.photoFrame=k; if(state.photo) state.photo.frame=k; save(state); applyPhoto(); return k; }
+function applyPhoto(){
+  var w=$("bvCoverWrap"); if(!w) return;
+  Object.keys(PHOTO_FRAMES).forEach(function(k){w.classList.remove("bv-pf-"+k);});
+  w.classList.add("bv-pf-"+state.photoFrame);
+  var img=$("bvPhotoImg"), v=$("bvCoverVideo"), st=$("bvPhotoStatus"), lp=$("bvLinkPreview");
+  if(lp) lp.textContent=linkText();
+  if(state.photo){
+    w.setAttribute("data-bv-photo",String(state.photo.t));
+    if(state.photo.snap){ if(img){img.src=state.photo.snap; img.hidden=false;} if(v) v.hidden=true; }
+    else{ if(img) img.hidden=true; if(v){ v.hidden=false; var seek=function(){try{v.currentTime=state.photo.t;}catch(e){}}; if(v.readyState>=1) seek(); else v.addEventListener("loadedmetadata",seek,{once:true}); if(v.pause) v.pause(); } }
+    if(st){ var fl=PHOTO_FRAMES[state.photoFrame]; st.textContent="📸 Frozen at "+state.photo.t+"s with the "+fl+(/frame$/i.test(fl)?"":" frame")+" — this frozen frame is the cover your card sends with."; }
+  } else {
+    w.removeAttribute("data-bv-photo");
+    if(img){ img.hidden=true; img.removeAttribute("src"); }
+    if(v) v.hidden=false;
+    if(st) st.textContent="No frozen frame yet — the moving video is your cover. Freeze a frame to make it the cover instead.";
+  }
+  renderPhotoFrames();
+}
+function photoPlayPause(){
+  var v=$("bvCoverVideo"); if(!v) return false;
+  var btn=$("bvPhotoPlay");
+  if(v.paused){
+    var img=$("bvPhotoImg"); if(img) img.hidden=true; v.hidden=false;
+    var p=v.play&&v.play(); if(p&&p.catch) p.catch(function(){});
+    if(btn) btn.textContent="⏸ Pause preview";
+    return true;
+  }
+  v.pause(); if(btn) btn.textContent="▶ Play preview"; return false;
+}
+function freezeFrame(){
+  var v=$("bvCoverVideo"); if(!v) return false;
+  if(v.pause) v.pause();
+  var btn=$("bvPhotoPlay"); if(btn) btn.textContent="▶ Play preview";
+  var snap=null;
+  try{
+    var w0=v.videoWidth||640, h0=v.videoHeight||360, sc=Math.min(1,480/w0);
+    var c=document.createElement("canvas"); c.width=Math.round(w0*sc); c.height=Math.round(h0*sc);
+    c.getContext("2d").drawImage(v,0,0,c.width,c.height);
+    snap=c.toDataURL("image/jpeg",0.72);
+  }catch(e){ snap=null; }
+  state.photo={t:Math.round((v.currentTime||0)*10)/10,frame:state.photoFrame,snap:snap};
+  save(state); applyPhoto();
+  return state.photo.t;
+}
+function clearPhoto(){ state.photo=null; save(state); applyPhoto(); return true; }
+$("bvPhotoPlay").addEventListener("click",photoPlayPause);
+$("bvPhotoFreeze").addEventListener("click",freezeFrame);
+$("bvPhotoClear").addEventListener("click",clearPhoto);
+var cv0=$("bvCoverVideo"); if(cv0) cv0.addEventListener("ended",function(){var b=$("bvPhotoPlay"); if(b) b.textContent="▶ Play preview";});
+/* Recipient side: a shared link carrying a frozen frame opens on that frame,
+   with the sender's chosen frame treatment on the stage. */
+if(isRecipient&&state.photo){
+  var stg=$("bvStage"); if(stg) stg.classList.add("bv-pf-"+state.photoFrame);
+  ["bvVideo","bvStageVideo"].forEach(function(id){ var vv=$(id); if(!vv) return; var sk=function(){try{vv.currentTime=state.photo.t;}catch(e){}}; if(vv.readyState>=1) sk(); else vv.addEventListener("loadedmetadata",sk,{once:true}); });
+}
 window.__bv={product:"loopcard",features:{
  envelope:{open:openEnvelope,isOpen:function(){return opened;},setLiner:setLiner,liner:function(){return state.liner;},isRecipient:isRecipient},
  cover:{set:setCover,get:function(){return state.cover;}},
+ photo:{freeze:freezeFrame,clear:clearPhoto,playPause:photoPlayPause,setFrame:setPhotoFrame,get:function(){return state.photo;},frame:function(){return state.photoFrame;}},
  nameFx:{play:playName,el:function(){return $("bvNameFx");}},
  stamps:{add:addStamp,list:function(){return state.stamps.slice();},count:function(){return state.stamps.length;},render:renderStamps}
 }};
@@ -1408,6 +1491,123 @@ window.__dec10loopcard={key:KEY,pick:pick,marker:"dec10-perfect"};
 })();
 </script>
 <!-- /DEC10 loopcard -->
+
+<!-- DEC12 loopcard: Mend-a-Card Thread (additive only, SENDER-side preview only) -->
+<style id="dec12-style-loopcard">
+.dec12lc-thread{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6}
+.dec12lc-thread path{fill:none;stroke:#E9A93B;stroke-width:5;stroke-linecap:round;vector-effect:non-scaling-stroke;filter:drop-shadow(0 1px 1px rgba(90,55,0,.45));transition:stroke-dashoffset .55s ease}
+.dec12lc-thread .dec12lc-under{stroke:rgba(120,72,0,.35);stroke-width:7}
+.dec12lc-thread .dec12lc-knot{opacity:0;transform:scale(.4);transform-origin:382px 150px;transition:opacity .3s ease,transform .3s ease}
+.dec12lc-thread.dec12lc-complete .dec12lc-knot{opacity:1;transform:scale(1)}
+.dec12lc-ui{margin:10px 0 2px;border-top:2px dashed rgba(244,169,59,.7);padding-top:10px}
+.dec12lc-ui h4{margin:0 0 4px;font-size:1.02rem}
+.dec12lc-ui p{margin:0;font-size:.9rem;opacity:.8;line-height:1.45}
+.dec12lc-ui [role=status]{font-weight:700;opacity:1;margin-top:6px;min-height:1.3em}
+@media (prefers-reduced-motion: reduce){.dec12lc-thread path,.dec12lc-thread .dec12lc-knot{transition:none!important}}
+</style>
+<script id="dec12-script-loopcard">
+(function(){
+"use strict";
+if(window.__dec12loopcard) return;
+/* DEC12 LoopCard #3 — Mend-a-Card Thread.
+   A gold thread stitches across the SENDER's card preview (the bv cover
+   preview, #bvCoverWrap) as the sender finishes each section of the real
+   card form (#csForm, fields csF0-csF6 — the same fields the app's own
+   submit handler and name helpers read; a section counts as done when its
+   field holds a non-empty value, exactly the test the submit handler uses).
+   One stitch segment per section, in form order; when every section is
+   done the thread finishes with a small knot/bow.
+   Purely presentational overlay: pointer-events none, no localStorage key
+   (visual-only), and the form, its submit/send handlers, and everything
+   recipient-facing are untouched. In the Gold Touch tree the quick-start
+   guide fields (gtOcc, gtTo, ...) mirror the same seven sections, so they
+   are watched too where present. */
+var SECTIONS=[
+ {id:"csF0",gt:"gtOcc",label:"the occasion"},
+ {id:"csF1",gt:"gtTo",label:"who it is for"},
+ {id:"csF2",gt:"gtFrom",label:"your name"},
+ {id:"csF3",gt:"gtDetail",label:"your personal detail"},
+ {id:"csF4",gt:"gtTheirEmail",label:"their email"},
+ {id:"csF5",gt:"gtDate",label:"the delivery day"},
+ {id:"csF6",gt:"gtYourEmail",label:"your email"}
+];
+var PTS=[[18,36],[72,168],[128,44],[184,176],[240,40],[296,170],[338,52],[382,150]];
+function $(id){return document.getElementById(id);}
+function segPath(a,b,i){
+  var mx=(a[0]+b[0])/2, my=(a[1]+b[1])/2, off=(i%2===0?16:-16);
+  return "M "+a[0]+" "+a[1]+" Q "+mx+" "+(my+off)+" "+b[0]+" "+b[1];
+}
+function filled(s){
+  var el=$(s.id); if(el&&String(el.value||"").trim()) return true;
+  var g=$(s.gt); if(g&&String(g.value||"").trim()) return true;
+  return false;
+}
+function build(){
+  var wrap=$("bvCoverWrap"); if(!wrap) return false;
+  if($("dec12lcThread")) return true;
+  if(getComputedStyle(wrap).position==="static") wrap.style.position="relative";
+  var svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  svg.setAttribute("class","dec12lc-thread"); svg.id="dec12lcThread";
+  svg.setAttribute("data-dec12","mend-a-card-thread");
+  svg.setAttribute("viewBox","0 0 400 225"); svg.setAttribute("preserveAspectRatio","none");
+  svg.setAttribute("aria-hidden","true");
+  var html="";
+  for(var i=0;i<SECTIONS.length;i++){
+    var d=segPath(PTS[i],PTS[i+1],i);
+    html+='<path class="dec12lc-under" data-dec12lc-seg="'+i+'" d="'+d+'"></path>'
+        +'<path class="dec12lc-main" data-dec12lc-seg="'+i+'" d="'+d+'"></path>';
+  }
+  html+='<g class="dec12lc-knot" data-dec12lc-knot="1">'
+      +'<ellipse cx="368" cy="140" rx="13" ry="7" fill="none" stroke="#E9A93B" stroke-width="5" transform="rotate(-32 368 140)"></ellipse>'
+      +'<ellipse cx="392" cy="138" rx="13" ry="7" fill="none" stroke="#E9A93B" stroke-width="5" transform="rotate(28 392 138)"></ellipse>'
+      +'<circle cx="382" cy="150" r="6.5" fill="#C98A12" stroke="#FFE9A8" stroke-width="2"></circle></g>';
+  svg.innerHTML=html;
+  wrap.appendChild(svg);
+  var ui=document.createElement("div");
+  ui.className="dec12lc-ui"; ui.id="dec12lcUi";
+  ui.innerHTML='<h4>\uD83E\uDDF5 Mend-a-Card thread</h4>'
+    +'<p>As you finish each part of the card form, a gold thread stitches across <b>your preview</b> \u2014 so a completed card looks mended together with care before you send it. Sender-side only: the thread is on your screen alone, and the card your recipient opens is unchanged.</p>'
+    +'<p id="dec12lcStatus" role="status"></p>';
+  wrap.parentNode.insertBefore(ui,wrap.nextSibling);
+  svg.querySelectorAll("path").forEach(function(p){
+    var len=0; try{ len=p.getTotalLength(); }catch(e){ len=300; }
+    p.style.strokeDasharray=String(len); p.style.strokeDashoffset=String(len);
+    p.setAttribute("data-dec12lc-len",String(Math.round(len)));
+  });
+  return true;
+}
+function refresh(){
+  var svg=$("dec12lcThread"); if(!svg) return null;
+  var done=SECTIONS.map(filled), count=0, next=null;
+  done.forEach(function(d,i){
+    if(d) count++; else if(next===null) next=SECTIONS[i].label;
+    svg.querySelectorAll('[data-dec12lc-seg="'+i+'"]').forEach(function(p){
+      p.style.strokeDashoffset=d?"0":(p.getAttribute("data-dec12lc-len")||"300");
+    });
+  });
+  var complete=count===SECTIONS.length;
+  svg.classList.toggle("dec12lc-complete",complete);
+  svg.setAttribute("data-dec12lc-done",String(count));
+  var st=$("dec12lcStatus");
+  if(st) st.textContent=complete
+    ? "\uD83E\uDDF5 All "+SECTIONS.length+" parts stitched \u2014 thread tied off with a knot. Your card is mended together and ready when you are."
+    : "\uD83E\uDDF5 "+count+" of "+SECTIONS.length+" parts stitched"+(next?(" \u2014 next thread: "+next+"."):".");
+  return {done:count,total:SECTIONS.length,complete:complete};
+}
+function init(){
+  if(!build()) return;
+  refresh();
+  var form=$("csForm");
+  if(form){ form.addEventListener("input",refresh); form.addEventListener("change",refresh); }
+  SECTIONS.forEach(function(s){ [s.id,s.gt].forEach(function(id){ var el=$(id); if(el){ el.addEventListener("input",refresh); el.addEventListener("change",refresh); } }); });
+  var last=-1;
+  setInterval(function(){ var r=refresh(); if(r) last=r.done; },1200);
+}
+if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",init); else init();
+window.__dec12loopcard={product:"loopcard",marker:"dec12-mend-thread",key:null,sections:SECTIONS.map(function(s){return s.id;}),refresh:refresh,state:function(){return refresh();}};
+})();
+</script>
+<!-- /DEC12 loopcard -->
 
 </body>
 </html>
