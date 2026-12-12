@@ -4650,5 +4650,321 @@ try{
 })();
 </script>
 
+<style id="bedshape-style">
+/* ===== Idea #20 — Reshape-a-Bed (2026-12-11): today's bed takes the shape
+   the player makes. Display + today's day state only. Cozy contract: no
+   fail, no timer, nothing lost — reshaping is free and can change all day. */
+#bedShapePanel{margin:8px auto 2px;max-width:500px;width:100%;text-align:left}
+#bedShapePanel .bs-title{font-weight:800;font-size:.95rem;margin:0 0 4px}
+#bedShapePanel .bs-note{font-size:.82rem;opacity:.85;margin:0 0 8px;line-height:1.35}
+.bs-choices{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
+.bs-choice{flex:1 1 30%;min-height:44px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:inherit;font-weight:700;cursor:pointer;padding:6px 4px}
+.bs-choice[aria-pressed="true"]{background:rgba(255,209,102,.28);border-color:#ffd166}
+#bsStage{position:relative;height:76px;border-radius:12px;background:linear-gradient(180deg,rgba(120,80,35,.35),rgba(60,36,12,.6));border:1px dashed rgba(255,255,255,.3);overflow:hidden;touch-action:none}
+.bs-mound{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:2px solid rgba(255,255,255,.55);background:radial-gradient(circle at 35% 30%,#a9743a,#6b421c 70%);font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:grab;touch-action:none;padding:0}
+.bs-mound:active{cursor:grabbing}
+#bsStatus{font-size:.85rem;font-weight:600;margin:6px 0 0;min-height:1.2em}
+#gardenFlowers.bs-bed{transition:border-radius .3s ease,clip-path .3s ease}
+#gardenFlowers.bs-round{border-radius:50%;padding:20px 30px;background:radial-gradient(ellipse at 50% 40%,rgba(140,95,45,.45),rgba(70,42,14,.55));box-shadow:inset 0 4px 14px rgba(0,0,0,.35)}
+#gardenFlowers.bs-crescent{border-radius:50%;padding:20px 30px;background:radial-gradient(ellipse at 50% 40%,rgba(140,95,45,.45),rgba(70,42,14,.55));box-shadow:inset 0 4px 14px rgba(0,0,0,.35);-webkit-mask-image:radial-gradient(circle at 78% 50%,transparent 32%,#000 34%);mask-image:radial-gradient(circle at 78% 50%,transparent 32%,#000 34%)}
+#gardenFlowers.bs-zigzag{padding:16px 12px;background:linear-gradient(180deg,rgba(140,95,45,.45),rgba(70,42,14,.55));clip-path:polygon(0 18%,6% 4%,14% 18%,22% 4%,30% 18%,38% 4%,46% 18%,54% 4%,62% 18%,70% 4%,78% 18%,86% 4%,94% 18%,100% 6%,100% 84%,94% 98%,86% 84%,78% 98%,70% 84%,62% 98%,54% 84%,46% 98%,38% 84%,30% 98%,22% 84%,14% 98%,6% 84%,0 96%)}
+</style>
+<div id="bedShapePanel" hidden>
+  <p class="bs-title">🪏 Reshape-a-Bed — dig today's bed shape</p>
+  <p class="bs-note">Pick a shape, or drag the soil mounds to dig your own outline. Today's flowers plant in the bed you make. Change it any time today — it is your garden, there is no wrong shape.</p>
+  <div class="bs-choices" role="group" aria-label="Bed shape choices">
+    <button type="button" class="bs-choice" data-shape="round" aria-pressed="false">⭕ Round</button>
+    <button type="button" class="bs-choice" data-shape="crescent" aria-pressed="false">🌙 Crescent</button>
+    <button type="button" class="bs-choice" data-shape="zigzag" aria-pressed="false">⚡ Zig-zag</button>
+  </div>
+  <div id="bsStage" aria-label="Drag the soil mounds to shape your bed"></div>
+  <p id="bsStatus" role="status"></p>
+</div>
+<script id="bedshape-script">
+(function(){
+  "use strict";
+  try{
+    var KEY="gardenstones.bedshape.v1";
+    var panel=document.getElementById("bedShapePanel");
+    var stage=document.getElementById("bsStage");
+    var status=document.getElementById("bsStatus");
+    var flowers=document.getElementById("gardenFlowers");
+    if(!panel||!stage||!flowers) return;
+    function dayKey(d){d=d||new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+    var PRESETS={
+      round:[{x:22,y:32},{x:41,y:16},{x:60,y:16},{x:79,y:32},{x:50,y:58}],
+      crescent:[{x:14,y:55},{x:28,y:26},{x:52,y:15},{x:78,y:26},{x:89,y:55}],
+      zigzag:[{x:10,y:48},{x:30,y:18},{x:50,y:48},{x:70,y:18},{x:90,y:48}]
+    };
+    var NAMES={round:"round",crescent:"crescent",zigzag:"zig-zag",custom:"your own hand-dug"};
+    function load(){
+      try{var d=JSON.parse(localStorage.getItem(KEY)||"null");if(d&&d.day===dayKey()&&(d.shape in NAMES||d.shape==="custom")&&Array.isArray(d.mounds)&&d.mounds.length===5)return d;}catch(e){}
+      return {day:dayKey(),shape:null,mounds:PRESETS.round.map(function(m){return {x:m.x,y:m.y};})};
+    }
+    function store(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
+    var state=load();
+    function customClip(mounds){
+      var sorted=mounds.slice().sort(function(a,b){return a.x-b.x;});
+      var pts=sorted.map(function(m){return m.x+"% "+Math.max(2,Math.round(m.y*0.55))+"%";});
+      var bot=sorted.slice().reverse().map(function(m){return m.x+"% "+Math.min(98,Math.round(50+m.y*0.5))+"%";});
+      return "polygon("+pts.concat(bot).join(",")+")";
+    }
+    function apply(){
+      flowers.classList.remove("bs-bed","bs-round","bs-crescent","bs-zigzag");
+      flowers.style.clipPath="";flowers.style.webkitMaskImage="";flowers.style.maskImage="";
+      flowers.style.background="";flowers.style.borderRadius="";flowers.style.padding="";flowers.style.boxShadow="";
+      if(state.shape){
+        flowers.classList.add("bs-bed");
+        if(state.shape==="custom"){
+          flowers.style.padding="16px 12px";
+          flowers.style.background="linear-gradient(180deg,rgba(140,95,45,.45),rgba(70,42,14,.55))";
+          flowers.style.clipPath=customClip(state.mounds);
+        }else{
+          flowers.classList.add("bs-"+state.shape);
+          if(state.shape==="crescent"){flowers.style.webkitMaskImage="radial-gradient(circle at 78% 50%,transparent 32%,#000 34%)";flowers.style.maskImage="radial-gradient(circle at 78% 50%,transparent 32%,#000 34%)";}
+        }
+      }
+      var btns=panel.querySelectorAll(".bs-choice");
+      for(var i=0;i<btns.length;i++) btns[i].setAttribute("aria-pressed",btns[i].getAttribute("data-shape")===state.shape?"true":"false");
+      status.textContent=state.shape?("Today's bed is "+NAMES[state.shape]+"-shaped — today's flowers plant right in it. 🌱"):("No shape dug yet today — pick one above, or drag a mound to start your own.");
+      renderMounds();
+    }
+    var moundEls=[];
+    function renderMounds(){
+      stage.innerHTML="";moundEls=[];
+      state.mounds.forEach(function(m,i){
+        var b=document.createElement("button");
+        b.type="button";b.className="bs-mound";b.textContent="🌱";
+        b.style.left=m.x+"%";b.style.top=m.y+"%";
+        b.setAttribute("aria-label","Soil mound "+(i+1)+" — drag to shape the bed");
+        stage.appendChild(b);moundEls.push(b);
+        b.addEventListener("pointerdown",function(ev){
+          ev.preventDefault();
+          try{b.setPointerCapture(ev.pointerId);}catch(e){}
+          var rect=stage.getBoundingClientRect();
+          function move(e2){
+            var x=Math.max(5,Math.min(95,(e2.clientX-rect.left)/rect.width*100));
+            var y=Math.max(12,Math.min(88,(e2.clientY-rect.top)/rect.height*100));
+            state.mounds[i]={x:Math.round(x),y:Math.round(y)};
+            if(state.shape!=="custom") state.shape="custom";
+            b.style.left=state.mounds[i].x+"%";b.style.top=state.mounds[i].y+"%";
+            applyFlowersOnly();
+          }
+          function up(){
+            b.removeEventListener("pointermove",move);b.removeEventListener("pointerup",up);b.removeEventListener("pointercancel",up);
+            store();apply();
+          }
+          b.addEventListener("pointermove",move);b.addEventListener("pointerup",up);b.addEventListener("pointercancel",up);
+        });
+      });
+    }
+    function applyFlowersOnly(){
+      if(state.shape==="custom"){
+        flowers.classList.add("bs-bed");flowers.classList.remove("bs-round","bs-crescent","bs-zigzag");
+        flowers.style.padding="16px 12px";
+        flowers.style.background="linear-gradient(180deg,rgba(140,95,45,.45),rgba(70,42,14,.55))";
+        flowers.style.clipPath=customClip(state.mounds);
+      }
+    }
+    var choices=panel.querySelectorAll(".bs-choice");
+    for(var j=0;j<choices.length;j++){
+      choices[j].addEventListener("click",function(){
+        var s=this.getAttribute("data-shape");
+        state.shape=s;
+        state.mounds=PRESETS[s].map(function(m){return {x:m.x,y:m.y};});
+        store();apply();
+      });
+    }
+    var strip=document.getElementById("gardenStrip");
+    if(strip){strip.appendChild(panel);}
+    panel.hidden=false;
+    apply();
+    window.__gsBedShape={state:function(){return state;},apply:apply};
+  }catch(e){ /* additive module: never break the game */ }
+})();
+</script>
+
+<style id="helpinghand-style">
+/* ===== Idea #29 — Helping Hand That Grows (2026-12-11): after time away the
+   garden OPENLY offers bigger help, labelled in plain words. Help grows;
+   nothing is ever taken away. Cozy contract absolute: no fail, no timer,
+   no streak loss, no punishment language. */
+#helpingHandBox{margin:8px auto;max-width:500px;width:100%;border:2px solid #8fd0a0;border-radius:14px;padding:10px 12px;background:rgba(120,220,150,.12);text-align:left}
+#helpingHandBox .hh-title{font-weight:800;margin:0 0 6px}
+#helpingHandBox .hh-body{margin:0;line-height:1.45;font-size:.94rem}
+#helpingHandBox .hh-water{font-size:22px;display:inline-block}
+</style>
+<script id="helpinghand-script">
+(function(){
+  "use strict";
+  try{
+    var KEY="gardenstones.helpinghand.v1";
+    var SAVE_KEY="gardenstones-save-v1";
+    function dayKey(d){d=d||new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+    function load(){try{var d=JSON.parse(localStorage.getItem(KEY)||"null");if(d&&typeof d==="object")return d;}catch(e){}return null;}
+    function store(d){try{localStorage.setItem(KEY,JSON.stringify(d));}catch(e){}}
+    var today=dayKey();
+    var st=load();
+    if(!st){ st={lastVisitDay:today,awayDays:0,level:0,grantedDay:null,granted:[]}; store(st); return; }
+    if(st.lastVisitDay===today){
+      /* Same-day revisit: today's help (if any) was already granted and
+         labelled on the first visit — just re-show the open label. */
+      if(st.level>0&&st.grantedDay===today) showBox(st.awayDays,st.level,st.granted||[]);
+      return;
+    }
+    var gap=Math.round((Date.parse(today)-Date.parse(st.lastVisitDay))/86400000);
+    if(!(gap>=1)){ st.lastVisitDay=today; store(st); return; }
+    var away=gap-1; /* full days the garden waited between visits */
+    if(away<1){
+      /* Visited again the very next day: the helping hand rests, reset by
+         this visit, ready to grow again whenever it is needed. */
+      st.lastVisitDay=today;st.awayDays=0;st.level=0;st.granted=[];store(st);
+      return;
+    }
+    /* Help grows slightly with each day away, up to a cosy cap of 3. */
+    var level=Math.min(3,away);
+    var granted=grantHelp(level);
+    st.lastVisitDay=today;st.awayDays=away;st.level=level;st.grantedDay=today;st.granted=granted;
+    store(st);
+    showBox(away,level,granted);
+    function grantHelp(lvl){
+      /* Through the game's existing Boost tokens (the same +5 Moves /
+         Garden Shuffle / Bloom Burst tokens play itself earns), granted by
+         a targeted read-modify-write of ONLY meta.boosts in the stored
+         save — prices, Petals and the save format are untouched — and
+         mirrored into the live game when its boost handle is present.
+         In-game stock caps are respected, exactly as earned tokens are. */
+      var want=[];
+      if(lvl>=1) want.push({id:"moves",label:"a ➕ +5 Moves token"});
+      if(lvl>=2) want.push({id:"shuffle",label:"a 🔀 Garden Shuffle token"});
+      if(lvl>=3) want.push({id:"radius",label:"a 🌋 Bloom Burst token"});
+      var CAPS={moves:3,shuffle:2,radius:2,bloom:2};
+      var got=[];
+      var live=(window.__gsBoosts&&window.__gsBoosts.state)?window.__gsBoosts.state():null;
+      var raw=null,obj=null;
+      try{raw=localStorage.getItem(SAVE_KEY);if(raw)obj=JSON.parse(raw);}catch(e){}
+      want.forEach(function(w){
+        var cur=0;
+        if(live&&typeof live[w.id]==="number") cur=live[w.id];
+        else if(obj&&obj.meta&&obj.meta.boosts&&typeof obj.meta.boosts[w.id]==="number") cur=obj.meta.boosts[w.id];
+        if(cur>=(CAPS[w.id]||99)) return;
+        if(live) live[w.id]=cur+1;
+        if(obj&&obj.meta){obj.meta.boosts=obj.meta.boosts||{radius:0,shuffle:0,moves:0,bloom:0};obj.meta.boosts[w.id]=cur+1;}
+        got.push(w.label);
+      });
+      if(obj&&got.length){try{localStorage.setItem(SAVE_KEY,JSON.stringify(obj));}catch(e){}}
+      if(window.__gsBoosts&&window.__gsBoosts.render) {try{window.__gsBoosts.render();}catch(e){}}
+      return got;
+    }
+    function showBox(awayDays,lvl,grantedList){
+      var strip=document.getElementById("gardenStrip");
+      if(!strip||document.getElementById("helpingHandBox")) return;
+      var helpText=grantedList.length?(" It has left you "+grantedList.join(", ")+" in your Boosts bar under the board — tap one whenever you like."):" Your Boosts shelf is already full of this help, so it simply kept your garden company and watered one bed for you.";
+      var box=document.createElement("div");
+      box.id="helpingHandBox";
+      box.innerHTML='<p class="hh-title"><span class="hh-water" aria-hidden="true">🚿</span> 🤲 A Helping Hand, offered openly</p>'
+        +'<p class="hh-body">Welcome back — you were away for '+awayDays+(awayDays===1?" day":" days")+', so today your garden lends you a <b>bigger helping hand (level '+lvl+' of 3)</b>, and it watered one bed for you while you were away. '
+        +'Here is exactly what you are getting and why: <b>the help grows a little for each day away</b>, because returning should feel easier, never harder.'+helpText
+        +' Nothing was lost while you were away — every flower, Petal and streak is right where you left it. This help resets with your visit today, and grows again whenever you are away. No rush, ever.</p>';
+      strip.parentNode.insertBefore(box,strip.nextSibling);
+      window.__gsHelpingHand={awayDays:awayDays,level:lvl,granted:grantedList.slice()};
+    }
+  }catch(e){ /* additive module: never break the game */ }
+})();
+</script>
+
+<!-- DEC12 gardenstones: Heal-the-Bed Bloom Finish (additive, presentation only; COZY CONTRACT ABSOLUTE — no fail, no streak loss, no punishment language, no economy or score change. "Finishing today's bed" = the game's own Daily completion: recordDaily() writing save.daily.results[<today>] in gardenstones-save-v1. The bed is #gardenFlowers — in the SG tree the dec11 Reshape-a-Bed shape (gardenstones.bedshape.v1) is read so the bloom names the chosen shape's bed; where no shape module exists the plain bed blooms. The game grows no weed entities of its own, so this module renders its own presentational weed tufts beside the bed; when today's Daily is finished they animate into blooms — nothing destroyed, everything mended.) -->
+<style id="dec12gs-style">
+#dec12HealBed{max-width:500px;width:100%;margin:6px auto 2px;text-align:center}
+#dec12HealBed .hb-bed{display:flex;justify-content:center;gap:10px;padding:8px 6px 2px}
+#dec12HealBed .hb-spot{display:inline-block;font-size:26px;line-height:1;transition:transform .8s ease,opacity .8s ease}
+#dec12HealBed .hb-spot.hb-blooming{animation:dec12BloomGrow 1s ease-out both}
+@keyframes dec12BloomGrow{0%{transform:scale(.4) rotate(-14deg);opacity:.4}60%{transform:scale(1.25) rotate(6deg);opacity:1}100%{transform:scale(1) rotate(0deg);opacity:1}}
+#dec12HealBed .hb-line{font-size:.88rem;font-weight:600;margin:4px 0 0;min-height:1.2em;line-height:1.4}
+@media(prefers-reduced-motion:reduce){#dec12HealBed .hb-spot.hb-blooming{animation:none}}
+</style>
+<div id="dec12HealBed" data-dec12="gardenstones-heal-the-bed-bloom" hidden>
+  <div class="hb-bed" aria-hidden="true"></div>
+  <p class="hb-line" role="status"></p>
+</div>
+<script id="dec12gs-script">
+(function(){
+  "use strict";
+  try{
+    var KEY="gardenstones.dec12.healbed.v1";
+    var SAVE_KEY="gardenstones-save-v1";
+    var SHAPE_KEY="gardenstones.bedshape.v1";
+    var MARKER="gardenstones-heal-the-bed-bloom";
+    var box=document.getElementById("dec12HealBed");
+    var strip=document.getElementById("gardenStrip");
+    var flowers=document.getElementById("gardenFlowers");
+    if(!box||!strip||!flowers) return;
+    if(flowers.parentNode===strip) strip.insertBefore(box, flowers.nextSibling);
+    else strip.appendChild(box);
+    var BLOOMS=["🌸","🌼","🌷","🌻","🌺","💐"];
+    var SPOTS=6;
+    var bedEl=box.querySelector(".hb-bed"), lineEl=box.querySelector(".hb-line");
+    var spotEls=[];
+    for(var i=0;i<SPOTS;i++){
+      var s=document.createElement("span"); s.className="hb-spot"; s.textContent="🌿";
+      s.style.transitionDelay=(i*90)+"ms";
+      bedEl.appendChild(s); spotEls.push(s);
+    }
+    function dayKey(d){d=d||new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+    function loadStore(){
+      try{var d=JSON.parse(localStorage.getItem(KEY)||"null"); if(d&&d.day===dayKey()) return d;}catch(e){}
+      return {day:dayKey(),bloomed:false};
+    }
+    var store=loadStore();
+    function saveStore(){ try{ localStorage.setItem(KEY, JSON.stringify(store)); }catch(e){} }
+    function bedName(){
+      try{
+        if(window.__gsBedShape&&__gsBedShape.state){ var sh=__gsBedShape.state(); if(sh&&sh.shape){ var n={round:"round",crescent:"crescent",zigzag:"zig-zag",custom:"hand-dug"}[sh.shape]; if(n) return "your "+n+" bed"; } }
+        var d=JSON.parse(localStorage.getItem(SHAPE_KEY)||"null");
+        if(d&&d.day===dayKey()&&d.shape){ var n2={round:"round",crescent:"crescent",zigzag:"zig-zag",custom:"hand-dug"}[d.shape]; if(n2) return "your "+n2+" bed"; }
+      }catch(e){}
+      return "today's bed";
+    }
+    function finishedToday(){
+      try{
+        var sv=JSON.parse(localStorage.getItem(SAVE_KEY)||"null");
+        if(sv&&sv.daily){
+          if(sv.daily.results&&sv.daily.results[dayKey()]) return true;
+          if(sv.daily.lastKey===dayKey()) return true;
+        }
+      }catch(e){}
+      return false;
+    }
+    var shownBloomed=false, celebrated=false;
+    function paintBlooms(animate){
+      spotEls.forEach(function(s,i){
+        s.textContent=BLOOMS[i%BLOOMS.length];
+        if(animate) s.classList.add("hb-blooming");
+      });
+      shownBloomed=true;
+    }
+    function check(){
+      var fin=finishedToday();
+      box.hidden=false;
+      if(fin&&!store.bloomed){
+        store.bloomed=true; saveStore();
+        celebrated=true;
+        paintBlooms(true);
+        lineEl.textContent="🌸 You finished "+bedName()+" — where the weeds stood, blooms now grow. Everything here is mended, and every flower you planted is still right here.";
+      }else if(fin){
+        if(!shownBloomed) paintBlooms(false);
+        if(!celebrated) lineEl.textContent="🌸 "+bedName().charAt(0).toUpperCase()+bedName().slice(1)+" is finished for today — blooms grow where the weeds stood, and everything is mended.";
+      }else{
+        lineEl.textContent="🌿 "+bedName().charAt(0).toUpperCase()+bedName().slice(1)+" is resting, weeds and all. When you finish today's Daily board, the weeds will bloom — everything mended, in its own time.";
+      }
+    }
+    check();
+    setInterval(check,1500);
+    window.__dec12HealBed={marker:MARKER,state:function(){return store;},finishedToday:finishedToday,bedName:bedName,check:check};
+  }catch(e){ /* additive module: never break the game */ }
+})();
+</script>
+<!-- /DEC12 gardenstones -->
+
 </body>
 </html>
