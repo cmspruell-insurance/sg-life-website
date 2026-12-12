@@ -1107,7 +1107,7 @@ if (window.FORM_URL) {
       prev.innerHTML = '<div class="bubble">' + bodyT + giftHtml + voiceHtml + callHtml + '<div class="sentfoot">' + FOOT + '</div></div>';
     }
     var pv = document.getElementById("pvCall");
-    if (pv) { pv.addEventListener("click", function () { document.getElementById("pvCallNote").hidden = false; }); }
+    if (pv) { pv.addEventListener("click", function () { var n = document.getElementById("pvCallNote"); if (n) n.hidden = false; }); }
     /* Readability check: a sender-side large-type, high-contrast rendering of the
        exact same composed card. Preview only — render() never writes back to the
        card state, so what sends is unchanged unless the sender edits it. */
@@ -1502,6 +1502,16 @@ b.addEventListener('click',function(){var t=document.getElementById(b.getAttribu
 .bv-knot{width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid #9788A5;margin:0 -4px;z-index:1;flex:none}
 .bv-input{width:100%;font:inherit;padding:11px;border:1.5px solid #EBDFCE;border-radius:12px;margin:6px 0;box-sizing:border-box}
 @media (prefers-reduced-motion: reduce){.bv-seal.bv-pressed{animation:none;transform:scale(1)}.bv-line span{transition:none}}
+.nm-pm{margin-top:16px;border-top:1.5px dashed #EBDFCE;padding-top:14px}
+.nm-pm-btns{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;align-items:center}
+.nm-pm-chip{font:inherit;font-weight:800;border:1.5px solid #43235C;background:#fff;color:#43235C;border-radius:999px;padding:8px 14px;cursor:pointer;min-height:40px}
+.nm-pm-chip[aria-pressed="true"]{background:#43235C;color:#fff}
+.nm-pm-still{position:relative;border-radius:16px;overflow:hidden;background:#FFF7EA;margin-top:10px}
+.nm-pm-still .bv-seal-stage{border-radius:0}
+.nm-pm-still .bv-line{padding:10px 14px 14px}
+.nm-pf-gold{box-shadow:0 0 0 5px #B07E1E,0 0 0 8px #E9A23B,0 12px 26px rgba(67,35,92,.25)}
+.nm-pf-vignette{box-shadow:inset 0 0 60px rgba(30,10,50,.55),0 10px 24px rgba(67,35,92,.2)}
+.nm-pf-warm .nm-pm-stagecopy{filter:sepia(.3) saturate(1.25) brightness(1.05)}
 </style>
 <script id="bv-script-nevermiss">
 (function(){
@@ -1534,8 +1544,97 @@ document.getElementById("bv-replay").addEventListener("click",function(){replayL
 function parseHistory(){ var rows=[]; document.querySelectorAll("#histList .hrow").forEach(function(r){ var dt=r.querySelector(".hdate"); var what=r.querySelector(".hwhat"); var btn=r.querySelector("[data-occasion]"); var yr=dt?parseInt((dt.textContent.match(/20\d\d/)||["2025"])[0],10):2025; var b=what?what.querySelector("b"):null; rows.push({year:yr,person:b?b.textContent:"",occasion:btn?btn.getAttribute("data-occasion"):"default",label:what?what.textContent.trim():""}); }); return rows; }
 function renderRibbon(hist){ hist=hist||parseHistory(); var host=document.getElementById("bv-ribbon-host"); if(!host){ host=document.createElement("div"); host.className="bv-wrap"; host.id="bv-ribbon-host"; host.setAttribute("data-bv-marker","ribbon"); var hl=document.getElementById("histList"); var card=hl?hl.closest(".card"):null; if(card) card.appendChild(host); else sec.appendChild(host);} var groups={}; hist.forEach(function(h){var k=(h.person||"")+"|"+(h.occasion||"");(groups[k]=groups[k]||[]).push(h);}); var html="<h3>Anniversary ribbons — your years of showing up</h3>"; Object.keys(groups).forEach(function(k){ var arr=groups[k].slice().sort(function(a,b){return a.year-b.year;}); var occ=arr[0].occasion||"default"; var col=OCC_COLORS[occ]||OCC_COLORS.default; html+="<p style='margin:8px 0 2px'><b>"+esc(arr[0].person||k.split("|")[0])+"</b> · "+esc(occ)+"</p><div class='bv-ribbon' data-bv-group='"+esc(k)+"'>"; for(var i=0;i<arr.length;i++){ if(i>0&&arr[i].year-arr[i-1].year>1){ html+="<span class='bv-gap' title='Missed year'></span><span class='bv-knot' data-bv-gap='1' title='Restart knot'></span>"; } html+="<span class='bv-seg' data-bv-year='"+arr[i].year+"' style='background:"+col+"'>"+arr[i].year+"</span>"; } html+="</div>"; }); host.innerHTML=html; return host.querySelectorAll(".bv-seg").length; }
 var occSel=document.getElementById("dOccasion"); if(occSel){ occSel.addEventListener("change",function(){setFaithLight(occSel.value);}); setFaithLight(occSel.value); }
+/* ---------- A45 Photo Mode: freeze the perfect frame (SENDER-side only) ----------
+   The sender plays the card preview (seal pressing in over its light while the
+   personal line writes itself), pauses it, and freezes that exact frame as the
+   card's cover still. The still is a static snapshot of the stage at the frozen
+   moment, saved on this device with the card draft. Nothing here is recipient-
+   facing: no marketing, no tracking, no hooks of any kind are added for the
+   person receiving the card. */
+var PM_FRAMES={clean:"Clean",gold:"Gold border",vignette:"Soft vignette",warm:"Warm filter"};
+var pmHost=document.createElement("div"); pmHost.className="nm-pm"; pmHost.id="nm-photo-mode";
+pmHost.innerHTML='<h3 style="margin:0 0 6px;color:#43235C">📸 Freeze the perfect frame</h3>'
++'<p>Play your card preview — the seal pressing in over its light while your line writes itself — pause it on the moment you love, and freeze that frame as this card\u2019s cover still. Sender-side only: this is your composition tool, on your device. Nothing here is shown to, or tracks, the person receiving your card.</p>'
++'<div class="nm-pm-btns"><button type="button" class="bv-hold" id="nmPmPlay">▶ Play preview</button><button type="button" class="bv-hold" id="nmPmFreeze" style="background:#B07E1E;color:#fff">📸 Freeze this frame</button><button type="button" class="bv-hold" id="nmPmClear" style="background:#9788A5;color:#fff">Use the full animation</button></div>'
++'<p style="margin:4px 0 6px"><b>Frame for the frozen still</b></p><div class="nm-pm-btns" id="nmPmFrames" role="group" aria-label="Frozen frame treatment"></div>'
++'<p id="nmPmStatus" aria-live="polite">No frozen frame yet — your card keeps its full opening animation.</p>'
++'<div id="nmPmStillHost"></div>';
+sec.appendChild(pmHost);
+var pm={playing:false,done:false,elapsed:0,startStamp:0,timers:[],events:[],total:0,frame:"clean"};
+(function(){var o=load(); if(o.photo&&PM_FRAMES[o.photo.frame]) pm.frame=o.photo.frame;})();
+function pmStatus(t){var el=document.getElementById("nmPmStatus"); if(el) el.textContent=t;}
+function pmLineText(){var inp=document.getElementById("bv-line-input"); var t=inp?inp.value.trim():""; return t||"Thinking of you — always.";}
+function pmBuildLine(){var el=document.getElementById("bv-line"); var txt=pmLineText(); el.innerHTML=""; el.setAttribute("data-bv-replayed",txt); return txt.split("").map(function(c){var s=document.createElement("span"); s.textContent=c; el.appendChild(s); return s;});}
+function pmClearTimers(){pm.timers.forEach(function(t){clearTimeout(t);}); pm.timers=[];}
+function pmSchedule(){ pmClearTimers(); var now=pm.elapsed; pm.events.forEach(function(ev){ if(ev.at>now){ pm.timers.push(setTimeout(function(){ev.fn(); pm.elapsed=ev.at;},ev.at-now)); } }); }
+function pmPlay(){
+  if(pm.playing) return pmPause();
+  var seal=document.getElementById("bv-seal");
+  if(pm.done){ pm.elapsed=0; pm.done=false; }
+  if(pm.elapsed===0){
+    pressSeal();
+    if(seal) seal.style.animationPlayState="running";
+    var spans=pmBuildLine();
+    pm.events=spans.map(function(s,i){return{at:250+i*40,fn:function(){s.classList.add("bv-on");}};});
+    pm.total=250+spans.length*40+50;
+    pm.events.push({at:pm.total,fn:function(){pmPause(true);}});
+  }
+  pm.playing=true; pm.startStamp=performance.now()-pm.elapsed;
+  if(seal) seal.style.animationPlayState="running";
+  pmSchedule();
+  document.getElementById("nmPmPlay").textContent="⏸ Pause preview";
+  pmStatus("Preview playing… pause it on the moment you love, then freeze it.");
+  return true;
+}
+function pmPause(finished){
+  if(pm.playing) pm.elapsed=performance.now()-pm.startStamp;
+  pm.playing=false; pmClearTimers();
+  var seal=document.getElementById("bv-seal"); if(seal&&!finished) seal.style.animationPlayState="paused";
+  var b=document.getElementById("nmPmPlay");
+  if(finished){ pm.done=true; pm.elapsed=pm.total; if(seal) seal.style.animationPlayState=""; if(b) b.textContent="▶ Play preview again"; pmStatus("Preview finished — freeze the frame you are looking at, or play it again."); }
+  else if(b) b.textContent=pm.elapsed>0?"▶ Resume preview":"▶ Play preview";
+  return pm.elapsed;
+}
+function pmStripIds(root){ root.removeAttribute("id"); root.querySelectorAll("[id]").forEach(function(n){n.removeAttribute("id");}); }
+function pmFreeze(){
+  if(pm.playing) pmPause();
+  var stage=document.getElementById("bv-stage"), line=document.getElementById("bv-line"), seal=document.getElementById("bv-seal");
+  if(!stage||!line||!seal) return false;
+  var wrap=document.createElement("div"); wrap.className="nm-pm-still nm-pf-"+pm.frame; wrap.setAttribute("data-nm-photo","frozen");
+  var copy=document.createElement("div"); copy.className="nm-pm-stagecopy";
+  var sc=stage.cloneNode(true); pmStripIds(sc);
+  var scSeal=sc.querySelector(".bv-seal");
+  if(scSeal){ var cs=getComputedStyle(seal); scSeal.style.transform=cs.transform; scSeal.style.opacity=cs.opacity; scSeal.style.animation="none"; }
+  var scBtn=sc.querySelector("button"); if(scBtn) scBtn.remove();
+  var scStatus=sc.querySelector("p"); if(scStatus) scStatus.remove();
+  copy.appendChild(sc);
+  var lc=line.cloneNode(true); pmStripIds(lc); copy.appendChild(lc);
+  wrap.appendChild(copy);
+  var host=document.getElementById("nmPmStillHost"); host.innerHTML=""; host.appendChild(wrap);
+  var shown=line.querySelectorAll("span.bv-on").length, total=line.querySelectorAll("span").length;
+  var o=load(); o.photo={frame:pm.frame,at:Math.round(pm.elapsed),letters:shown,totalLetters:total,html:wrap.outerHTML,when:new Date().toISOString()}; save(o);
+  pmStatus("📸 Frozen at "+(pm.elapsed/1000).toFixed(1)+"s — "+shown+" of "+total+" letters of your line showing, with the "+PM_FRAMES[pm.frame]+" frame. This still is the cover this card is approved with, saved on this device only.");
+  return o.photo;
+}
+function pmRenderFrames(){
+  var host=document.getElementById("nmPmFrames"); if(!host) return;
+  host.innerHTML=Object.keys(PM_FRAMES).map(function(k){return '<button type="button" class="nm-pm-chip" data-nm-pframe="'+k+'" aria-pressed="'+(pm.frame===k)+'">'+PM_FRAMES[k]+'</button>';}).join("");
+  host.querySelectorAll("[data-nm-pframe]").forEach(function(b){b.addEventListener("click",function(){pmSetFrame(b.getAttribute("data-nm-pframe"));});});
+}
+function pmSetFrame(k){
+  if(!PM_FRAMES[k]) return false; pm.frame=k;
+  var still=document.querySelector("#nmPmStillHost .nm-pm-still");
+  if(still){ still.className="nm-pm-still nm-pf-"+k; var o=load(); if(o.photo){ o.photo.frame=k; o.photo.html=still.outerHTML; save(o); } }
+  pmRenderFrames(); return k;
+}
+function pmClear(){ var o=load(); delete o.photo; save(o); var host=document.getElementById("nmPmStillHost"); if(host) host.innerHTML=""; pmStatus("Full animation restored — no frozen cover still on this card."); return true; }
+document.getElementById("nmPmPlay").addEventListener("click",pmPlay);
+document.getElementById("nmPmFreeze").addEventListener("click",pmFreeze);
+document.getElementById("nmPmClear").addEventListener("click",pmClear);
+pmRenderFrames();
+(function(){ var o=load(); if(o.photo&&o.photo.html){ var host=document.getElementById("nmPmStillHost"); host.innerHTML=o.photo.html; pmStatus("📸 Your frozen cover still is on this card — frozen at "+((o.photo.at||0)/1000).toFixed(1)+"s with the "+(PM_FRAMES[o.photo.frame]||"Clean")+" frame. Saved on this device only."); } })();
 renderRibbon();
-window.__bv={product:"nevermiss",features:{A41_waxSeal:{press:pressSeal,marker:"#bv-seal"},A42_faithLight:{set:setFaithLight,mapping:FAITH},A43_handwriting:{replay:replayLine,technique:"letter-by-letter handwriting-font reveal"},A44_ribbon:{render:renderRibbon,parse:parseHistory}}};
+window.__bv={product:"nevermiss",features:{A41_waxSeal:{press:pressSeal,marker:"#bv-seal"},A42_faithLight:{set:setFaithLight,mapping:FAITH},A43_handwriting:{replay:replayLine,technique:"letter-by-letter handwriting-font reveal"},A44_ribbon:{render:renderRibbon,parse:parseHistory},A45_photoMode:{play:pmPlay,pause:function(){return pmPause();},freeze:pmFreeze,setFrame:pmSetFrame,clear:pmClear,get:function(){var o=load();return o.photo||null;}}}};
 })();
 </script>
 
@@ -1833,6 +1932,110 @@ function build(){
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",build);else build();
 })();
 </script>
+
+
+<!-- DEC12 nevermiss: Paper-Cut Card Opening (additive only, SENDER-side preview only) -->
+<style id="dec12-style-nevermiss">
+.dec12nm{margin-top:16px;border-top:1.5px dashed #EBDFCE;padding-top:14px;text-align:left}
+.dec12nm h4{margin:0 0 4px;color:#43235C;font-size:1.05rem}
+.dec12nm p{margin:0 0 10px}
+.dec12nm-stage{position:relative;max-width:420px;margin:10px auto;aspect-ratio:4/3;perspective:700px}
+.dec12nm-layer{position:absolute;inset:0;border-radius:10px;box-shadow:0 3px 10px rgba(67,35,92,.18)}
+.dec12nm-card{z-index:1;background:linear-gradient(170deg,#FFFDF6,#FFF3DC);border:1.5px solid #E9D9B8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:18px;text-align:center;transform:translateY(14%) scale(.96);transition:transform .45s steps(5,end) .58s,box-shadow .45s steps(5,end) .58s}
+.dec12nm-card .dec12nm-heart{font-size:2rem;line-height:1}
+.dec12nm-cardline{font-family:"Segoe Script","Bradley Hand",cursive;font-size:1.25rem;color:#43235C;min-height:1.5em}
+.dec12nm-cardsub{font-size:.78rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#B07E1E}
+.dec12nm-liner{z-index:2;background:repeating-linear-gradient(45deg,#FFE3EE 0 14px,#FFC53D 14px 20px,#FFF9EF 20px 34px);border:1.5px solid rgba(176,126,30,.35);transform:translateY(6%) scale(.98);transition:transform .38s steps(4,end) .3s,opacity .38s steps(4,end) .3s}
+.dec12nm-flap{z-index:3;height:54%;bottom:auto;background:linear-gradient(180deg,#F7E8C9,#EBD29A);border:1.5px solid rgba(176,126,30,.45);clip-path:polygon(0 0,100% 0,50% 100%);transform-origin:top center;display:flex;justify-content:center;padding-top:12px;transition:transform .38s steps(3,end) 0s,opacity .38s steps(3,end) 0s}
+.dec12nm-flap span{font-weight:900;color:#7A5410;font-size:.85rem;letter-spacing:.04em}
+.dec12nm-stage.dec12nm-open .dec12nm-flap{transform:rotateX(-104deg) translateY(-8px);opacity:.9}
+.dec12nm-stage.dec12nm-open .dec12nm-liner{transform:translateY(-4%) scale(1.02) rotate(-1deg)}
+.dec12nm-stage.dec12nm-open .dec12nm-card{transform:translateY(-10%) scale(1.02) rotate(.6deg);box-shadow:0 16px 30px rgba(67,35,92,.28)}
+.dec12nm-snap{position:absolute;left:50%;top:44%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;border:3px solid #E9A23B;opacity:0;pointer-events:none;z-index:4}
+.dec12nm-stage.dec12nm-snapped .dec12nm-snap{animation:dec12nmSnap .32s steps(2,end) .92s both}
+@keyframes dec12nmSnap{0%{opacity:0;transform:scale(.45)}55%{opacity:.95;transform:scale(1)}100%{opacity:0;transform:scale(1.35)}}
+.dec12nm-btn{font:inherit;font-weight:900;border:none;background:#43235C;color:#fff;border-radius:999px;padding:13px 22px;cursor:pointer;min-height:48px}
+.dec12nm [role=status]{font-weight:700;min-height:1.3em;margin-top:10px}
+@media (prefers-reduced-motion: reduce){.dec12nm-flap,.dec12nm-liner,.dec12nm-card{transition:none!important}.dec12nm-stage.dec12nm-snapped .dec12nm-snap{animation:none!important}}
+</style>
+<script id="dec12-script-nevermiss">
+(function(){
+"use strict";
+if(window.__dec12nevermiss) return;
+/* DEC12 NeverMiss #13 — Paper-Cut Card Opening.
+   Inside the existing SENDER-side seal-preview panel (#bv-nevermiss-panel),
+   a small paper envelope made of three stacked layers — flap, liner, card —
+   unfolds in sequence with stepped, tactile CSS motion and a soft visual
+   snap, so the card feels handmade before it is sent. Replayable (open,
+   fold closed, open again). Reduced-motion: transitions/animations are
+   disabled by the CSS above and the layers settle straight into place.
+   No sound is added: NeverMiss uses the Web Audio API only to decode and
+   trim the sender's own voice note, never for interface sounds, so there
+   is no UI sound design here to match.
+   Sender-side only, purely presentational: no localStorage key, nothing
+   recipient-facing is added or changed, and no existing handler is touched. */
+var RM=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+function $(id){return document.getElementById(id);}
+function build(){
+  var sec=$("bv-nevermiss-panel"); if(!sec) return false;
+  if($("dec12nmPanel")) return true;
+  var host=document.createElement("div");
+  host.className="dec12nm"; host.id="dec12nmPanel"; host.setAttribute("data-dec12","paper-cut-opening");
+  host.innerHTML='<h4>\u2702\uFE0F Paper-cut opening \u2014 feel the card open</h4>'
+   +'<p>Three layers of paper \u2014 flap, liner and card \u2014 unfold one after another with a soft snap, the way a handmade card opens. This is your sender-side preview only: nothing here is shown to, or sent to, the person receiving your card.</p>'
+   +'<div class="dec12nm-stage" id="dec12nmStage" data-dec12nm-state="closed">'
+   +'<div class="dec12nm-layer dec12nm-card"><div class="dec12nm-heart" aria-hidden="true">\u2764\uFE0F</div><div class="dec12nm-cardline" id="dec12nmCardLine"></div><div class="dec12nm-cardsub">Cut, folded &amp; opened by hand \u2014 in preview</div></div>'
+   +'<div class="dec12nm-layer dec12nm-liner" aria-hidden="true"></div>'
+   +'<div class="dec12nm-layer dec12nm-flap" aria-hidden="true"><span id="dec12nmFlapLabel">For you</span></div>'
+   +'<div class="dec12nm-snap" aria-hidden="true"></div>'
+   +'</div>'
+   +'<button type="button" class="dec12nm-btn" id="dec12nmToggle">\u2702\uFE0F Open the paper card</button>'
+   +'<p id="dec12nmStatus" role="status"></p>';
+  var pm=$("nm-photo-mode");
+  if(pm) sec.insertBefore(host,pm); else sec.appendChild(host);
+  syncLabels();
+  $("dec12nmToggle").addEventListener("click",toggle);
+  var inp=$("bv-line-input");
+  if(inp) inp.addEventListener("input",syncLabels);
+  var ps=$("dPerson");
+  if(ps) ps.addEventListener("change",syncLabels);
+  return true;
+}
+function syncLabels(){
+  var line=$("dec12nmCardLine");
+  if(line){ var inp=$("bv-line-input"); var t=inp?inp.value.trim():""; line.textContent=t||"Thinking of you \u2014 always."; }
+  var fl=$("dec12nmFlapLabel"), ps=$("dPerson");
+  if(fl&&ps&&ps.selectedOptions&&ps.selectedOptions[0]) fl.textContent="For "+ps.selectedOptions[0].textContent.trim();
+}
+function isOpen(){ var st=$("dec12nmStage"); return !!(st&&st.classList.contains("dec12nm-open")); }
+function open(){
+  var st=$("dec12nmStage"); if(!st) return false;
+  syncLabels();
+  st.classList.remove("dec12nm-open","dec12nm-snapped"); void st.offsetWidth;
+  st.classList.add("dec12nm-open","dec12nm-snapped");
+  st.setAttribute("data-dec12nm-state","open");
+  var b=$("dec12nmToggle"); if(b) b.textContent="\u2702\uFE0F Fold it closed";
+  var s=$("dec12nmStatus");
+  if(s) s.textContent=RM
+    ? "Opened \u2014 flap, liner and card in place (reduced motion is on, so the layers settled straight into place). Sender-side preview only."
+    : "Snap \u2014 flap first, then the liner, then the card rises. That is the handmade moment your card is approved with. Sender-side preview only.";
+  return true;
+}
+function close(){
+  var st=$("dec12nmStage"); if(!st) return false;
+  st.classList.remove("dec12nm-open","dec12nm-snapped");
+  st.setAttribute("data-dec12nm-state","closed");
+  var b=$("dec12nmToggle"); if(b) b.textContent="\u2702\uFE0F Open the paper card";
+  var s=$("dec12nmStatus"); if(s) s.textContent="Folded closed \u2014 open it again any time to replay the paper-cut opening.";
+  return true;
+}
+function toggle(){ return isOpen()?close():open(); }
+function init(){ build(); }
+if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",init); else init();
+window.__dec12nevermiss={product:"nevermiss",marker:"dec12-paper-cut",key:null,open:open,close:close,toggle:toggle,isOpen:isOpen,syncLabels:syncLabels,reducedMotion:RM};
+})();
+</script>
+<!-- /DEC12 nevermiss -->
 
 </body>
 </html>
