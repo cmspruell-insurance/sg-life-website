@@ -673,7 +673,7 @@ footer .paws{font-size:.85rem;opacity:.65;letter-spacing:.4em}
     demo={sample:true,petName:"Biscuit",lastBirthday:{date:ly.toISOString().slice(0,10),turned:3,line:"Biscuit turned 3 — party hat on, cake (dog-safe) demolished, tail never stopped."},homeSince:2022};
     try{ localStorage.setItem(KEY,JSON.stringify(demo)); }catch(e){} }
   var lb=document.getElementById("pdLastYear");
-  if(lb){ var dstr=demo.lastBirthday.date; try{ dstr=new Date(demo.lastBirthday.date+"T12:00:00").toLocaleDateString(undefined,{month:"long",day:"numeric",year:"numeric"}); }catch(e){}
+  if(lb&&demo.lastBirthday){ var dstr=demo.lastBirthday.date; try{ dstr=new Date(demo.lastBirthday.date+"T12:00:00").toLocaleDateString(undefined,{month:"long",day:"numeric",year:"numeric"}); }catch(e){}
     lb.innerHTML="";
     var tag=document.createElement("div"); tag.style.cssText="font-size:.8rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#C94F21";
     tag.textContent=(demo.sample?"Sample memory · ":"From last year · ")+dstr;
@@ -2123,6 +2123,611 @@ window.__dec10pawday={key:KEY,build:build,parse:parse,notes:loadNotes,speechAvai
 })();
 </script>
 <!-- /DEC10 pawday -->
+
+<!-- DEC11 pawday: Idea #1 Pet Personality Card + Idea #27 Sprint of the Year (additive only) -->
+<style id="pd11-style-pawday">
+.pd11-pers{margin-top:16px;border-top:1.5px dashed rgba(232,98,44,.45);padding-top:16px;text-align:left}
+.pd11-kicker{font-size:.78rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#C94F21;margin:0 0 4px}
+.pd11-pers h4{margin:0 0 4px;font-size:1.3rem}
+.pd11-pers p{margin:0 0 8px;line-height:1.5}
+.pd11-why{font-size:.9rem;opacity:.75}
+.pd11-evo{background:#FFF3D6;border:1.5px solid #F4A93B;border-radius:12px;padding:10px 12px;font-weight:700;color:#7a3b12}
+.pd11-share{border:1.5px solid #E8622C;background:#E8622C;color:#fff;border-radius:999px;padding:9px 16px;font:inherit;font-weight:800;cursor:pointer;min-height:44px}
+.pd11-share-note{font-size:.88rem;font-weight:700;color:#2E5B34;min-height:1.2em}
+.pd11-race{margin-top:18px;border-top:1.5px dashed rgba(232,98,44,.45);padding-top:16px;text-align:left}
+.pd11-race h4{margin:0 0 4px;font-size:1.2rem}
+.pd11-race .pd11-sub{margin:0 0 10px;opacity:.8;line-height:1.5;font-size:.95rem}
+.pd11-race-month{font-weight:900;font-size:1.05rem;margin:0 0 10px;color:#8A3B12}
+.pd11-track{display:flex;flex-direction:column;gap:8px}
+.pd11-row{display:flex;align-items:center;gap:8px}
+.pd11-row .pd11-lab{flex:0 0 118px;font-weight:700;font-size:.9rem;line-height:1.25}
+.pd11-row .pd11-lane{flex:1;background:#FDF1E3;border-radius:999px;height:20px;overflow:hidden}
+.pd11-row .pd11-bar{height:100%;width:0;border-radius:999px;transition:width .7s ease}
+.pd11-row .pd11-num{flex:0 0 28px;font-weight:900;text-align:right}
+.pd11-race-btn{margin-top:12px;border:1.5px solid #E8622C;background:#E8622C;color:#fff;border-radius:999px;padding:9px 16px;font:inherit;font-weight:800;cursor:pointer;min-height:44px}
+.pd11-race-btn.alt{background:transparent;color:#C94F21;margin-left:8px}
+.pd11-note{font-size:.88rem;opacity:.7;line-height:1.5;margin:10px 0 0}
+@media (prefers-reduced-motion: reduce){.pd11-row .pd11-bar{transition:none!important}}
+</style>
+<script id="pd11-script-pawday">
+(function(){
+"use strict";
+/* DEC11 — two features, both computed ONLY from PawDay's own logged data on
+   this device, read-only (this module writes no storage keys):
+   #1 Pet Personality Card: archetype + evolution strip from the logged
+      daily check-ins in pawday.checkin.v1 ({date:{mood,appetite}}).
+      Check-ins carry no time-of-day and no walk/fetch durations, so the
+      archetypes are built from mood/appetite frequencies only — nothing
+      about mornings or walk lengths is claimed.
+   #27 Sprint of the Year: a bar-race inside the Year recap card (#yearCard),
+      racing the categories the check-in actually logs (happy / calm /
+      sleepy-nap / ate-well days), cumulative month by month for the year
+      with logged data, ~10 seconds end to end. PawDay has no separate
+      walk/fetch log, so those are not raced or invented; months with no
+      check-ins honestly show 0. */
+var CKKEY="pawday.checkin.v1";
+var RM=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function readJSON(k){try{var v=localStorage.getItem(k);return v?JSON.parse(v):null;}catch(e){return null;}}
+function petName(){
+  try{if(window.__baPawday&&window.__baPawday.petName)return String(window.__baPawday.petName);}catch(e){}
+  try{if(window.__wb&&window.__wb.features.continueCard.petName)return window.__wb.features.continueCard.petName()||"";}catch(e){}
+  var demo=readJSON("pawday.demo.v1")||{}; return demo.petName||"your pet";
+}
+function entries(){
+  var all=readJSON(CKKEY); if(!all||typeof all!=="object")return [];
+  var out=[];
+  Object.keys(all).forEach(function(k){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(k))return;
+    var e=all[k]; if(!e||typeof e!=="object")return;
+    if(!e.mood&&!e.appetite)return;
+    var d=new Date(k+"T12:00:00"); if(isNaN(d.getTime()))return;
+    out.push({key:k,date:d,mood:e.mood||"",appetite:e.appetite||""});
+  });
+  out.sort(function(a,b){return a.key<b.key?-1:(a.key>b.key?1:0);});
+  return out;
+}
+function countBy(list,field){
+  var c={}; list.forEach(function(e){var v=e[field]; if(v)c[v]=(c[v]||0)+1;}); return c;
+}
+function topOf(counts){var best="",bn=0; for(var k in counts){if(counts[k]>bn){bn=counts[k];best=k;}} return {k:best,n:bn};}
+var MOOD_LABEL={happy:"Happy",calm:"Calm",sleepy:"Sleepy",unwell:"Unwell"};
+var APP_LABEL={well:"Ate well",picky:"Picky",skipped:"Skipped"};
+
+/* ================= Idea #1 — Pet Personality Card ================= */
+var ARCH={
+  happy:{emoji:"\u2600\uFE0F",name:"The Sunshiner",line:function(p){return "Happy is "+p+"\u2019s default setting \u2014 most logged check-ins say so.";}},
+  calm:{emoji:"\uD83D\uDE0C",name:"The Zen Master",line:function(p){return "Calm, settled, unbothered \u2014 "+p+" has made an art of the quiet day.";}},
+  sleepy:{emoji:"\uD83D\uDCA4",name:"The Professional Napper",line:function(p){return "For "+p+", a nap isn\u2019t a break from the day \u2014 a nap is the day.";}},
+  unwell:{emoji:"\uD83E\uDE79",name:"The Brave Little Trooper",line:function(p){return p+" has had a tender patch in the recent check-ins \u2014 extra cuddles prescribed (by us, just for fun).";}},
+  well:{emoji:"\uD83E\uDDB4",name:"The Treat Connoisseur",line:function(p){return p+" rarely leaves a bowl unfinished \u2014 a pet who takes meals seriously.";}},
+  picky:{emoji:"\uD83E\uDDD0",name:"The Fine Diner",line:function(p){return p+" inspects every offering before approving it. Standards are standards.";}}
+};
+function computePersonality(list){
+  var total=list.length;
+  if(total<3)return null;
+  var mc=countBy(list,"mood"), ac=countBy(list,"appetite");
+  var tm=topOf(mc), ta=topOf(ac);
+  var distinctMoods=Object.keys(mc).length;
+  var key=null;
+  if(tm.k&&tm.n/total>=0.4)key=tm.k;
+  else if(ta.k&&(ta.k==="well"||ta.k==="picky")&&ta.n/total>=0.4)key=ta.k;
+  else if(distinctMoods>=3)key="chameleon";
+  else if(tm.k)key=tm.k;
+  else if(ta.k)key=ta.k;
+  if(!key)return null;
+  if(key==="chameleon")return {emoji:"\uD83E\uDD8E",name:"The Mood Chameleon",line:"A different flavour every day \u2014 "+petName()+" keeps the check-ins guessing.",counts:{mood:mc,appetite:ac}};
+  var a=ARCH[key]; if(!a)return null;
+  return {emoji:a.emoji,name:a.name,line:a.line(petName()),counts:{mood:mc,appetite:ac}};
+}
+function summaryLine(counts){
+  var bits=[];
+  ["happy","calm","sleepy","unwell"].forEach(function(k){if(counts.mood[k])bits.push(MOOD_LABEL[k]+" \u00D7"+counts.mood[k]);});
+  ["well","picky","skipped"].forEach(function(k){if(counts.appetite[k])bits.push(APP_LABEL[k]+" \u00D7"+counts.appetite[k]);});
+  return bits.join(" \u00B7 ");
+}
+function evolutionLine(list){
+  var now=new Date(); now.setHours(12,0,0,0);
+  var thisM=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0");
+  var pm=new Date(now.getFullYear(),now.getMonth()-1,1);
+  var lastM=pm.getFullYear()+"-"+String(pm.getMonth()+1).padStart(2,"0");
+  var cur=list.filter(function(e){return e.key.slice(0,7)===thisM;});
+  var prev=list.filter(function(e){return e.key.slice(0,7)===lastM;});
+  if(cur.length&&prev.length){
+    var cats=[["mood","happy"],["mood","calm"],["mood","sleepy"],["appetite","well"]];
+    for(var i=0;i<cats.length;i++){
+      var f=cats[i][0],v=cats[i][1];
+      var cN=countBy(cur,f)[v]||0, pN=countBy(prev,f)[v]||0;
+      if(cN!==pN){
+        var label=(f==="mood"?MOOD_LABEL[v]:APP_LABEL[v])+" days";
+        return "\uD83D\uDCC8 Evolution: "+label+" "+(cN>pN?"grew":"eased")+" this month \u2014 "+cN+" so far vs "+pN+" last month.";
+      }
+    }
+    return "\uD83D\uDCC8 Evolution: steady as she goes \u2014 this month\u2019s check-ins match last month\u2019s pattern so far ("+cur.length+" vs "+prev.length+" logged).";
+  }
+  var recent=list.filter(function(e){return (now-e.date)<30*86400000;});
+  if(list.length&&recent.length===list.length)return "\uD83D\uDCC8 Evolution: just getting started \u2014 all "+list.length+" check-in"+(list.length===1?" is":"s are")+" from the last 30 days, so this personality is still forming.";
+  if(recent.length)return "\uD83D\uDCC8 Evolution: "+recent.length+" of "+list.length+" check-ins are from the last 30 days \u2014 the recent chapter is the freshest read on "+petName()+".";
+  return "\uD83D\uDCC8 Evolution: no check-ins in the last 30 days \u2014 this portrait reflects "+petName()+"\u2019s earlier logged days.";
+}
+var persState={title:"",line:""};
+function renderPersonality(){
+  var card=$("bvDailyCard"); if(!card)return false;
+  var host=$("pdPersCard");
+  if(!host){
+    host=document.createElement("div"); host.className="pd11-pers"; host.id="pdPersCard";
+    host.innerHTML='<p class="pd11-kicker">\u2728 Pet personality card \u00B7 just for fun</p>'
+      +'<h4 id="pdPersTitle"></h4><p id="pdPersLine"></p>'
+      +'<p class="pd11-why" id="pdPersWhy"></p>'
+      +'<p class="pd11-evo" id="pdPersEvo"></p>'
+      +'<button type="button" class="pd11-share" id="pdPersShare"></button>'
+      +'<p class="pd11-share-note" id="pdPersShareNote" role="status"></p>';
+    card.appendChild(host);
+    $("pdPersShare").addEventListener("click",function(){
+      var note=$("pdPersShareNote");
+      var text="\uD83D\uDC3E "+petName()+" is "+persState.title+" \u2014 "+persState.line+" (PawDay\u2019s just-for-fun personality card, from our logged check-ins)";
+      if(navigator.share){navigator.share({title:"PawDay \u2014 Pet Personality",text:text}).catch(function(){});}
+      else if(navigator.clipboard){navigator.clipboard.writeText(text); if(note)note.textContent="Copied \u2014 paste it anywhere to share.";}
+      else if(note)note.textContent="Copy this: "+text;
+    });
+  }
+  var name=petName(), list=entries(), p=computePersonality(list);
+  var shareBtn=$("pdPersShare");
+  if(!p){
+    persState={title:"Still getting to know "+name,line:""};
+    $("pdPersTitle").textContent="\uD83C\uDF31 Still getting to know "+name;
+    $("pdPersLine").textContent="Log a few more daily check-ins and a playful personality will emerge here \u2014 PawDay won\u2019t guess one from thin air.";
+    $("pdPersWhy").textContent=list.length?("Based on "+list.length+" logged check-in"+(list.length===1?"":"s")+" so far \u2014 this card wakes up at 3."):"No check-ins logged yet \u2014 the check-in card on this page is where they start.";
+    $("pdPersEvo").textContent=list.length?evolutionLine(list):"\uD83D\uDCC8 Evolution: nothing to compare yet \u2014 the first check-in starts the story.";
+    if(shareBtn)shareBtn.style.display="none";
+    return true;
+  }
+  persState={title:p.emoji+" "+p.name,line:p.line};
+  $("pdPersTitle").textContent=p.emoji+" "+p.name;
+  $("pdPersLine").textContent=p.line;
+  $("pdPersWhy").textContent="Playful, for fun \u2014 worked out only from "+list.length+" logged check-ins: "+summaryLine(p.counts)+".";
+  $("pdPersEvo").textContent=evolutionLine(list);
+  if(shareBtn){shareBtn.style.display=""; shareBtn.textContent="Share "+name+"\u2019s personality";}
+  return true;
+}
+
+/* ================= Idea #27 — Sprint of the Year ================= */
+var CATS=[
+  {id:"happy",emoji:"\uD83D\uDE04",label:"Happy days",color:"#F2A93B",get:function(e){return e.mood==="happy";}},
+  {id:"calm",emoji:"\uD83D\uDE0C",label:"Calm days",color:"#7FBF8A",get:function(e){return e.mood==="calm";}},
+  {id:"sleepy",emoji:"\uD83D\uDCA4",label:"Nap days",color:"#8FA8D8",get:function(e){return e.mood==="sleepy";}},
+  {id:"well",emoji:"\uD83D\uDE0B",label:"Ate-well days",color:"#E8622C",get:function(e){return e.appetite==="well";}}
+];
+var MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
+function raceData(list){
+  if(!list.length)return null;
+  var byYear={};
+  list.forEach(function(e){var y=e.date.getFullYear(); byYear[y]=(byYear[y]||0)+1;});
+  var year=new Date().getFullYear();
+  if(!byYear[year]){var ys=Object.keys(byYear).map(Number).sort(function(a,b){return b-a;}); year=ys[0];}
+  var lastMonth=(year===new Date().getFullYear())?new Date().getMonth():11;
+  /* extend to the last month that actually has data, if later in a past year */
+  list.forEach(function(e){if(e.date.getFullYear()===year&&e.date.getMonth()>lastMonth)lastMonth=e.date.getMonth();});
+  var perMonth=[], monthsWithData=0, firstMonth=-1;
+  for(var m=0;m<=lastMonth;m++){
+    var row={}, has=false;
+    CATS.forEach(function(c){
+      row[c.id]=list.filter(function(e){return e.date.getFullYear()===year&&e.date.getMonth()===m&&c.get(e);}).length;
+      if(row[c.id])has=true;
+    });
+    if(has){monthsWithData++; if(firstMonth<0)firstMonth=m;}
+    perMonth.push(row);
+  }
+  if(firstMonth<0)firstMonth=0;
+  var maxCum=1;
+  var run={}; CATS.forEach(function(c){run[c.id]=0;});
+  perMonth.forEach(function(row){CATS.forEach(function(c){run[c.id]+=row[c.id]; if(run[c.id]>maxCum)maxCum=run[c.id];});});
+  return {year:year,perMonth:perMonth,firstMonth:firstMonth,lastMonth:lastMonth,maxCum:maxCum,monthsWithData:monthsWithData,total:list.filter(function(e){return e.date.getFullYear()===year;}).length};
+}
+var race={data:null,step:0,timer:0,playing:false,started:false};
+function renderRaceStep(){
+  var track=$("pdRaceTrack"), label=$("pdRaceMonth"); if(!track||!race.data)return;
+  var d=race.data, m=Math.min(race.step,d.lastMonth);
+  var run={}; CATS.forEach(function(c){run[c.id]=0;});
+  for(var i=0;i<=m;i++)CATS.forEach(function(c){run[c.id]+=d.perMonth[i][c.id];});
+  var order=CATS.slice().sort(function(a,b){return run[b.id]-run[a.id];});
+  var leader=order[0];
+  label.textContent="\uD83C\uDFC1 "+MONTHS[m]+" "+d.year+" \u2014 running totals"+(run[leader.id]>0?(": "+leader.emoji+" "+leader.label+" out front ("+run[leader.id]+")"):": no check-ins logged that month");
+  track.innerHTML="";
+  order.forEach(function(c){
+    var rowEl=document.createElement("div"); rowEl.className="pd11-row";
+    rowEl.innerHTML='<span class="pd11-lab">'+c.emoji+" "+esc(c.label)+'</span><span class="pd11-lane"><span class="pd11-bar" style="background:'+c.color+';display:block"></span></span><span class="pd11-num">'+run[c.id]+"</span>";
+    track.appendChild(rowEl);
+    var bar=rowEl.querySelector(".pd11-bar");
+    var pct=d.maxCum?Math.round(run[c.id]/d.maxCum*100):0;
+    if(RM){bar.style.width=pct+"%";}
+    else{bar.style.width="0%"; requestAnimationFrame(function(){requestAnimationFrame(function(){bar.style.width=pct+"%";});});}
+  });
+}
+function stopRace(){race.playing=false; if(race.timer){clearInterval(race.timer); race.timer=0;} var b=$("pdRacePlay"); if(b&&race.data)b.textContent=(race.step>=race.data.lastMonth)?"Replay the race":"Play the race";}
+function playRace(){
+  if(!race.data)return;
+  if(RM){ /* reduced motion: one manual step per tap, no auto-run */
+    race.step=(race.step>=race.data.lastMonth)?race.data.firstMonth:race.step+1; renderRaceStep(); return;
+  }
+  stopRace();
+  race.step=race.data.firstMonth; renderRaceStep(); race.playing=true;
+  var b=$("pdRacePlay"); if(b)b.textContent="Pause";
+  var stepMs=Math.max(650,Math.round(10000/(race.data.lastMonth-race.data.firstMonth+1)));
+  race.timer=setInterval(function(){
+    if(race.step>=race.data.lastMonth){stopRace(); return;}
+    race.step++; renderRaceStep();
+    if(race.step>=race.data.lastMonth)stopRace();
+  },stepMs);
+}
+function renderRace(){
+  var yc=$("yearCard"); if(!yc)return false;
+  var host=$("pdRaceYear");
+  if(!host){
+    host=document.createElement("div"); host.className="pd11-race"; host.id="pdRaceYear";
+    host.innerHTML='<h4>\uD83C\uDFC1 Sprint of the Year</h4>'
+      +'<p class="pd11-sub" id="pdRaceSub"></p>'
+      +'<p class="pd11-race-month" id="pdRaceMonth"></p>'
+      +'<div class="pd11-track" id="pdRaceTrack"></div>'
+      +'<button type="button" class="pd11-race-btn" id="pdRacePlay">Play the race</button>'
+      +'<p class="pd11-note" id="pdRaceNote"></p>';
+    yc.appendChild(host);
+    $("pdRacePlay").addEventListener("click",function(){ if(race.playing){stopRace(); var b=$("pdRacePlay"); if(b)b.textContent="Play the race";} else playRace(); });
+  }
+  var name=petName(), list=entries(), d=raceData(list);
+  race.data=d;
+  var playBtn=$("pdRacePlay");
+  if(!d){
+    $("pdRaceSub").textContent="The race runs on "+name+"\u2019s own logged check-ins \u2014 and there are none on this device yet.";
+    $("pdRaceMonth").textContent="";
+    $("pdRaceTrack").innerHTML='<p style="margin:0;line-height:1.5;">No logged check-ins yet, so there is honestly nothing to race. Log a few days on the check-in card and this sprint fills in from real days.</p>';
+    if(playBtn)playBtn.style.display="none";
+    $("pdRaceNote").textContent="Counts come only from PawDay check-ins saved on this device (pawday.checkin.v1). Nothing is estimated or filled in.";
+    return true;
+  }
+  if(playBtn)playBtn.style.display="";
+  $("pdRaceSub").textContent=name+"\u2019s favourite logged day-types race month by month through "+d.year+" \u2014 running totals from "+d.total+" logged check-in"+(d.total===1?"":"s")+".";
+  $("pdRaceNote").textContent="Honest data note: bars count the day-types PawDay check-ins actually log (happy, calm, sleepy/nap and ate-well days). PawDay has no separate walk or fetch log, so those aren\u2019t raced or invented. "+d.monthsWithData+" of "+(d.lastMonth+1)+" months so far have check-ins; months without any simply stay at 0 as the race passes them."+(d.firstMonth>0?(" The race starts in "+MONTHS[d.firstMonth]+", the first month with a check-in."):"");
+  if(!race.started){race.step=RM?d.lastMonth:d.firstMonth; race.started=true;}
+  if(race.step>d.lastMonth)race.step=d.lastMonth;
+  renderRaceStep();
+  if(!RM&&!race.playedOnce){
+    race.playedOnce=true;
+    if(window.IntersectionObserver){
+      var io=new IntersectionObserver(function(es){es.forEach(function(en){if(en.isIntersecting){playRace(); io.disconnect();}});},{threshold:0.25});
+      io.observe(host);
+    } else setTimeout(playRace,800);
+  }
+  return true;
+}
+
+/* ================= mount + live refresh ================= */
+function renderAll(){renderPersonality(); renderRace();}
+var tries=0;
+(function wait(){ if(($("bvDailyCard")&&renderPersonality())&&renderRace())return; if(++tries>40)return; setTimeout(wait,250); })();
+document.addEventListener("click",function(e){
+  var t=e.target;
+  if(t&&t.closest&&t.closest("[data-ck-mood],[data-ck-appetite]")){
+    setTimeout(function(){ stopRace(); race.started=false; renderAll(); },80);
+  }
+});
+window.__pd11Pawday={personality:function(){return computePersonality(entries());},evolution:function(){return evolutionLine(entries());},raceData:function(){return raceData(entries());},playRace:playRace,render:renderAll,entries:entries};
+})();
+</script>
+<!-- /DEC11 pawday -->
+
+<!-- DEC12 pawday: Idea #1 Raise-Your-Pet Week + Idea #30 Rest-Day Is a Real Choice + Idea #2 Snap-a-Thing Pet Sticker (additive only) -->
+<style id="dec12-style-pawday">
+.dec12-wrap{margin-top:16px;border-top:2px dashed #EFE3D2;padding-top:14px;text-align:left}
+.dec12-wrap .dec12-title{font-weight:900;font-size:1.05rem;margin:0 0 4px;color:#8A3B12}
+.dec12-wrap .dec12-help{font-size:.95rem;line-height:1.5;margin:0 0 10px;color:#5C4636}
+.dec12-choices{display:flex;gap:8px;flex-wrap:wrap}
+.dec12-choice{flex:1;min-width:96px;min-height:52px;padding:10px 8px;border-radius:14px;border:2px solid #EFE3D2;background:#FFF8F0;color:#3D2C1E;font:inherit;font-weight:800;cursor:pointer}
+.dec12-choice[aria-pressed="true"]{border-color:#E8622C;background:#FFE9DC;color:#8A3B12;box-shadow:0 0 0 2px #E8622C inset}
+.dec12-choice:active{transform:scale(.97)}
+.dec12-status{font-size:.92rem;font-weight:700;color:#2E5B34;min-height:1.25em;margin:8px 0 0}
+.dec12-arc{display:flex;gap:6px;align-items:flex-end;height:96px;margin-top:12px;background:#FFF8F0;border:1.5px solid #EFE3D2;border-radius:14px;padding:10px 10px 6px}
+.dec12-day{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;height:100%}
+.dec12-bar{width:100%;max-width:34px;border-radius:8px 8px 4px 4px;min-height:6px;transition:height .6s ease}
+.dec12-bar.train{background:#E8622C}.dec12-bar.bond{background:#F4A93B}.dec12-bar.rest{background:#8FA8D8}.dec12-bar.quiet{background:#EFE3D2}
+.dec12-dlab{font-size:.7rem;font-weight:800;color:#8A7360;text-transform:uppercase;letter-spacing:.03em}
+.dec12-dlab.today{color:#C94F21}
+.dec12-boost{font-size:.68rem;font-weight:900;color:#2E5B34}
+.dec12-recharge{margin-top:10px;background:#EAF0FF;border:1.5px solid #8FA8D8;border-radius:14px;padding:10px 12px;font-size:.95rem;line-height:1.5;color:#33456B}
+.dec12-recharged{margin-top:10px;background:#FFF3D6;border:1.5px solid #F4A93B;border-radius:14px;padding:10px 12px;font-size:.95rem;line-height:1.5;color:#7A3B12}
+.dec12-zzz{display:inline-block;font-weight:900;color:#5B7DB8;animation:dec12float 2.2s ease-in-out infinite}
+@keyframes dec12float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+.dec12-sunday{margin-top:12px;background:#FFF3D6;border:1.5px solid #F4A93B;border-radius:14px;padding:12px}
+.dec12-sunday .dec12-s-title{font-weight:900;margin:0 0 4px;color:#8A3B12}
+.dec12-sunday p{margin:0;line-height:1.5;font-size:.95rem;color:#5C4636}
+.dec12-sticker{margin-top:18px;border-top:2px dashed #EFE3D2;padding-top:14px}
+.dec12-sticker-fig{margin:6px 0 12px;text-align:center}
+.dec12-sticker-img{width:132px;height:132px;object-fit:cover;border-radius:58% 42% 55% 45%/48% 56% 44% 52%;border:5px solid #fff;box-shadow:0 8px 20px rgba(92,70,54,.28);transform:rotate(-4deg);background:#FFF3D6}
+.dec12-sticker-fig figcaption{font-weight:900;font-size:1rem;color:#8A3B12;margin-top:6px;transform:rotate(-2deg)}
+.dec12-sticker-fig .dec12-sticker-date{font-size:.8rem;color:#8A7360;font-weight:700}
+.dec12-form label{font-weight:800;font-size:.92rem;color:#5C4636;display:block;margin-top:10px}
+.dec12-form input[type="text"]{width:100%;box-sizing:border-box;font:inherit;font-size:1rem;border:1.5px solid #EFE3D2;border-radius:10px;padding:10px;margin-top:6px;background:#fff;color:#222}
+.dec12-form input[type="file"]{font:inherit;font-size:.92rem;margin-top:6px;max-width:100%}
+.dec12-preview{width:84px;height:84px;object-fit:cover;border-radius:58% 42% 55% 45%/48% 56% 44% 52%;border:3px solid #fff;box-shadow:0 4px 12px rgba(92,70,54,.25);margin-top:8px}
+.dec12-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.dec12-btn{min-height:48px;padding:10px 18px;border-radius:999px;border:2px solid #E8622C;background:#E8622C;color:#fff;font:inherit;font-weight:800;cursor:pointer}
+.dec12-btn.alt{background:transparent;color:#B34700}
+.dec12-btn:active{transform:scale(.97)}
+@media (prefers-reduced-motion: reduce){.dec12-zzz{animation:none!important}.dec12-bar{transition:none!important}}
+</style>
+<script id="dec12-script-pawday">
+/* Dec 12 — three additive features on the pet-today card (#bvDailyCard).
+   #1 Raise-Your-Pet Week [habit]: each morning the user picks Train, Rest
+      or Bond for their pet; an energy/mood arc fills across the Mon–Sun
+      week, derived ONLY from the choices actually saved under the new key
+      pawday.dec12.raisepet.v1 ({weeks:{mondayKey:{dateKey:choice}}}).
+      A day with no choice is a "quiet day" — no punishment, no streak loss.
+      On Sunday a summary card sums up the week's care.
+   #30 Rest-Day Is a Real Choice: picking Rest puts the card into a visible
+      "recharging" state, and the NEXT day's arc bar gets a fuller energy
+      boost (+2 energy, flagged on the bar) because the pet recharged
+      overnight — rest is progress, not a missed day.
+   #2 Snap-a-Thing Pet Sticker [quick]: the user supplies a photo (file
+      input) of their pet's own toy, bowl or lead and TYPES the item's name
+      themselves; the photo is shown as a cut-out-style sticker (CSS blob
+      shape, white border, shadow) stuck on today's card with the typed
+      name underneath, persisted as a downscaled data URL under the new key
+      pawday.dec12.sticker.v1. PawDay never claims to recognise the item —
+      no AI recognition is used or implied.
+   This module writes ONLY its two new keys and never touches existing
+   save keys, prices, links or purchase logic. */
+(function(){
+"use strict";
+if(window.__dec12pawday) return;
+var RAISE_KEY="pawday.dec12.raisepet.v1";
+var STICKER_KEY="pawday.dec12.sticker.v1";
+var CHOICES={
+  train:{label:"Train",emoji:"\uD83C\uDFBE",energy:2,mood:1},
+  rest:{label:"Rest",emoji:"\uD83C\uDF19",energy:1,mood:1},
+  bond:{label:"Bond",emoji:"\uD83D\uDC9B",energy:1,mood:2}
+};
+var DAYLAB=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function pad(n){return String(n).padStart(2,"0");}
+function dayKey(d){d=d||new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());}
+function parseKey(k){var p=String(k).split("-");return new Date(+p[0],(+p[1])-1,+p[2],12,0,0,0);}
+function addDays(k,n){var d=parseKey(k);d.setDate(d.getDate()+n);return dayKey(d);}
+function weekStartKey(k){var d=parseKey(k);var dow=(d.getDay()+6)%7;/* Mon=0 */d.setDate(d.getDate()-dow);return dayKey(d);}
+function readJSON(k){try{var v=localStorage.getItem(k);return v?JSON.parse(v):null;}catch(e){return null;}}
+function writeJSON(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true;}catch(e){return false;}}
+function petName(){
+  try{if(window.__baPawday&&window.__baPawday.petName)return String(window.__baPawday.petName);}catch(e){}
+  try{if(window.__wb&&window.__wb.features.continueCard.petName)return window.__wb.features.continueCard.petName()||"";}catch(e){}
+  var demo=readJSON("pawday.demo.v1")||{}; return demo.petName||"your pet";
+}
+/* ---------- Raise-Your-Pet Week store + arc logic ---------- */
+function loadRaise(){var v=readJSON(RAISE_KEY);if(!v||typeof v!=="object"||!v.weeks||typeof v.weeks!=="object")return {weeks:{}};return v;}
+function weekMap(monday){var all=loadRaise();var w=all.weeks[monday];return (w&&typeof w==="object")?w:{};}
+function choose(choice,dateStr){
+  if(!CHOICES[choice])return false;
+  var dk=dateStr||dayKey();
+  var monday=weekStartKey(dk);
+  var all=loadRaise();
+  if(!all.weeks[monday]||typeof all.weeks[monday]!=="object")all.weeks[monday]={};
+  all.weeks[monday][dk]=choice;
+  return writeJSON(RAISE_KEY,all);
+}
+function choiceOn(dateStr){
+  var w=weekMap(weekStartKey(dateStr));
+  var c=w[dateStr];
+  return CHOICES[c]?c:null;
+}
+function dayScore(choice,prevChoice){
+  if(!choice||!CHOICES[choice])return {energy:0,mood:0,total:0,boost:false,quiet:true};
+  var c=CHOICES[choice],e=c.energy,m=c.mood,boost=false;
+  if(prevChoice==="rest"){e+=2;boost=true;} /* #30: recharged overnight — fuller energy arc */
+  return {energy:e,mood:m,total:e+m,boost:boost,quiet:false};
+}
+function arcFor(map,monday){
+  var days=[];
+  for(var i=0;i<7;i++){
+    var dk=addDays(monday,i);
+    var prev=i>0?map[addDays(monday,i-1)]:choiceOn(addDays(monday,-1));
+    var choice=CHOICES[map[dk]]?map[dk]:null;
+    var s=dayScore(choice,prev||null);
+    days.push({date:dk,label:DAYLAB[i],choice:choice,energy:s.energy,mood:s.mood,total:s.total,boost:s.boost,quiet:s.quiet});
+  }
+  return days;
+}
+function summaryFor(map,monday){
+  var days=arcFor(map,monday);
+  var counts={train:0,rest:0,bond:0,quiet:0},points=0,boosts=0;
+  days.forEach(function(d){if(d.quiet)counts.quiet++;else counts[d.choice]++;points+=d.total;if(d.boost)boosts++;});
+  return {counts:counts,points:points,boosts:boosts,days:days};
+}
+/* ---------- Sticker store ---------- */
+function loadSticker(){var v=readJSON(STICKER_KEY);if(!v||typeof v!=="object"||!v.dataUrl||!v.name)return null;return v;}
+function saveSticker(name,dataUrl){
+  name=String(name||"").trim();
+  if(!name)return {ok:false,why:"name"};
+  if(!dataUrl||String(dataUrl).indexOf("data:image/")!==0)return {ok:false,why:"photo"};
+  var ok=writeJSON(STICKER_KEY,{name:name,dataUrl:String(dataUrl),date:dayKey()});
+  return {ok:ok,why:ok?"":"storage"};
+}
+function clearSticker(){try{localStorage.removeItem(STICKER_KEY);}catch(e){}}
+/* ---------- UI ---------- */
+var ui=null,pendingDataUrl="";
+function render(){
+  if(!ui)return;
+  var name=petName(),today=dayKey(),monday=weekStartKey(today);
+  var map=weekMap(monday),todayChoice=choiceOn(today),yChoice=choiceOn(addDays(today,-1));
+  /* choice buttons */
+  Array.prototype.forEach.call(ui.querySelectorAll(".dec12-choice"),function(b){
+    var on=b.getAttribute("data-dec12-choice")===todayChoice;
+    b.setAttribute("aria-pressed",on?"true":"false");
+  });
+  var status=ui.querySelector("#dec12RaiseStatus");
+  if(todayChoice)status.textContent="Today: "+CHOICES[todayChoice].emoji+" "+CHOICES[todayChoice].label+" — saved. You can change it any time today.";
+  else status.textContent="No choice yet today — pick how today goes for "+name+".";
+  /* recharging state (#30) */
+  var card=$("bvDailyCard");
+  var recharge=ui.querySelector("#dec12Recharge");
+  if(todayChoice==="rest"){
+    if(card)card.classList.add("dec12-recharging");
+    recharge.hidden=false;
+    recharge.innerHTML="\uD83C\uDF19 <strong>"+esc(name)+" is recharging</strong> <span class=\"dec12-zzz\">Z z z</span> — rest is a real choice and real progress. Energy refills overnight, and tomorrow&rsquo;s arc starts fuller because of today.";
+  }else{
+    if(card)card.classList.remove("dec12-recharging");
+    recharge.hidden=true;recharge.innerHTML="";
+  }
+  /* next-morning recharge note (#30) */
+  var recharged=ui.querySelector("#dec12Recharged");
+  if(yChoice==="rest"&&todayChoice!=="rest"){
+    recharged.hidden=false;
+    recharged.innerHTML="\uD83C\uDF05 <strong>Recharged overnight:</strong> yesterday was a Rest day, so today&rsquo;s energy arc starts fuller (+2 energy on today&rsquo;s bar) the moment you pick today&rsquo;s care.";
+  }else{recharged.hidden=true;recharged.innerHTML="";}
+  /* arc */
+  var days=arcFor(map,monday);
+  var arc=ui.querySelector("#dec12Arc");
+  arc.innerHTML=days.map(function(d){
+    var pct=d.quiet?6:Math.round(d.total/5*100);
+    var cls=d.choice||"quiet";
+    var boost=d.boost?'<span class="dec12-boost">+recharge</span>':"";
+    var lab=d.label+(d.date===today?" \u2022":"");
+    return '<div class="dec12-day"><span class="dec12-boost" aria-hidden="true">'+(d.boost?"+\u26A1":"")+'</span><div class="dec12-bar '+cls+'" style="height:'+pct+'%" title="'+esc(d.label+" — "+(d.quiet?"quiet day":CHOICES[d.choice].label+(d.boost?", recharged boost":"")))+'"></div>'+boost+'<span class="dec12-dlab'+(d.date===today?" today":"")+'">'+esc(lab)+'</span></div>';
+  }).join("");
+  /* Sunday summary (#1) */
+  var sun=ui.querySelector("#dec12Sunday");
+  if(parseKey(today).getDay()===0){
+    var s=summaryFor(map,monday);
+    sun.hidden=false;
+    sun.innerHTML='<p class="dec12-s-title">\uD83C\uDFC6 Sunday summary — a week earned by care</p>'
+      +'<p>This week for '+esc(name)+': '+s.counts.train+' Train \u00B7 '+s.counts.bond+' Bond \u00B7 '+s.counts.rest+' Rest \u00B7 '+s.counts.quiet+' quiet day'+(s.counts.quiet===1?"":"s")+' — <strong>'+s.points+' care points</strong> on the arc'+(s.boosts?(', including '+s.boosts+' recharge boost'+(s.boosts===1?"":"s")+' from resting'):"")+'. Quiet days are just quiet days — nothing was lost by them. This card was earned by the care actually picked above, day by day.</p>';
+  }else{sun.hidden=true;sun.innerHTML="";}
+  renderSticker();
+}
+function renderSticker(){
+  if(!ui)return;
+  var st=loadSticker();
+  var fig=ui.querySelector("#dec12StickerFig");
+  if(st){
+    fig.hidden=false;
+    fig.innerHTML='<img class="dec12-sticker-img" id="dec12StickerImg" alt="Your photo of '+esc(st.name)+', shown as a sticker"><figcaption>'+esc(st.name)+'</figcaption><div class="dec12-sticker-date">Stuck on '+esc(st.date===dayKey()?"today\u2019s card":("the card on "+st.date))+'</div>';
+    var img=fig.querySelector("#dec12StickerImg");
+    if(img)img.src=st.dataUrl;
+    ui.querySelector("#dec12StickerRemove").hidden=false;
+  }else{
+    fig.hidden=true;fig.innerHTML="";
+    ui.querySelector("#dec12StickerRemove").hidden=true;
+  }
+}
+function downscale(dataUrl,done){
+  try{
+    var img=new Image();
+    img.onload=function(){
+      try{
+        var max=320,scale=Math.min(1,max/Math.max(img.width||max,img.height||max));
+        var cv=document.createElement("canvas");
+        cv.width=Math.max(1,Math.round((img.width||max)*scale));
+        cv.height=Math.max(1,Math.round((img.height||max)*scale));
+        var ctx=cv.getContext("2d");
+        if(!ctx){done(dataUrl);return;}
+        ctx.drawImage(img,0,0,cv.width,cv.height);
+        done(cv.toDataURL("image/png"));
+      }catch(e){done(dataUrl);}
+    };
+    img.onerror=function(){done(dataUrl);};
+    img.src=dataUrl;
+  }catch(e){done(dataUrl);}
+}
+function build(){
+  var card=$("bvDailyCard");
+  if(!card||$("dec12Wrap"))return !!card;
+  var name=petName();
+  ui=document.createElement("div");
+  ui.className="dec12-wrap";
+  ui.id="dec12Wrap";
+  ui.setAttribute("data-dec12-feature","raisepet-week rest-day sticker");
+  ui.innerHTML='<div class="dec12-raise" id="dec12Raise">'
+    +'<p class="dec12-title">\uD83C\uDF31 Raise-Your-Pet Week</p>'
+    +'<p class="dec12-help">Each morning, pick how today goes for '+esc(name)+' — <strong>Train</strong>, <strong>Rest</strong> or <strong>Bond</strong>. The week&rsquo;s energy &amp; mood arc below fills only from the choices you actually pick, and Sunday&rsquo;s card sums the week up. A day with no pick is just a quiet day — never a punishment.</p>'
+    +'<div class="dec12-recharged" id="dec12Recharged" hidden></div>'
+    +'<div class="dec12-choices" role="group" aria-label="Pick today\u2019s care">'
+    +'<button type="button" class="dec12-choice" data-dec12-choice="train" aria-pressed="false">\uD83C\uDFBE Train</button>'
+    +'<button type="button" class="dec12-choice" data-dec12-choice="rest" aria-pressed="false">\uD83C\uDF19 Rest</button>'
+    +'<button type="button" class="dec12-choice" data-dec12-choice="bond" aria-pressed="false">\uD83D\uDC9B Bond</button>'
+    +'</div>'
+    +'<p class="dec12-status" id="dec12RaiseStatus" role="status"></p>'
+    +'<div class="dec12-recharge" id="dec12Recharge" hidden></div>'
+    +'<div class="dec12-arc" id="dec12Arc" aria-label="This week\u2019s energy and mood arc"></div>'
+    +'<div class="dec12-sunday" id="dec12Sunday" hidden></div>'
+    +'</div>'
+    +'<div class="dec12-sticker" id="dec12Sticker">'
+    +'<p class="dec12-title">\u2728 Snap-a-Thing Pet Sticker</p>'
+    +'<p class="dec12-help">Take a photo of '+esc(name)+'&rsquo;s own toy, bowl or lead, and stick it on today&rsquo;s card as a cut-out sticker. <strong>You choose the photo and type its name yourself</strong> — PawDay doesn&rsquo;t try to guess or recognise what&rsquo;s in the picture.</p>'
+    +'<figure class="dec12-sticker-fig" id="dec12StickerFig" hidden></figure>'
+    +'<div class="dec12-form">'
+    +'<label for="dec12StickerFile">Photo of the toy, bowl or lead</label>'
+    +'<input type="file" id="dec12StickerFile" accept="image/*">'
+    +'<div id="dec12StickerPreview"></div>'
+    +'<label for="dec12StickerName">Its name — typed by you</label>'
+    +'<input type="text" id="dec12StickerName" maxlength="60" placeholder="e.g. Squeaky Carrot">'
+    +'<div class="dec12-btns"><button type="button" class="dec12-btn" id="dec12StickerSave">Stick it on today&rsquo;s card</button>'
+    +'<button type="button" class="dec12-btn alt" id="dec12StickerRemove" hidden>Remove sticker</button></div>'
+    +'<p class="dec12-status" id="dec12StickerStatus" role="status"></p>'
+    +'</div></div>';
+  card.appendChild(ui);
+  Array.prototype.forEach.call(ui.querySelectorAll(".dec12-choice"),function(b){
+    b.addEventListener("click",function(){
+      var c=b.getAttribute("data-dec12-choice");
+      if(choose(c))render();
+    });
+  });
+  var fileInput=ui.querySelector("#dec12StickerFile");
+  fileInput.addEventListener("change",function(){
+    var f=fileInput.files&&fileInput.files[0];
+    var status=ui.querySelector("#dec12StickerStatus");
+    if(!f){pendingDataUrl="";return;}
+    if(String(f.type||"").indexOf("image/")!==0){status.textContent="That file isn\u2019t a photo — pick an image of the toy, bowl or lead.";pendingDataUrl="";return;}
+    var reader=new FileReader();
+    reader.onload=function(){
+      downscale(String(reader.result||""),function(url){
+        pendingDataUrl=url;
+        var prev=ui.querySelector("#dec12StickerPreview");
+        prev.innerHTML='<img class="dec12-preview" id="dec12StickerPreviewImg" alt="Preview of your sticker photo">';
+        var im=prev.querySelector("#dec12StickerPreviewImg");
+        if(im)im.src=url;
+        status.textContent="Photo ready — type its name below, then stick it on the card.";
+      });
+    };
+    reader.onerror=function(){status.textContent="That photo couldn\u2019t be read here — try another one.";};
+    reader.readAsDataURL(f);
+  });
+  ui.querySelector("#dec12StickerSave").addEventListener("click",function(){
+    var status=ui.querySelector("#dec12StickerStatus");
+    var nm=ui.querySelector("#dec12StickerName").value;
+    var st=loadSticker();
+    var url=pendingDataUrl||(st?st.dataUrl:"");
+    if(!String(nm||"").trim()){status.textContent="Type the item\u2019s name first — the sticker wears the name you give it.";return;}
+    if(!url){status.textContent="Choose a photo first — the sticker is made from your photo.";return;}
+    var r=saveSticker(nm,url);
+    if(r.ok){pendingDataUrl="";status.textContent="Stuck on today\u2019s card \u2713 — it stays there until you replace or remove it.";renderSticker();}
+    else if(r.why==="storage")status.textContent="Your browser couldn\u2019t save that sticker (storage may be full) — try a smaller photo.";
+    else status.textContent="The sticker needs both your photo and a name typed by you.";
+  });
+  ui.querySelector("#dec12StickerRemove").addEventListener("click",function(){
+    clearSticker();pendingDataUrl="";
+    ui.querySelector("#dec12StickerPreview").innerHTML="";
+    ui.querySelector("#dec12StickerStatus").textContent="Sticker removed — nothing else changed.";
+    renderSticker();
+  });
+  render();
+  return true;
+}
+var tries=0;
+var iv=setInterval(function(){tries++;if(build()||tries>50)clearInterval(iv);},300);
+build();
+window.__dec12pawday={raiseKey:RAISE_KEY,stickerKey:STICKER_KEY,build:build,render:render,choose:choose,choiceOn:choiceOn,weekStartKey:weekStartKey,dayScore:dayScore,arcFor:arcFor,summaryFor:summaryFor,weekMap:weekMap,saveSticker:saveSticker,loadSticker:loadSticker,clearSticker:clearSticker};
+})();
+</script>
+<!-- /DEC12 pawday -->
 
 </body>
 </html>
