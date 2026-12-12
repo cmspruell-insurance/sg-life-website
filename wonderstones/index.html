@@ -238,6 +238,11 @@
   .shimmer-bar{position:absolute;top:0;bottom:0;width:34%;pointer-events:none;z-index:4;background:linear-gradient(100deg,transparent,rgba(255,120,180,.28),rgba(255,215,0,.4),rgba(120,220,255,.28),transparent);animation:shimmerSweep .7s ease-out forwards;border-radius:16px;}
   @keyframes shimmerSweep{from{left:-40%;}to{left:105%;}}
   .cell.pop-in{animation:popIn .3s ease-out;}
+  /* ===== CC4 Juicy gloss pass (2026-12-11): candy gloss + squash-and-stretch landing ===== */
+  .cell .cc4-gloss,.pcell .cc4-gloss,.gcell .cc4-gloss{position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;background:radial-gradient(ellipse 62% 34% at 32% 16%,rgba(255,255,255,.62),rgba(255,255,255,.18) 55%,rgba(255,255,255,0) 72%),radial-gradient(ellipse 92% 92% at 50% 50%,rgba(255,255,255,0) 60%,rgba(255,255,255,.17) 88%,rgba(0,0,0,.10) 100%);box-shadow:inset 0 0 10px rgba(255,255,255,.28),inset 0 -6px 10px rgba(0,0,0,.12);}
+  .cell.cc4-squash{animation:cc4Squash .38s cubic-bezier(.3,1.4,.4,1);}
+  @keyframes cc4Squash{0%{transform:scale(1.14,.80);}35%{transform:scale(.93,1.10);}65%{transform:scale(1.04,.96);}100%{transform:scale(1,1);}}
+  @media (prefers-reduced-motion: reduce){ .cell.cc4-squash{animation:none !important;} }
   @keyframes popIn{0%{transform:scale(.7);filter:brightness(1.7);}60%{transform:scale(1.1);}100%{transform:scale(1);filter:brightness(1);}}
   .wisp{position:absolute;width:16px;height:16px;border-radius:50%;pointer-events:none;z-index:5;background:radial-gradient(circle,#fff8d6 0%,#ffd700 45%,rgba(255,215,0,0) 72%);animation:wispFly 2.6s ease-in-out forwards;}
   @keyframes wispFly{0%{transform:translate(0,0) scale(.6);opacity:0;}12%{opacity:1;}50%{transform:translate(38vw,-24px) scale(1.15);}88%{opacity:1;}100%{transform:translate(74vw,-52px) scale(.7);opacity:0;}}
@@ -2703,6 +2708,14 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
 
   fx3StartAmbient();
   /* ===== Pass #3 hooks for Wonder ===== */
+  /* CC4: particle burst on EVERY clear/melt; the burst grows with the number
+     of stones that clear in that step (10 + 3 per stone, capped at 46). */
+  function cc4BurstCount(stones){ var n = Math.max(1, stones | 0); return Math.min(46, 10 + 3 * n); }
+  function cc4ClearBurst(stones, x, y, color){
+    var g2 = fxGeom();
+    fxBurst(x, y, [color, '#ffffff', color], cc4BurstCount(stones), { speed: 170 + 6 * Math.max(1, stones | 0), up: 130, size: 7, life: 760, by: g2.oy + g2.bh - 6 });
+  }
+  window.__cc4Wonder = { burstCount: cc4BurstCount };
   function wfxOnClear(res, domColor){
     var g = fxGeom(), by = g.oy + g.bh - 6;
     var hx = 0, hy = 0;
@@ -2712,6 +2725,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       fx3Embers(xy.x, xy.y, domColor); fx3Pop(cell[0], cell[1]);
     });
     fx3Halftone(hx / res.clearedCells.length, hy / res.clearedCells.length, domColor, g.cw * (2 + (res.lines || 1)));
+    cc4ClearBurst(res.clearedCells.length, hx / res.clearedCells.length, hy / res.clearedCells.length, domColor);
     var cx = g.ox + g.bw / 2, cy = g.oy + g.bh / 2, lines = res.lines || 0;
     if (lines >= 2) fxFloat('COMBO \u00d7' + lines + '!', cx, cy - g.cw * 0.4, 'big');
     if (lines >= 3){ fx3RainbowSweep(g); fxFloat('COMBO \u00d7' + lines + '!', cx, cy - g.cw * 1.15, 'mega'); }
@@ -2774,7 +2788,8 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
         }
         if (fx && fx >= 2){ var rg = document.createElement('span'); rg.className = 'ring'; d.appendChild(rg); }
       }
-      else if (v !== 0){ d.classList.add('filled'); d.dataset.col = v; if (v === PRISM_VAL){ d.classList.add('prism', 'prism-sheen'); } else { d.style.background = THEME.palette[v - 1]; var gsF = gsFaceBg(v); if (gsF){ d.style.backgroundImage = gsF; d.style.backgroundSize = 'cover'; } } }
+      else if (v !== 0){ d.classList.add('filled'); d.dataset.col = v; if (v === PRISM_VAL){ d.classList.add('prism', 'prism-sheen'); } else { d.style.background = THEME.palette[v - 1]; var gsF = gsFaceBg(v); if (gsF){ d.style.backgroundImage = gsF; d.style.backgroundSize = 'cover'; } }
+        var cc4gloss = document.createElement('span'); cc4gloss.className = 'cc4-gloss'; cc4gloss.setAttribute('aria-hidden', 'true'); d.appendChild(cc4gloss); }
       if (game.frostCells && game.frostCells[key]){ d.classList.add('frosted'); d.classList.add(game.frostCells[key] <= 1 ? 'frost-1' : 'frost-2'); var fxF = document.createElement('span'); fxF.className = 'frostfx'; fxF.textContent = '\u2744'; d.appendChild(fxF); }
       if (fallsMap && fallsMap[key] && v !== 0){ d.classList.add('falling'); d.style.transform = 'translateY(calc(' + (-fallsMap[key]) + ' * (100% + 3px)))'; fallEls.push(d); }
       boardEl.appendChild(d);
@@ -2805,7 +2820,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (fallEls.length){
       void boardEl.offsetWidth;   /* commit the raised positions, then let go */
       requestAnimationFrame(function(){ fallEls.forEach(function(el){ el.style.transform = 'translateY(0)'; }); });
-      setTimeout(function(){ fallEls.forEach(function(el){ el.classList.remove('falling'); el.style.transform = ''; }); }, 450);
+      setTimeout(function(){ fallEls.forEach(function(el){ el.classList.remove('falling'); el.style.transform = ''; el.classList.add('cc4-squash'); }); }, 450);
     }
   }
   function pieceGridHTML(piece, cellPx){
@@ -2815,7 +2830,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       var prism = on && isPrismCell(piece, r, c);
       var style = 'width:' + cellPx + 'px;height:' + cellPx + 'px;';
       if (on && !prism){ style += 'background:' + (piece.bomb ? THEME.bombColor : THEME.palette[piece.color - 1]) + ';'; if (!piece.bomb){ var gsPF = gsFaceBg(piece.color); if (gsPF) style += 'background-image:' + gsPF + ';background-size:cover;'; } }
-      html += '<div class="pcell ' + (on ? 'on' : 'off') + (prism ? ' prism prism-sheen' : '') + (piece.cross && on ? ' cross' : '') + '" style="' + style + '">' +
+      html += '<div class="pcell ' + (on ? 'on' : 'off') + (prism ? ' prism prism-sheen' : '') + (piece.cross && on ? ' cross' : '') + '" style="' + style + '">' + (on ? '<span class="cc4-gloss" aria-hidden="true"></span>' : '') +
               (piece.cross && on ? '<span class="pgl">' + CROSS_GLYPH + '</span>' : (piece.bomb && on ? '<span style="font-size:' + (cellPx - 3) + 'px;line-height:1;">💣</span>' : (prism ? '<span class="pgl">' + PRISM_GLYPH + '</span>' : (on ? '<span class="pgl">' + GLYPHS[(piece.color - 1 + GLYPHS.length) % GLYPHS.length] + '</span>' : '')))) + '</div>';
     }
     return html;
@@ -2886,7 +2901,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     entry.piece.shape.cells.forEach(function(cell){
       var el = boardEl.children[(r + cell[0]) * boardN() + (c + cell[1])];
       if (!el) return;
-      el.classList.add('pop-in');
+      el.classList.add('pop-in'); el.classList.add('cc4-squash');
       var ring = document.createElement('span'); ring.className = 'place-ring'; el.appendChild(ring);
       for (var i = 0; i < 2; i++){
         var puff = document.createElement('span'); puff.className = 'spark star puff';
@@ -3750,6 +3765,18 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
         x.shadowColor = 'rgba(255,200,90,0.85)'; x.shadowBlur = 14;
         x.lineWidth = 3; x.strokeStyle = 'rgba(255,210,110,0.55)'; x.strokeRect(3, 3, S - 6, S - 6); x.shadowBlur = 0;
       }
+      /* CC4 gloss: glossy candy top highlight (soft white ellipse, upper-left)
+         + an inner-glow rim so the stone reads lit from inside. */
+      x.save();
+      x.translate(S * 0.34, S * 0.22); x.rotate(-0.45); x.scale(1, 0.52);
+      var cc4g = x.createRadialGradient(0, 0, 2, 0, 0, S * 0.36);
+      cc4g.addColorStop(0, 'rgba(255,255,255,0.68)'); cc4g.addColorStop(0.55, 'rgba(255,255,255,0.22)'); cc4g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = cc4g; x.beginPath(); x.arc(0, 0, S * 0.36, 0, 6.283); x.fill();
+      x.restore();
+      x.save();
+      x.shadowColor = 'rgba(255,255,255,0.55)'; x.shadowBlur = 9;
+      x.lineWidth = 3; x.strokeStyle = 'rgba(255,255,255,0.30)'; x.strokeRect(4, 4, S - 8, S - 8);
+      x.restore();
       var gl = GLYPHS[(colorIdx - 1 + GLYPHS.length) % GLYPHS.length];
       x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 46px Georgia, serif';
       x.fillStyle = 'rgba(0,0,0,0.42)'; x.fillText(gl, S / 2, S / 2 + 3);
