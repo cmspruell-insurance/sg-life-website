@@ -3173,6 +3173,150 @@ window.FBKit=(function(){
 }catch(e){}})();
 </script>
 
+<style id="pa-style">
+.pc-archetype{border-top:1px dashed rgba(127,127,127,.4);padding-top:8px}
+</style>
+<script id="pa-script">
+/* Item #17 — Solver Personality Postcard: the Definition Postcard (item #23,
+   above) gains a playful solver archetype computed ONLY from the player's
+   own play style. The game already tracks boards played/won and word
+   records, but NOT hint usage, per-play word lengths or pace — so this
+   module tracks those minimally, going forward, in its OWN key
+   wordstones.solverstyle.v1 (no existing save key, price, or Gold/Rune
+   economy is touched):
+     - scored plays: observed on the PLAY button in the capture phase and
+       scored with the game's OWN __ws.evaluatePlay before the tiles are
+       committed, so word lengths and bingos are the game's real numbers;
+     - hints: a Hint-button tap counts only when the game's hint actually
+       lands tiles in the rack (pending tiles appear, no play made);
+     - pace: seconds between scored plays on the same board.
+   Until at least 5 scored plays are tracked, postcards show a neutral
+   starter archetype. When a Daily postcard is earned, the archetype of
+   that moment is snapshotted under its date, so the album keeps the
+   style the player had that day; older postcards (pre-dating this
+   feature) show the current style, labelled as today's. */
+(function(){try{
+  var KEY='wordstones.solverstyle.v1';
+  var PC_KEY='wordstones.postcards.v1';
+  function blank(){ return { plays:0, words:0, wordLenTotal:0, longWords:0, bingos:0, hints:0, boards:0, boardsWon:0, playSecs:0, playGaps:0, cur:null, snaps:{} }; }
+  function load(){
+    try{ var s=JSON.parse(localStorage.getItem(KEY)||'null'); if(s&&typeof s==='object'){ var b=blank(); for(var k in b) if(s[k]!=null) b[k]=s[k]; if(!b.snaps||typeof b.snaps!=='object') b.snaps={}; return b; } }catch(e){}
+    return blank();
+  }
+  var store=load();
+  function save(){ try{ localStorage.setItem(KEY, JSON.stringify(store)); }catch(e){} }
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(ch){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]; }); }
+  function cur(){ try{ return (window.__ws && __ws.current) ? __ws.current() : null; }catch(e){ return null; } }
+  function boardKey(st){ return st.mode+'|'+(st.mode==='daily' ? (st.dailyKey||'') : ('L'+st.level))+'|'+(st.attempts||1)+'|'+(st.starter||''); }
+  function ensureBoard(st){
+    var k=boardKey(st), now=Date.now();
+    if (!store.cur || store.cur.key!==k){ store.cur={ key:k, since:now, lastPlay:now, finished:false }; save(); }
+    return store.cur;
+  }
+  /* ---------- archetype, from the tracked aggregates only ---------- */
+  function compute(){
+    var s=store;
+    if (s.plays<5){
+      return { name:'The Fresh Quarry', starter:true,
+        detail:'A brand-new solver style is still being carved — '+(s.plays? s.plays+' scored play'+(s.plays===1?'':'s')+' tracked so far' : 'no scored plays tracked yet')+'. Play a few boards and your archetype sharpens.' };
+    }
+    var avgLen=s.words? s.wordLenTotal/s.words : 0;
+    var hintRate=s.plays? s.hints/s.plays : 0;
+    var pace=s.playGaps? s.playSecs/s.playGaps : 0;
+    var bits=[s.plays+' scored plays'];
+    if (s.words) bits.push('average word '+avgLen.toFixed(1)+' letters');
+    bits.push(s.hints===0 ? 'no hints used' : s.hints+' hint'+(s.hints===1?'':'s')+' used');
+    if (pace>=5) bits.push('about '+Math.round(pace)+'s between plays');
+    if (s.bingos) bits.push(s.bingos+' bingo'+(s.bingos===1?'':'s'));
+    var name, why;
+    if (s.hints===0 && avgLen>=4.8){ name='The Patient Builder'; why='long words, no hints'; }
+    else if (s.hints===0 && pace>=45){ name='The Patient Builder'; why='unhurried plays, no hints'; }
+    else if (pace>0 && pace<=18 && avgLen>0 && avgLen<=4.2){ name='The Swift Sprinter'; why='quick, short words at a lightning pace'; }
+    else if (hintRate>=0.4){ name='The Wise Prospector'; why='happy to let a hint point at the gold'; }
+    else if (avgLen>=5.4 || s.bingos>=2){ name='The Long-Word Mason'; why='builds big words, bingo-bold'; }
+    else if (s.hints===0){ name='The Solo Chiseller'; why='every word found the hard way — no hints at all'; }
+    else { name='The Steady Chiseller'; why='a bit of everything, nicely balanced'; }
+    return { name:name, starter:false, detail:why+' — from your own play: '+bits.join(' · ')+'.' };
+  }
+  function lineHtml(a, isToday){
+    return '<p class="pc-pc-meta pc-archetype">\uD83C\uDFAD Solver archetype (playful, just for fun): <b>'+esc(a.name)+'</b>'+(isToday?' (your style today)':'')+' — '+esc(a.detail)+'</p>';
+  }
+  /* ---------- tracking: scored plays (capture phase, game's own scorer) ---------- */
+  document.addEventListener('click', function(e){
+    var t=e.target; if(!t) return;
+    var isPlay = t.id==='playBtn' || (t.closest && t.closest('#playBtn'));
+    if (isPlay){
+      var st=cur(); if(!st || st.status!=='playing' || !st.pending || !st.pending.length) return;
+      var ev=null; try{ ev=__ws.evaluatePlay(st.grid, st.blank, st.pending); }catch(err){}
+      if(!ev || !ev.ok || !ev.words || !ev.words.length) return;
+      var c=ensureBoard(st), now=Date.now();
+      var gap=(now-(c.lastPlay||now))/1000;
+      if (gap>0 && gap<1800){ store.playSecs+=gap; store.playGaps++; }
+      c.lastPlay=now;
+      store.plays++;
+      ev.words.forEach(function(w){ store.words++; store.wordLenTotal+=String(w.word||'').length; if (String(w.word||'').length>=7) store.longWords++; });
+      if (ev.bingo) store.bingos++;
+      save();
+      return;
+    }
+    var isHint = t.id==='hintBtn' || (t.closest && t.closest('#hintBtn'));
+    if (isHint){
+      var st2=cur(); if(!st2 || st2.status!=='playing' || (st2.pending && st2.pending.length)) return;
+      var keyAt=boardKey(st2), playsAt=st2.playsMade;
+      setTimeout(function(){
+        var st3=cur(); if(!st3 || boardKey(st3)!==keyAt) return;
+        if (st3.pending && st3.pending.length && st3.playsMade===playsAt){ store.hints++; save(); }
+      }, 220);
+    }
+  }, true);
+  /* ---------- tracking: board finishes + postcard snapshots ---------- */
+  function snapshotFor(date){
+    if (!date || store.snaps[date]) return;
+    var a=compute(); store.snaps[date]={ name:a.name, detail:a.detail, starter:!!a.starter }; save();
+  }
+  function tick(){
+    var st=cur();
+    if (st){
+      var c=ensureBoard(st);
+      if ((st.status==='won'||st.status==='lost') && !c.finished){ c.finished=true; store.boards++; if(st.status==='won') store.boardsWon++; save(); }
+    }
+    try{
+      var pcs=JSON.parse(localStorage.getItem(PC_KEY)||'[]');
+      if (Array.isArray(pcs)) pcs.forEach(function(pc){ if(pc&&pc.date) snapshotFor(pc.date); });
+    }catch(e){}
+  }
+  setInterval(tick, 1000); tick();
+  /* ---------- decoration: postcard on the overlay + in the album ---------- */
+  function dateOf(item){
+    var m=/(\d{4}-\d{2}-\d{2})/.exec(item.textContent||'');
+    return m? m[1] : null;
+  }
+  function decorateItem(item){
+    if (!item || item.querySelector('.pc-archetype')) return;
+    var date=dateOf(item);
+    var snap=date? store.snaps[date] : null;
+    if (snap) item.insertAdjacentHTML('beforeend', lineHtml(snap,false));
+    else item.insertAdjacentHTML('beforeend', lineHtml(compute(), !!date));
+  }
+  function decorateAll(){
+    var card=document.querySelector('#overlayCard .pc-postcard'); if (card) decorateItem(card);
+    document.querySelectorAll('#postcardAlbumBody .pc-album-item').forEach(decorateItem);
+  }
+  var oc=document.getElementById('overlayCard');
+  if (oc) new MutationObserver(decorateAll).observe(oc,{childList:true,subtree:true});
+  var ovEl=document.getElementById('overlay');
+  if (ovEl) new MutationObserver(decorateAll).observe(ovEl,{attributes:true,attributeFilter:['hidden']});
+  /* the album body is created by the postcard module; watch for it appearing */
+  var albumWatch=new MutationObserver(function(){
+    var body=document.getElementById('postcardAlbumBody');
+    if (body){ new MutationObserver(decorateAll).observe(body,{childList:true,subtree:true}); decorateAll(); }
+  });
+  albumWatch.observe(document.body,{childList:true,subtree:true});
+  window.__paWordstones={ KEY:KEY, load:load, compute:compute, stats:function(){ return store; }, snapshotFor:snapshotFor, decorateAll:decorateAll, marker:'idea17-solver-archetype' };
+}catch(e){}})();
+</script>
+<!-- /IDEA17 wordstones -->
+
 
 <style id="menu-clarity-style">
 /* MENU CLARITY PASS: one dominant primary per screen; extras quieter */
@@ -3626,6 +3770,82 @@ window.__dec10Recall={todayWord:todayWord, yesterdayWord:yWord, yesterdayKey:yKe
 })();
 </script>
 <!-- /DEC10 wordstones -->
+
+<!-- DEC12 wordstones: Sticker Word of the Day (additive, presentational only; today's word is the game's REAL daily starter word — read from the dec10 module's recomputation of the game's own date-seeded logic, or live from __ws.current() on the Daily Board. The game carries NO pronunciation/IPA data, so no pronunciation text is shown or invented: tapping the sticker speaks the word aloud via speechSynthesis. The scene pick persists only under this module's own key. Gameplay, scoring and saves untouched.) -->
+<style>
+#dec12Sticker{max-width:560px;margin:12px auto;background:linear-gradient(180deg,#eef4fb,#dfe9f5);border:2px solid #7d9cc4;border-radius:14px;padding:14px 16px;color:#1d2c40;box-shadow:0 4px 14px rgba(0,0,0,.18);font-size:15px}
+#dec12Sticker h3{margin:0 0 4px;font-size:17px}
+#dec12Sticker .d12-sub{margin:0 0 10px;font-size:13px;opacity:.85}
+#dec12Sticker .d12-scene{position:relative;border-radius:12px;overflow:hidden;min-height:150px;display:flex;align-items:center;justify-content:center}
+#dec12Sticker .d12-scene svg{position:absolute;inset:0;width:100%;height:100%}
+#dec12Sticker .d12-sticker{position:relative;z-index:2;background:#fffdf6;border:3px dashed #c9a227;border-radius:10px;padding:12px 22px 10px;transform:rotate(-3deg);box-shadow:0 6px 14px rgba(0,0,0,.28);cursor:pointer;text-align:center;min-height:44px}
+#dec12Sticker .d12-sticker:active{transform:rotate(-3deg) scale(.97)}
+#dec12Sticker .d12-word{font-size:30px;font-weight:900;letter-spacing:3px;color:#3a2f14;line-height:1.1}
+#dec12Sticker .d12-hear{font-size:12px;font-weight:700;color:#7d5f10;margin-top:2px}
+#dec12Sticker .d12-picks{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+#dec12Sticker .d12-picks button{flex:1 1 30%;min-height:44px;padding:8px 6px;border-radius:10px;border:2px solid #7d9cc4;background:#fffdf4;color:#1d2c40;font-weight:700;font-size:14px;cursor:pointer;touch-action:manipulation}
+#dec12Sticker .d12-picks button[aria-pressed="true"]{background:#ffe9a8;border-color:#c9a227}
+</style>
+<script>
+(function(){
+try{
+var KEY='wordstones.dec12.sticker.v1';
+var MARKER='wordstones-sticker-word-of-the-day';
+var SCENES={
+ garden:{name:'Garden', svg:'<svg viewBox="0 0 300 150" preserveAspectRatio="none" aria-hidden="true"><rect width="300" height="150" fill="#bfe3a8"/><circle cx="258" cy="26" r="17" fill="#ffd94d"/><rect y="98" width="300" height="52" fill="#7fb069"/><path d="M0 100 Q75 84 150 98 T300 96 V150 H0 Z" fill="#679c4f"/><g stroke="#3e7d32" stroke-width="3"><path d="M40 148 V112"/><path d="M90 148 V118"/><path d="M245 148 V114"/></g><g fill="#e86a92"><circle cx="40" cy="106" r="7"/><circle cx="90" cy="112" r="7"/><circle cx="245" cy="108" r="7"/></g><g fill="#ffd94d"><circle cx="40" cy="106" r="3"/><circle cx="90" cy="112" r="3"/><circle cx="245" cy="108" r="3"/></g></svg>'},
+ desk:{name:'Desk', svg:'<svg viewBox="0 0 300 150" preserveAspectRatio="none" aria-hidden="true"><rect width="300" height="150" fill="#d9c7a7"/><rect y="96" width="300" height="54" fill="#8a5a2b"/><rect y="90" width="300" height="10" fill="#a9743a"/><rect x="18" y="52" width="52" height="40" rx="3" fill="#f4ecd8"/><rect x="24" y="58" width="40" height="26" fill="#bcd6f7"/><path d="M238 92 L252 44 L266 92 Z" fill="#5b7fa6"/><circle cx="252" cy="40" r="9" fill="#ffd94d"/></svg>'},
+ kitchen:{name:'Kitchen', svg:'<svg viewBox="0 0 300 150" preserveAspectRatio="none" aria-hidden="true"><rect width="300" height="150" fill="#f2e3c9"/><rect width="300" height="34" fill="#cfe0ee"/><rect y="104" width="300" height="46" fill="#9c6b3f"/><rect y="98" width="300" height="8" fill="#7d5228"/><g fill="#8a8f98"><circle cx="52" cy="52" r="13"/><rect x="63" y="34" width="16" height="5" rx="2"/></g><g fill="#b08968"><rect x="222" y="38" width="34" height="24" rx="3"/></g><rect x="128" y="40" width="44" height="30" rx="4" fill="#e86a92" opacity=".55"/></svg>'}
+};
+var store={scene:'garden'};
+try{ var raw=JSON.parse(localStorage.getItem(KEY)||'null'); if(raw&&typeof raw==='object'&&SCENES[raw.scene]) store.scene=raw.scene; }catch(e){}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(store)); }catch(e){} }
+function todaysWord(){
+  try{ if(window.__dec10Recall&&__dec10Recall.todayWord&&/^[a-z]+$/i.test(__dec10Recall.todayWord)) return String(__dec10Recall.todayWord).toUpperCase(); }catch(e){}
+  try{ if(window.__ws&&__ws.current){ var st=__ws.current(); if(st&&st.mode==='daily'&&st.starter&&/^[a-z]+$/i.test(st.starter)) return String(st.starter).toUpperCase(); } }catch(e){}
+  return '';
+}
+var word=todaysWord(); if(!word) return;
+var card=document.createElement('div'); card.id='dec12Sticker'; card.setAttribute('data-dec12', MARKER);
+card.innerHTML='<h3>🏷️ Sticker Word of the Day</h3>'+
+  '<p class="d12-sub">Today\u2019s word, as a cut-out sticker. Pick a scene to stick it on — tap the sticker to hear the word spoken aloud.</p>'+
+  '<div class="d12-scene"><span class="d12-art"></span>'+
+  '<button type="button" class="d12-sticker" aria-label="Hear today\u2019s word spoken aloud"><span class="d12-word"></span><span class="d12-hear" style="display:block">🔊 tap to hear it</span></button></div>'+
+  '<div class="d12-picks" role="group" aria-label="Choose a scene for your sticker"></div>';
+card.querySelector('.d12-word').textContent=word;
+var art=card.querySelector('.d12-art');
+var picks=card.querySelector('.d12-picks');
+Object.keys(SCENES).forEach(function(k){
+  var b=document.createElement('button'); b.type='button'; b.textContent=SCENES[k].name; b.setAttribute('data-scene',k);
+  b.setAttribute('aria-pressed', store.scene===k?'true':'false');
+  b.addEventListener('click', function(){ store.scene=k; save(); paint(); });
+  picks.appendChild(b);
+});
+function paint(){
+  art.innerHTML=SCENES[store.scene].svg;
+  Array.prototype.forEach.call(picks.querySelectorAll('button'), function(b){ b.setAttribute('aria-pressed', b.getAttribute('data-scene')===store.scene?'true':'false'); });
+}
+paint();
+function speak(){
+  try{
+    if(!('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    var u=new SpeechSynthesisUtterance(word.toLowerCase());
+    u.rate=0.92;
+    window.speechSynthesis.speak(u);
+  }catch(e){}
+}
+card.querySelector('.d12-sticker').addEventListener('click', speak);
+var anchor=document.querySelector('.actions');
+if(anchor&&anchor.parentNode) anchor.parentNode.insertBefore(card, anchor.nextSibling); else document.body.appendChild(card);
+/* if the player opens today's Daily Board after this module ran, follow the live starter word */
+setInterval(function(){
+  try{ if(window.__ws&&__ws.current){ var st=__ws.current(); if(st&&st.mode==='daily'&&st.starter){ var w=String(st.starter).toUpperCase(); if(w!==word){ word=w; card.querySelector('.d12-word').textContent=word; } } } }catch(e){}
+},3000);
+window.__dec12Sticker={marker:MARKER, word:function(){ return word; }, state:function(){ return store; }, speak:speak};
+}catch(e){ if(window.console) console.warn('wordstones dec12 module off:',e); }
+})();
+</script>
+<!-- /DEC12 wordstones -->
 
 </body>
 </html>
