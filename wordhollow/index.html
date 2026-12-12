@@ -382,6 +382,7 @@ footer a,.foot a{display:inline-block;padding:12px 8px}
     <p><b>Earning Wonder:</b> when a match ends, you bank <b>3 Wonder for every full 10 points of your final score</b> — the score <i>after</i> any leftover-tile deduction — plus <b>38 more for a win</b>. A final score of 0 or below banks no score Wonder (so ending a match early on 3 points with 10 points of tiles on your rack settles at −7 and banks 0). Your bank <b>never resets</b>. Wonder packs are only a shortcut — everything can be earned by playing.</p>
     <p><b>Match modes:</b> 🌙 <b>The Deep Hollow</b> and <b>Night Words</b> (a race to 150 against the Keeper at full strength) are the Full Game's deeper matches, in the Store. The standard Keeper picks from among its best plays; the deep Keepers barely hold back. <b>🌙 The Penumbra Chapters</b> — a free chapter pack of five Night Words target races (first to 175, 200, 225, 250 and 275, each with its own starter word) — are open to everyone in Match mode, no unlock needed.</p>
     <p><b>☀️ Daily Match:</b> one seeded match a day — the same starter word and tiles for everyone. Finish it (win, lose or tie) to grow your daily streak. Miss a day? One missed day is always forgiven — the streak never punishes you.</p>
+    <p><b>⚔️ Parry the False Letter:</b> in the Daily Match, a plausible-but-wrong letter sometimes slides into your rack, wobbling, with a draining gold bar. Tap it before the bar runs out to parry it away. Miss it and it crumbles on its own — it never joins your rack, and there is no penalty of any kind. Defence is a skill; failure is free.</p>
     <p><b>The stones:</b> a stone on the circle lights for every 50 points you score in a match.</p>
     <p><b>🔐 Decode-a-Quote:</b> one hidden quote a week, the same for everyone. Log your symbol guesses in the notebook and submit the whole line — it is only ever marked right or wrong as a group, never letter by letter.</p>
     <p><b>Your data:</b> everything saves on this device only. Nothing is uploaded.</p>
@@ -1461,6 +1462,15 @@ if (typeof module !== 'undefined' && module.exports){
 }
 // ==LOGIC END==
 </script>
+<style id="parry-style">
+/* Idea #18 — Parry the False Letter: the intruder tile is DOM-only (never a
+   real rack tile). It wobbles to telegraph itself and drains a gold timer bar. */
+.rtile.falseletter{background-image:linear-gradient(165deg,#b0492f,#8a3220 55%,#6d2415);border:2px dashed #ffd98a;color:#ffe9c9;animation:parry-wobble .38s ease-in-out infinite;z-index:2;}
+.rtile.falseletter .ftimer{position:absolute;left:6px;right:6px;bottom:5px;height:4px;border-radius:2px;background:rgba(0,0,0,.35);display:block;overflow:hidden;}
+.rtile.falseletter .ffill{display:block;height:100%;background:#ffd98a;width:100%;}
+@keyframes parry-wobble{0%,100%{transform:rotate(-4deg) translateX(-1px);}50%{transform:rotate(4deg) translateX(1px) translateY(-2px);}}
+@media (prefers-reduced-motion: reduce){.rtile.falseletter{animation:none;outline:3px solid #ffd98a;}}
+</style>
 <script>
 /* ================= Word Hollow — UI wiring (DOM layer) ================= */
 (function(){
@@ -1666,6 +1676,7 @@ function startNewMatch(mode){
   freeHintsLeft = diffCfg(save.difficulty).freeHints;
   if (powerState.doubler || powerState.freezeKeeper){ powerState.doubler = false; powerState.freezeKeeper = false; storePower(); }
   save.wh.mode = match.mode;
+  parryReset(null); /* Idea #18: False Letter events live in the Daily Match only */
   spikeResetMatch();
   pending = []; selectedTile = null; swapMode = false; swapPicks = []; keeperCells = []; hintCells = []; ended = false; lastBanterAt = 0;
   document.body.classList.toggle('mode-deep', match.mode === 'deep');
@@ -1689,6 +1700,7 @@ function startDailyMatch(){
   var key = dateKeyLocal(new Date());
   var spec = dailyMatchSpec(key, save.difficulty);
   match = createMatch({ mode: 'standard', seed: spec.seed, starterWord: spec.starterWord, dailyKey: key, difficulty: save.difficulty });
+  parryReset(key); /* Idea #18: fresh False Letter event state for today's Daily Match */
   if (window.whBreakClear) whBreakClear(); /* FOUR-FLAGS FIX Flag 4b: a new match clears the last-play breakdown */
   freeHintsLeft = diffCfg(save.difficulty).freeHints;
   if (powerState.doubler || powerState.freezeKeeper){ powerState.doubler = false; powerState.freezeKeeper = false; storePower(); }
@@ -1760,6 +1772,77 @@ function renderRack(){
     b.addEventListener('click', function(){ onRackTap(t.id); });
     rackEl.appendChild(b);
   });
+  if (parry.active && parry.L) rackEl.appendChild(buildFalseTileEl());
+}
+/* ---------- Idea #18: Parry the False Letter (Daily Match only) ----------
+   Occasionally, at the start of your turn in the Daily Match, a plausible-
+   but-wrong letter slides into the rack area, wobbling, with a draining
+   timer bar. It is a DOM-only tile: it is NEVER added to match.racks.you,
+   so it cannot be played, scored, swapped or saved. Tap it in time to parry
+   it away; let the timer run out and it crumbles on its own. Either way the
+   letter never locks in and nothing is lost — no streak loss, no score
+   change, no Wonder change. The event runs on its own RNG seeded from the
+   daily key, so the shared Daily Match seed/tiles are untouched. */
+var PARRY_WINDOW_MS = 4500;
+var parry = { active: false, L: null, deadline: 0, timer: null, gap: 0, rng: null, matchRef: null };
+function parryReset(key){
+  parryClear();
+  parry.gap = 0;
+  parry.rng = key ? mulberry32(seedFromString('wh:parry:' + key)) : null;
+}
+function parryClear(){
+  if (parry.timer){ clearInterval(parry.timer); parry.timer = null; }
+  parry.active = false; parry.L = null; parry.matchRef = null;
+}
+function buildFalseTileEl(){
+  var left = Math.max(0, parry.deadline - Date.now());
+  var b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'rtile falseletter';
+  b.innerHTML = '<span class="L">' + parry.L + '</span><span class="V">' + letterValue(parry.L) + '</span><span class="ftimer"><span class="ffill" style="width:' + Math.round(left / PARRY_WINDOW_MS * 100) + '%"></span></span>';
+  b.setAttribute('aria-label', 'False letter ' + parry.L + ' — tap to parry it away before it settles');
+  b.addEventListener('click', function(){ resolveParry(true); });
+  return b;
+}
+function maybeSpawnFalseLetter(){
+  if (!started || keeperBusy || !match || match.over || !match.dailyKey || match.turn !== 'you') return;
+  if (parry.active) return;
+  if (!parry.rng) parry.rng = mulberry32(seedFromString('wh:parry:' + match.dailyKey));
+  parry.gap++;
+  if (parry.gap < 2) return;            /* never on back-to-back turns */
+  if (parry.rng() > 0.35) return;       /* occasional — roughly one turn in three */
+  var inRack = {};
+  match.racks.you.forEach(function(t){ inRack[t.L] = 1; });
+  var pool = 'ETAOINSHRDLU'.split('').filter(function(L){ return !inRack[L]; });
+  if (!pool.length) pool = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').filter(function(L){ return !inRack[L]; });
+  if (!pool.length) return;
+  parry.L = pool[Math.floor(parry.rng() * pool.length)];
+  parry.active = true; parry.gap = 0; parry.matchRef = match;
+  parry.deadline = Date.now() + PARRY_WINDOW_MS;
+  renderRack();
+  setMsg('⚠️ A false letter — ' + parry.L + ' — is sliding into your rack, wobbling! Tap it before its bar runs out to parry it away.');
+  sfx('think'); vibe(15);
+  parry.timer = setInterval(parryTick, 100);
+}
+function parryTick(){
+  if (!parry.active){ parryClear(); return; }
+  if (!match || match !== parry.matchRef || match.over){ parryClear(); renderRack(); return; }
+  var left = parry.deadline - Date.now();
+  if (left <= 0){ resolveParry(false); return; }
+  var fills = rackEl.querySelectorAll('.falseletter .ffill');
+  for (var i = 0; i < fills.length; i++) fills[i].style.width = Math.max(0, Math.round(left / PARRY_WINDOW_MS * 100)) + '%';
+}
+function resolveParry(success){
+  if (!parry.active) return;
+  var L = parry.L;
+  parryClear();
+  if (success){
+    sfx('play'); vibe([15, 30, 15]);
+    setMsg('⚔️ Parried! You knocked the false ' + L + ' away before it settled — rack clean, streak safe.');
+  } else {
+    setMsg('The false ' + L + ' crumbled away before it could settle — no harm done, nothing lost.');
+  }
+  renderRack();
 }
 function renderHud(){
   if (!match) return;
@@ -1990,6 +2073,7 @@ function afterYourTurn(){
     match.turn = 'you';
     keeperLineEl.textContent = '❄️ Keeper Freeze — the Hollow Keeper loses this turn. Yours again.';
     persistAll(); renderAll();
+    maybeSpawnFalseLetter(); /* Idea #18: a fresh turn of yours in the Daily Match may bring a False Letter */
     return;
   }
   keeperBusy = true; renderHud();
@@ -2038,6 +2122,7 @@ function afterYourTurn(){
     /* playtest fix: 'Your turn.' used to erase the player's own scoring
        line ~1s after it appeared — keep the reward visible in the line */
     setMsg(spikeLastYourLine ? 'Your turn — your last play: ' + spikeLastYourLine : 'Your turn.');
+    maybeSpawnFalseLetter(); /* Idea #18: a fresh turn of yours in the Daily Match may bring a False Letter */
   }, 850);
 }
 function endFlow(){
@@ -3931,6 +4016,82 @@ window.__dec10Sharpen={state:function(){ return store; }, week:weekKey, cipherHa
 })();
 </script>
 <!-- /DEC10 wordhollow -->
+
+<!-- DEC12 wordhollow: Mend the Torn Quote (additive, presentation only; hooked to the game's EXISTING weekly Decode-a-Quote completion — __wordDecode.state().solved, the same state dqSubmit sets when the whole line is right. On completion, once per week, the revealed quote's letters start as loose false-letter threads and visibly re-weave into clean type while thread strands pull away. Quote content, notebook, scoring and streaks untouched; this module's only key records which week already wove.) -->
+<style>
+#dqReveal.dec12-reweaving{position:relative}
+#dqReveal .dq-quote .d12-let{display:inline-block;transition:transform 1.5s cubic-bezier(.2,.8,.3,1),opacity 1.5s ease}
+#dqReveal.dec12-loose .dq-quote .d12-let{opacity:.55}
+#dqReveal .d12-thread{position:absolute;height:2px;border-radius:2px;background:repeating-linear-gradient(90deg,#b3543f 0 6px,#d98a70 6px 12px);opacity:.85;pointer-events:none;transition:transform 1.6s ease,opacity 1.6s ease}
+#dqReveal.dec12-settled .d12-thread{transform:translateX(46px) translateY(-14px) rotate(4deg);opacity:0}
+#dec12ReweaveNote{max-width:560px;margin:8px auto 0;font-size:14px;font-style:italic;text-align:center;opacity:.9}
+@media(prefers-reduced-motion:reduce){#dqReveal .dq-quote .d12-let,#dqReveal .d12-thread{transition:none}}
+</style>
+<script>
+(function(){
+try{
+var KEY='wordhollow.dec12.reweave.v1';
+var MARKER='wordhollow-mend-the-torn-quote';
+var reveal=document.getElementById('dqReveal'); if(!reveal) return;
+var store={};
+try{ var raw=JSON.parse(localStorage.getItem(KEY)||'null'); if(raw&&typeof raw==='object') store=raw; }catch(e){}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(store)); }catch(e){} }
+function weekKey(){ try{ if(window.__wordDecode&&__wordDecode.week) return String(__wordDecode.week); }catch(e){} return ''; }
+function solved(){ try{ if(window.__wordDecode&&__wordDecode.state) return !!__wordDecode.state().solved; }catch(e){} return false; }
+var note=document.createElement('div'); note.id='dec12ReweaveNote'; note.hidden=true;
+note.textContent='🧵 The loose threads pull away — the torn quote is mended, woven back into clean type.';
+if(reveal.parentNode) reveal.parentNode.insertBefore(note, reveal.nextSibling);
+var playing=false, woven=false;
+function play(){
+  if(playing) return;
+  var wk=weekKey(); if(!wk||store.wovenWeek===wk) return;
+  var quoteEl=reveal.querySelector('.dq-quote'); if(!quoteEl) return;
+  var reduce=false; try{ reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){}
+  store.wovenWeek=wk; save(); woven=true;
+  if(reduce) return;
+  playing=true;
+  var original=quoteEl.textContent;
+  quoteEl.innerHTML='';
+  var spans=[];
+  original.split('').forEach(function(ch,i){
+    var s=document.createElement('span'); s.className='d12-let';
+    s.textContent=(ch===' ')?'\u00A0':ch;
+    var dx=Math.round(Math.sin(i*1.7)*7), dy=Math.round(Math.cos(i*2.3)*6), rot=Math.round(Math.sin(i*3.1)*16);
+    s.style.transform='translate('+dx+'px,'+dy+'px) rotate('+rot+'deg)';
+    s.style.transitionDelay=Math.min(i*28,900)+'ms';
+    quoteEl.appendChild(s); spans.push(s);
+  });
+  reveal.classList.add('dec12-reweaving','dec12-loose');
+  var threads=[];
+  for(var t=0;t<5;t++){
+    var th=document.createElement('span'); th.className='d12-thread';
+    th.style.left=(6+t*18)+'%'; th.style.top=(18+t*15)+'%'; th.style.width=(46+t*9)+'px';
+    th.style.transitionDelay=(t*140)+'ms';
+    reveal.appendChild(th); threads.push(th);
+  }
+  note.hidden=false;
+  void reveal.offsetWidth;
+  requestAnimationFrame(function(){ requestAnimationFrame(function(){
+    reveal.classList.remove('dec12-loose'); reveal.classList.add('dec12-settled');
+    spans.forEach(function(s){ s.style.transform=''; });
+  }); });
+  setTimeout(function(){
+    reveal.classList.remove('dec12-reweaving','dec12-settled');
+    threads.forEach(function(th){ th.remove(); });
+    quoteEl.textContent=original;
+    note.hidden=true;
+    playing=false;
+  },2900);
+}
+function check(){ if(solved()&&!reveal.hidden) play(); }
+new MutationObserver(check).observe(reveal,{childList:true,attributes:true,attributeFilter:['hidden']});
+setInterval(check,700);
+check();
+window.__dec12Reweave={marker:MARKER, state:function(){ return store; }, week:weekKey, play:play, woven:function(){ return woven||store.wovenWeek===weekKey(); }};
+}catch(e){ if(window.console) console.warn('wordhollow dec12 module off:',e); }
+})();
+</script>
+<!-- /DEC12 wordhollow -->
 
 </body>
 
