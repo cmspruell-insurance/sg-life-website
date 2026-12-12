@@ -6957,5 +6957,99 @@ canvas#game.dec10nc-shadow{filter:brightness(.12) contrast(1.15) saturate(0)}
 })();
 </script>
 
+<!-- DEC12 ninjaclash: Parry-Window Slider (#24) — Daily Trial only -->
+<style id="dec12nc-style">
+#dec12nc-panel{max-width:560px;width:calc(100% - 16px);margin:10px auto;padding:12px;box-sizing:border-box;background:rgba(16,12,34,.95);border:2px solid #8f7fe8;border-radius:16px;color:#efeaff;font-family:inherit;text-align:center}
+#dec12nc-panel .nc12-title{font-size:12px;font-weight:800;letter-spacing:.08em;margin-bottom:6px}
+#dec12nc-panel .nc12-btns{display:flex;gap:8px;justify-content:center;margin:8px 0}
+#dec12nc-panel .nc12-btn{flex:1 1 0;background:#241a4d;color:#efeaff;border:2px solid #8f7fe8;border-radius:999px;padding:9px 8px;font-family:inherit;font-weight:800;cursor:pointer;min-height:44px}
+#dec12nc-panel .nc12-btn[aria-pressed="true"]{background:#8f7fe8;color:#120c26}
+#dec12nc-panel .nc12-note{font-size:11.5px;color:#a99ad8;margin-top:8px;line-height:1.45}
+#dec12nc-panel .nc12-state{font-size:12.5px;line-height:1.45;color:#cfc4f5;min-height:20px}
+</style>
+<div id="dec12nc-panel" data-dec12="ninjaclash-parry-window" hidden>
+  <div class="nc12-title">⚡ PARRY WINDOW — DAILY TRIAL ONLY</div>
+  <div class="nc12-btns" role="group" aria-label="Parry window size">
+    <button type="button" class="nc12-btn" data-nc12="narrow" aria-pressed="false">Narrow</button>
+    <button type="button" class="nc12-btn" data-nc12="standard" aria-pressed="false">Standard</button>
+    <button type="button" class="nc12-btn" data-nc12="wide" aria-pressed="false">Wide</button>
+  </div>
+  <div class="nc12-state" id="dec12nc-state"></div>
+  <p class="nc12-note">Honest labels: <b>Narrow is the game's real parry window, exactly as designed</b> — nothing about it is padded. Standard and Wide stretch that same window so you can learn the real tap, then tighten it yourself as you improve. Daily Trial bouts only; saves, Honor and Gold are untouched.</p>
+</div>
+<script id="dec12nc-script">
+(function(){
+  "use strict";
+  try{
+    var KEY="ninjaclash.dec12.parrywindow.v1"; /* DEC12 #24: new key — existing saves untouched */
+    var FACTORS={narrow:1, standard:1.4, wide:2};
+    var DESCR={narrow:"Narrow — the real window, exactly as designed.", standard:"Standard — the same window, ~1.4\u00D7 longer to react.", wide:"Wide — the same window, ~2\u00D7 longer. Learn the tap here, then tighten it."};
+    var MELEE={ punch:1, kick:1, sword:1, comboA:1, comboB:1, signature:1, break:1, rising:1, dashhit:1, rend:1, tailsweep:1, airslash:1, airsmash:1, airdive:1 }; /* same melee set as the Dec-11 parry module */
+    var panel=document.getElementById("dec12nc-panel");
+    if(!panel) return;
+    var stateEl=document.getElementById("dec12nc-state");
+    var setting="narrow";
+    try{ var saved=JSON.parse(localStorage.getItem(KEY)||"null"); if(saved && FACTORS[saved.setting]) setting=saved.setting; }catch(e){}
+    function factor(){ return FACTORS[setting] || 1; }
+    function render(){
+      panel.querySelectorAll(".nc12-btn").forEach(function(b){ b.setAttribute("aria-pressed", b.getAttribute("data-nc12")===setting ? "true" : "false"); });
+      if(stateEl) stateEl.textContent=DESCR[setting];
+    }
+    panel.querySelectorAll(".nc12-btn").forEach(function(b){
+      b.addEventListener("click",function(){
+        setting=b.getAttribute("data-nc12");
+        try{ localStorage.setItem(KEY, JSON.stringify({setting:setting})); }catch(e){}
+        render();
+      });
+    });
+    render();
+    var anchor=document.getElementById("dec10nc-panel")||document.getElementById("stage")||document.getElementById("game");
+    if(anchor && anchor.parentNode) anchor.parentNode.insertBefore(panel, anchor.nextSibling);
+    panel.hidden=false;
+
+    function dailyActive(){
+      try{
+        return typeof window!=="undefined" && window.__baDailyOpponent!=null
+          && typeof mode!=="undefined" && mode==="cpu"
+          && typeof fighters!=="undefined" && fighters && fighters.length===2
+          && fighters[0] && !fighters[0].isCPU && !fighters[0].dummy
+          && fighters[1] && fighters[1].isCPU;
+      }catch(e){ return false; }
+    }
+    function inFight(){ try{ return typeof phase!=="undefined" && phase==="fight" && (typeof paused==="undefined" || !paused); }catch(e){ return false; } }
+
+    /* Scale the Dec-11 (#21) parry window itself: the window IS the CPU's
+       telegraphed melee wind-up (MOVES[move].windup ms — the tap must land
+       before the blow connects). While the CPU is inside that wind-up, cap
+       its own stateT clock to real-elapsed / factor, so the window lasts
+       windup \u00D7 factor of real time. Narrow (factor 1) changes nothing at
+       all. The player's fighter, damage, Honor and saves are never touched. */
+    var stretchAtkId=null, stretchT0=0, stretchS0=0;
+    function tick(now){
+      try{
+        var f=factor();
+        if(f>1 && dailyActive() && inFight()){
+          var cpu=fighters[1];
+          if(cpu && cpu.state==="attack" && MELEE[cpu.atk] && typeof MOVES!=="undefined" && MOVES[cpu.atk]){
+            var wind=MOVES[cpu.atk].windup||0;
+            if(cpu.atkId!==stretchAtkId){ stretchAtkId=cpu.atkId; stretchT0=now; stretchS0=cpu.stateT/f; /* stateT already holds one full-speed frame — re-base it onto the slowed clock */ }
+            if(wind>0 && cpu.stateT>0 && cpu.stateT<wind){
+              var desired=stretchS0 + (now-stretchT0)/f;
+              if(cpu.stateT>desired) cpu.stateT=Math.max(0, desired);
+            }
+          } else stretchAtkId=null;
+        } else stretchAtkId=null;
+      }catch(e){}
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+
+    window.__dec12NinjaParry={marker:"ninjaclash-dec12-parry-window",key:KEY,setting:function(){return setting;},factor:factor,
+      windowFor:function(windupMs){ return Math.round(windupMs*factor()); },
+      baseWindowsMs:function(){ var out={}; try{ if(typeof MOVES!=="undefined"){ for(var k in MELEE){ if(MOVES[k]) out[k]=MOVES[k].windup; } } }catch(e){} return out; }};
+  }catch(e){ /* additive module: never break the game */ }
+})();
+</script>
+
 </body>
 </html>
