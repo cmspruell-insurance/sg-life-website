@@ -1609,5 +1609,232 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
 })();
 </script>
 
+
+<!-- DEC11 clearnotes Idea #9: Reshape the Promise Board -->
+<style id="dec11-style-clearnotes">
+.dec11cn{max-width:680px;margin:26px auto;background:var(--paper,#fff);border:1px solid var(--line,#ddd);border-radius:20px;box-shadow:var(--shadow,0 8px 24px rgba(0,0,0,.08));padding:22px;text-align:left}
+.dec11cn h3{margin:0 0 6px;font-size:1.25rem}
+.dec11cn p{margin:0 0 12px;color:#54617C}
+.dec11cn .dec11cn-track{position:relative;height:52px;margin:6px 0 2px}
+.dec11cn .dec11cn-chip{position:absolute;top:4px;transform:translateX(-50%);max-width:46%;padding:8px 12px;border-radius:999px;background:#E2F2E9;color:#1E5C3A;border:2px solid #2E7D5B;font-weight:800;font-size:.82rem;cursor:grab;touch-action:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:none;-webkit-user-select:none}
+.dec11cn .dec11cn-chip:active{cursor:grabbing}
+.dec11cn svg{width:100%;height:auto;display:block;background:#F4F7FC;border-radius:14px;border:1.5px solid var(--line,#ddd)}
+.dec11cn .dec11cn-stats{font-weight:800;color:var(--navy,#1E2A44)}
+.dec11cn .dec11cn-note{font-size:.88rem;opacity:.75;margin-top:10px}
+.dec11cn [role=status]{font-weight:700;min-height:1.2em}
+</style>
+<script id="dec11-script-clearnotes">
+(function(){
+"use strict";
+if(window.__dec11clearnotes)return; window.__dec11clearnotes=1;
+var KEY="clearnotes.dec11.terrain.v1";
+function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||"null"); if(v&&typeof v==="object"&&v.placements) return v;}catch(e){} return {placements:{}};}
+function save(o){try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;");}
+/* The board reads the app's REAL commitments list (ul.commit) live:
+   text + done state, exactly as rendered — nothing invented. */
+function promises(){
+  var out=[];
+  document.querySelectorAll("ul.commit li").forEach(function(li){
+    var b=li.querySelector(".ctask b")||li.querySelector("b");
+    var t=b?b.textContent.trim():(li.textContent||"").trim().slice(0,80);
+    if(t)out.push({text:t,done:li.classList.contains("done")});
+  });
+  return out;
+}
+var W=640,H=140,BASE=64,MAXDENT=26;
+function terrainPath(items,placements){
+  var n=items.length;
+  if(!n)return {d:"M0 "+BASE+" L"+W+" "+BASE+" L"+W+" "+H+" L0 "+H+" Z",smooth:100,dents:0};
+  var kept=items.filter(function(it){return it.done;});
+  var pts=items.map(function(it,i){
+    var x=n===1?W/2:30+i*((W-60)/(n-1));
+    var y=BASE;
+    if(!it.done){
+      var dent=MAXDENT;
+      kept.forEach(function(k){
+        var rx=placements[k.text];
+        if(typeof rx!=="number")return;
+        var cx=rx*W, dx=x-cx;
+        dent-=22*Math.exp(-(dx*dx)/(90*90));
+      });
+      y=BASE+Math.max(3,dent);
+    }
+    return [x,y];
+  });
+  var totalDent=pts.reduce(function(a,pt,i){return a+(items[i].done?0:pt[1]-BASE);},0);
+  var open=items.filter(function(it){return !it.done;}).length;
+  var smooth=open?Math.round(100*(1-totalDent/(open*MAXDENT))):100;
+  var d="M0 "+BASE+" L"+pts[0][0]+" "+pts[0][1];
+  for(var i=1;i<pts.length;i++){
+    var mx=(pts[i-1][0]+pts[i][0])/2, my=(pts[i-1][1]+pts[i][1])/2;
+    d+=" Q"+pts[i-1][0]+" "+pts[i-1][1]+" "+mx+" "+my;
+  }
+  d+=" L"+W+" "+BASE+" L"+W+" "+H+" L0 "+H+" Z";
+  return {d:d,smooth:smooth,dents:open};
+}
+function build(){
+  if(document.getElementById("dec11cnPanel"))return;
+  var list=document.querySelector("ul.commit"); if(!list)return;
+  var host=list.closest(".sample")||list.parentNode;
+  var sec=document.createElement("section");
+  sec.className="dec11cn"; sec.id="dec11cnPanel"; sec.setAttribute("data-dec11","promise-board");
+  sec.innerHTML='<h3>\uD83C\uDFD4\uFE0F Reshape the Promise Board</h3>'
+    +'<p>This board is shaped by your real commitments above. Every promise still open <b>dents</b> the terrain where it landed. Every promise you kept is a green chip \u2014 <b>drag a kept promise across the board</b> and drop it on a dent, and the terrain physically smooths out there. Nothing here is decorative: change the commitments list and the terrain changes with it.</p>'
+    +'<div class="dec11cn-track" id="dec11cnTrack" aria-label="Draggable kept promises"></div>'
+    +'<svg id="dec11cnTerrain" viewBox="0 0 640 140" role="img" aria-label="Promise board terrain: dents where promises are still open, smooth where they were kept"><path id="dec11cnPath" fill="#A9BBD9" stroke="#1E2A44" stroke-width="2"/></svg>'
+    +'<p class="dec11cn-stats" id="dec11cnStats" style="margin-top:12px"></p>'
+    +'<p id="dec11cnStatus" role="status"></p>'
+    +'<p class="dec11cn-note">How the shape is worked out, plainly: each open promise pulls the ground down by a fixed dent at its spot on the board; a kept promise dragged near a dent eases that dent back up (nearest dents smooth the most). Kept promises sitting at their own spot keep their own ground flat. Positions you drag chips to are saved on this device only.</p>';
+  host.parentNode.insertBefore(sec,host.nextSibling);
+  render(true);
+}
+function render(first){
+  var track=document.getElementById("dec11cnTrack"), path=document.getElementById("dec11cnPath"),
+      stats=document.getElementById("dec11cnStats"), status=document.getElementById("dec11cnStatus");
+  if(!track||!path)return;
+  var items=promises(), st=load(), placements=st.placements;
+  var kept=items.filter(function(it){return it.done;});
+  kept.forEach(function(k,i){
+    if(typeof placements[k.text]!=="number"){
+      var idx=items.indexOf(k);
+      placements[k.text]=items.length<=1?0.5:(30+idx*((W-60)/(items.length-1)))/W;
+    }
+  });
+  var t=terrainPath(items,placements);
+  path.setAttribute("d",t.d);
+  var open=items.length-kept.length;
+  stats.textContent=items.length+" promise"+(items.length===1?"":"s")+" on the board \u00B7 "+kept.length+" kept (smooth) \u00B7 "+open+" still open (denting) \u00B7 terrain smoothness "+t.smooth+"%";
+  track.innerHTML="";
+  if(!kept.length){ track.innerHTML='<span style="font-size:.9rem;color:#54617C">No kept promises yet \u2014 when one closes above, its chip appears here to drag.</span>'; }
+  kept.forEach(function(k){
+    var chip=document.createElement("span");
+    chip.className="dec11cn-chip"; chip.textContent="\u2713 "+k.text;
+    chip.title="Drag me onto a dent: "+k.text;
+    chip.style.left=(placements[k.text]*100)+"%";
+    chip.setAttribute("data-dec11-chip",k.text);
+    track.appendChild(chip);
+    chip.addEventListener("pointerdown",function(e){
+      e.preventDefault();
+      try{chip.setPointerCapture(e.pointerId);}catch(err){}
+      var rect=track.getBoundingClientRect();
+      function move(ev){
+        var r=Math.min(0.97,Math.max(0.03,(ev.clientX-rect.left)/rect.width));
+        chip.style.left=(r*100)+"%"; chip.setAttribute("data-dec11-x",r);
+      }
+      function up(ev){
+        chip.removeEventListener("pointermove",move); chip.removeEventListener("pointerup",up);
+        var r=parseFloat(chip.getAttribute("data-dec11-x"));
+        if(isFinite(r)){ var s2=load(); s2.placements[k.text]=r; save(s2); render(false);
+          if(status)status.textContent="You dragged \u201C"+k.text+"\u201D across the board \u2014 the terrain smoothed where you dropped it."; }
+      }
+      chip.addEventListener("pointermove",move); chip.addEventListener("pointerup",up);
+    });
+  });
+  if(first&&status&&kept.length)status.textContent="Drag a green kept-promise chip onto a dent to smooth the board there.";
+}
+var debounce=null;
+function watch(){
+  var list=document.querySelector("ul.commit"); if(!list||!window.MutationObserver)return;
+  new MutationObserver(function(){ clearTimeout(debounce); debounce=setTimeout(function(){render(false);},250); }).observe(list,{childList:true,subtree:true,attributes:true,attributeFilter:["class"]});
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){build();watch();});else{build();watch();}
+window.__dec11cnBoard={promises:promises,terrain:terrainPath,render:render};
+})();
+</script>
+
+<!-- DEC12-CN-MEND-BLOOM: ClearNotes #11 Mend-the-Promise Unravel (additive only) -->
+<style id="dec12-style-clearnotes">
+.dec12cn-bloom{display:inline-block;margin-left:8px;font-size:1.05rem;line-height:1;vertical-align:-.1em;animation:dec12cnBloomIn .7s cubic-bezier(.34,1.56,.64,1)}
+.dec12cn-knot{display:inline-block;margin-left:8px;width:20px;height:20px;vertical-align:-.25em;pointer-events:none}
+.dec12cn-knot path{stroke:#9a7414;stroke-width:2.4;fill:none;stroke-linecap:round;transition:all .9s cubic-bezier(.34,1.56,.64,1)}
+.dec12cn-knot.unravelled{opacity:0;transform:scale(.4) rotate(40deg);transition:all .9s ease}
+@keyframes dec12cnBloomIn{from{opacity:0;transform:scale(.2) rotate(-30deg)}to{opacity:1;transform:scale(1) rotate(0)}}
+@media (prefers-reduced-motion: reduce){.dec12cn-bloom{animation:none}.dec12cn-knot,.dec12cn-knot path{transition:none}}
+</style>
+<script id="dec12-script-clearnotes">
+(function(){
+"use strict";
+/* DEC12-CN-MEND-BLOOM — Mend-the-Promise Unravel.
+   Purely presentational: hooks the app's EXISTING promise-kept action (the
+   .bv-kept-btn "Mark kept — pull thread" button / li.done transition created by
+   the existing bv module) and, at that moment, plays a small knot-unravel
+   animation on the item's thread and leaves a tiny bloom beside it in the
+   commitments digest (ul.commit). Bloom state persists ONLY under the new key
+   below, keyed by the item's existing data-bv-id (falling back to its index +
+   text). Commitment data, counts and logic are untouched. */
+if(window.__dec12clearnotes)return; window.__dec12clearnotes=1;
+var KEY="clearnotes.dec12.bloom.v1";
+function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||"null");if(v&&Array.isArray(v.blooms))return v;}catch(e){}return{blooms:[]};}
+function save(s){try{localStorage.setItem(KEY,JSON.stringify(s));}catch(e){}}
+function keyOf(li){
+  var id=li.getAttribute("data-bv-id");
+  if(id)return id;
+  var list=li.parentNode, idx=list?Array.prototype.indexOf.call(list.children,li):0;
+  var t=(li.textContent||"").trim().replace(/\s+/g," ").slice(0,60);
+  return "i"+idx+":"+t;
+}
+function hasBloom(li){return !!li.querySelector(".dec12cn-bloom");}
+function addBloom(li,animate){
+  if(hasBloom(li))return;
+  var task=li.querySelector(".ctask")||li;
+  if(animate&&!matchMedia("(prefers-reduced-motion: reduce)").matches){
+    var knot=document.createElementNS("http://www.w3.org/2000/svg","svg");
+    knot.setAttribute("class","dec12cn-knot"); knot.setAttribute("viewBox","0 0 24 24"); knot.setAttribute("aria-hidden","true");
+    knot.innerHTML='<path d="M12 4c4 0 7 3 7 8s-3 8-7 8-7-3-7-8 3-8 7-8Zm0 4c-2.4 0-4 1.8-4 4s1.6 4 4 4 4-1.8 4-4-1.6-4-4-4Z"/>';
+    task.appendChild(knot);
+    setTimeout(function(){knot.classList.add("unravelled");},60);
+    setTimeout(function(){if(knot.parentNode)knot.parentNode.removeChild(knot);},1100);
+  }
+  var bloom=document.createElement("span");
+  bloom.className="dec12cn-bloom"; bloom.setAttribute("data-dec12-bloom","1");
+  bloom.setAttribute("title","Promise kept \u2014 mended");
+  bloom.setAttribute("aria-label","Bloom: this promise was kept and mended");
+  bloom.textContent="\uD83C\uDF38";
+  task.appendChild(bloom);
+}
+function markKept(li,animate){
+  if(!li)return false;
+  var s=load(), k=keyOf(li);
+  if(s.blooms.indexOf(k)<0){s.blooms.push(k);save(s);}
+  addBloom(li,animate);
+  li.setAttribute("data-dec12-mended","1");
+  return true;
+}
+function blooms(){return load().blooms.slice();}
+function init(){
+  var list=document.querySelector("ul.commit"); if(!list)return;
+  /* Restore: every already-kept promise in the digest keeps its bloom. */
+  var s=load(), changed=false;
+  Array.prototype.slice.call(list.querySelectorAll("li")).forEach(function(li){
+    var k=keyOf(li);
+    if(li.classList.contains("done")&&s.blooms.indexOf(k)<0){s.blooms.push(k);changed=true;}
+    if(s.blooms.indexOf(k)>-1&&(li.classList.contains("done")||li.getAttribute("data-dec12-mended")==="1"))addBloom(li,false);
+    if(s.blooms.indexOf(k)>-1&&li.classList.contains("done"))addBloom(li,false);
+  });
+  if(changed)save(s);
+  /* Hook 1: the existing "Mark kept — pull thread" button. Capture-phase
+     listener runs first, then defers so the existing handler marks it kept. */
+  list.addEventListener("click",function(e){
+    var btn=e.target&&e.target.closest?e.target.closest(".bv-kept-btn"):null;
+    if(!btn)return;
+    var li=btn.closest?btn.closest("li"):null; if(!li)return;
+    setTimeout(function(){markKept(li,true);},0);
+  },true);
+  /* Hook 2: any other existing path that marks a promise kept (li gains .done). */
+  if(window.MutationObserver){
+    new MutationObserver(function(muts){
+      muts.forEach(function(mu){
+        var li=mu.target;
+        if(li&&li.tagName==="LI"&&li.classList.contains("done")&&!hasBloom(li))markKept(li,true);
+      });
+    }).observe(list,{subtree:true,attributes:true,attributeFilter:["class"]});
+  }
+  window.__dec12cnBloom={key:KEY,blooms:blooms,markKept:markKept,hasBloom:hasBloom};
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
+})();
+</script>
+
 </body>
 </html>
