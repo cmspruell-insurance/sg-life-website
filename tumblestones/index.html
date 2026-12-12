@@ -6192,5 +6192,131 @@ window.__dec10Shadow={state:function(){ return {streak:store.streak,best:store.b
 </script>
 <!-- /DEC10 tumblestones -->
 
+<!-- DEC12 tumblestones #18: Guide-the-Light Clear (additive, PURELY VISUAL; Daily Board ONLY — when a line clears (the game's own .tburst clear animation), a beam of light travels from the cleared cells to a target gem shown from board start. The target is picked deterministically from the daily date key — the same input that seeds the game's Daily Board (startRun('daily', seedFromString(saveKey + ':daily:' + dateKey))). The module only OBSERVES the rendered board (MutationObserver on the game's own clear class) and reads the game's own persisted run mode / Daily Hold bar visibility to gate itself. It never calls game functions, never writes any save, and pays/counts nothing: scoring, economy and serializeGame are untouched. Free play and Grand mode never show it. No localStorage key is written (view-only). Marker: DEC12-GUIDE-LIGHT -->
+<style>
+#dec12BeamSvg{position:absolute;inset:0;pointer-events:none;z-index:8;overflow:visible}
+#dec12BeamSvg .dec12-beam-core{fill:none;stroke:rgba(255,236,170,.95);stroke-width:4;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 6px rgba(255,200,80,.85))}
+#dec12BeamSvg .dec12-beam-halo{fill:none;stroke:rgba(255,190,70,.35);stroke-width:13;stroke-linecap:round;stroke-linejoin:round}
+#dec12BeamSvg .dec12-glow-ring{fill:none;stroke:rgba(255,226,140,.95);stroke-width:3}
+#dec12BeamSvg .dec12-glow-dot{fill:rgba(255,240,190,.98)}
+.cell.dec12-target{box-shadow:inset 0 0 0 3px rgba(255,214,90,.95),inset 0 0 12px rgba(255,205,80,.55),0 0 12px 3px rgba(255,196,64,.55) !important;z-index:3}
+.cell .dec12-target-badge{position:absolute;right:1px;top:0;font-size:11px;line-height:1.2;pointer-events:none;z-index:5;color:#ffe98a;text-shadow:0 0 6px rgba(255,180,40,.95),0 1px 2px rgba(0,0,0,.6);animation:dec12TargetPulse 1.6s ease-in-out infinite}
+@keyframes dec12TargetPulse{0%,100%{transform:scale(1);opacity:.85}50%{transform:scale(1.3);opacity:1}}
+.cell.dec12-target-hit{animation:dec12TargetHit .65s ease-out}
+@keyframes dec12TargetHit{0%{filter:brightness(2.4)}100%{filter:brightness(1)}}
+@media (prefers-reduced-motion: reduce){.cell .dec12-target-badge{animation:none}}
+</style>
+<script>
+(function(){
+try{
+var board=document.getElementById('board');
+if(!board) return;
+var SAVE_KEY='tumblestones-save-v1'; /* the game's own save key — READ ONLY here, to learn the persisted run mode */
+/* ---- Daily gate: the game's own signals only. The Daily Hold bar is
+   rendered visible ONLY in a daily run (renderDailyHoldBar), and the game's
+   persistSave records run.mode in its own save. Either signal suffices. ---- */
+function isDaily(){
+  var bar=document.getElementById('dailyHoldBar');
+  if(bar && !bar.hidden) return true;
+  try{ var raw=localStorage.getItem(SAVE_KEY); if(raw){ var s=JSON.parse(raw); if(s && s.run && s.run.mode==='daily') return true; } }catch(e){}
+  return false;
+}
+/* ---- deterministic target from the daily date key (the daily seed input) ---- */
+function dateKeyLocal(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function hashStr(s){ var h=2166136261>>>0; for(var i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619); } return h>>>0; }
+function boardGrid(){
+  var cells=Array.prototype.slice.call(board.querySelectorAll('.cell'));
+  var n=Math.round(Math.sqrt(cells.length));
+  if(!n||n*n!==cells.length) return null;
+  return {n:n, cells:cells};
+}
+function targetCell(){
+  var B=boardGrid(); if(!B) return null;
+  var corners=[[0,0],[0,B.n-1],[B.n-1,0],[B.n-1,B.n-1]];
+  var idx=hashStr('tumblestones:daily:'+dateKeyLocal(new Date()))%4;
+  var rc=corners[idx];
+  return {r:rc[0], c:rc[1], el:B.cells[rc[0]*B.n+rc[1]], n:B.n};
+}
+/* ---- target marker: shown from board start, Daily only ---- */
+var markedEl=null, badgeEl=null;
+function refreshMarker(){
+  if(!isDaily()){ if(markedEl){ markedEl.classList.remove('dec12-target'); if(badgeEl&&badgeEl.parentNode) badgeEl.parentNode.removeChild(badgeEl); markedEl=null; badgeEl=null; } return; }
+  var t=targetCell(); if(!t||!t.el) return;
+  if(markedEl===t.el) return;
+  if(markedEl){ markedEl.classList.remove('dec12-target'); if(badgeEl&&badgeEl.parentNode) badgeEl.parentNode.removeChild(badgeEl); }
+  markedEl=t.el; markedEl.classList.add('dec12-target');
+  badgeEl=document.createElement('span'); badgeEl.className='dec12-target-badge'; badgeEl.textContent='✦';
+  markedEl.appendChild(badgeEl);
+}
+/* ---- the beam: SVG overlay in the board's own coordinate space ---- */
+var svg=document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.id='dec12BeamSvg';
+var beamsFired=0, lastBeam=null, animIds=[];
+function centerOf(el){ var b=board.getBoundingClientRect(), r=el.getBoundingClientRect(); return {x:r.left-b.left+r.width/2, y:r.top-b.top+r.height/2}; }
+function fireBeam(fromEls){
+  if(!isDaily()) return false;
+  var t=targetCell(); if(!t||!fromEls||!fromEls.length) return false;
+  if(!board.clientWidth) return false;
+  if(!board.contains(svg)) board.appendChild(svg);
+  svg.setAttribute('viewBox','0 0 '+board.clientWidth+' '+board.clientHeight);
+  var sx=0, sy=0; fromEls.forEach(function(el){ var p=centerOf(el); sx+=p.x; sy+=p.y; });
+  var from={x:sx/fromEls.length, y:sy/fromEls.length}, to=centerOf(t.el);
+  var dx=to.x-from.x, dy=to.y-from.y, len=Math.sqrt(dx*dx+dy*dy)||1;
+  var mx=(from.x+to.x)/2, my=(from.y+to.y)/2 - Math.min(46, len*0.18); /* a gentle arc, like light bending to its gem */
+  var path='M '+from.x+' '+from.y+' Q '+mx+' '+my+' '+to.x+' '+to.y;
+  svg.innerHTML='';
+  var mk=function(cls){ var p=document.createElementNS('http://www.w3.org/2000/svg','path'); p.setAttribute('d',path); p.setAttribute('class',cls); svg.appendChild(p); return p; };
+  var halo=mk('dec12-beam-halo'), core=mk('dec12-beam-core');
+  var L=core.getTotalLength ? core.getTotalLength() : len;
+  [halo,core].forEach(function(p){ p.style.strokeDasharray=L; p.style.strokeDashoffset=L; });
+  var reduced=false; try{ reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){}
+  var t0=performance.now(), DUR=reduced?60:480;
+  animIds.forEach(cancelAnimationFrame); animIds=[];
+  function step(now){
+    var k=Math.min(1,(now-t0)/DUR), e=1-Math.pow(1-k,2);
+    [halo,core].forEach(function(p){ p.style.strokeDashoffset=String(L*(1-e)); });
+    if(k<1){ animIds.push(requestAnimationFrame(step)); return; }
+    /* arrival glow at the target gem */
+    var ring=document.createElementNS('http://www.w3.org/2000/svg','circle');
+    ring.setAttribute('cx',to.x); ring.setAttribute('cy',to.y); ring.setAttribute('r',6); ring.setAttribute('class','dec12-glow-ring'); svg.appendChild(ring);
+    var dot=document.createElementNS('http://www.w3.org/2000/svg','circle');
+    dot.setAttribute('cx',to.x); dot.setAttribute('cy',to.y); dot.setAttribute('r',4); dot.setAttribute('class','dec12-glow-dot'); svg.appendChild(dot);
+    if(t.el){ t.el.classList.remove('dec12-target-hit'); void t.el.offsetWidth; t.el.classList.add('dec12-target-hit'); }
+    var g0=performance.now();
+    (function grow(now2){ var gk=Math.min(1,(now2-g0)/550); ring.setAttribute('r',String(6+gk*22)); ring.setAttribute('opacity',String(1-gk)); if(gk<1) animIds.push(requestAnimationFrame(grow)); })(g0);
+    setTimeout(function(){ svg.innerHTML=''; if(t.el) t.el.classList.remove('dec12-target-hit'); },650);
+  }
+  animIds.push(requestAnimationFrame(step));
+  beamsFired++; lastBeam={fromCount:fromEls.length, target:[t.r,t.c], at:Date.now()};
+  return true;
+}
+/* ---- clear detection: the game's own clear animation class (.tburst is
+   added by renderBoard to exactly the cells a clear freed) ---- */
+var pending=[], pendingTimer=null;
+new MutationObserver(function(muts){
+  var dirty=false;
+  var added=false;
+  muts.forEach(function(m){
+    var el=m.target; if(!el||!el.classList) return;
+    var oldCls=m.oldValue||'';
+    if(board.contains(el) && el.classList.contains('tburst') && !/(^|\s)tburst(\s|$)/.test(oldCls)){
+      if(pending.indexOf(el)===-1){ pending.push(el); added=true; }
+      dirty=true;
+    }
+    if(board.contains(el)) dirty=true;
+  });
+  /* schedule ONCE per clear burst: do NOT keep resetting the timer on later
+     unrelated batches (the board mutates constantly during animations, and
+     a resetting debounce would starve the beam forever) */
+  if(added && !pendingTimer){ pendingTimer=setTimeout(function(){ pendingTimer=null; var els=pending; pending=[]; fireBeam(els); },70); }
+  if(dirty) refreshMarker();
+}).observe(board,{subtree:true,attributes:true,attributeFilter:['class'],attributeOldValue:true,childList:true});
+setInterval(refreshMarker,1500);
+refreshMarker();
+window.__dec12GuideLight={ fireBeam:fireBeam, refreshMarker:refreshMarker, isDaily:isDaily, target:function(){ var t=targetCell(); return t?{r:t.r,c:t.c,n:t.n}:null; }, state:function(){ return {daily:isDaily(), beamsFired:beamsFired, lastBeam:lastBeam, marked:!!markedEl}; } };
+}catch(e){ if(window.console) console.warn('tumblestones dec12 guide-light module off:',e); }
+})();
+</script>
+<!-- /DEC12 tumblestones #18 -->
+
 </body>
 </html>
