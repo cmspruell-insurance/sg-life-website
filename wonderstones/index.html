@@ -5723,5 +5723,137 @@ window.__dec10Roadmap={showNow:show, hide:hide, findMove:findMove, state:functio
 </script>
 <!-- /DEC10 wonderstones -->
 
+<!-- DEC12 wonderstones #19: Change-Angle Board (additive, VIEW ONLY — a "View From Above / View From the Side" toggle re-lights the SAME board. Above = the game's own flat top-down lighting. Side = a side-lit skewed shading (long highlights raking across the stones) under which the stones of ONE currently-available link route catch a glint. The route is computed READ-ONLY from the game's REAL rendered board + tray using the game's own rules — a piece fits only on empty cells, and a link is adjacency to a same-colour stone already on the board (the same rule the game's duo/link system and the dec10 roadmap use); the glint then follows that colour's connected chain across the board. The toggle changes lighting ONLY: board state, moves and scoring are never touched, nothing is charged, use is unlimited. The module's own preference key is wonderstones.dec12.angle.v1. Marker: DEC12-CHANGE-ANGLE -->
+<style>
+#dec12AngleBtn.dec12-side-on{background:var(--accent);color:var(--on-accent)}
+/* Side view: re-light only — a low raking light from the left. No layout or
+   transform is applied to the board, so the game's own drag/placement maths
+   (which reads live rects) is completely unaffected. */
+#board.dec12-side{background-image:linear-gradient(100deg,rgba(255,214,120,.20),rgba(255,214,120,.03) 42%,rgba(6,2,20,.30) 88%),radial-gradient(ellipse at 18% 50%,rgba(255,190,90,.14),transparent 60%)}
+#board.dec12-side .cell{box-shadow:inset 4px 0 7px rgba(0,0,0,.42),inset -1px 0 2px rgba(255,255,255,.06),inset 0 3px 6px rgba(0,0,0,.34),inset 0 -2px 3px rgba(255,255,255,.05)}
+#board.dec12-side .cell.filled{box-shadow:inset -5px 0 0 rgba(0,0,0,.34),inset 3px 0 0 rgba(255,235,190,.38),inset 0 3px 0 rgba(255,255,255,.30),inset 0 -4px 0 rgba(0,0,0,.26),3px 4px 8px rgba(5,2,18,.55),0 0 7px rgba(255,255,255,.06)}
+#board.dec12-side .cell.filled::before{background-image:linear-gradient(96deg,transparent 30%,rgba(255,246,210,.34) 46%,rgba(255,255,255,.10) 58%,transparent 74%),radial-gradient(circle at 76% 17%,rgba(255,255,255,.98) 0 1.6px,rgba(255,246,200,.55) 3.2px,rgba(255,246,200,0) 6px),radial-gradient(ellipse 92% 52% at 50% 110%,rgba(255,255,255,.16),transparent 62%)}
+/* the link route catches the light */
+#board.dec12-side .cell.dec12-glint{box-shadow:inset 0 0 0 3px rgba(255,226,140,.95),inset 3px 0 0 rgba(255,244,200,.65),inset -4px 0 0 rgba(0,0,0,.28),0 0 16px 4px rgba(255,205,90,.65) !important;z-index:3}
+#board.dec12-side .cell.dec12-glint .dec12-glintfx{position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:4;background:linear-gradient(100deg,transparent 18%,rgba(255,252,230,.85) 50%,transparent 82%);background-size:260% 100%;animation:dec12GlintSweep 1.5s ease-in-out infinite}
+@keyframes dec12GlintSweep{0%{background-position:130% 0}100%{background-position:-130% 0}}
+#board.dec12-side .cell.dec12-land{outline:3px dashed rgba(255,226,140,.85);outline-offset:-3px}
+@media (prefers-reduced-motion: reduce){#board.dec12-side .cell.dec12-glint .dec12-glintfx{animation:none}}
+</style>
+<script>
+(function(){
+try{
+var board=document.getElementById('board'), tray=document.getElementById('tray');
+if(!board||!tray) return;
+var KEY='wonderstones.dec12.angle.v1';
+var mode='above';
+try{ var raw=JSON.parse(localStorage.getItem(KEY)||'null'); if(raw&&(raw.mode==='side'||raw.mode==='above')) mode=raw.mode; }catch(e){}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify({mode:mode})); }catch(e){} }
+/* ---- read the game's own rendered board + tray (same read-only idiom as
+   the dec10 roadmap module) ---- */
+function readBoard(){
+  var cells=Array.prototype.slice.call(board.querySelectorAll('.cell'));
+  var n=Math.round(Math.sqrt(cells.length));
+  if(!n||n*n!==cells.length) return null;
+  var grid=[], els=[];
+  for(var r=0;r<n;r++){ grid.push([]); els.push([]); for(var c=0;c<n;c++){ var el=cells[r*n+c]; els[r][c]=el; grid[r][c]=el.classList.contains('filled')?1:0; } }
+  return {n:n, grid:grid, els:els};
+}
+function readTray(){
+  var out=[];
+  Array.prototype.forEach.call(tray.querySelectorAll('.piece'), function(p, slot){
+    if(p.classList.contains('used')) return;
+    var m=/repeat\(\s*(\d+)/.exec(p.style.gridTemplateColumns||'');
+    var pcells=Array.prototype.slice.call(p.querySelectorAll('.pcell'));
+    if(!m||!pcells.length) return;
+    var w=+m[1], h=Math.floor(pcells.length/w); if(!w||!h) return;
+    var shape=[], color=null;
+    for(var r=0;r<h;r++) for(var c=0;c<w;c++){ var pc=pcells[r*w+c]; if(pc&&pc.classList.contains('on')){ shape.push([r,c]); if(!color){ try{ color=getComputedStyle(pc).backgroundColor; }catch(e){} } } }
+    if(shape.length) out.push({slot:slot, shape:shape, color:color});
+  });
+  return out;
+}
+function colorOf(el){ try{ return getComputedStyle(el).backgroundColor; }catch(e){ return null; } }
+/* ---- the route: the best currently-available link, by the game's own
+   rules. A placement fits only on empty cells; its link partners are the
+   same-colour stones already on the board beside the landing cells; the
+   route then follows that colour's connected chain (4-way) from the
+   partners. Fallback when no tray placement links: the largest same-colour
+   connected chain already on the board (size >= 2). Read-only throughout. ---- */
+function computeRoute(){
+  var B=readBoard(); if(!B) return null;
+  var pieces=readTray(), best=null;
+  for(var pi=0; pi<pieces.length; pi++){
+    var piece=pieces[pi]; if(!piece.color) continue;
+    for(var r=0;r<B.n;r++) for(var c=0;c<B.n;c++){
+      var ok=true, cells=[];
+      for(var i=0;i<piece.shape.length;i++){ var rr=r+piece.shape[i][0], cc=c+piece.shape[i][1]; if(rr<0||rr>=B.n||cc<0||cc>=B.n||B.grid[rr][cc]){ ok=false; break; } cells.push([rr,cc]); }
+      if(!ok) continue;
+      var partners={}, link=0;
+      cells.forEach(function(cell){ [[1,0],[-1,0],[0,1],[0,-1]].forEach(function(d){ var nr=cell[0]+d[0], nc=cell[1]+d[1]; if(nr>=0&&nr<B.n&&nc>=0&&nc<B.n&&B.grid[nr][nc]&&colorOf(B.els[nr][nc])===piece.color){ var k=nr+','+nc; if(!partners[k]){ partners[k]=[nr,nc]; link++; } } }); });
+      if(link>0 && (!best || link>best.link)) best={link:link, land:cells, partners:Object.keys(partners).map(function(k){ return partners[k]; }), color:piece.color};
+    }
+  }
+  if(best){
+    /* extend along the chain: flood-fill the partners' colour */
+    var seen={}, route=[], queue=best.partners.slice();
+    best.partners.forEach(function(p){ seen[p[0]+','+p[1]]=true; });
+    while(queue.length){ var cur=queue.shift(); route.push(cur); [[1,0],[-1,0],[0,1],[0,-1]].forEach(function(d){ var nr=cur[0]+d[0], nc=cur[1]+d[1], k=nr+','+nc; if(nr>=0&&nr<B.n&&nc>=0&&nc<B.n&&B.grid[nr][nc]&&!seen[k]&&colorOf(B.els[nr][nc])===best.color){ seen[k]=true; queue.push([nr,nc]); } }); }
+    return {B:B, route:route, land:best.land, color:best.color, link:best.link, via:'placement'};
+  }
+  /* fallback: largest same-colour connected chain on the board */
+  var seenAll={}, bestChain=null;
+  for(var r2=0;r2<B.n;r2++) for(var c2=0;c2<B.n;c2++){
+    if(!B.grid[r2][c2]||seenAll[r2+','+c2]) continue;
+    var col=colorOf(B.els[r2][c2]); if(!col){ seenAll[r2+','+c2]=true; continue; }
+    var chain=[], q=[[r2,c2]]; seenAll[r2+','+c2]=true;
+    while(q.length){ var cu=q.shift(); chain.push(cu); [[1,0],[-1,0],[0,1],[0,-1]].forEach(function(d){ var nr2=cu[0]+d[0], nc2=cu[1]+d[1], k2=nr2+','+nc2; if(nr2>=0&&nr2<B.n&&nc2>=0&&nc2<B.n&&B.grid[nr2][nc2]&&!seenAll[k2]&&colorOf(B.els[nr2][nc2])===col){ seenAll[k2]=true; q.push([nr2,nc2]); } }); }
+    if(chain.length>=2 && (!bestChain || chain.length>bestChain.route.length)) bestChain={B:B, route:chain, land:[], color:col, link:0, via:'chain'};
+  }
+  return bestChain;
+}
+/* ---- apply / clear the glint ---- */
+var glinted=[], landed=[];
+function clearGlint(){
+  glinted.forEach(function(el){ el.classList.remove('dec12-glint'); var fx=el.querySelector('.dec12-glintfx'); if(fx) fx.parentNode.removeChild(fx); });
+  landed.forEach(function(el){ el.classList.remove('dec12-land'); });
+  glinted=[]; landed=[];
+}
+var lastRoute=null;
+function refresh(){
+  if(mode!=='side'){ clearGlint(); lastRoute=null; return null; }
+  var rt=computeRoute();
+  clearGlint();
+  if(!rt){ lastRoute=null; return null; }
+  rt.route.forEach(function(p){ var el=rt.B.els[p[0]][p[1]]; if(!el) return; el.classList.add('dec12-glint'); var fx=document.createElement('span'); fx.className='dec12-glintfx'; el.appendChild(fx); glinted.push(el); });
+  rt.land.forEach(function(p){ var el=rt.B.els[p[0]][p[1]]; if(el){ el.classList.add('dec12-land'); landed.push(el); } });
+  lastRoute={via:rt.via, link:rt.link, routeCells:rt.route.length, landCells:rt.land.length};
+  return lastRoute;
+}
+/* ---- the toggle ---- */
+var btn=document.createElement('button');
+btn.type='button'; btn.className='btn'; btn.id='dec12AngleBtn';
+function paintBtn(){ btn.textContent = mode==='side' ? '🔭 View: Side' : '🔭 View: Above'; btn.classList.toggle('dec12-side-on', mode==='side'); btn.title='Change angle — re-lights the board so a link route catches the light. Free, unlimited, view only.'; }
+function setMode(m, skipSave){
+  mode = (m==='side') ? 'side' : 'above';
+  board.classList.toggle('dec12-side', mode==='side');
+  paintBtn();
+  if(!skipSave) save();
+  refresh();
+  return mode;
+}
+btn.addEventListener('click', function(){ setMode(mode==='side' ? 'above' : 'side'); });
+var controls=document.querySelector('.controls');
+if(controls) controls.appendChild(btn); else if(board.parentNode) board.parentNode.appendChild(btn);
+/* keep the glint honest as the board changes while in Side view */
+var rtimer=null;
+new MutationObserver(function(){ if(mode!=='side') return; clearTimeout(rtimer); rtimer=setTimeout(refresh,180); }).observe(board,{subtree:true,attributes:true,attributeFilter:['class'],childList:true});
+setMode(mode, true);
+window.__dec12Angle={ setMode:setMode, refresh:refresh, route:function(){ return lastRoute; }, state:function(){ return {mode:mode, route:lastRoute, glinted:glinted.length}; } };
+}catch(e){ if(window.console) console.warn('wonderstones dec12 change-angle module off:',e); }
+})();
+</script>
+<!-- /DEC12 wonderstones #19 -->
+
 </body>
 </html>
