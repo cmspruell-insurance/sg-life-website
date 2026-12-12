@@ -4273,5 +4273,197 @@ window["__"+P]={open:open,close:close,panel:panel,chip:chip};
 })();
 </script>
 
+
+<style id="dec12mm-style">
+#dec12mm-panel{max-width:560px;width:calc(100% - 16px);margin:10px auto;padding:10px;box-sizing:border-box;background:rgba(24,20,44,.95);border:2px solid #ffe9a8;border-radius:16px;color:#fff7dd;font-family:inherit;text-align:center}
+#dec12mm-panel .mm12-title{font-size:12px;font-weight:800;letter-spacing:.08em}
+#dec12mm-panel .mm12-note{font-size:11px;color:#d8cfa9;margin-top:4px}
+#dec12mm-panel .mm12-status{font-size:12px;font-weight:700;margin-top:6px;min-height:1.2em}
+#dec12mm-hold{display:inline-block;margin-top:6px;padding:10px 18px;min-height:44px;border-radius:12px;border:1px solid #ffe9a8;background:rgba(255,233,168,.14);color:#fff7dd;font:inherit;font-weight:800;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
+#dec12mm-hold.on{background:rgba(255,233,168,.45)}
+#dec12mm-canvas{position:absolute;pointer-events:none;z-index:36}
+</style>
+<div id="dec12mm-panel" data-dec12="mazemuncher-cutacloud" hidden>
+  <div class="mm12-title">✂️☁️ CUT-A-CLOUD PREVIEW — DAILY MAZE</div>
+  <div class="mm12-note">Once per Daily Maze run: press-and-hold on a wall cloud near you (or hold the button below) to see the corridor behind it as light through a cut. Preview only — the wall stays solid, nothing becomes walkable, scoring unchanged.</div>
+  <button type="button" id="dec12mm-hold">👁 Hold to preview the wall ahead</button>
+  <div class="mm12-status" id="dec12mm-status">Daily Maze only · one preview per run.</div>
+</div>
+<script id="dec12mm-script">
+(function(){
+  "use strict";
+  /* DEC12-MAZE-CUTACLOUD-v1 — Maze Muncher #25 Cut-a-Cloud Preview.
+     Daily Maze only, ONE use per run, per-run state only (no save key).
+     Press-and-hold on a wall tile near the player (or hold the panel
+     button to preview the wall the player faces) and the corridor cells
+     behind that wall — read from the game's REAL maze via mazeChar() —
+     glow as light through a cut. The module only READS mazeChar/player/
+     gameMode/state; it never writes maze data, dots, score or saves, so
+     the previewed wall stays exactly as walkable as it was: solid. */
+  try{
+    var MARKER="DEC12-MAZE-CUTACLOUD-v1";
+    var panel=document.getElementById("dec12mm-panel");
+    var cv=document.getElementById("game");
+    var statusEl=document.getElementById("dec12mm-status");
+    var holdBtn=document.getElementById("dec12mm-hold");
+    if(!panel||!cv) return;
+    var host=cv.parentNode;
+    if(host && getComputedStyle(host).position==="static") host.style.position="relative";
+    var oc=document.createElement("canvas"); oc.id="dec12mm-canvas"; oc.setAttribute("aria-hidden","true"); host.appendChild(oc);
+    var octx=oc.getContext("2d");
+    if(cv.parentNode) cv.parentNode.insertBefore(panel, cv.nextSibling);
+    panel.hidden=false;
+
+    var DIRS=[{x:1,y:0},{x:-1,y:0},{x:0,y:1},{x:0,y:-1}];
+    var used=false;          /* the one preview for this Daily run */
+    var active=null;         /* {wx,wy,cells:[{x,y}]} while previewing */
+    var holdTimer=null, holdPointer=null, holdTile=null;
+
+    function g(name){ try{ return (typeof window!=="undefined") ? window[name] : undefined; }catch(e){ return undefined; } }
+    function isDaily(){ try{ return g("gameMode")==="daily"; }catch(e){ return false; } }
+    function gameState(){ try{ return g("state"); }catch(e){ return ""; } }
+    function mchar(x,y){ try{ return (typeof mazeChar==="function") ? mazeChar(x,y) : "#"; }catch(e){ return "#"; } }
+    function isOpen(x,y){ return mchar(x,y)!=="#"; }
+    function playerTile(){
+      try{ var p=g("player"); if(!p) return null; return {tx:Math.floor(p.x), ty:Math.floor(p.y)}; }catch(e){ return null; }
+    }
+    function nearPlayer(wx,wy){
+      var pt=playerTile(); if(!pt) return false;
+      return Math.max(Math.abs(wx-pt.tx), Math.abs(wy-pt.ty))<=3;
+    }
+    /* Corridor cells behind wall (wx,wy): for each direction, step through
+       the wall thickness, then walk the open straight line, stopping at the
+       next wall or just past a junction cell (a cell with a side opening). */
+    function cellsBehind(wx,wy){
+      var out=[], seen={};
+      if(mchar(wx,wy)!=="#") return out;
+      DIRS.forEach(function(d){
+        var x=wx, y=wy, guard=0;
+        while(mchar(x,y)==="#" && guard<6){ x+=d.x; y+=d.y; guard++; }
+        var steps=0;
+        while(isOpen(x,y) && steps<14){
+          var k=x+","+y;
+          if(!seen[k]){ seen[k]=1; out.push({x:x,y:y}); }
+          /* junction? a perpendicular opening means the corridor branches here */
+          var px=d.y, py=d.x;
+          if(isOpen(x+px,y+py)||isOpen(x-px,y-py)) break;
+          x+=d.x; y+=d.y; steps++;
+        }
+      });
+      return out;
+    }
+    function setStatus(t){ if(statusEl) statusEl.textContent=t; }
+    function activate(wx,wy){
+      if(!isDaily()){ setStatus("Cut-a-Cloud works in the Daily Maze only."); return false; }
+      if(gameState()!=="playing"){ setStatus("Start the Daily Maze first — the preview works while you play."); return false; }
+      if(used){ setStatus("Preview already used this run — one cut per Daily Maze."); return false; }
+      if(mchar(wx,wy)!=="#"){ return false; }
+      if(!nearPlayer(wx,wy)){ setStatus("That cloud is too far away — preview a wall near you."); return false; }
+      var cells=cellsBehind(wx,wy);
+      used=true;
+      active={wx:wx, wy:wy, cells:cells};
+      setStatus("✂️ Cut-a-Cloud: "+cells.length+" corridor cell"+(cells.length===1?"":"s")+" lit behind the cloud. The wall is still solid!");
+      return true;
+    }
+    function endPreview(){ active=null; }
+    function facedWall(){
+      try{
+        var p=g("player"); if(!p) return null;
+        var pt={tx:Math.floor(p.x), ty:Math.floor(p.y)};
+        var d=(p.dir&&(p.dir.x||p.dir.y))?p.dir:(p.want||{x:0,y:-1});
+        var wx=pt.tx+d.x, wy=pt.ty+d.y;
+        if(mchar(wx,wy)==="#") return {x:wx,y:wy};
+        for(var i=0;i<4;i++){ var dd=DIRS[i]; if(mchar(pt.tx+dd.x,pt.ty+dd.y)==="#") return {x:pt.tx+dd.x,y:pt.ty+dd.y}; }
+      }catch(e){}
+      return null;
+    }
+    function tileFromEvent(ev){
+      var r=cv.getBoundingClientRect(); if(!r.width||!r.height) return null;
+      var MWv=g("MW")||19, MHv=g("MH")||21;
+      var cx=(ev.touches&&ev.touches[0])?ev.touches[0].clientX:ev.clientX;
+      var cy=(ev.touches&&ev.touches[0])?ev.touches[0].clientY:ev.clientY;
+      return { x:Math.floor((cx-r.left)/r.width*MWv), y:Math.floor((cy-r.top)/r.height*MHv) };
+    }
+    function clearHold(){ if(holdTimer){ clearTimeout(holdTimer); holdTimer=null; } holdTile=null; }
+    cv.addEventListener("pointerdown", function(ev){
+      if(used||active) return;
+      var t=tileFromEvent(ev); if(!t) return;
+      if(mchar(t.x,t.y)!=="#") return;
+      holdTile=t; holdPointer=ev.pointerId;
+      holdTimer=setTimeout(function(){ holdTimer=null; if(holdTile) activate(holdTile.x, holdTile.y); }, 320);
+    });
+    ["pointerup","pointercancel","pointerleave"].forEach(function(name){
+      cv.addEventListener(name, function(){ clearHold(); endPreview(); });
+    });
+    if(holdBtn){
+      var btnDown=function(ev){ if(ev.cancelable) ev.preventDefault(); holdBtn.classList.add("on");
+        var w=facedWall(); if(w) activate(w.x,w.y); else if(!used) setStatus("No wall cloud right by you — face a wall, or hold directly on one."); };
+      var btnUp=function(){ holdBtn.classList.remove("on"); endPreview(); };
+      holdBtn.addEventListener("pointerdown", btnDown);
+      holdBtn.addEventListener("pointerup", btnUp);
+      holdBtn.addEventListener("pointercancel", btnUp);
+      holdBtn.addEventListener("pointerleave", btnUp);
+      holdBtn.addEventListener("contextmenu", function(e){ e.preventDefault(); });
+    }
+    function syncSize(){
+      var r=cv.getBoundingClientRect();
+      oc.width=Math.max(1,Math.round(r.width)); oc.height=Math.max(1,Math.round(r.height));
+      oc.style.left=cv.offsetLeft+"px"; oc.style.top=cv.offsetTop+"px";
+      oc.style.width=r.width+"px"; oc.style.height=r.height+"px";
+    }
+    syncSize(); window.addEventListener("resize", syncSize);
+    var wasGameover=false;
+    function tick(now){
+      try{
+        /* a finished run hands the preview back for the next Daily run */
+        var st=gameState();
+        if(st==="gameover"){ wasGameover=true; }
+        else if(wasGameover && (st==="ready"||st==="playing")){ wasGameover=false; used=false; if(isDaily()) setStatus("New Daily run — your Cut-a-Cloud preview is ready again."); }
+        octx.clearRect(0,0,oc.width,oc.height);
+        if(active){
+          var MWv=g("MW")||19, MHv=g("MH")||21;
+          var sx=oc.width/MWv, sy=oc.height/MHv;
+          var pulse=0.82+0.18*Math.sin((now||0)/160);
+          /* the cut itself: a bright seam on the held wall tile */
+          octx.save();
+          octx.fillStyle="rgba(255,244,190,"+(0.35*pulse).toFixed(3)+")";
+          octx.fillRect(active.wx*sx, active.wy*sy, sx, sy);
+          octx.strokeStyle="rgba(255,236,160,"+(0.95*pulse).toFixed(3)+")"; octx.lineWidth=Math.max(1.5,sx*0.09);
+          octx.beginPath();
+          octx.moveTo(active.wx*sx+sx*0.5, active.wy*sy+sy*0.12);
+          octx.lineTo(active.wx*sx+sx*0.38, active.wy*sy+sy*0.5);
+          octx.lineTo(active.wx*sx+sx*0.58, active.wy*sy+sy*0.88);
+          octx.stroke();
+          /* light through the cut: the real corridor cells beyond, translucent */
+          active.cells.forEach(function(c){
+            var gx=(c.x+0.5)*sx, gy=(c.y+0.5)*sy, R=Math.max(sx,sy)*0.85;
+            var gr=octx.createRadialGradient(gx,gy,1,gx,gy,R);
+            gr.addColorStop(0,"rgba(255,248,205,"+(0.62*pulse).toFixed(3)+")");
+            gr.addColorStop(0.6,"rgba(255,232,150,"+(0.34*pulse).toFixed(3)+")");
+            gr.addColorStop(1,"rgba(255,232,150,0)");
+            octx.fillStyle=gr; octx.fillRect(c.x*sx-sx*0.4, c.y*sy-sy*0.4, sx*1.8, sy*1.8);
+            octx.fillStyle="rgba(255,250,220,"+(0.28*pulse).toFixed(3)+")";
+            octx.fillRect(c.x*sx+1, c.y*sy+1, sx-2, sy-2);
+          });
+          octx.restore();
+        }
+      }catch(e){}
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+    window.__dec12MazeCutCloud={
+      marker:MARKER,
+      used:function(){ return used; },
+      active:function(){ return active?{wx:active.wx,wy:active.wy,cells:active.cells.slice()}:null; },
+      cellsBehind:cellsBehind,
+      activate:activate,
+      end:endPreview,
+      /* proof hook: the previewed wall tile, read back through the game's own mazeChar */
+      wallCharAt:function(x,y){ return mchar(x,y); }
+    };
+  }catch(e){ /* additive module: never break the game */ }
+})();
+</script>
+
 </body>
 </html>
