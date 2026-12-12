@@ -284,6 +284,7 @@ body{min-height:100dvh}
   <div class="controls">
     <button type="button" class="btn primary" id="startBtn">▶ Play</button>
     <button type="button" class="btn" id="pauseBtn">⏸ Pause</button>
+    <button type="button" class="btn" id="wallBreakBtn">🧱 Wall-Break</button>
     <button type="button" class="btn" id="howBtn">❓ How to play</button>
     <button type="button" class="btn" id="shopBtn">🛒 Shop</button>
     <button type="button" class="btn" id="frenzyBtn">🔥 Frenzy ⭐</button>
@@ -301,9 +302,10 @@ body{min-height:100dvh}
     <p class="example">⭐ <b>Worked example:</b> eat a glowing power pellet, then chase the blue Gloomie before it flashes back — blue Gloomies are worth 300, then 600, 1200, 2400 in a row!</p>
     <p>😱 <b>Daring bonus:</b> slip past a hunting Gloomie within about a tile — without touching it — for +50. Each Gloomie only pays out once every few seconds, so keep moving!</p>
     <p>🔥 <b>Frenzy mode</b> (⭐ part of the Full Game unlock — everything else in Maze Muncher is free): one endless maze that swaps every 90 seconds while the speed keeps rising — chase your own Frenzy best. Watch <b>Ditto</b>: he flips between chasing you and chasing your mirror image, and pulses just before he switches.</p>
-    <p>🍓 A <b>prize</b> slips in through a side tunnel after 70, 120 and 170 munches and wanders the maze — catch it before it slips out the other tunnel for bonus points. It grows with your level: Star Berries early on, then a 💎 Gem, 👑 Crown, 🏆 Trophy and 🌟 Star Crown worth up to 7,500. Every point you score is also <b>Munch</b> in your bank, and your bank <b>never resets</b>.</p>
+    <p>🍓 A <b>prize</b> slips in through a side tunnel after 70, 120 and 170 munches and wanders the maze — catch it before it slips out the other tunnel for bonus points. It grows with your level: Star Berries early on, then a 💎 Gem, 👑 Crown, 🏆 Trophy and 🌟 Star Crown worth up to 7,500. Every point you score banks <b>1.5 Munch</b> in your bank (the half-Munch carries over, so nothing is ever lost), and your bank <b>never resets</b>.</p>
     <p>🗝️ <b>New chapter — The Gloom Vault (Levels 11–15):</b> clear Level 10 and the Vault opens: five brand-new mazes — <b>Ember Spiral, Prism Halls, Thorn Garden, Echo Vault</b> and <b>Starlight Crypt</b> — on the same rising speed curve, each with its own prize fruit. Level 16+ returns to the classic rotation, Vault-honed.</p>
     <p>☀️ <b>Daily Maze:</b> one seeded maze per day — the same maze and bonus fruit target for everyone. Grab the day's bonus fruit (or clear the maze) to finish it and grow your streak; one missed day is always forgiven, and the streak never takes anything away.</p>
+    <p>🧱 <b>Wall-Break (Daily Maze only):</b> finish a full ghost train — eat all 4 Gloomies on one power pellet — and you earn <b>one</b> wall-break for that Daily Maze. Face any inside wall and press <b>B</b> (or tap the 🧱 Wall-Break button) to smash that single tile open into a shortcut you designed. One per Daily Maze, and it changes no scoring — the smashed tile holds no dot and pays no points.</p>
     <p>🌀 <b>Maze Weeks:</b> one rotating rule every week, the same for everyone — 🍓 <b>Fruit Week</b> doubles prize values, ⚡ <b>Speed Week</b> makes the Gloomies 10% faster but pays +25% on every point, and 🌟 <b>Glow Week</b> lights the maze neon and stretches every power-up by 2 seconds. Clear any level while a flag is live to earn its badge forever — see the 🌀 Weeks panel.</p>
     <p>🎁 <b>Power-ups</b> appear on the same tile every so often — grab one before it fades: ❄ <b>Ghost Freeze</b> holds every Gloomy perfectly still for 3.5 seconds (your fright time waits, too — frozen seconds never eat it), ⚡ <b>Speed Burst</b> makes you 30% faster for 6 seconds, 🧲 <b>Pellet Magnet</b> pulls every dot and power pellet within about two tiles straight to you for 8 seconds, 🛡 <b>Shield</b> sends the next Gloomy that touches you home as eyes instead of costing a life, 💣 <b>Bomb</b> sends every Gloomy within 4 tiles home for +300 each, and ✖2 <b>Double</b> doubles every point you score for 10 seconds. Power-ups are free in-game events — never bought, never sold.</p>
     <button type="button" class="btn" id="w1ReplayTeach">↻ Replay the walkthrough</button>
@@ -668,7 +670,7 @@ body{min-height:100dvh}
 /* ================= Maze Muncher =================
    Original maze-chase. All art code-drawn on canvas. Save shape is shared
    with the STORE MODULE above: { best, meta:{ bank, lifetime, owned }, game }
-   Currency: Munch — every point scored is banked AND counted in lifetime.
+   Currency: Munch — every point scored banks 1.5 Munch (D2 half-Munch carry) AND counts in lifetime.
    Bank NEVER resets. Muncher Level comes from lifetime earned only. */
 
 /* PURE-LOGIC-START — maze data + Gloomie targeting + economy/awards (node-testable, no DOM) */
@@ -947,8 +949,13 @@ function convertMunch(bank, spend){
 }
 /* ---------- streaks & perfect levels ---------- */
 function streakMilestoneFor(count){ return Math.floor(count / 25); }
-function streakBonusFor(milestone){ return milestone > 0 ? 300 : 0; }
-function perfectBonusFor(deathsThisLevel){ return deathsThisLevel === 0 ? 2000 : 0; }
+function streakBonusFor(milestone){ return milestone > 0 ? 450 : 0; } /* D2 (2026-12-11, Christopher's Dec 9 directive — LARGER REWARDS): +50% — was 300 */
+function perfectBonusFor(deathsThisLevel){ return deathsThisLevel === 0 ? 3000 : 0; } /* D2: +50% — was 2000 */
+function munchCreditFor(n, carry){ /* D2: earned Munch +50% — every raw score point credits 1.5 Munch on average; the half-Munch remainder carries in meta.munchHalf (0/1) so nothing is lost or created. Score itself is NEVER changed by this — only the bank/lifetime credit in addScore. Paid pack crediting (creditPack) does NOT pass through here. */
+  var halves = (n | 0) * 3 + (carry ? 1 : 0);
+  return { credit: Math.floor(halves / 2), carry: halves % 2 };
+}
+function comebackMunchForGap(gap){ return gap >= 30 ? 1500 : (gap >= 7 ? 750 : 0); } /* D1 (2026-12-11, Christopher's Dec 9 directive — BIGGER COMEBACK PRIZES): 750 Munch for a 7+ day return, 1,500 for 30+ days away, granted exactly once per return at the A4 win-back moment. */
 /* ---------- Ditto split-patrol: player tile or its mirror across the centre ---------- */
 function dittoTarget(playerTile, mirrored){
   /* tileOf() returns {tx, ty} — reading .x/.y here made Ditto's target NaN,
@@ -961,16 +968,16 @@ function dittoTarget(playerTile, mirrored){
 }
 /* ---------- achievements: one-time Munch rewards ---------- */
 var ACHIEVEMENTS = [
-  { id: 'firstPerfect', name: 'Flawless Run', desc: 'Clear a level without dying.', reward: 1000 },
-  { id: 'quadChain', name: 'Full Sweep', desc: 'Eat all 4 Gloomies on one power pellet.', reward: 1500 },
-  { id: 'streak50', name: 'Hot Streak', desc: 'Reach a 50-dot streak (dots within 2s of each other).', reward: 1000 },
-  { id: 'level10', name: 'Deep Maze', desc: 'Clear your way to level 10.', reward: 2000 },
-  { id: 'frenzy5000', name: 'Frenzy Star', desc: 'Score over 5,000 in a single Frenzy run.', reward: 1500 },
-  { id: 'firstGold', name: 'Golden Touch', desc: 'Convert Munch into Gold for the first time.', reward: 500 },
-  { id: 'gold10', name: 'Gold Hoarder', desc: 'Convert 10 Gold in total.', reward: 1000 },
-  { id: 'fruits100', name: 'Fruit Collector', desc: 'Eat 100 bonus fruits over your lifetime.', reward: 1500 },
-  { id: 'dots1000', name: 'Thousand Munches', desc: 'Eat 1,000 dots over your lifetime.', reward: 750 },
-  { id: 'score25000', name: 'High Roller', desc: 'Score 25,000 in a single game.', reward: 1500 }
+  { id: 'firstPerfect', name: 'Flawless Run', desc: 'Clear a level without dying.', reward: 1500 },
+  { id: 'quadChain', name: 'Full Sweep', desc: 'Eat all 4 Gloomies on one power pellet.', reward: 2250 },
+  { id: 'streak50', name: 'Hot Streak', desc: 'Reach a 50-dot streak (dots within 2s of each other).', reward: 1500 },
+  { id: 'level10', name: 'Deep Maze', desc: 'Clear your way to level 10.', reward: 3000 },
+  { id: 'frenzy5000', name: 'Frenzy Star', desc: 'Score over 5,000 in a single Frenzy run.', reward: 2250 },
+  { id: 'firstGold', name: 'Golden Touch', desc: 'Convert Munch into Gold for the first time.', reward: 750 },
+  { id: 'gold10', name: 'Gold Hoarder', desc: 'Convert 10 Gold in total.', reward: 1500 },
+  { id: 'fruits100', name: 'Fruit Collector', desc: 'Eat 100 bonus fruits over your lifetime.', reward: 2250 },
+  { id: 'dots1000', name: 'Thousand Munches', desc: 'Eat 1,000 dots over your lifetime.', reward: 1125 },
+  { id: 'score25000', name: 'High Roller', desc: 'Score 25,000 in a single game.', reward: 2250 }
 ];
 function achById(id){ for (var i = 0; i < ACHIEVEMENTS.length; i++) if (ACHIEVEMENTS[i].id === id) return ACHIEVEMENTS[i]; return null; }
 /* Pays the reward exactly once; returns the reward paid (0 if already earned/unknown). */
@@ -994,6 +1001,7 @@ function migrateSave(s){
   if (typeof m.lifetime !== 'number') m.lifetime = 0;
   if (typeof m.gold !== 'number') m.gold = 0;
   if (typeof m.goldFromConvert !== 'number') m.goldFromConvert = 0;
+  if (typeof m.munchHalf !== 'number') m.munchHalf = 0; /* D2 half-Munch carry (0/1) — additive, migration-safe */
   if (!m.owned || typeof m.owned !== 'object') m.owned = {};
   if (!m.achievements || typeof m.achievements !== 'object') m.achievements = {};
   if (typeof m.fruitsEaten !== 'number') m.fruitsEaten = 0;
@@ -1209,20 +1217,23 @@ function persist(){ try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); 
    streak keeps its grace and banked Munch never resets, and the copy says
    so. The visit stamp is a targeted read-modify-write of the stored save,
    so an in-progress game snapshot in save.game is never re-serialized by
-   the greeting code; migration-safe, no economy fields touched. */
+   the greeting code; migration-safe. D1 (2026-12-11): the same moment also
+   BANKS the comeback prize (+750 Munch at 7+ days, +1,500 at 30+) into
+   meta.bank/lifetime, synced into the stored save with the stamp. */
 if (!save.visit || typeof save.visit !== 'object') save.visit = { lastDay: null };
-var winbackDue = false;
+var winbackDue = false, winbackGrant = 0;
 try {
   var wbTodayKey = todayStr();
   if (save.visit.lastDay){
     var wbGapDays = Math.round((Date.parse(wbTodayKey) - Date.parse(save.visit.lastDay)) / 86400000);
     if (wbGapDays >= 7) winbackDue = true;
+    if (winbackDue){ winbackGrant = comebackMunchForGap(wbGapDays); if (winbackGrant > 0 && save.meta){ save.meta.bank = (save.meta.bank | 0) + winbackGrant; save.meta.lifetime = (save.meta.lifetime | 0) + winbackGrant; } }
   }
   save.visit.lastDay = wbTodayKey;
   var wbRawSave = localStorage.getItem(SAVE_KEY);
   if (wbRawSave){
     var wbObjSave = JSON.parse(wbRawSave);
-    if (wbObjSave && typeof wbObjSave === 'object'){ wbObjSave.visit = { lastDay: wbTodayKey }; localStorage.setItem(SAVE_KEY, JSON.stringify(wbObjSave)); }
+    if (wbObjSave && typeof wbObjSave === 'object'){ wbObjSave.visit = { lastDay: wbTodayKey }; if (winbackGrant > 0 && wbObjSave.meta && save.meta){ wbObjSave.meta.bank = save.meta.bank; wbObjSave.meta.lifetime = save.meta.lifetime; } localStorage.setItem(SAVE_KEY, JSON.stringify(wbObjSave)); } /* D1: grant synced into the stored save with the stamp, so it is durable even if the player closes without playing */
   } else { persist(); }
 } catch (e) {}
 function owned(id){ return !!meta.owned[id]; }
@@ -1249,6 +1260,56 @@ function loadDaily(){
 var dailyStore = loadDaily();
 function saveDaily(){ try { localStorage.setItem(DAILY_KEY, JSON.stringify(dailyStore)); } catch (e) {} }
 var dailyBerrySpawned = false, dailyDoneThisRun = false;
+/* ---------- Item #22: One Earned Wall-Break (Daily Maze ONLY) ----------
+   Finishing a full ghost train — eating all 4 Gloomies on one power
+   pellet, the game's existing chain (ghostChain reaching the train
+   threshold of 4: the same feat as the 'Full Sweep' award and the
+   feast module's trainThreshold) — earns ONE wall-break token for
+   that Daily Maze run. Pressing B (or tapping the 🧱 Wall-Break
+   button) while facing an interior wall tile smashes that ONE tile
+   open for the rest of the run: a shortcut the player designed.
+   Exactly one token per run, earned once, spent once. SCORING IS
+   UNCHANGED: the broken tile carries no dot and no points, earning
+   and spending the token award nothing, and no score value anywhere
+   is touched. In-memory only — no save key, no Munch/Gold change.
+   Other modes never earn and can never spend it. */
+var wallBreak = { tokens: 0, earned: false, broken: null };
+function wallBreakReset(){ wallBreak = { tokens: 0, earned: false, broken: null }; }
+function wallBreakOpen(x, y){ return !!(wallBreak.broken && wallBreak.broken.x === x && wallBreak.broken.y === y); }
+function earnWallBreak(){
+  if (gameMode !== 'daily' || wallBreak.earned) return;
+  wallBreak.earned = true; wallBreak.tokens = 1;
+  popup(player.x, player.y - 1, '🧱 WALL-BREAK EARNED!', '#ffd166');
+  flashMsg('🧱 Full ghost train! You earned ONE wall-break — face a wall and press B / tap 🧱 to smash it open!');
+  say('🧱 Wall-break earned! Face any inside wall and press B (or tap the Wall-Break button) to smash one wall tile open. One only — choose your shortcut!');
+  if (window.SFX && SFX.jingle) SFX.jingle();
+  updateFxHud();
+}
+function tryWallBreak(){
+  if (gameMode !== 'daily' || state !== 'playing') return false;
+  if (wallBreak.tokens <= 0){ flashMsg(wallBreak.earned ? '🧱 Wall-break already spent — one per Daily Maze!' : '🧱 No wall-break yet — finish a full ghost train (all 4 Gloomies on one pellet) to earn one!'); return false; }
+  var t = tileOf(player);
+  var d = (player.dir && (player.dir.x || player.dir.y)) ? player.dir : player.want;
+  var tx = t.tx + d.x, ty = t.ty + d.y;
+  /* interior tiles only: never the outer border, the tunnel row mouths,
+     or the Gloomy house box (x 7–11, y 8–10) and its door row */
+  if (tx <= 0 || ty <= 0 || tx >= MW - 1 || ty >= MH - 1 || mazeChar(tx, ty) !== '#' || (tx >= 7 && tx <= 11 && ty >= 7 && ty <= 10)){
+    flashMsg('🧱 Face an inside wall tile to smash it open!');
+    return false;
+  }
+  wallBreak.tokens = 0;
+  wallBreak.broken = { x: tx, y: ty };
+  spawnParticles(tx + 0.5, ty + 0.5, '#ffd166', 22, 4);
+  spawnParticles(tx + 0.5, ty + 0.5, '#c8cfdd', 14, 3);
+  shake = Math.max(shake, 0.14);
+  vibe([30, 40, 30]);
+  if (window.SFX && SFX.zap) SFX.zap(2);
+  popup(tx + 0.5, ty - 0.6, '🧱 SMASH!', '#ffd166');
+  flashMsg('🧱 Wall smashed open — your shortcut, your design!');
+  say('🧱 Wall smashed open! That tile is a passage for the rest of this Daily Maze.');
+  updateFxHud();
+  return true;
+}
 /* Record today's Daily Maze as finished (bonus prize eaten OR maze
    cleared — either counts). Idempotent per day; extends the streak
    with grace exactly once, on the first finish of the day. */
@@ -1307,7 +1368,7 @@ function walkable(x, y, forGhost, gstate){
   if (y < 0 || y >= MH) return false;
   if (x < 0 || x >= MW) return y === 9; /* tunnel row */
   var c = mazeChar(x, y);
-  if (c === '#') return false;
+  if (c === '#') return wallBreakOpen(x, y); /* Item #22: the one smashed Daily tile is a passage */
   if (c === '-'){ return !!(forGhost && (gstate === 'leaving' || gstate === 'entering' || gstate === 'eyes')); }
   if (c === 'G'){ return !!forGhost; }
   return true;
@@ -1413,7 +1474,8 @@ function addScore(n, x, y){
   if (weekFlagId() === 'speed') n = Math.round(n * weekScoreMult('speed')); /* ⚡ SPEED WEEK: every score +25% (the stated trade for faster Gloomies) */
   if (fx.double > 0) n *= 2; /* ✖2 DOUBLE power-up: every scored point doubles (dots, prizes, ghosts, daring) */
   score += n;
-  meta.bank += n; meta.lifetime += n;
+  var mc = munchCreditFor(n, meta.munchHalf); meta.munchHalf = mc.carry; /* D2: +50% earned Munch, half-Munch carries */
+  meta.bank += mc.credit; meta.lifetime += mc.credit;
   if (!extraLifeGiven && score >= 10000){ extraLifeGiven = true; lives++; popup(player.x, player.y - 1, 'EXTRA LIFE!', '#37d67a'); flashMsg('EXTRA LIFE!'); if (window.SFX) SFX.extraLife(); }
   if (score > save.best){ save.best = score; }
   persist(); refreshHud();
@@ -1476,6 +1538,7 @@ function startGame(mode){
   if (gameMode === 'daily' && pendingChallenge){ challengeRun = pendingChallenge; pendingChallenge = null; }
   if (gameMode !== 'daily'){ challengeRun = null; pendingChallenge = null; }
   dailyBerrySpawned = false; dailyDoneThisRun = false;
+  wallBreakReset(); /* Item #22: every run starts with no token and no broken tile */
   if (window.SFX) SFX.init();
   if (window.SFX && SFX.start) SFX.start();
   score = 0; level = 1; extraLifeGiven = false;
@@ -1987,6 +2050,7 @@ function updateFxHud(){
   if (fx.double > 0) parts.push('✖2 DOUBLE ' + Math.ceil(fx.double) + 's');
   if (fx.pmagnet > 0) parts.push('🧲 PELLET MAGNET ' + Math.ceil(fx.pmagnet) + 's');
   if (fx.shield) parts.push('🛡 SHIELD');
+  if (gameMode === 'daily' && wallBreak.tokens > 0) parts.push('🧱 WALL-BREAK READY — press B / tap 🧱');
   var t = parts.join('  ·  ');
   if (t !== lastFxText){ lastFxText = t; el.textContent = t; el.style.display = t ? '' : 'none'; }
 }
@@ -2213,6 +2277,7 @@ function update(dt){
         if (window.SFX) SFX.zap(ghostChain);
         vibe([25,40,25]);
         if (ghostChain >= 4) unlockAch('quadChain');
+        if (ghostChain === 4) earnWallBreak(); /* Item #22: full ghost train finished (Daily Maze only, checked inside) */
         gh.state = 'eyes';
         addScore(pts);
         popup(gh.x, gh.y - 0.6, pts + '!', '#7ee8fa');
@@ -2420,6 +2485,25 @@ function draw(){
   ctx.save();
   if (shake > 0 && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)){ var smag = shake * 16; ctx.translate((Math.random() * 2 - 1) * smag, (Math.random() * 2 - 1) * smag); }
   ctx.drawImage(cache, 0, 0);
+  /* Item #22: paint the one smashed Daily tile as open floor with rubble,
+     and — while a token is held — pulse-outline the wall tile the player
+     is facing, so the shortcut they are about to design is visible. */
+  if (wallBreak.broken){
+    var bw = wallBreak.broken;
+    ctx.fillStyle = theme.bg; ctx.fillRect(bw.x * T, bw.y * T, T, T);
+    ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fillRect(bw.x * T, bw.y * T, T, T);
+    ctx.fillStyle = 'rgba(200,207,221,0.8)';
+    ctx.fillRect(bw.x * T + 3, bw.y * T + T - 6, 5, 3); ctx.fillRect(bw.x * T + T - 9, bw.y * T + T - 5, 6, 3); ctx.fillRect(bw.x * T + 9, bw.y * T + T - 4, 4, 2);
+    ctx.strokeStyle = 'rgba(255,209,102,0.55)'; ctx.lineWidth = 1.4;
+    ctx.strokeRect(bw.x * T + 1.5, bw.y * T + 1.5, T - 3, T - 3);
+  } else if (gameMode === 'daily' && wallBreak.tokens > 0 && state === 'playing'){
+    var wt = tileOf(player), wd = (player.dir && (player.dir.x || player.dir.y)) ? player.dir : player.want;
+    var wx = wt.tx + wd.x, wy = wt.ty + wd.y;
+    if (wx > 0 && wy > 0 && wx < MW - 1 && wy < MH - 1 && mazeChar(wx, wy) === '#'){
+      ctx.strokeStyle = 'rgba(255,209,102,' + (0.45 + 0.35 * Math.sin(performance.now() / 220)) + ')'; ctx.lineWidth = 2;
+      ctx.strokeRect(wx * T + 2, wy * T + 2, T - 4, T - 4);
+    }
+  }
   var now = performance.now() / 1000;
   /* wall shimmer: one soft light sweep gliding across the maze */
   var sweepX = ((now * 46) % (cv.width + 280)) - 140;
@@ -3231,6 +3315,7 @@ document.addEventListener('keydown', function(ev){
   else if (k === 'ArrowDown' || k === 's' || k === 'S'){ setWant(DIRS.down); ev.preventDefault(); }
   else if (k === 'ArrowLeft' || k === 'a' || k === 'A'){ setWant(DIRS.left); ev.preventDefault(); }
   else if (k === 'ArrowRight' || k === 'd' || k === 'D'){ setWant(DIRS.right); ev.preventDefault(); }
+  else if (k === 'b' || k === 'B'){ if (state === 'playing') tryWallBreak(); }
   else if (k === 'p' || k === 'P' || k === 'Escape'){ if (state === 'playing' || state === 'paused') togglePause(); }
   else if (k === ' ' || k === 'Enter'){ if (state === 'ready' || state === 'gameover'){ startGame(gameMode); ev.preventDefault(); } }
 });
@@ -3271,6 +3356,7 @@ document.addEventListener('DOMContentLoaded', function(){
   showOverlay(startHtml());
   refreshHud(); renderShop();
   $('startBtn').addEventListener('click', function(){ if (state === 'paused') togglePause(false); else startGame(); });
+  if ($('wallBreakBtn')) $('wallBreakBtn').addEventListener('click', function(){ if (state === 'playing') tryWallBreak(); });
   $('pauseBtn').addEventListener('click', function(){ togglePause(); });
   $('howBtn').addEventListener('click', openHow);
   $('howClose').addEventListener('click', function(){ $('howPanel').hidden = true; });
@@ -4097,7 +4183,8 @@ window["__"+P]={open:open,close:close,panel:panel,chip:chip};
       var box = document.createElement('div');
       box.id = 'winbackBox';
       box.style.cssText = 'text-align:left;margin:0 0 12px;padding:12px;border:2px solid #ffb300;border-radius:12px;background:rgba(255,179,0,.12);';
-      box.innerHTML = '<p id="winbackLine" style="font-weight:700;margin:0 0 8px;">👋 Welcome back! The maze kept your place — today\'s Daily Maze is ready: the ' + spec.fruit.name + ' maze, with a bonus ' + spec.fruit.name + ' target at ' + spec.bonusAt + ' munches. '
+      var grant = (typeof winbackGrant !== 'undefined' && winbackGrant > 0) ? winbackGrant : 0;
+      box.innerHTML = '<p id="winbackLine" style="font-weight:700;margin:0 0 8px;">👋 Welcome back! ' + (grant > 0 ? 'We missed you — +' + grant + ' Munch comeback prize is banked in your account! ' : '') + 'The maze kept your place — today\'s Daily Maze is ready: the ' + spec.fruit.name + ' maze, with a bonus ' + spec.fruit.name + ' target at ' + spec.bonusAt + ' munches. '
         + (streak > 0 ? 'Your Daily streak of ' + streak + ' is right where you left it — one missed day is always forgiven here. ' : '')
         + 'Your banked Munch never resets.</p>'
         + '<button type="button" id="winbackBtn" style="display:block;width:100%;min-height:56px;font-size:1.05rem;font-weight:800;margin:0;border:none;border-radius:12px;background:#ffd166;color:#221a05;cursor:pointer;">☀️ Play today\'s Daily Maze</button>';
