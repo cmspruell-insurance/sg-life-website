@@ -1746,5 +1746,288 @@ window.__dec10duedate={key:KEY,render:render,next:function(){var d=collect();if(
 </script>
 <!-- /DEC10 duedate -->
 
+<!-- TWOROADS duedate: Idea #5 Two Roads Morning Brief (additive only) -->
+<style id="tworoads-style-duedate">
+.trdd-fork{border:2px solid #0B4F4A;border-radius:14px;padding:14px;margin:0 0 14px;background:#fff}
+.trdd-fork h5{margin:0 0 4px;color:#0B4F4A;font-size:1.05rem}
+.trdd-fork p{margin:0 0 10px;color:#40605C;font-size:.92rem;line-height:1.45}
+.trdd-roads{display:flex;gap:8px;flex-wrap:wrap}
+.trdd-road{flex:1 1 200px;text-align:left;font:inherit;cursor:pointer;border:1.5px solid #0B4F4A;background:#fff;color:#0B4F4A;border-radius:12px;padding:12px 14px;min-height:52px}
+.trdd-road b{display:block;font-size:1rem}
+.trdd-road span{font-size:.88rem;color:#40605C;line-height:1.4}
+.trdd-road[aria-pressed="true"]{background:#0B4F4A;color:#fff}
+.trdd-road[aria-pressed="true"] span{color:#DDEEEA}
+.trdd-note{margin-top:10px;font-size:.9rem;font-weight:700;color:#0B4F4A;min-height:1.3em}
+.trdd-group{font-weight:900;color:#0B4F4A;font-size:.85rem;text-transform:uppercase;letter-spacing:.07em;margin:8px 0 0;padding:6px 2px 0}
+</style>
+<script id="tworoads-script-duedate">
+(function(){
+"use strict";
+if(window.__tworoadsDuedate)return;
+var KEY="duedate.tworoads.road.v1";
+var LEGAL=/tax|licen[cs]e|passport|insurance|court|legal|rent|mortgage|registration|visa/i;
+function todayKey(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function load(){try{var o=JSON.parse(localStorage.getItem(KEY)||"null");if(o&&o.date===todayKey()&&(o.road==="up"||o.road==="down"))return o;}catch(e){}return{date:todayKey(),road:null};}
+function save(o){try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
+function items(){try{var r=localStorage.getItem("duedate.demo.watchlist.v1");if(r){var a=JSON.parse(r);if(Array.isArray(a))return a;}}catch(e){}return[];}
+function esc(s){return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;");}
+function daysFor(it){if(!it||!it.dateISO)return 999;var now=new Date();now.setHours(0,0,0,0);var d=new Date(it.dateISO);return Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate())-now)/864e5);}
+function classify(it){
+  var days=daysFor(it), legal=LEGAL.test(it&&it.item||"");
+  var mustAct=days<0||days<=7||(legal&&days<=30);
+  var focus=!mustAct&&(legal||days>=8);
+  return{days:days,mustAct:mustAct,focus:focus};
+}
+var state=load(), applying=false, lastSig="";
+function briefBox(){return document.getElementById("bvRows");}
+function annotate(rows){
+  var data=items(), byName={};
+  data.forEach(function(it){byName[it.item]=it;});
+  return rows.map(function(el,i){
+    var b=el.querySelector("b"); var name=b?b.textContent.trim():"";
+    var it=byName[name]||data[i]||{item:name};
+    var c=classify(it);
+    return{el:el,name:name,days:c.days,mustAct:c.mustAct,focus:c.focus,done:el.classList.contains("bv-row-done")};
+  });
+}
+function applyRoad(){
+  var box=briefBox(); if(!box||!state.road)return null;
+  var rows=Array.prototype.slice.call(box.querySelectorAll(".bv-row"));
+  if(!rows.length)return null;
+  var infos=annotate(rows);
+  var sig=state.road+"|"+infos.map(function(x){return x.name;}).join("|");
+  var heads=box.querySelectorAll(".trdd-group");
+  if(sig===lastSig&&heads.length)return state.road;
+  var up=state.road==="up";
+  var first=infos.filter(function(x){return up?x.mustAct:x.focus;});
+  var rest=infos.filter(function(x){return !(up?x.mustAct:x.focus);});
+  first.sort(function(a,b){return a.days-b.days;});
+  rest.sort(function(a,b){return up?(a.days-b.days):(a.days-b.days);});
+  if(!first.length){rest=infos.slice().sort(function(a,b){return a.days-b.days;});}
+  var ordered=(first.length?first:[]).concat(rest);
+  applying=true;
+  heads.forEach(function(h){h.remove();});
+  function heading(text){var d=document.createElement("div");d.className="trdd-group";d.textContent=text;return d;}
+  var frag=document.createDocumentFragment();
+  if(first.length){
+    frag.appendChild(heading(up?"\u26A1 Must-act today":"\uD83C\uDFAF Deep-work focus \u2014 longer, multi-step items first"));
+    first.forEach(function(x){frag.appendChild(x.el);});
+    if(rest.length)frag.appendChild(heading(up?"Next in line":"Quick clears \u2014 short items, after your focus block"));
+    rest.forEach(function(x){frag.appendChild(x.el);});
+  }else{
+    ordered.forEach(function(x){frag.appendChild(x.el);});
+  }
+  box.appendChild(frag);
+  applying=false;
+  lastSig=state.road+"|"+ordered.map(function(x){return x.name;}).join("|");
+  var note=document.getElementById("trddNote");
+  if(note)note.textContent=up?"Up Road today: deadlines and urgent items are first in your brief.":"Down Road today: longer-focus items lead your brief; quick clears wait below.";
+  return state.road;
+}
+function choose(road){
+  if(road!=="up"&&road!=="down")return null;
+  state={date:todayKey(),road:road}; save(state); lastSig="";
+  document.querySelectorAll(".trdd-road").forEach(function(b){b.setAttribute("aria-pressed",b.getAttribute("data-trdd-road")===road?"true":"false");});
+  applyRoad();
+  return road;
+}
+function build(){
+  var wrap=document.getElementById("bvWrap"); if(!wrap||document.getElementById("trddFork"))return !!wrap;
+  var fork=document.createElement("div"); fork.className="trdd-fork"; fork.id="trddFork";
+  fork.innerHTML='<h5>\uD83D\uDEE4\uFE0F Two Roads \u2014 pick how today runs</h5>'
+    +'<p>Your morning brief reorders itself around the road you pick. You can switch roads any time; today\u2019s choice is remembered for today.</p>'
+    +'<div class="trdd-roads" role="group" aria-label="Choose today\u2019s road">'
+    +'<button type="button" class="trdd-road" data-trdd-road="up" aria-pressed="'+(state.road==="up")+'"><b>\u2B06\uFE0F Up Road: must-act today</b><span>Deadlines and urgent items surface first, grouped at the top of the brief.</span></button>'
+    +'<button type="button" class="trdd-road" data-trdd-road="down" aria-pressed="'+(state.road==="down")+'"><b>\u2B07\uFE0F Down Road: deep-work day</b><span>Longer, multi-step focus items lead the brief; quick clears wait underneath.</span></button>'
+    +'</div><div class="trdd-note" id="trddNote" role="status">'+(state.road?(state.road==="up"?"Up Road today: deadlines and urgent items are first in your brief.":"Down Road today: longer-focus items lead your brief; quick clears wait below."):"No road picked yet today \u2014 the brief is in its usual order until you choose.")+'</div>';
+  var sub=wrap.querySelector("h4");
+  if(sub&&sub.nextSibling)wrap.insertBefore(fork,sub.nextSibling);else wrap.insertBefore(fork,wrap.firstChild);
+  fork.querySelectorAll(".trdd-road").forEach(function(b){b.addEventListener("click",function(){choose(b.getAttribute("data-trdd-road"));});});
+  if(state.road)applyRoad();
+  var box=briefBox();
+  if(box&&window.MutationObserver){
+    var pending=false;
+    new MutationObserver(function(){
+      if(applying||pending||!state.road)return; pending=true;
+      setTimeout(function(){pending=false;applyRoad();},120);
+    }).observe(box,{childList:true});
+  }
+  return true;
+}
+var tries=0;
+var iv=setInterval(function(){tries++; if(build()||tries>40)clearInterval(iv);},300);
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){build();});else build();
+window.__tworoadsDuedate={key:KEY,choose:choose,road:function(){return state.road;},apply:applyRoad,classify:function(it){return classify(it);}};
+})();
+</script>
+<!-- /TWOROADS duedate -->
+
+
+
+
+<!-- DEC12 duedate #7: My-Day Sliders (additive only, habit).
+     The morning brief gets honest sliders for TODAY — Focus, Errands,
+     Rest — and re-orders itself to match the day you actually have.
+     Built on the brief's existing reorder mechanism (the Two Roads
+     module's pattern: annotate each real .bv-row from the real watchlist
+     store duedate.demo.watchlist.v1, then reorder the rows inside
+     #bvRows and re-apply when the brief re-renders). Here the reorder
+     is done with flex `order` on the rows themselves, so it composes
+     with the brief's own rendering instead of fighting it.
+     Weights: Focus lifts deep-work rows, Errands lifts quick-clear
+     rows, Rest pushes non-essential rows down and folds them.
+     Essential rows (overdue / due within a week / near legal dates)
+     are NEVER folded. No row is hidden permanently or deleted —
+     folded rows stay in the brief under a tappable "folded for rest"
+     heading that unfolds them. Choice is remembered PER-DAY ONLY in
+     duedate.dec12.myday.v1, honoured only when its stored date is
+     today (the same convention the Two Roads module uses). -->
+<style id="dec12-style-duedate-myday">
+.dec12-myday{border:2px solid #0B4F4A;border-radius:14px;padding:14px;margin:0 0 14px;background:#fff;text-align:left}
+.dec12-myday h5{margin:0 0 4px;color:#0B4F4A;font-size:1.05rem}
+.dec12-myday p{margin:0 0 10px;color:#40605C;font-size:.92rem;line-height:1.45}
+.dec12-myday .dec12-srow{display:flex;align-items:center;gap:10px;margin:8px 0;flex-wrap:wrap}
+.dec12-myday .dec12-slab{flex:0 0 118px;font-weight:800;color:#0B4F4A}
+.dec12-myday input[type="range"]{flex:1 1 160px;min-height:44px;accent-color:#0B4F4A}
+.dec12-myday .dec12-sval{flex:0 0 3ch;font-weight:900;color:#0B4F4A;text-align:right}
+.dec12-myday .dec12-note{margin-top:10px;font-size:.9rem;font-weight:700;color:#0B4F4A;min-height:1.3em}
+.dec12-myday .dec12-btn{font:inherit;font-weight:800;border-radius:999px;padding:10px 18px;min-height:44px;cursor:pointer;border:1.5px solid #0B4F4A;background:#fff;color:#0B4F4A;margin-top:8px}
+#bvRows .dec12-foldhead{order:9000;font-weight:900;color:#0B4F4A;font-size:.85rem;text-transform:uppercase;letter-spacing:.07em;padding:8px 2px 0;cursor:pointer;background:none;border:none;text-align:left;font-family:inherit;width:100%}
+#bvRows .bv-row.dec12-folded{display:none}
+#bvRows.dec12-showfolded .bv-row.dec12-folded{display:flex;opacity:.75}
+</style>
+<script id="dec12-script-duedate-myday">
+(function(){
+"use strict";
+if(window.__dec12duedateMyDay)return;
+var KEY="duedate.dec12.myday.v1";
+var LEGAL=/tax|licen[cs]e|passport|insurance|court|legal|rent|mortgage|registration|visa/i;
+function todayKey(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function load(){try{var o=JSON.parse(localStorage.getItem(KEY)||"null");if(o&&o.date===todayKey())return{date:o.date,focus:num(o.focus,50),errands:num(o.errands,50),rest:num(o.rest,0)};}catch(e){}return{date:todayKey(),focus:50,errands:50,rest:0};}
+function num(v,d){var n=parseInt(v,10);return isNaN(n)?d:Math.max(0,Math.min(100,n));}
+function save(o){try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
+function items(){try{var r=localStorage.getItem("duedate.demo.watchlist.v1");if(r){var a=JSON.parse(r);if(Array.isArray(a))return a;}}catch(e){}return[];}
+function daysFor(it){if(!it||!it.dateISO)return 999;var now=new Date();now.setHours(0,0,0,0);var d=new Date(it.dateISO);return Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate())-now)/864e5);}
+/* Same classification family as the Two Roads reorder: must-act rows are
+   the essential quick clears; longer / legal-horizon rows are deep work. */
+var FOCUS_WORDS=/write|draft|plan|review|study|learn|build|create|outline|prepare|project|design|practice|organis|organiz/i;
+function classify(it){
+ var days=daysFor(it), legal=LEGAL.test((it&&it.item)||"");
+ var mustAct=days<0||days<=7||(legal&&days<=30);
+ /* Deep work = a focus-word task, or a longer-horizon item that is not
+    must-act (the Two Roads module's own focus test). Essential = overdue
+    or a near legal/financial date — Rest never folds essential rows. */
+ var focus=(days>=0&&FOCUS_WORDS.test((it&&it.item)||""))||(!mustAct&&days>=8);
+ var essential=days<0||(legal&&days<=30);
+ return {days:days,legal:legal,mustAct:mustAct,focus:focus,essential:essential,kind:focus?"focus":"errand"};
+}
+function scoreFor(c,st){
+ var base=c.kind==="focus"?st.focus:st.errands;
+ var s=base-(c.essential?0:st.rest); /* Rest weighs only on non-essential rows */
+ return s;
+}
+var state=load(), applying=false;
+function briefBox(){return document.getElementById("bvRows");}
+function annotate(rows){
+ var data=items(), byName={};
+ data.forEach(function(it){byName[it.item]=it;});
+ return rows.map(function(el,i){
+   var b=el.querySelector("b"); var name=b?b.textContent.trim():"";
+   var it=byName[name]||data[i]||{item:name};
+   var c=classify(it);
+   return {el:el,name:name,days:c.days,kind:c.kind,essential:c.essential,done:el.classList.contains("bv-row-done"),score:scoreFor(c,state)};
+ });
+}
+function applySliders(){
+ var box=briefBox(); if(!box)return null;
+ var rows=Array.prototype.slice.call(box.querySelectorAll(".bv-row"));
+ if(!rows.length)return null;
+ var infos=annotate(rows);
+ /* Folded = non-essential AND Rest is doing real work (>=60) AND the row
+    scores below the day's essential rows. Fold, never remove. */
+ var foldRest=state.rest>=60;
+ var folded=0;
+ infos.forEach(function(x){x.folded=foldRest&&!x.essential&&!x.done;if(x.folded)folded++;});
+ var sorted=infos.slice().sort(function(a,b){
+   if(a.folded!==b.folded)return a.folded?1:-1;
+   if(b.score!==a.score)return b.score-a.score;
+   return a.days-b.days;
+ });
+ applying=true;
+ box.classList.add("dec12-myday-on");
+ sorted.forEach(function(x,i){
+   x.el.style.order=String(10+i*10);
+   x.el.classList.toggle("dec12-folded",!!x.folded);
+   x.el.setAttribute("data-dec12-kind",x.kind);
+   x.el.setAttribute("data-dec12-score",String(x.score));
+ });
+ var head=box.querySelector(".dec12-foldhead");
+ if(folded>0){
+   if(!head){head=document.createElement("button");head.type="button";head.className="dec12-foldhead";head.addEventListener("click",function(){var open=box.classList.toggle("dec12-showfolded");head.textContent=(open?"\u25B8 Folded for rest \u2014 tap to fold back up":"\u25BE Folded for rest ("+folded+") \u2014 still here, tap to peek");});box.appendChild(head);}
+   head.style.order="8999";
+   if(!box.classList.contains("dec12-showfolded"))head.textContent="\u25BE Folded for rest ("+folded+") \u2014 still here, tap to peek";
+ } else if(head){head.remove();}
+ applying=false;
+ var note=document.getElementById("dec12MyDayNote");
+ if(note)note.textContent=noteText(folded);
+ return {order:sorted.map(function(x){return x.name;}),folded:folded};
+}
+function noteText(folded){
+ var parts=[];
+ if(state.focus>=65)parts.push("Focus is high \u2014 deep-work rows lead");
+ if(state.errands>=65)parts.push("Errands are high \u2014 quick clears lead");
+ if(state.rest>=60)parts.push("Rest is high \u2014 non-essential rows settle lower"+(folded?", "+folded+" folded (never removed)":""));
+ if(!parts.length)return "Sliders balanced \u2014 the brief keeps its usual order until you shape today.";
+ return "Today\u2019s shape: "+parts.join("; ")+".";
+}
+function build(){
+ var wrap=document.getElementById("bvWrap"); if(!wrap||document.getElementById("dec12MyDay"))return !!wrap;
+ var panel=document.createElement("div"); panel.className="dec12-myday"; panel.id="dec12MyDay";
+ panel.innerHTML='<h5>\uD83C\uDF24\uFE0F My-Day Sliders \u2014 shape today honestly</h5>'
+  +'<p>No two days are the same. Slide toward the day you actually have and the brief below re-orders itself: Focus lifts deep work, Errands lifts quick clears, and Rest settles the rest lower \u2014 folded, never deleted. Remembered for today only.</p>'
+  +'<div class="dec12-srow"><span class="dec12-slab">\uD83C\uDFAF Focus</span><input type="range" id="dec12SlFocus" min="0" max="100" step="5" value="'+state.focus+'" aria-label="Focus today"><span class="dec12-sval" id="dec12SlFocusVal">'+state.focus+'</span></div>'
+  +'<div class="dec12-srow"><span class="dec12-slab">\uD83E\uDDFE Errands</span><input type="range" id="dec12SlErrands" min="0" max="100" step="5" value="'+state.errands+'" aria-label="Errands today"><span class="dec12-sval" id="dec12SlErrandsVal">'+state.errands+'</span></div>'
+  +'<div class="dec12-srow"><span class="dec12-slab">\uD83C\uDF3F Rest</span><input type="range" id="dec12SlRest" min="0" max="100" step="5" value="'+state.rest+'" aria-label="Rest today"><span class="dec12-sval" id="dec12SlRestVal">'+state.rest+'</span></div>'
+  +'<div class="dec12-note" id="dec12MyDayNote" role="status"></div>'
+  +'<button type="button" class="dec12-btn" id="dec12MyDayReset">Reset today\u2019s sliders</button>';
+ var sub=wrap.querySelector("h4");
+ if(sub&&sub.nextSibling)wrap.insertBefore(panel,sub.nextSibling);else wrap.insertBefore(panel,wrap.firstChild);
+ function bind(id,valId,field){
+   var el=document.getElementById(id);
+   el.addEventListener("input",function(){
+     state[field]=num(el.value,0); state.date=todayKey(); save(state);
+     document.getElementById(valId).textContent=el.value;
+     applySliders();
+   });
+ }
+ bind("dec12SlFocus","dec12SlFocusVal","focus");
+ bind("dec12SlErrands","dec12SlErrandsVal","errands");
+ bind("dec12SlRest","dec12SlRestVal","rest");
+ document.getElementById("dec12MyDayReset").addEventListener("click",function(){
+   state={date:todayKey(),focus:50,errands:50,rest:0}; save(state);
+   document.getElementById("dec12SlFocus").value="50"; document.getElementById("dec12SlErrands").value="50"; document.getElementById("dec12SlRest").value="0";
+   document.getElementById("dec12SlFocusVal").textContent="50"; document.getElementById("dec12SlErrandsVal").textContent="50"; document.getElementById("dec12SlRestVal").textContent="0";
+   var box=briefBox(); if(box)box.classList.remove("dec12-showfolded");
+   applySliders();
+ });
+ applySliders();
+ var box=briefBox();
+ if(box&&window.MutationObserver){
+   var pending=false;
+   new MutationObserver(function(){
+     if(applying||pending)return; pending=true;
+     setTimeout(function(){pending=false;applySliders();},140);
+   }).observe(box,{childList:true});
+ }
+ return true;
+}
+var tries=0;
+var iv=setInterval(function(){tries++; if(build()||tries>40)clearInterval(iv);},300);
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){build();});else build();
+window.__dec12duedateMyDay={key:KEY,load:load,state:function(){return state;},classify:classify,scoreFor:scoreFor,apply:applySliders,marker:"dec12-myday-sliders"};
+})();
+</script>
+<!-- /DEC12 duedate myday -->
+
 </body>
 </html>
