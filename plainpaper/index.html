@@ -1232,5 +1232,266 @@ function init(){
 </script>
 <!-- /DEC10 plainpaper -->
 
+<!-- DEC11 plainpaper: Sender Sprint Race (additive only). Idea #6 [DYNAMIC].
+     An animated bar-race inside the mail-day digest (#bvWrap) showing how the
+     watched senders' letter volume ranked month by month (~5s, bars re-rank
+     and overtake as the months advance). The dataset is built at runtime from
+     the app's ACTUAL letter records already on this page: the story-so-far
+     letters (.ba-item: subject + date) and the sample story strip's dated
+     entries (subject + date), grouped by sender x month.
+     PRIVACY: only sender names, subject lines and letter counts are read —
+     letter bodies/details (.ba-detail) are never read, nothing is spoken
+     aloud, and nothing leaves this device. No storage keys used. -->
+<style id="dec11-style-plainpaper">
+.dec11-race{margin:16px 0 4px;border-top:2px dashed #E4B95E;padding-top:14px;font-family:system-ui,sans-serif;color:#1E2A44;text-align:left}
+.dec11-race h4{margin:0 0 4px;font-size:1.12rem;font-family:Georgia,serif;color:#1E2A44}
+.dec11-intro{margin:0 0 10px;font-size:.92rem;line-height:1.5;color:#54617C}
+.dec11-month{font-weight:900;font-size:1.05rem;min-height:1.4em;margin:0 0 8px}
+.dec11-track{position:relative}
+.dec11-row{position:absolute;left:0;right:0;display:flex;align-items:center;gap:10px;transition:top .9s ease}
+.dec11-name{flex:0 0 38%;font-weight:700;font-size:.95rem;line-height:1.25}
+.dec11-barwrap{flex:1;background:#F1E9D8;border-radius:99px;height:22px;overflow:hidden}
+.dec11-bar{display:block;height:100%;width:0;background:linear-gradient(90deg,#E9A13B,#B07E1E);border-radius:99px;transition:width .9s ease}
+.dec11-count{font-weight:900;min-width:2ch;text-align:right}
+.dec11-subjects{font-size:.85rem;line-height:1.5;color:#54617C;margin:10px 0 0;min-height:1.3em}
+.dec11-btn{margin-top:12px;background:#E9A13B;color:#1E2A44;border:none;border-radius:999px;padding:11px 18px;font:inherit;font-weight:900;cursor:pointer;min-height:48px}
+@media (prefers-reduced-motion: reduce){.dec11-row,.dec11-bar{transition:none}}
+</style>
+<script id="dec11-script-plainpaper">
+(function(){
+"use strict";
+var MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+var MONFULL={Jan:"January",Feb:"February",Mar:"March",Apr:"April",May:"May",Jun:"June",Jul:"July",Aug:"August",Sep:"September",Oct:"October",Nov:"November",Dec:"December"};
+function monthOf(label,now){
+  var m=/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/.exec(String(label||""));
+  if(m){ var idx=MON.indexOf(m[1]); var y=now.getFullYear(); if(idx>now.getMonth()) y-=1;
+    return { idx:idx, year:y, name:MONFULL[m[1]] }; }
+  /* "Today" / undated newest letter counts in the current month. */
+  return { idx:now.getMonth(), year:now.getFullYear(), name:MONFULL[MON[now.getMonth()]] };
+}
+function watchedSender(){
+  var h=document.querySelector("#bvWrap .bv-desk-head h3"); if(h&&h.textContent.trim()) return h.textContent.trim();
+  var sh=document.querySelector("#baStory h3");
+  if(sh){ var mm=/\u2014\s*(.+)$/.exec(sh.textContent); if(mm) return mm[1].trim(); }
+  return "";
+}
+/* Collect {sender, subject, month} records from the page's own letter data.
+   Subjects and dates only — body/detail text is never touched. */
+function collect(){
+  var now=new Date(), records=[], sender=watchedSender();
+  if(sender){
+    Array.prototype.forEach.call(document.querySelectorAll(".ba-item"),function(el){
+      var w=el.querySelector(".ba-what"), when=el.querySelector(".ba-when");
+      if(!w||!when) return;
+      records.push({ sender:sender, subject:w.textContent.trim(),
+        month:monthOf(when.textContent.replace(/Newest/gi,""),now) });
+    });
+  }
+  var strip=document.querySelector(".sample .story-strip");
+  if(strip){
+    var clone=strip.cloneNode(true);
+    var sum=clone.querySelector("summary"); if(sum) sum.remove();
+    var text=clone.textContent.replace(/\s+/g," ").trim();
+    var nm=/^([^:]{2,60}):/.exec(text); var sname=nm?nm[1].trim():"";
+    if(sname){
+      text.split(/\u2192/).forEach(function(part){
+        var p=part.trim().replace(/^[^:]{2,60}:\s*/,"");
+        var dm=new RegExp("\\b("+MON.join("|")+")\\s+\\d{1,2}\\b").exec(p);
+        if(!dm) return; /* the undated "this letter" tail is already in the digest */
+        var cut=p.indexOf("("); var subj=(cut>-1?p.slice(0,cut):p).replace(/[\u2014-]\s*$/,"").trim();
+        if(subj) records.push({ sender:sname, subject:subj, month:monthOf(dm[0],now) });
+      });
+    }
+  }
+  return records;
+}
+function buildData(){
+  var byKey={}, senders=[];
+  collect().forEach(function(r){
+    var k=r.month.year+"-"+("0"+r.month.idx).slice(-2);
+    if(!byKey[k]) byKey[k]={ key:k, idx:r.month.idx, year:r.month.year, name:r.month.name, bySender:{}, subjects:{} };
+    var M=byKey[k];
+    M.bySender[r.sender]=(M.bySender[r.sender]||0)+1;
+    (M.subjects[r.sender]=M.subjects[r.sender]||[]).push(r.subject);
+    if(senders.indexOf(r.sender)<0) senders.push(r.sender);
+  });
+  var months=Object.keys(byKey).sort().map(function(k){ return byKey[k]; });
+  return { months:months, senders:senders };
+}
+var data=buildData();
+var wrap=document.getElementById("bvWrap");
+if(!wrap||!data.months.length||!data.senders.length) return;
+var reduced=false; try{ reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches; }catch(e){}
+var sec=document.createElement("div"); sec.className="dec11-race"; sec.id="dec11Race";
+sec.innerHTML='<h4>\uD83C\uDFC1 Sender Sprint \u2014 who filled the mailbox, month by month</h4>'
+  +'<p class="dec11-intro">Your watched senders race by letter volume, counted from the letters in this digest. Names, subjects and counts only \u2014 letter text is never read or shown here.</p>'
+  +'<div class="dec11-month" id="dec11Month" role="status"></div>'
+  +'<div class="dec11-track" id="dec11Track"></div>'
+  +'<p class="dec11-subjects" id="dec11Subjects"></p>'
+  +'<button type="button" class="dec11-btn" id="dec11Replay">\u21BB Race again</button>';
+wrap.appendChild(sec);
+var ROWH=38, track=document.getElementById("dec11Track"), rows={};
+data.senders.forEach(function(s,i){
+  var row=document.createElement("div"); row.className="dec11-row"; row.style.top=(i*ROWH)+"px";
+  row.innerHTML='<span class="dec11-name"></span><div class="dec11-barwrap"><span class="dec11-bar"></span></div><span class="dec11-count">0</span>';
+  row.querySelector(".dec11-name").textContent=s;
+  track.appendChild(row);
+  rows[s]={ row:row, bar:row.querySelector(".dec11-bar"), count:row.querySelector(".dec11-count") };
+});
+track.style.height=(data.senders.length*ROWH)+"px";
+var monthEl=document.getElementById("dec11Month"), subjEl=document.getElementById("dec11Subjects");
+function showMonth(mi){
+  var M=data.months[mi]; if(!M) return;
+  var max=1; data.senders.forEach(function(s){ max=Math.max(max,M.bySender[s]||0); });
+  var ranked=data.senders.slice().sort(function(a,b){ return (M.bySender[b]||0)-(M.bySender[a]||0); });
+  monthEl.textContent=M.name+" "+M.year;
+  ranked.forEach(function(s,rank){
+    var R=rows[s], c=M.bySender[s]||0;
+    R.row.style.top=(rank*ROWH)+"px";
+    R.bar.style.width=(c/max*100)+"%";
+    R.count.textContent=c;
+  });
+  var subs=[];
+  ranked.forEach(function(s){ (M.subjects[s]||[]).forEach(function(x){ subs.push(s+": "+x); }); });
+  subjEl.textContent=subs.length?("Counted in "+M.name+": "+subs.join(" \u00B7 ")):"";
+  return M;
+}
+var timer=null;
+function play(){
+  if(timer){ clearInterval(timer); timer=null; }
+  showMonth(0);
+  if(reduced||data.months.length<2){ showMonth(data.months.length-1); return; }
+  /* ~5s total across the months, however many the digest actually holds. */
+  var stepMs=Math.round(4200/(data.months.length-1)), i=0;
+  timer=setInterval(function(){
+    i++;
+    if(i>=data.months.length){ clearInterval(timer); timer=null; return; }
+    showMonth(i);
+  },stepMs);
+}
+document.getElementById("dec11Replay").addEventListener("click",play);
+showMonth(data.months.length-1);
+var started=false;
+function startOnce(){ if(started) return; started=true; play(); }
+if("IntersectionObserver" in window){
+  var io=new IntersectionObserver(function(es){ if(es.some(function(e){ return e.isIntersecting; })){ io.disconnect(); startOnce(); } },{threshold:.25});
+  io.observe(sec);
+} else { startOnce(); }
+window.__dec11plainpaper={ buildData:buildData, collect:collect, play:play, showMonth:showMonth, marker:"dec11-sender-sprint" };
+})();
+</script>
+<!-- /DEC11 plainpaper -->
+
+
+
+
+<!-- DEC12 plainpaper #8: Sticker Sender Mark (additive only).
+     Each watched sender in the mail-day digest gets a cut-out sticker
+     mark made from their latest subject's key object word, so scanning
+     the digest is visual.
+     SUMMARIES ONLY: records are built from the same sender + subject +
+     date data the app already shows (the .ba-item letter summaries and
+     the sample story strip, exactly like the DEC11 sender sprint) —
+     letter body/detail text (.ba-detail) is NEVER read.
+     The key object word is derived locally from the subject text:
+     the longest noun-like token (alphabetic, 3+ letters, not a common
+     filler word). Rendered as a sticker badge beside the sender in the
+     Sender's Desk head and in a marks strip inside the digest.
+     Presentational only: no storage keys, nothing sent anywhere. -->
+<style id="dec12-style-plainpaper">
+.dec12-mark{display:inline-block;background:#E9A13B;color:#1E2A44;font-weight:900;font-size:.85rem;line-height:1;padding:7px 13px;border-radius:58% 42% 55% 45%/52% 48% 52% 48%;border:3px solid #fff;box-shadow:0 3px 9px rgba(30,42,68,.3);transform:rotate(-3deg);vertical-align:middle;margin-left:10px;white-space:nowrap}
+.dec12-marks{margin:14px 0 4px;border-top:2px dashed #E4B95E;padding-top:12px;font-family:system-ui,sans-serif;color:#1E2A44;text-align:left}
+.dec12-marks h4{margin:0 0 4px;font-size:1.05rem;font-family:Georgia,serif;color:#1E2A44}
+.dec12-marks .dec12-intro{margin:0 0 8px;font-size:.9rem;line-height:1.5;color:#54617C}
+.dec12-marks .dec12-mrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 0;border-top:1px solid #F1E9D8}
+.dec12-marks .dec12-mname{font-weight:800}
+.dec12-marks .dec12-msubj{font-size:.88rem;color:#54617C}
+.dec12-marks .dec12-mark{margin-left:0}
+</style>
+<script id="dec12-script-plainpaper">
+(function(){
+"use strict";
+var MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+var STOP={the:1,and:1,for:1,your:1,you:1,this:1,that:1,with:1,from:1,are:1,was:1,has:1,have:1,per:1,via:1,its:1,our:1,all:1,any:1,new:1,now:1,due:1,total:1};
+function keyWord(subject){
+ var toks=String(subject||"").replace(/[^A-Za-z' -]/g," ").split(/[\s-]+/).filter(function(w){return w.length>=3&&/^[A-Za-z']+$/.test(w);});
+ var best="";
+ toks.forEach(function(w){var lw=w.toLowerCase();if(STOP[lw])return;if(w.length>best.length)best=w;});
+ if(!best&&toks.length)best=toks[0];
+ return best?best.charAt(0).toUpperCase()+best.slice(1):"Letter";
+}
+function watchedSender(){
+ var h=document.querySelector("#bvWrap .bv-desk-head h3");
+ if(h){ var c=h.cloneNode(true); var mk=c.querySelectorAll(".dec12-mark"); for(var i=0;i<mk.length;i++)mk[i].remove(); var tx=c.textContent.trim(); if(tx) return tx; }
+ var sh=document.querySelector("#baStory h3");
+ if(sh){ var mm=/\u2014\s*(.+)$/.exec(sh.textContent); if(mm) return mm[1].trim(); }
+ return "";
+}
+/* {sender, subject} records from summaries only — .ba-detail is never read. */
+function collect(){
+ var records=[], sender=watchedSender();
+ var strip=document.querySelector(".sample .story-strip");
+ if(strip){
+   var clone=strip.cloneNode(true);
+   var sum=clone.querySelector("summary"); if(sum) sum.remove();
+   var text=clone.textContent.replace(/\s+/g," ").trim();
+   var nm=/^([^:]{2,60}):/.exec(text); var sname=nm?nm[1].trim():"";
+   if(sname){
+     text.split(/\u2192/).forEach(function(part){
+       var p=part.trim().replace(/^[^:]{2,60}:\s*/,"");
+       var dm=new RegExp("\\b(?:"+MON.join("|")+")\\s+\\d{1,2}\\b").exec(p);
+       var cut=p.indexOf("("); var subj=(cut>-1?p.slice(0,cut):p).replace(/[\u2014-]\s*$/,"").trim();
+       if(subj&&dm) records.push({sender:sname,subject:subj});
+     });
+   }
+ }
+ /* Digest letters last, so the newest digest letter wins as "latest";
+    the letter flagged newest (.ba-new) is moved to the very end. */
+ if(sender){
+   var fresh=null;
+   Array.prototype.forEach.call(document.querySelectorAll(".ba-item"),function(el){
+     var w=el.querySelector(".ba-what"); if(!w) return;
+     var subj=w.textContent.trim(); if(!subj) return;
+     var rec={sender:sender,subject:subj};
+     if(el.classList.contains("ba-new")) fresh=rec; else records.push(rec);
+   });
+   if(fresh) records.push(fresh);
+ }
+ return records;
+}
+function latestBySender(){
+ var order=[], by={};
+ collect().forEach(function(r){ if(!by[r.sender]){by[r.sender]=r;order.push(r.sender);} by[r.sender]=r; });
+ return order.map(function(s){var r=by[s];return {sender:s,subject:r.subject,word:keyWord(r.subject)};});
+}
+function badge(word){var s=document.createElement("span");s.className="dec12-mark";s.setAttribute("data-dec12-word",word);s.textContent="\u2702 "+word;return s;}
+function build(){
+ var wrap=document.getElementById("bvWrap"); if(!wrap||document.getElementById("dec12Marks"))return !!wrap;
+ var marks=latestBySender(); if(!marks.length)return false;
+ var head=wrap.querySelector(".bv-desk-head h3");
+ if(head){var mine=marks.filter(function(m){return m.sender===head.textContent.trim();});if(mine.length&&!head.querySelector(".dec12-mark"))head.appendChild(badge(mine[0].word));}
+ var sec=document.createElement("div"); sec.className="dec12-marks"; sec.id="dec12Marks";
+ sec.setAttribute("data-dec12","plainpaper-sticker-marks");
+ var html='<h4>\u2702 Sticker Sender Marks</h4><p class="dec12-intro">A quick visual mark for each watched sender, made from the key word of their latest subject line \u2014 subjects and sender names only, letter text is never read.</p>';
+ sec.innerHTML=html;
+ marks.forEach(function(m){
+   var row=document.createElement("div"); row.className="dec12-mrow";
+   var b=badge(m.word);
+   var name=document.createElement("span"); name.className="dec12-mname"; name.textContent=m.sender;
+   var subj=document.createElement("span"); subj.className="dec12-msubj"; subj.textContent="latest: "+m.subject;
+   row.appendChild(b); row.appendChild(name); row.appendChild(subj);
+   sec.appendChild(row);
+ });
+ wrap.appendChild(sec);
+ return true;
+}
+var tries=0;
+var iv=setInterval(function(){tries++; if(build()||tries>40)clearInterval(iv);},300);
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){build();});else build();
+window.__dec12plainpaper={keyWord:keyWord,collect:collect,latestBySender:latestBySender,marker:"dec12-sticker-sender-mark"};
+})();
+</script>
+<!-- /DEC12 plainpaper sticker -->
+
 </body>
 </html>
