@@ -332,7 +332,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
     <p><b>It never really ends:</b> Photon Lances, Aegis Shield Weave and Omega Overclock rank up forever, four Wingman buddies can join your formation — and with Dock & Merge they fuse into one flagship. The <b>Omni Array</b> adds side cannons, a rear gun and spiral shots, so top ships fire in every direction. Your hull visibly evolves as you climb: new colors, new silhouette, more barrels. And the sky keeps score — waves, bosses and enemy hulls scale up right alongside your power.</p>
     <p><b>Pause & resume:</b> tap ⏸ any time (top bar), or just switch apps — the game auto-pauses and saves your run on this device, and offers <b>Resume</b> when you come back. Daily runs are the one exception: they always start fresh.</p>
     <p><b>Know your enemy:</b> open the 👾 <b>Field Guide</b> from the menu — every enemy's trick, and the tell that gives it away.</p>
-    <p><b>Challenge a friend:</b> share your score and they fly the <i>exact same waves</i> you did. The 🗓️ <b>Daily Run</b> is one seeded sky per day, the same for everyone — finish it to build your streak (one missed day is always forgiven), and the first Daily flight of each day banks +75 bonus Stars.</p>
+    <p><b>Challenge a friend:</b> share your score and they fly the <i>exact same waves</i> you did. The 🗓️ <b>Daily Run</b> is one seeded sky per day, the same for everyone — finish it to build your streak (one missed day is always forgiven), and the first Daily flight of each day banks +75 bonus Stars. <b>Two Skies:</b> every Daily Sortie starts at a fork — fly the ☁️ <b>High Road</b> above the clouds for speed bonuses (+30% ship handling, +15% fire rate), or the 🏔️ <b>Low Road</b> through the valleys for precision bonuses (graze points ×2). Same sky, same waves — only the bonuses differ.</p>
     <p><b>🌆 Dusk Sortie (optional):</b> the same day's sky at dusk — low fog drifts across the deck and every score pays <b>×1.5</b>. It is always optional, its results are kept separately, and it never touches your Daily streak, the normal Daily Run or Calm Sky mode.</p>
     <p><button type="button" class="btn" id="w1ReplayTeach">↻ Replay the walkthrough</button></p>
   </div>
@@ -2102,7 +2102,11 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   /* VFX upgrade (visual only) */
   var shakeAmp = 4, shakeDur = 0.3, hitStopT = 0, slowMoT = 0, timeScale = 1, vignetteT = 0;
   var casings = [], bursts = [], particlePool = [], casingPool = [];
-  function addShake(mag, dur){ if (calmSky()) return; /* CALM SKY: no screen shake */ if (mag >= shakeAmp || shakeT <= 0){ shakeAmp = mag; } shakeDur = Math.max(0.01, dur || 0.3); shakeT = Math.max(shakeT, shakeDur); }
+  /* DEC12 #22 My-Sky Sliders: Daily Sortie ONLY multipliers, fed by the
+     dec12sp panel via window.__dec12MySky (key skypatrol.dec12.mysky.v1).
+     Pacing only — score, Stars and medal math are never read or changed here. */
+  function mySkyMul(kind){ try{ if (runMode !== 'daily') return 1; var s = window.__dec12MySky; var v = s ? +s[kind] : 1; return (isFinite(v) && v >= 0) ? v : 1; }catch(e){ return 1; } }
+  function addShake(mag, dur){ mag = mag * mySkyMul('shake'); /* DEC12 #22: Screen Shake slider */ if (calmSky()) return; /* CALM SKY: no screen shake */ if (mag >= shakeAmp || shakeT <= 0){ shakeAmp = mag; } shakeDur = Math.max(0.01, dur || 0.3); shakeT = Math.max(shakeT, shakeDur); }
   var calmNow = false; /* CALM SKY: per-frame snapshot of calmSky(), refreshed at the top of draw() */
   function obtainParticle(){ return particlePool.pop() || {}; }
   function spawnVFX(o){ if (particles.length >= MAX_PARTICLES) return null; var q = obtainParticle(); q.smoke = false; q.bounced = false; q.rot = 0; q.vr = 0; q.w = 4; q.h = 3; for (var k in o) q[k]=o[k]; q.maxLife = q.life; particles.push(q); return q; }
@@ -2207,6 +2211,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
   }
   function startRun(mode, seed, target){
     runMode = mode; runSeed = seed; challengeTarget = target || 0;
+    if (mode !== 'daily') dailyRoad = null; /* Idea #19: the road choice belongs to the Daily Sortie only */
     rngRun = mulberry32(seed >>> 0);
     score = 0; wave = 0; runStars = 0; kills = 0;
     bullets = []; ebullets = []; enemies = []; pickups = []; particles = []; missiles = []; arcs = []; casings = []; bursts = []; hitStopT = 0; slowMoT = 0; timeScale = 1; vignetteT = 0;
@@ -2228,15 +2233,55 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     overlayEl.hidden = true; pauseOverlayEl.hidden = true;
     persist(); updateHud(); renderBanner();
     if (mode === 'challenge') say('Challenge sky dealt — the exact waves your friend flew. Good luck!');
-    else if (mode === 'daily') say('Daily sky dealt — everyone flies these same waves today.');
+    else if (mode === 'daily') say(dailyRoad === 'high' ? '☁️ High Road! Daily sky dealt — speed bonuses live: faster handling, faster guns.' : dailyRoad === 'low' ? '🏔️ Low Road! Daily sky dealt — precision bonuses live: graze points ×2.' : 'Daily sky dealt — everyone flies these same waves today.');
     else if (mode === 'dusk') say('🌆 Dusk Sortie — fog on the deck and every score pays ×1.5. Optional run: your Daily sky and streak stay untouched.');
     else if (mode === 'rush') say('👑 BOSS RUSH! Four bosses, back to back — good luck, pilot!');
     else if (shipLevelOf(meta) > 1) say('🚀 Ship Level ' + shipLevelOf(meta) + ' — launching at ' + gunTier(shipLevelOf(meta)).name + '! Drag to fly.');
     else say('Drag to fly — your guns fire on their own!');
     startLoop();
   }
-  function startDailyRun(){
+  /* ---- TWO SKIES SORTIE (Idea #19) ----
+     Every Daily Sortie starts at a fork on the briefing panel: High Road
+     (above the clouds — SPEED bonuses) or Low Road (through the valleys —
+     PRECISION bonuses). Same seeded sky either way; the road is an in-run
+     choice only — never written to the save, and Stars/prices are untouched.
+     The bonuses ride existing systems, exactly like duskMult() does:
+       High Road: ship handling (the speedMul drag-follow) ×1.3 and the
+                  gun fire interval ×0.85 (a +15% fire rate).
+       Low Road:  graze scoring (the game's precision system) ×2 — both the
+                  +20 thread-the-gap award and the every-5th graze bonus. */
+  var dailyRoad = null; /* 'high' | 'low' | null (any non-daily run) */
+  var forkPanelEl = null;
+  function roadSpeedMul(){ return (runMode === 'daily' && dailyRoad === 'high') ? 1.3 : 1; }
+  function roadFireMul(){ return (runMode === 'daily' && dailyRoad === 'high') ? 0.85 : 1; }
+  function roadGrazeMult(){ return (runMode === 'daily' && dailyRoad === 'low') ? 2 : 1; }
+  function startDailyRun(){ showDailyFork(); }
+  function launchDailyRun(road){
+    dailyRoad = road;
+    hideDailyFork();
     startRun('daily', seedFromString(THEME.saveKey + ':daily:' + dateKeyLocal(new Date())), 0);
+  }
+  function hideDailyFork(){ if (forkPanelEl) forkPanelEl.style.display = 'none'; }
+  function showDailyFork(){
+    if (!forkPanelEl){
+      forkPanelEl = document.createElement('div');
+      forkPanelEl.id = 'dailyForkPanel';
+      forkPanelEl.setAttribute('role', 'dialog');
+      forkPanelEl.setAttribute('aria-label', 'Daily Sortie — choose your sky');
+      forkPanelEl.style.cssText = 'position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;background:rgba(6,12,24,.78);padding:16px;';
+      forkPanelEl.innerHTML = '<div class="overlay-card" style="max-width:420px;">'
+        + '<h2>🗓️ Daily Sortie — Choose Your Sky</h2>'
+        + '<p>One seeded sky for everyone today — two honest ways to fly it. Same waves either way; only the bonuses differ.</p>'
+        + '<button type="button" class="btn primary" id="forkHighBtn" style="width:100%;min-height:60px;margin:6px 0;font-weight:800;">☁️ High Road — above the clouds<br><span style="font-weight:600;font-size:.85em;">Speed bonuses: +30% ship handling · +15% fire rate</span></button>'
+        + '<button type="button" class="btn primary" id="forkLowBtn" style="width:100%;min-height:60px;margin:6px 0;font-weight:800;">🏔️ Low Road — through the valleys<br><span style="font-weight:600;font-size:.85em;">Precision bonuses: graze points ×2</span></button>'
+        + '<button type="button" class="btn" id="forkCancelBtn" style="width:100%;margin:6px 0;">Not now</button>'
+        + '</div>';
+      document.body.appendChild(forkPanelEl);
+      forkPanelEl.querySelector('#forkHighBtn').addEventListener('click', function(){ launchDailyRun('high'); });
+      forkPanelEl.querySelector('#forkLowBtn').addEventListener('click', function(){ launchDailyRun('low'); });
+      forkPanelEl.querySelector('#forkCancelBtn').addEventListener('click', function(){ hideDailyFork(); });
+    }
+    forkPanelEl.style.display = 'flex';
   }
   /* ---- DUSK SORTIE (2026-12-04, Item 26) ----
      An OPTIONAL dusk version of the Daily Sortie: same day, its own seed,
@@ -2267,7 +2312,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       b.textContent = '🎯 Challenge! Your friend scored ' + challengeTarget + ' in this exact sky — beat it!';
     } else if (runMode === 'daily'){
       b.hidden = false;
-      b.textContent = '🗓️ Today\'s Daily sky — the same waves for everyone today. Finish a run to build your daily streak!';
+      b.textContent = '🗓️ Today\'s Daily sky — the same waves for everyone today. Finish a run to build your daily streak!' + (dailyRoad === 'high' ? ' ☁️ High Road: speed bonuses live!' : dailyRoad === 'low' ? ' 🏔️ Low Road: graze points ×2!' : '');
     } else if (runMode === 'dusk'){
       b.hidden = false;
       b.textContent = '🌆 Dusk Sortie (optional) — fog on the deck, score ×1.5. Kept separate from your Daily streak.';
@@ -2342,7 +2387,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       if (hitStopT > 0){ hitStopT -= rawDt; /* freeze updates, render continues */ }
       else {
         if (slowMoT > 0){ slowMoT -= rawDt; timeScale = 0.35; } else if (puSlowT > 0){ puSlowT -= rawDt; timeScale = 0.45; } else timeScale = 1;
-        update(rawDt * timeScale);
+        update(rawDt * timeScale * mySkyMul('game')); /* DEC12 #22: Game Speed slider (Daily Sortie only) */
       }
     }
     draw();
@@ -3144,7 +3189,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       pickups.push({ kind:'gun', x:p.x, y:Math.max(40, p.y - 190), vy:95, vx:0, r:13 });
     }
     if (recoveryT > 0){ recoveryT -= dt; if (recoveryT <= 0) pickups.push({ kind:'gun', x:p.x, y:Math.max(40, p.y - 170), vy:95, vx:0, r:13 }); }
-    var k = Math.min(1, dt * 30 * activeShipDef(meta).speedMul); /* drag follow, scaled by the active ship's handling */
+    var k = Math.min(1, dt * 30 * activeShipDef(meta).speedMul * roadSpeedMul()); /* drag follow, scaled by the active ship's handling (Idea #19: High Road ×1.3) */
     p.x += (p.tx - p.x) * k;
     p.y += (p.ty - p.y) * k;
     p.x = Math.max(18, Math.min(GW - 18, p.x));
@@ -3153,7 +3198,7 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
     if (muzzleT > 0) muzzleT = Math.max(0, muzzleT - dt);
     if (recoilT > 0) recoilT = Math.max(0, recoilT - dt);
     p.fireT -= dt;
-    if (p.fireT <= 0){ p.fireT = gunFireInterval(meta, p.gun) * (overdriveT > 0 ? 0.6 : 1); fireGuns(); } /* OVERDRIVE: +50% fire rate */
+    if (p.fireT <= 0){ p.fireT = gunFireInterval(meta, p.gun) * (overdriveT > 0 ? 0.6 : 1) * roadFireMul(); fireGuns(); } /* OVERDRIVE: +50% fire rate (Idea #19: High Road interval ×0.85) */
     var tierNow = gunTier(p.gun);
     if (tierNow.missiles || meta.owned.merge){
       missileT -= dt;
@@ -3530,9 +3575,10 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
       b.x += b.vx * dt; b.y += b.vy * dt;
       if (b.y < -20 || b.x < -10 || b.x > GW + 10) bullets.splice(i, 1);
     }
+    var pm12 = mySkyMul('proj'); /* DEC12 #22: Projectile Speed slider scales enemy projectile movement (Daily Sortie only) */
     for (i = ebullets.length - 1; i >= 0; i--){
       b = ebullets[i];
-      b.x += b.vx * dt; b.y += b.vy * dt;
+      b.x += b.vx * dt * pm12; b.y += b.vy * dt * pm12;
       if (b.y < -20 || b.y > GH + 20 || b.x < -20 || b.x > GW + 20) ebullets.splice(i, 1);
     }
   }
@@ -3737,10 +3783,10 @@ if (typeof document !== 'undefined' && document.getElementById && document.getEl
         var hitR2 = (gb.r + PLAYER_HITBOX_R) * (gb.r + PLAYER_HITBOX_R);
         var grzR2 = (gb.r + GRAZE_R) * (gb.r + GRAZE_R);
         if (gd2 > hitR2 && gd2 < grzR2){
-          gb.grazed = true; grazeCount++; vibe(10); score += Math.round(20 * duskMult()); /* FUN PASS 9.5: graze pays run SCORE (+20) for threading gaps — never Stars or currency */
+          gb.grazed = true; grazeCount++; vibe(10); score += Math.round(20 * duskMult() * roadGrazeMult()); /* FUN PASS 9.5: graze pays run SCORE (+20) for threading gaps — never Stars or currency (Idea #19: Low Road ×2) */
           /* W1 SPIKE: every 5th graze pays a growing bonus with the full
              feedback stack (message + sound + haptics) — skill only. */
-          if (grazeCount % 5 === 0){ var gBonus = 50 * (grazeCount / 5); score += Math.round(gBonus * duskMult());
+          if (grazeCount % 5 === 0){ var gBonus = 50 * (grazeCount / 5) * roadGrazeMult(); score += Math.round(gBonus * duskMult());
             say('⚡ GRAZE ×' + grazeCount + '! +' + gBonus + ' — threading the storm'); sfx('power'); vibe(25); }
           /* GHOST hull: grazing charges a phase shield — five near-misses bank one free hit */
           var gDef = activeShipDef(meta);
@@ -6103,6 +6149,55 @@ try{
     if(anchor && anchor.parentNode) anchor.parentNode.insertBefore(panel, anchor.nextSibling);
     build();
     window.__dec10SkyPlan={marker:"skypatrol-flight-plan",stages:["launch","weather","landing"]};
+  }catch(e){ /* additive module: never break the game */ }
+})();
+</script>
+
+<!-- DEC12 skypatrol: My-Sky Sliders (#22) — Daily Sortie only -->
+<style id="dec12sp-style">
+#dec12sp-panel{max-width:560px;width:calc(100% - 16px);margin:10px auto;padding:12px;box-sizing:border-box;background:rgba(13,28,52,.95);border:2px solid #7fb2e8;border-radius:16px;color:#eaf2ff;font-family:inherit}
+#dec12sp-panel .sp12-title{font-size:12px;font-weight:800;letter-spacing:.08em;text-align:center;margin-bottom:8px}
+#dec12sp-panel .sp12-row{display:flex;align-items:center;gap:10px;margin:8px 0}
+#dec12sp-panel .sp12-row label{flex:0 0 118px;font-size:12.5px;font-weight:700}
+#dec12sp-panel .sp12-row input[type="range"]{flex:1 1 auto;min-height:32px;accent-color:#ffd166;cursor:pointer}
+#dec12sp-panel .sp12-val{flex:0 0 44px;text-align:right;font-size:12.5px;font-weight:800;color:#ffd166}
+#dec12sp-panel .sp12-note{font-size:11.5px;color:#9db8d8;text-align:center;margin-top:8px;line-height:1.45}
+</style>
+<div id="dec12sp-panel" data-dec12="skypatrol-mysky-sliders" hidden>
+  <div class="sp12-title">🎚️ MY-SKY SLIDERS — TUNE YOUR DAILY SORTIE</div>
+  <div class="sp12-row"><label for="dec12sp-game">🕹️ Game Speed</label><input type="range" id="dec12sp-game" min="0.5" max="1.5" step="0.05" value="1"><span class="sp12-val" id="dec12sp-gameVal">100%</span></div>
+  <div class="sp12-row"><label for="dec12sp-proj">💥 Projectile Speed</label><input type="range" id="dec12sp-proj" min="0.5" max="1.5" step="0.05" value="1"><span class="sp12-val" id="dec12sp-projVal">100%</span></div>
+  <div class="sp12-row"><label for="dec12sp-shake">📳 Screen Shake</label><input type="range" id="dec12sp-shake" min="0" max="2" step="0.05" value="1"><span class="sp12-val" id="dec12sp-shakeVal">100%</span></div>
+  <div class="sp12-note">Daily Sortie only — set them before you fly; they are saved for you on this device. These sliders change pacing only, never points: <b>medals and Stars stay earnable on any setting</b>, exactly as always. Other modes fly untouched.</div>
+</div>
+<script id="dec12sp-script">
+(function(){
+  "use strict";
+  try{
+    var KEY="skypatrol.dec12.mysky.v1"; /* DEC12 #22: new key — existing saves untouched */
+    var panel=document.getElementById("dec12sp-panel");
+    if(!panel) return;
+    function clamp(kind,v){ v=+v; if(!isFinite(v)) v=1; if(kind==="shake") return Math.min(2,Math.max(0,v)); return Math.min(1.5,Math.max(0.5,v)); }
+    var settings={game:1,proj:1,shake:1};
+    try{ var saved=JSON.parse(localStorage.getItem(KEY)||"null"); if(saved){ settings.game=clamp("game",saved.game); settings.proj=clamp("proj",saved.proj); settings.shake=clamp("shake",saved.shake); } }catch(e){}
+    function publish(){ window.__dec12MySky={game:settings.game,proj:settings.proj,shake:settings.shake}; }
+    function save(){ try{ localStorage.setItem(KEY, JSON.stringify(settings)); }catch(e){} }
+    publish();
+    [["game","dec12sp-game","dec12sp-gameVal"],["proj","dec12sp-proj","dec12sp-projVal"],["shake","dec12sp-shake","dec12sp-shakeVal"]].forEach(function(triple){
+      var kind=triple[0], input=document.getElementById(triple[1]), val=document.getElementById(triple[2]);
+      if(!input) return;
+      input.value=settings[kind];
+      if(val) val.textContent=Math.round(settings[kind]*100)+"%";
+      input.addEventListener("input",function(){
+        settings[kind]=clamp(kind,input.value);
+        if(val) val.textContent=Math.round(settings[kind]*100)+"%";
+        publish(); save();
+      });
+    });
+    var anchor=document.getElementById("dec10sp-panel")||document.getElementById("draftSkyBar")||document.getElementById("dailyBtn")||document.getElementById("gameCanvas");
+    if(anchor && anchor.parentNode) anchor.parentNode.insertBefore(panel, anchor.nextSibling);
+    panel.hidden=false;
+    window.__dec12SkySliders={marker:"skypatrol-dec12-mysky-sliders",key:KEY,settings:function(){return {game:settings.game,proj:settings.proj,shake:settings.shake};}};
   }catch(e){ /* additive module: never break the game */ }
 })();
 </script>
