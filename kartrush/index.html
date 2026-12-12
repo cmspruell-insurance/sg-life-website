@@ -1329,6 +1329,9 @@ function drawMinimap(){
   g.strokeStyle='rgba(10,12,24,.85)'; g.lineWidth=9; g.stroke();
   g.strokeStyle='rgba(232,236,245,.9)'; g.lineWidth=4; g.stroke();
   var s0=tr.wps[0]; g.fillStyle='#ffd166'; g.beginPath(); g.arc(s0.x*sc2+ox, s0.y*sc2+oy, 5, 0, 7); g.fill();
+  /* IDEA #31: the shortcut is marked on the minimap too — dashed amber
+     cut line + barrier dot before the run, solid green once smashed. */
+  if(G.shortcut){ var scM=G.shortcut; g.save(); g.setLineDash([4,3]); g.strokeStyle=scM.broken?'#37d67a':'#ffd166'; g.lineWidth=2; g.beginPath(); g.moveTo(scM.ax*sc2+ox, scM.ay*sc2+oy); g.lineTo(scM.ex*sc2+ox, scM.ey*sc2+oy); g.stroke(); g.setLineDash([]); if(!scM.broken){ g.fillStyle='#e23b3b'; g.beginPath(); g.arc(scM.bx*sc2+ox, scM.by*sc2+oy, 4, 0, 7); g.fill(); g.strokeStyle='#fff'; g.lineWidth=1.5; g.stroke(); } g.restore(); }
   G.karts.forEach(function(k){ g.beginPath(); g.arc(k.x*sc2+ox, k.y*sc2+oy, k.isPlayer?6:4, 0, 7); g.fillStyle=k.color; g.fill(); if(k.isPlayer){ g.strokeStyle='#fff'; g.lineWidth=2; g.stroke(); } });
 }
 
@@ -1359,7 +1362,7 @@ function ladderAiSkill(tier){ return 0.86 + tier*0.05; }
 var G={ state:'menu', track:null, trackIdx:0, karts:[], player:null, raceTime:0, countdown:0, cdHold:0, cdEarly:false,
   mode:'single', champRace:0, champPoints:[0,0,0,0,0,0,0,0], peels:[], seekers:[], raceBolts:0, lastTs:0, paused:false,
   cupTracks:[], cupId:null, cupStarsRun:0, splashT:0, cam:{x:1500,y:1100}, aiTier:-1, ttLaps:[], lastDt:1/60,
-  seekerWarn:false, seekerWarnT:0, seekerWarnN:0, itemBufUntil:0, dailyRun:false, modRun:null }; /* SECOND LOOK: homing-item warning state (research §6.4) · FEEL PASS 2: itemBufUntil = 150 ms input buffer (research U1/U2) · DAILY HABIT: dailyRun marks a Daily Spotlight trial */
+  seekerWarn:false, seekerWarnT:0, seekerWarnN:0, itemBufUntil:0, dailyRun:false, modRun:null, shortcut:null }; /* SECOND LOOK: homing-item warning state (research §6.4) · FEEL PASS 2: itemBufUntil = 150 ms input buffer (research U1/U2) · DAILY HABIT: dailyRun marks a Daily Spotlight trial · IDEA #31: shortcut = the Daily-Spotlight-only breakable-barrier cut for the current race (null in every other mode) */
 var keys={};
 /* FEEL PASS (2026-11-30): more laps. Race length is set by centreline
    length — the long tracks (Harbor Hairpins, Mall Dash, Downtown Neon GP,
@@ -1477,6 +1480,13 @@ function startRace(trackIdx){
   });
   G.peels=[]; G.seekers=[]; parts=[]; skids=[]; confetti=[]; streaks=[]; var lbEl=document.getElementById('lapBanner'); if(lbEl) lbEl.hidden=true; /* GFX PASS 2: presentation state resets with the race */ G.raceTime=0; G.countdown=3.999; G.cdHold=0; G.cdEarly=false; G.raceBolts=0; G.ttLaps=[];
   G.seekerWarn=false; G.seekerWarnT=0; G.seekerWarnN=0; G.itemBufUntil=0; G._cdBeep=99; G._sndPos=8; ghostBeginRace(); var swEl=document.getElementById('seekerWarn'); if(swEl) swEl.style.display='none';
+  /* IDEA #31: the barrier shortcut exists ONLY in a genuine Daily
+     Spotlight run (trial mode, the daily flag set, no modifier, today's
+     daily track). Every other start — including the results screen's
+     "Beat your best" re-run, where finishTrial has cleared dailyRun —
+     gets G.shortcut=null and the unchanged game. */
+  G.shortcut = (G.mode==='trial' && G.dailyRun && !G.modRun && trackIdx===dailyTrackIdx()) ? shortcutForTrack(G.track) : null;
+  if(G.shortcut) popup('⚠️ Cracked barrier ~'+G.shortcut.pct+'% around the lap — hit it FAST to smash through to the shortcut!','#ffd166');
   G.state='countdown'; G.paused=false;
   G.cam.x=G.player.x; G.cam.y=G.player.y;
   document.getElementById('startOverlay').hidden=true; document.getElementById('resultOverlay').hidden=true; document.getElementById('pauseOverlay').hidden=true;
@@ -1602,7 +1612,67 @@ function renderDailySpot(){
   var el=document.getElementById('dailySpot'); if(!el) return;
   var ti=dailyTrackIdx(), D=save.meta.dailySpot, done=D.doneDay===dayKey(new Date());
   el.innerHTML='☀️ <b>Daily Spotlight:</b> '+TRACKS[ti].name+' — time trial'+(done?' · ✅ Done today!':' · the medal chase is today\'s morning run')+(D.streak>0?' · 🔥 '+D.streak+'-day streak (one missed day is always forgiven)':'');
+  /* IDEA #31 PRE-RUN FLAG: the cracked-barrier shortcut is briefed HERE,
+     on the menu before the run (and again on the minimap + a countdown
+     popup), so the player always knows it is there and that it is risky
+     before they ever reach it. Daily Spotlight only. */
+  var scB=shortcutForTrack(trackAt(ti));
+  if(scB) el.innerHTML+='<br>⚠️ <b>Risky shortcut today:</b> a <b>cracked barrier</b> about '+scB.pct+'% around the lap guards a narrow cut across the infield. Smash through it <b>at full speed</b> to break it open — hit it slowly and it holds. The cut is tight: stray off its line and the rough ground (and the walls) will slow you right down.';
   renderModSpot();
+}
+/* ================= IDEA #31 — BREAKABLE BARRIER SHORTCUT (Daily Spotlight ONLY) =================
+   One cracked barrier per Daily Spotlight run guards a procedural corner
+   cut: a straight chord between two centreline waypoints that skips a
+   bend. The chord is found per track at build time (cached): prefer a
+   16–52-waypoint span that crosses NO sector gate with chord <= 68% of
+   the arc it replaces (a real saving); oval tracks with no such bend
+   fall back to a longer cross-infield cut (<=1 gate crossed, which the
+   gate-credit step in updateKart then honours explicitly).
+   Rules: Daily Spotlight runs only — G.shortcut is created in startRace
+   ONLY when mode==='trial' && G.dailyRun && !G.modRun && the track is
+   today's daily track; every other mode keeps G.shortcut===null and is
+   byte-for-byte the old game. The barrier breaks ONLY at speed
+   (> SC_SPEED u/s through its centre); a slow touch is a solid bonk.
+   Once broken, the chord is drivable road in a NARROW corridor
+   (SC_HALF=85 u vs the road's ~250–375 u half-width): inside it the
+   off-road slow cap and the wall clamp are lifted; outside it the
+   normal off-road cap and walls apply — that is the risk. No save
+   fields, medals or economy values are read or written by this code. */
+var SC_SPEED=400, SC_HALF=85, SC_CACHE={};
+function scSegDist(px,py,sc){ /* distance from a point to the shortcut chord + fraction along it */
+  var abx=sc.ex-sc.ax, aby=sc.ey-sc.ay, len2=abx*abx+aby*aby||1;
+  var t=((px-sc.ax)*abx+(py-sc.ay)*aby)/len2; t=Math.max(0,Math.min(1,t));
+  var cx=sc.ax+abx*t, cy=sc.ay+aby*t;
+  return { d:Math.hypot(px-cx,py-cy), t:t };
+}
+function shortcutForTrack(tr){
+  var key=tr.def.name;
+  if(Object.prototype.hasOwnProperty.call(SC_CACHE,key)){ var hit=SC_CACHE[key]; if(!hit) return null; var hc={}; for(var hk in hit) hc[hk]=hit[hk]; return hc; } /* a copy here too — never hand out the cached template itself */
+  var wps=tr.wps, n=tr.n, L=tr.length, gates=tr.gates, best=null, bi;
+  function gatesBetween(i,jf){ var c=0; for(var gi=0;gi<gates.length;gi++){ var fd=fwdDist(i,gates[gi],n); if(fd>0&&fd<jf) c++; } return c; }
+  for(var i=0;i<n;i++) for(var jf=16;jf<=Math.min(52,Math.floor(n*0.22));jf++){
+    if(gatesBetween(i,jf)>0) continue;
+    var a=wps[i], b=wps[(i+jf)%n], arc=jf/n*L, ch=Math.hypot(b.x-a.x,b.y-a.y);
+    if(ch>arc*0.68) continue;
+    if(!best || arc-ch>best.save) best={ i:i, jf:jf, save:arc-ch };
+  }
+  if(!best){ /* oval fallback: longer infield cut, at most one gate crossed */
+    for(var i2=0;i2<n;i2++) for(var jf2=40;jf2<=Math.min(70,Math.floor(n*0.30));jf2++){
+      if(gatesBetween(i2,jf2)>1) continue;
+      var a2=wps[i2], b2=wps[(i2+jf2)%n], arc2=jf2/n*L, ch2=Math.hypot(b2.x-a2.x,b2.y-a2.y);
+      if(ch2>arc2*0.80) continue;
+      if(!best || arc2-ch2>best.save) best={ i:i2, jf:jf2, save:arc2-ch2 };
+    }
+  }
+  if(!best){ SC_CACHE[key]=null; return null; }
+  var A=wps[best.i], B=wps[(best.i+best.jf)%n];
+  var sc={ ax:A.x, ay:A.y, ex:B.x, ey:B.y, wpA:best.i, wpB:(best.i+best.jf)%n,
+    pct:Math.max(1,Math.round(A.cum/L*100)), ang:Math.atan2(B.y-A.y,B.x-A.x),
+    bx:A.x+(B.x-A.x)*0.22, by:A.y+(B.y-A.y)*0.22, /* barrier sits just inside the entry, on the cut line */
+    broken:false, gateCredited:false, hitCd:0 };
+  SC_CACHE[key]=sc;
+  /* hand out a fresh copy per call so a race never mutates the cached template */
+  var out={}; for(var k in sc) out[k]=sc[k]; return out;
 }
 /* A4 WIN-BACK GREETING (Christopher-approved addition, 2026-12-08): if the
    player's last visit was 7+ days ago, the start screen opens with a
@@ -1716,6 +1786,73 @@ function renderPostcards(){
     if(c.bestLap>0) res+=' · Best lap '+fmtTime(c.bestLap);
     return '<p style="margin:8px 0"><b>'+c.trackName+'</b>'+postcardStripHTML(c.palette)+'<br><span style="font-size:13px">'+c.date+' · '+res+'</span></p>';
   }).join('');
+}
+/* ================= IDEA #23 — SPRINT RACE REPLAY (Daily Spotlight results) =================
+   A bar-race on the Daily Spotlight results screen: the player's best
+   laps of the current month, in chronological order, one bar joining
+   the race at a time and the field re-sorting after each arrival, so
+   every stronger lap visibly OVERTAKES the previous best. Data is the
+   game's REAL stored history — the Track Postcard collection
+   (kartrush.postcards.v1), which already records one best lap per
+   Daily Spotlight day with its date and track. Because each day's
+   Spotlight is a different track, raw times are NOT compared across
+   days: every bar is scored as a pace ratio against ITS OWN track's
+   Gold target (gold / bestLap), so a longer bar honestly means a
+   stronger run. If the month holds fewer than 2 postcard days, the
+   replay falls back — labelled as such — to just this run's laps
+   (G.ttLaps), and with a single postcard day it shows that one bar
+   plus this run's laps note. Nothing is invented: no stored history,
+   no bars. Read-only: no save, medal or economy state is touched. */
+var SR_MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+var srTimer=null;
+function sprintReplayData(){
+  var now=new Date(), month=dayKey(now).slice(0,7), mName=SR_MONTHS[now.getMonth()];
+  var cards=postcardLoad().filter(function(c){ return c && c.date && c.date.slice(0,7)===month && c.bestLap>0 && TRACKS[c.trackIdx]; });
+  cards.sort(function(a,b){ var d=(a.date<b.date?-1:(a.date>b.date?1:0)); return d||((a.ts||0)-(b.ts||0)); });
+  if(cards.length>=2){
+    return { title:mName+' — your Daily Spotlight best laps', kind:'month',
+      note:'One bar per Daily Spotlight day this month, in the order you raced them. Bars are scored against each track\u2019s own Gold pace (tracks differ day to day), so a longer bar is a stronger run — watch each new best fight for the lead.',
+      bars:cards.map(function(c){ return { label:c.date.slice(5)+' · '+c.trackName, time:c.bestLap, score:trackAt(c.trackIdx).tt.gold/c.bestLap }; }) };
+  }
+  var laps=(G.ttLaps||[]).filter(function(t){ return t>0; });
+  if(laps.length){
+    return { title:'this run\u2019s laps', kind:'session',
+      note:'Your '+mName+' Daily Spotlight history is still building ('+cards.length+' day'+(cards.length===1?'':'s')+' on record) — so this replay shows just this run\u2019s laps, in order, scored against this track\u2019s Gold pace.',
+      bars:laps.map(function(t,i){ return { label:'Lap '+(i+1), time:t, score:G.track.tt.gold/t }; }) };
+  }
+  if(cards.length===1){
+    var c0=cards[0];
+    return { title:mName+' — your Daily Spotlight best lap', kind:'month',
+      note:'Only one Daily Spotlight day is on record this month so far — here it is. Finish more Daily Spotlights and this replay becomes a real race.',
+      bars:[{ label:c0.date.slice(5)+' · '+c0.trackName, time:c0.bestLap, score:trackAt(c0.trackIdx).tt.gold/c0.bestLap }] };
+  }
+  return null;
+}
+function sprintReplayInit(){
+  var host=document.getElementById('sprintReplay'); if(!host) return;
+  if(srTimer){ clearInterval(srTimer); srTimer=null; }
+  var data=sprintReplayData();
+  if(!data || !data.bars.length){ host.innerHTML=''; return; }
+  host.innerHTML='<h3 style="margin:12px 0 2px">📼 Sprint Race Replay — '+data.title+'</h3><p style="font-size:13px;margin:2px 0 6px">'+data.note+'</p><div id="srBars"></div><button type="button" class="btn" id="srAgainBtn">↻ Watch the replay again</button>';
+  var barsEl=document.getElementById('srBars');
+  var maxScore=0; data.bars.forEach(function(b){ if(b.score>maxScore) maxScore=b.score; }); maxScore*=1.04;
+  var step=0, total=data.bars.length;
+  function renderStep(){
+    if(!document.getElementById('srBars')){ if(srTimer){ clearInterval(srTimer); srTimer=null; } return; }
+    var shown=data.bars.slice(0,step).map(function(b,idx){ return { b:b, idx:idx }; });
+    shown.sort(function(x,y){ return (y.b.score-x.b.score) || (x.idx-y.idx); });
+    barsEl.innerHTML=shown.map(function(o,r){
+      return '<div style="display:flex;align-items:center;gap:8px;margin:4px 0"><span style="flex:0 0 148px;font-size:12px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+(r===0?'👑 ':'')+o.b.label+'</span><span style="flex:1;background:rgba(127,140,180,.18);border-radius:6px"><span style="display:block;height:18px;border-radius:6px;background:'+(r===0?'#ffd166':'#4dc9ff')+';width:'+Math.max(3,Math.round(o.b.score/maxScore*100))+'%;transition:width .55s ease"></span></span><span style="flex:0 0 52px;font-size:12px">'+fmtTime(o.b.time)+'</span></div>';
+    }).join('')+(step<total?'<p style="font-size:12px;opacity:.85;margin:4px 0">🏎️ Lap '+(step+1)+' of '+total+' joins the race…</p>':'<p style="font-size:12.5px;margin:4px 0"><b>🏁 Chequered flag!</b> The 👑 bar is the strongest lap of the '+(data.kind==='month'?'month':'run')+'.</p>');
+  }
+  function play(){
+    if(srTimer){ clearInterval(srTimer); srTimer=null; }
+    step=0; renderStep();
+    var delay=Math.max(280, Math.min(950, Math.round(7000/Math.max(1,total)))); /* whole race lands in ~5–10 s */
+    srTimer=setInterval(function(){ step++; renderStep(); if(step>=total){ clearInterval(srTimer); srTimer=null; } }, delay);
+  }
+  document.getElementById('srAgainBtn').addEventListener('click', play);
+  play();
 }
 /* ---------- input: keyboard + steering wheel + pedals ----------
    The wheel and pedals each own their screen zone with per-pointer
@@ -2039,6 +2176,21 @@ function updateKart(k,dt,inp){
   if(k.isPlayer && G.modRun==='rain') gripF*=0.78; /* Modifier Re-Run: Rain — real grip cut */
   if(def.water && veh.hover) gripF=(veh.grip||1);
   var offroad=Math.abs(k.lat)>def.halfW-4;
+  /* IDEA #31: on the OPEN shortcut corridor the ground is drivable road
+     (no off-road cap); everywhere else the normal rules bite — the risk
+     of the cut. The barrier itself: fast = smash through, slow = solid. */
+  var onSC=false;
+  if(k.isPlayer && G.shortcut){
+    var scK=G.shortcut;
+    if(scK.broken){ onSC = scSegDist(k.x,k.y,scK).d < SC_HALF; if(onSC) offroad=false; }
+    else if(G.state==='race' && k.spin<=0 && k.stall<=0){
+      var bdx=k.x-scK.bx, bdy=k.y-scK.by;
+      if(bdx*bdx+bdy*bdy<58*58 && performance.now()>(scK.hitCd||0)){
+        if(Math.hypot(k.vx,k.vy)>SC_SPEED){ scK.broken=true; spawnKartParts(k,'#e23b3b',14); spawnKartParts(k,'#ffffff',10); popup('💥 BARRIER DOWN — shortcut open! Mind the tight line!','#ffd166'); Snd.whoosh(2); buzz([40,40,60]); }
+        else { scK.hitCd=performance.now()+800; k.vf*=0.35; k.x-=k.vx*0.06; k.y-=k.vy*0.06; popup('🧱 Too slow — the cracked barrier holds! Hit it at full speed!','#ffb3c1'); Snd.scrape(); buzz(60); }
+      }
+    }
+  }
   var steer=inp.steer||0, gas=!!inp.up, brake=!!inp.down;
   /* SMART STEERING: blend the assist torque into the player's steer and
      set the corner-speed cap for this step (player, racing, not spun). */
@@ -2221,7 +2373,11 @@ function updateKart(k,dt,inp){
   if(dAlong<-L/2) dAlong+=L; else if(dAlong>L/2) dAlong-=L;
   k.along=loc.along; k.prog+=dAlong;
   var wallLim=def.halfW+30;
-  if(Math.abs(loc.lat)>wallLim){
+  /* IDEA #31: the open shortcut corridor is exempt from the wall clamp —
+     the cut crosses ground the ribbon's walls would otherwise seal off.
+     Stray wider than the corridor and the clamp applies as normal. */
+  var scWall = (k.isPlayer && G.shortcut && G.shortcut.broken) ? (scSegDist(k.x,k.y,G.shortcut).d < SC_HALF+10) : false;
+  if(Math.abs(loc.lat)>wallLim && !scWall){
     var w0=tr.wps[loc.wp];
     var nx2=Math.cos(w0.a+Math.PI/2), ny2=Math.sin(w0.a+Math.PI/2);
     var sgn=loc.lat>0?1:-1;
@@ -2245,6 +2401,22 @@ function updateKart(k,dt,inp){
       } else break;
     }
     if(!k.started && crossed(tr.gates[0])) k.started=true;
+  }
+  /* IDEA #31 gate credit: the oval-fallback cut can cross ONE sector
+     gate in the infield, where the spline-crossing check above can never
+     see it. Honour that gate explicitly once the player is halfway
+     across the open cut — exactly the onLap/nextGate bookkeeping the
+     normal gate code performs, nothing more. Primary cuts cross no
+     gate, so for them this never fires. Resets at the cut's entry so
+     the next lap can credit again. */
+  if(k.isPlayer && G.shortcut && G.shortcut.broken && k.started){
+    var scG=G.shortcut, sdG=scSegDist(k.x,k.y,scG);
+    if(sdG.d<SC_HALF+40 && sdG.t<0.15) scG.gateCredited=false;
+    else if(sdG.d<SC_HALF+40 && sdG.t>0.5 && !scG.gateCredited){
+      var gwP=tr.gates[k.nextGate], fdE=fwdDist(scG.wpA,gwP,tr.n), fdX=fwdDist(scG.wpA,scG.wpB,tr.n);
+      if(fdE>0 && fdE<fdX){ if(k.nextGate===0){ onLap(k); k.nextGate=1; } else k.nextGate=(k.nextGate+1)%4; }
+      scG.gateCredited=true;
+    }
   }
   /* item boxes */
   if(G.mode!=='trial'){
@@ -2545,6 +2717,7 @@ function finishTrial(){
   var medal=medalFor(G.trackIdx, best);
   var modEntry = modRunNow ? modMedalRecord(G.trackIdx, modRunNow, medal, best) : null;
   var postcardNow = wasDailySpot ? postcardEarn(G.trackIdx, medal, best) : null;
+  var scUsedNow = !!(wasDailySpot && G.shortcut && G.shortcut.broken); /* IDEA #31: read before any restart can reset G.shortcut */
   var award=0, awardLine='';
   var tiers=[['g','gold',600],['s','silver',300],['b','bronze',150]]; /* D2: medal Bolts +50% */
   if(!modRunNow) tiers.forEach(function(t){
@@ -2562,6 +2735,8 @@ function finishTrial(){
     (dailyDoneNow?'<p>☀️ <b>Daily Spotlight complete!</b> Streak: 🔥 '+save.meta.dailySpot.streak+' day'+(save.meta.dailySpot.streak===1?'':'s')+' — one missed day is always forgiven.</p>':'')+
     (modEntry?'<p>'+MOD_DEFS[modEntry.modifier].icon+' <b>Modifier Re-Run ('+MOD_DEFS[modEntry.modifier].name+') recorded</b> on the separate Modifier Medal Board'+(modEntry.medal?(' — 🏅 '+modEntry.medal.toUpperCase()+' medal'):' — no medal this time')+(modEntry.bestLap>0?(' · best lap '+fmtTime(modEntry.bestLap)):'')+'. Your main time-trial records were not touched.</p>':'')+
     (postcardNow?'<p>🖼️ <b>Postcard earned: '+postcardNow.trackName+'</b>'+postcardStripHTML(postcardNow.palette)+' — '+(postcardNow.medal?('🏅 '+postcardNow.medal.toUpperCase()+' medal'):'No medal')+(postcardNow.bestLap>0?(' · Best lap '+fmtTime(postcardNow.bestLap)):'')+'. Find it in your Track Postcard Album on the menu.</p>':'')+
+    (scUsedNow?'<p>💥 <b>Shortcut smashed!</b> You broke the cracked barrier and took the risky cut — it counts in your laps above, risk and all.</p>':'')+
+    (wasDailySpot?'<div id="sprintReplay"></div>':'')+ /* IDEA #23: Sprint Race Replay mount point (Daily Spotlight results only) */
     '<p>Best lap: <b>'+(best?fmtTime(best):'—')+'</b>'+(newBest?' · NEW PERSONAL BEST!':'')+(medal?' · 🏅 '+medal.toUpperCase()+' medal!':'')+'</p>'+
     '<p>Targets — 🥇 Gold '+fmtTime(G.track.tt.gold)+' · 🥈 Silver '+fmtTime(G.track.tt.silver)+' · 🥉 Bronze '+fmtTime(G.track.tt.bronze)+'</p>'+
     (awardLine?'<p><b>Awards:'+awardLine+'</b></p>':'')+
@@ -2571,6 +2746,7 @@ function finishTrial(){
     '<button type="button" class="btn" id="menuBtn">Back to menu</button>';
   document.getElementById('resultCard').innerHTML=html;
   document.getElementById('resultOverlay').hidden=false;
+  if(wasDailySpot) sprintReplayInit(); /* IDEA #23: runs after the postcard above is recorded, so today's lap is in the month's race */
   document.getElementById('ttAgainBtn').addEventListener('click',function(){ startRace(G.trackIdx); });
   document.getElementById('menuBtn').addEventListener('click',function(){ G.state='menu'; document.body.classList.remove('racing'); renderModeInfo(); document.getElementById('resultOverlay').hidden=true; document.getElementById('startOverlay').hidden=false; });
 }
@@ -3162,6 +3338,29 @@ function renderWorld(camX,camY,scale,fitAll){
   })();
   /* boost pads: gold chevron strips on the racing line (dim while cooling) */
   if(tr.pads) tr.pads.forEach(function(pd){ ctx.save(); ctx.translate(pd.x,pd.y); ctx.rotate(pd.a); ctx.globalAlpha=pd.cool>0?0.4:0.92; ctx.fillStyle='#ffd166'; ctx.fillRect(-26,-30,52,60); ctx.fillStyle='#231a04'; ctx.font='900 28px system-ui'; ctx.textAlign='center'; ctx.fillText('»',0,-4); ctx.fillText('»',0,24); ctx.restore(); });
+  /* IDEA #31: shortcut furniture (Daily Spotlight only — G.shortcut is
+     null everywhere else). Unbroken: a dashed amber line previews the
+     cut and the cracked barrier itself blocks its entry — red/white
+     stripes in the 'barrier' prop vocabulary, a dark crack zigzag and a
+     ⚠ tag. Broken: the corridor is painted as a narrow road strip with
+     dashed edges (its true drivable width), plus debris at the breach. */
+  if(G.shortcut){ var scR=G.shortcut; ctx.save();
+    if(scR.broken){
+      ctx.strokeStyle=def.road; ctx.lineWidth=SC_HALF*2; ctx.lineCap='round'; ctx.beginPath(); ctx.moveTo(scR.ax,scR.ay); ctx.lineTo(scR.ex,scR.ey); ctx.stroke();
+      ctx.strokeStyle=def.edge; ctx.lineWidth=5; ctx.setLineDash([26,20]); ctx.beginPath(); ctx.moveTo(scR.ax,scR.ay); ctx.lineTo(scR.ex,scR.ey); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle='rgba(35,35,45,.85)';
+      [[0.22,-30],[0.30,26],[0.16,40],[0.38,-14]].forEach(function(dp){ ctx.fillRect(scR.ax+(scR.ex-scR.ax)*dp[0]-7, scR.ay+(scR.ey-scR.ay)*dp[0]+dp[1]-5, 14, 10); });
+    } else {
+      ctx.strokeStyle='rgba(255,209,102,.70)'; ctx.lineWidth=4; ctx.setLineDash([14,14]); ctx.beginPath(); ctx.moveTo(scR.ax,scR.ay); ctx.lineTo(scR.ex,scR.ey); ctx.stroke(); ctx.setLineDash([]);
+      ctx.save(); ctx.translate(scR.bx,scR.by); ctx.rotate(scR.ang);
+      ctx.fillStyle='#e8e8f0'; ctx.fillRect(-58,-13,116,26);
+      ctx.fillStyle='#e23b3b'; ctx.fillRect(-58,-13,29,26); ctx.fillRect(0,-13,29,26);
+      ctx.strokeStyle='rgba(20,20,30,.9)'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(-34,-12); ctx.lineTo(-18,0); ctx.lineTo(-30,12); ctx.moveTo(8,-12); ctx.lineTo(20,1); ctx.lineTo(12,12); ctx.stroke();
+      ctx.fillStyle='rgba(0,0,0,.35)'; ctx.fillRect(-58,13,116,5);
+      ctx.restore();
+      ctx.fillStyle='#ffd166'; ctx.font='900 30px system-ui'; ctx.textAlign='center'; ctx.fillText('⚠', scR.bx, scR.by-30);
+    }
+    ctx.restore(); }
   /* item boxes */
   if(!POV.on && G.mode!=='trial') tr.boxes.forEach(function(b){ if(!b.active) return; /* GRAPHICS STANDARD 2026-11-30: pre-baked halo sprite, pulsing alpha ring */ var bsc2=b.born? Math.min(1,(performance.now()-b.born)/600) : 1; ctx.save(); ctx.globalAlpha=(0.55+0.30*Math.sin(performance.now()/300+b.x))*bsc2; var hs2=(92+10*Math.sin(performance.now()/300+b.x))*(0.3+0.7*bsc2); ctx.drawImage(gfxSprites().halo,b.x-hs2/2,b.y-hs2/2,hs2,hs2); ctx.restore(); ctx.save(); ctx.translate(b.x,b.y); ctx.scale(0.3+0.7*bsc2,0.3+0.7*bsc2); ctx.rotate(Math.sin(performance.now()/300+b.x)*0.25); ctx.fillStyle='#ffcf3f'; ctx.strokeStyle='#8a5a00'; ctx.lineWidth=3; ctx.fillRect(-17,-17,34,34); ctx.strokeRect(-17,-17,34,34); ctx.fillStyle='#8a5a00'; ctx.font='900 26px system-ui'; ctx.textAlign='center'; ctx.fillText('?',0,10); ctx.restore(); if(Math.random()<0.08) spawn(b.x+(Math.random()*40-20), b.y+(Math.random()*40-20), 0, -12, .5, '#ffe9a8', 4); });
   /* peels + seekers */
@@ -4847,6 +5046,169 @@ function apply(){
 btn.addEventListener('click', function(){ st.on=!st.on; save(); apply(); });
 apply();
 window.__krDec10OneThumb={ KEY:KEY, isOn:function(){ return st.on; }, set:function(on){ st.on=!!on; save(); apply(); } };
+})();
+</script>
+
+
+<style id="dec12kr-style">
+#dec12kr-overlay{position:fixed;inset:0;z-index:9990;background:rgba(6,8,18,.72);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:14px 8px}
+#dec12kr-overlay[hidden]{display:none}
+#dec12kr-card{background:#171a26;color:#eef1ff;border:2px solid #ffd166;border-radius:18px;max-width:520px;width:100%;padding:16px;box-sizing:border-box;font-family:inherit;text-align:center}
+#dec12kr-card h3{margin:2px 0 6px}
+#dec12kr-card .kr12-note{font-size:12px;color:#aeb6cc}
+#dec12kr-canvas{display:block;margin:10px auto;background:#0d0f18;border-radius:14px;max-width:100%}
+.kr12-rowlbl{font-size:11px;font-weight:800;letter-spacing:.07em;color:#ffd166;margin:10px 0 4px;text-align:left}
+.kr12-chips{display:flex;flex-wrap:wrap;gap:5px}
+.kr12-chip{border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.07);color:#eef1ff;border-radius:999px;padding:6px 10px;min-height:36px;font:inherit;font-size:12px;cursor:pointer}
+.kr12-chip.sel{border-color:#ffd166;background:rgba(255,209,102,.22);font-weight:800}
+.kr12-swatch{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:-1px;margin-right:5px;border:1px solid rgba(255,255,255,.5)}
+#dec12kr-open{display:inline-block;margin:10px 0 2px}
+</style>
+<script id="dec12kr-script">
+(function(){
+  "use strict";
+  /* DEC12-KART-WORKSHOP-v1 — Kart Rush #26 Build-a-Kart Workshop Draft.
+     A workshop bench inside the Garage: assemble a COSMETIC kart piece by
+     piece — hull, wheels, trail — from the game's OWN vehicles (their
+     colours and VEH_SHAPES proportions), wheel sizes that already exist
+     on real vehicles, and trail colours the game already draws (boost
+     flame / comet ring). The build is saved as a DRAFT in this module's
+     own new key (kartrush.dec12.workshop.v1) so the player can return to
+     it. PREVIEW-ONLY by design: applying a skin would mean writing the
+     game's save.meta.vehicle, which is unlock/selection logic — this
+     module never touches the game save, prices, unlocks or economy. */
+  try{
+    var MARKER="DEC12-KART-WORKSHOP-v1";
+    var KEY="kartrush.dec12.workshop.v1";
+    var VEHS=(window.__KR&&window.__KR.VEHICLES)||(typeof VEHICLES!=="undefined"?VEHICLES:null);
+    if(!VEHS||!VEHS.length) return;
+    function vehById(id){ for(var i=0;i<VEHS.length;i++) if(VEHS[i].id===id) return VEHS[i]; return VEHS[0]; }
+    /* wheel variants: the distinct wheel multipliers real vehicles already
+       carry in VEH_SHAPES, labelled by a vehicle that wears them */
+    var WHEELS=[], seenW={};
+    VEHS.forEach(function(v){ var w=(v.shape&&v.shape.wheel)||1; var k=w.toFixed(2);
+      if(!seenW[k]){ seenW[k]=1; WHEELS.push({id:"w"+k, mult:w, label:v.name+" wheels ("+w.toFixed(2)+"×)"}); } });
+    WHEELS.sort(function(a,b){ return a.mult-b.mult; });
+    /* trail variants: colours the game itself already draws */
+    var TRAILS=[
+      {id:"none",  label:"No trail",        color:null},
+      {id:"flame", label:"Boost Flame",     color:"#ff8c42"},
+      {id:"comet", label:"Comet Gold",      color:"#ffe66d"},
+      {id:"sky",   label:"Sky Ribbon",      color:"#4dc9ff"},
+      {id:"hull",  label:"Hull Ribbon",     color:"hull"}
+    ];
+    function trailById(id){ for(var i=0;i<TRAILS.length;i++) if(TRAILS[i].id===id) return TRAILS[i]; return TRAILS[0]; }
+    function wheelById(id){ for(var i=0;i<WHEELS.length;i++) if(WHEELS[i].id===id) return WHEELS[i]; return WHEELS[Math.min(1,WHEELS.length-1)]; }
+    function blankDraft(){ return { hull: VEHS[0].id, wheels: WHEELS.length>1?WHEELS[1].id:WHEELS[0].id, trail:"flame", updatedAt:"" }; }
+    function loadDraft(){
+      try{ var d=JSON.parse(localStorage.getItem(KEY)||"null");
+        if(d&&typeof d==="object"){ var b=blankDraft();
+          if(vehById(d.hull)&&d.hull) b.hull=d.hull;
+          if(d.wheels&&wheelById(d.wheels)&&WHEELS.some(function(w){return w.id===d.wheels;})) b.wheels=d.wheels;
+          if(d.trail&&TRAILS.some(function(t){return t.id===d.trail;})) b.trail=d.trail;
+          b.updatedAt=d.updatedAt||""; return b; } }catch(e){}
+      return blankDraft();
+    }
+    function saveDraft(){ draft.updatedAt=new Date().toISOString();
+      try{ localStorage.setItem(KEY, JSON.stringify(draft)); }catch(e){} }
+    var draft=loadDraft();
+
+    /* ---------- UI: launcher in the Garage + workshop overlay ---------- */
+    var garage=document.getElementById("garageOverlay");
+    var openBtn=document.createElement("button");
+    openBtn.type="button"; openBtn.className="btn"; openBtn.id="dec12kr-open";
+    openBtn.textContent="🔧 Build-a-Kart Workshop — assemble your draft kart";
+    if(garage){ var card=garage.querySelector(".card")||garage; card.appendChild(openBtn); }
+
+    var ov=document.createElement("div"); ov.id="dec12kr-overlay"; ov.hidden=true;
+    ov.innerHTML='<div id="dec12kr-card" role="dialog" aria-label="Build-a-Kart Workshop">'
+      +'<h3>🔧 Build-a-Kart Workshop</h3>'
+      +'<p class="kr12-note">Assemble a cosmetic kart on the bench — hull, wheels and trail, all from karts and colours already in the game. Your build is saved as a <b>draft</b> on this device and waits for you here. <b>Preview only:</b> your race kart, unlocks, prices and Bolts/Gold are untouched.</p>'
+      +'<canvas id="dec12kr-canvas" width="300" height="220"></canvas>'
+      +'<div class="kr12-rowlbl">HULL — pick a body (colour &amp; shape from the real kart)</div><div class="kr12-chips" id="dec12kr-hulls"></div>'
+      +'<div class="kr12-rowlbl">WHEELS — sizes real karts already wear</div><div class="kr12-chips" id="dec12kr-wheels"></div>'
+      +'<div class="kr12-rowlbl">TRAIL — colours the game already draws</div><div class="kr12-chips" id="dec12kr-trails"></div>'
+      +'<p class="kr12-note" id="dec12kr-status"></p>'
+      +'<button type="button" class="btn" id="dec12kr-reset">↺ Clear draft</button> '
+      +'<button type="button" class="btn primary" id="dec12kr-close">✓ Back to Garage</button>'
+      +'</div>';
+    document.body.appendChild(ov);
+    var wcv=ov.querySelector("#dec12kr-canvas"), wg=null; try{ wg=wcv.getContext("2d"); }catch(e){ wg=null; }
+    var hullBox=ov.querySelector("#dec12kr-hulls"), wheelBox=ov.querySelector("#dec12kr-wheels"), trailBox=ov.querySelector("#dec12kr-trails"), statusEl=ov.querySelector("#dec12kr-status");
+
+    function shade(hex,amt){ try{ var n=parseInt(hex.slice(1),16);
+      var r=Math.max(0,Math.min(255,(n>>16)+amt)), gg=Math.max(0,Math.min(255,((n>>8)&255)+amt)), b=Math.max(0,Math.min(255,(n&255)+amt));
+      return "rgb("+r+","+gg+","+b+")"; }catch(e){ return hex; } }
+    function drawBench(){
+      if(!wg) return;
+      var v=vehById(draft.hull), shp=v.shape||{len:1,wid:1,wheel:1,cab:0,nose:"round"};
+      var wh=wheelById(draft.wheels), tr=trailById(draft.trail);
+      wg.clearRect(0,0,wcv.width,wcv.height);
+      var cx=wcv.width/2, cy=wcv.height/2+6, w=92*shp.wid, h=128*shp.len;
+      wg.save(); wg.translate(cx,cy); wg.rotate(0); /* top-down, nose up — same read as drawKartTop */
+      /* trail behind the kart (below the body, kart-local +y is rear) */
+      if(tr.color){ var tc= tr.color==="hull"? v.color : tr.color;
+        wg.strokeStyle=tc; wg.globalAlpha=0.75; wg.lineWidth=7; wg.lineCap="round";
+        for(var s=-1;s<=1;s+=2){ wg.beginPath(); wg.moveTo(s*w*0.18, h*0.45);
+          wg.bezierCurveTo(s*w*0.30, h*0.72, s*w*0.10, h*0.86, s*w*0.22, h*1.02); wg.stroke(); }
+        wg.globalAlpha=0.35; wg.lineWidth=13;
+        wg.beginPath(); wg.moveTo(0,h*0.45); wg.bezierCurveTo(w*0.08,h*0.7,-w*0.08,h*0.85,0,h*1.0); wg.stroke();
+        wg.globalAlpha=1; }
+      /* shadow */
+      wg.fillStyle="rgba(0,0,0,.35)"; wg.beginPath(); wg.ellipse(3,5,w*0.62,h*0.58,0,0,7); wg.fill();
+      /* wheels — positions mirror drawKartTop: rears at (±.46w, +.32h), fronts (±.46w, -.32h) */
+      wg.fillStyle="#101016";
+      [[-0.46,0.32],[0.46,0.32],[-0.46,-0.32],[0.46,-0.32]].forEach(function(wp){
+        wg.beginPath(); wg.arc(w*wp[0], h*wp[1], 8.5*wh.mult, 0, 7); wg.fill();
+        wg.fillStyle="#3c4152"; wg.beginPath(); wg.arc(w*wp[0], h*wp[1], 3.4*wh.mult, 0, 7); wg.fill(); wg.fillStyle="#101016"; });
+      /* body in the hull's own colour and silhouette family */
+      wg.fillStyle=v.color;
+      if(v.cls==="super"||shp.nose==="wedge"||v.cls==="ship"){
+        wg.beginPath(); wg.moveTo(0,-h*0.56); wg.lineTo(w*0.30,-h*0.30); wg.lineTo(w*0.50,-h*0.02);
+        wg.lineTo(w*0.48,h*0.48); wg.lineTo(-w*0.48,h*0.48); wg.lineTo(-w*0.50,-h*0.02); wg.lineTo(-w*0.30,-h*0.30);
+        wg.closePath(); wg.fill();
+      } else if(shp.nose==="open"){ wg.beginPath(); wg.roundRect(-w*0.32,-h/2,w*0.64,h,10); wg.fill(); }
+      else { wg.beginPath(); wg.roundRect(-w/2,-h/2,w,h,13); wg.fill(); }
+      wg.fillStyle="rgba(255,255,255,.22)"; wg.beginPath(); wg.ellipse(-w*0.14,-h*0.28,w*0.20,h*0.09,-0.45,0,7); wg.fill();
+      wg.fillStyle="rgba(0,0,0,.22)"; wg.beginPath(); wg.roundRect(-w/2,h*0.18,w,h*0.20,8); wg.fill();
+      /* cockpit, shifted by the hull's own cab offset */
+      wg.fillStyle=shade(v.color,-55); wg.beginPath(); wg.arc(0, -h*0.02 + (shp.cab||0)*h*0.18, w*0.19, 0, 7); wg.fill();
+      wg.fillStyle="rgba(160,225,255,.92)"; wg.beginPath(); wg.arc(0, -h*0.045 + (shp.cab||0)*h*0.18, w*0.115, Math.PI*1.05, Math.PI*1.95); wg.fill();
+      wg.restore();
+      wg.fillStyle="#eef1ff"; wg.font="700 13px system-ui"; wg.textAlign="center";
+      wg.fillText(v.emoji+" "+v.name+" hull · "+wh.label, cx, 18);
+    }
+    function chip(label, sel, swatch){
+      return '<button type="button" class="kr12-chip'+(sel?" sel":"")+'" data-v="'+label.id+'">'
+        +(swatch?'<span class="kr12-swatch" style="background:'+swatch+'"></span>':"")+label.label+"</button>";
+    }
+    function render(){
+      hullBox.innerHTML=VEHS.map(function(v){ return chip({id:v.id,label:v.emoji+" "+v.name}, draft.hull===v.id, v.color); }).join("");
+      wheelBox.innerHTML=WHEELS.map(function(w2){ return chip(w2, draft.wheels===w2.id, null); }).join("");
+      trailBox.innerHTML=TRAILS.map(function(t){ var sw=t.color==="hull"?vehById(draft.hull).color:t.color; return chip(t, draft.trail===t.id, sw); }).join("");
+      var v=vehById(draft.hull);
+      statusEl.textContent="Draft saved ✓ — "+v.name+" hull · "+wheelById(draft.wheels).label+" · "+trailById(draft.trail).label+". Preview only: it never changes your race kart, unlocks or prices.";
+      drawBench();
+    }
+    hullBox.addEventListener("click", function(e){ var b=e.target.closest("[data-v]"); if(!b) return; draft.hull=b.getAttribute("data-v"); saveDraft(); render(); });
+    wheelBox.addEventListener("click", function(e){ var b=e.target.closest("[data-v]"); if(!b) return; draft.wheels=b.getAttribute("data-v"); saveDraft(); render(); });
+    trailBox.addEventListener("click", function(e){ var b=e.target.closest("[data-v]"); if(!b) return; draft.trail=b.getAttribute("data-v"); saveDraft(); render(); });
+    ov.querySelector("#dec12kr-reset").addEventListener("click", function(){ draft=blankDraft(); saveDraft(); render(); });
+    ov.querySelector("#dec12kr-close").addEventListener("click", function(){ ov.hidden=true; });
+    ov.addEventListener("click", function(e){ if(e.target===ov) ov.hidden=true; });
+    openBtn.addEventListener("click", function(){ render(); ov.hidden=false; });
+    render();
+    window.__dec12KartWorkshop={
+      marker:MARKER, KEY:KEY,
+      draft:function(){ return JSON.parse(JSON.stringify(draft)); },
+      setPart:function(part, id){ if(part==="hull"&&vehById(id)&&VEHS.some(function(v){return v.id===id;})) draft.hull=id;
+        else if(part==="wheels"&&WHEELS.some(function(w){return w.id===id;})) draft.wheels=id;
+        else if(part==="trails"&&TRAILS.some(function(t){return t.id===id;})) draft.trail=id;
+        else if(part==="trail"&&TRAILS.some(function(t){return t.id===id;})) draft.trail=id;
+        else return false; saveDraft(); render(); return true; },
+      wheels:WHEELS, trails:TRAILS, open:function(){ render(); ov.hidden=false; }
+    };
+  }catch(e){ /* additive module: never break the game */ }
 })();
 </script>
 
