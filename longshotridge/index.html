@@ -4183,5 +4183,222 @@ window.__lsDec10FieldNotes={ KEY:PREF_KEY, panel:panel, entries:collect, render:
 })();
 </script>
 
+<!-- Idea #25 Parry the Gust (additive, pg- prefixed) -->
+<style id="pg-style">
+#pg-telegraph{position:absolute;inset:0;pointer-events:none;z-index:31;overflow:hidden}
+#pg-telegraph .pg-streaks{position:absolute;inset:0}
+#pg-telegraph .pg-streak{position:absolute;left:-20%;height:3px;width:20%;border-radius:2px;background:linear-gradient(90deg,rgba(216,201,160,0),rgba(216,201,160,.85),rgba(216,201,160,0));animation:pgBlow 2.4s linear infinite}
+#pg-telegraph .pg-leaf{position:absolute;left:-6%;width:9px;height:6px;border-radius:60% 0 60% 0;background:#a8842f;animation:pgBlow 2.4s linear infinite}
+#pg-telegraph.pg-gust .pg-streak,#pg-telegraph.pg-gust .pg-leaf{animation-duration:.75s;opacity:.85}
+#pg-telegraph.pg-windup .pg-streak,#pg-telegraph.pg-windup .pg-leaf{opacity:.45}
+#pg-ribbon{position:absolute;top:8px;left:50%;transform:translateX(-50%);max-width:92%;background:rgba(10,12,8,.82);border:1px solid rgba(255,209,102,.65);color:#ffe9a8;border-radius:999px;padding:7px 16px;font-weight:800;font-size:.95rem;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@keyframes pgBlow{from{transform:translateX(0) translateY(0)}to{transform:translateX(130vw) translateY(10px)}}
+@media (prefers-reduced-motion: reduce){#pg-telegraph .pg-streak,#pg-telegraph .pg-leaf{animation:none;opacity:.4}}
+</style>
+<script id="pg-script">
+(function(){
+"use strict";
+/* PARRY THE GUST (Idea #25, DYNAMIC): on the Daily Target (the game's
+   daily-eligible matches — the same ground where the core gust system
+   already blows: not story, not the lesson, not practice, not Aerial
+   Recon), a gust occasionally LUNGES across the range instead of arriving
+   unannounced. It is honestly telegraphed first: a 0.9s wind-up of dust
+   and leaves streaking downrange, a ribbon calling it, and a popup —
+   the flag-straining beat. The shot in this game is released by firing
+   (FIRE tap / click release / Space), so: release your shot inside the
+   parry window — the wind-up plus the first half-second of the gust —
+   and the gust's drift on THAT shot is negated and the shot is steadied
+   (steadiness topped up for the instant of the shot only). A shot
+   released during the wind-up turns the gust aside entirely. If no shot
+   is released in the window, the gust lands through the core variables
+   (gustActive / gustWind / effWind) and drifts shots exactly as the
+   game's wind always has — no extra penalty, nothing else changes.
+   No new storage, no prices, no economy: counters live in memory only. */
+var cv=document.getElementById('cv'); if(!cv) return;
+var PG_WINDUP=0.9, PG_GUST=1.6, PG_TAIL=0.5;
+var host=cv.parentElement;
+if(host && getComputedStyle(host).position==='static') host.style.position='relative';
+var ov=document.createElement('div'); ov.id='pg-telegraph'; ov.hidden=true;
+var streaks=document.createElement('div'); streaks.className='pg-streaks';
+for(var si=0; si<12; si++){
+  var sp=document.createElement('span'); sp.className= si%3===0 ? 'pg-leaf' : 'pg-streak';
+  sp.style.top=(8+((si*29)%80))+'%';
+  sp.style.animationDelay=(si*0.37)+'s';
+  streaks.appendChild(sp);
+}
+ov.appendChild(streaks);
+var ribbon=document.createElement('div'); ribbon.id='pg-ribbon'; ov.appendChild(ribbon);
+if(host) host.appendChild(ov);
+
+var pg={ phase:'idle', t:0, next:6+Math.random()*6, wind:0, parriedGust:false, parries:0 };
+function pgPopup(txt, c){
+  try{ if(typeof window.popup==='function') window.popup(txt, (window.W||800)/2, (window.H||450)*0.22, c||'#ffd166', 21); }catch(e){}
+}
+function pgEligible(){
+  try{
+    return window.state==='play' && !window.storyActive && !window.practiceActive && !window.teachActive &&
+      typeof window.curMode==='function' && window.curMode()!=='satellite';
+  }catch(e){ return false; }
+}
+function pgShow(cls, rib){
+  ov.hidden=false; ov.className=cls;
+  streaks.style.transform = pg.wind<0 ? 'scaleX(-1)' : '';
+  ribbon.textContent=rib;
+}
+function pgHide(){ ov.hidden=true; }
+function pgStartWindup(){
+  var war=false; try{ war=window.curMode()==='warzone'; }catch(e){}
+  pg.wind=(Math.random()<0.5?-1:1)*(war?(3+Math.round(Math.random()*3)):(2+Math.round(Math.random()*2)));
+  pg.phase='windup'; pg.t=PG_WINDUP; pg.parriedGust=false;
+  pgShow('pg-windup', '🍃 The flag is straining — a gust is coming '+(pg.wind>0?'→':'←')+' … fire as it breaks to PARRY!');
+  pgPopup('🍃 Gust coming — leaves lifting, flag straining…', '#a34d12');
+}
+function pgLandGust(){
+  pg.phase='gust'; pg.t=PG_GUST;
+  try{ window.gustWind=pg.wind; window.gustActive=PG_GUST; if(window.Snd && Snd.windLevel && typeof window.effWind==='function') Snd.windLevel(window.effWind()); }catch(e){}
+  pgShow('pg-gust', '💨 GUST! '+(pg.wind>0?'Blowing →':'Blowing ←')+' — drift is live.');
+}
+function pgEndCycle(){
+  pg.phase='idle'; pg.t=0; pg.next=9+Math.random()*8; pgHide();
+}
+var pgLast=performance.now()/1000;
+setInterval(function(){
+  var now=performance.now()/1000; var dt=Math.min(0.1, Math.max(0, now-pgLast)); pgLast=now;
+  var paused=false; try{ paused=!!window.paused; }catch(e){}
+  if(paused) return; /* the parry clock freezes with the game, like everything else */
+  if(!pgEligible()){ if(pg.phase!=='idle'){ pg.phase='idle'; pgHide(); } pg.next=Math.max(pg.next, 4); return; }
+  if(pg.phase==='idle'){
+    var coreGust=false; try{ coreGust=(window.gustActive||0)>0; }catch(e){}
+    pg.next-=dt;
+    if(pg.next<=0 && !coreGust) pgStartWindup();
+  } else if(pg.phase==='windup'){
+    pg.t-=dt; if(pg.t<=0) pgLandGust();
+  } else if(pg.phase==='gust'){
+    pg.t-=dt; if(pg.t<=0) pgEndCycle();
+  }
+},50);
+/* The parry itself: wrap fire() as a pass-through (the Wind-Reading
+   Notebook's pattern). A shot that actually leaves the rifle inside the
+   window — shots counter moves — is resolved with the gust removed and
+   steadiness topped up for that instant; the gust and the steadiness
+   cost are restored untouched the moment fire() returns. */
+if(typeof window.fire==='function'){
+  var pgOrigFire=window.fire;
+  window.fire=function(){
+    var inWindup = pg.phase==='windup';
+    var inTail = pg.phase==='gust' && !pg.parriedGust && pg.t > PG_GUST-PG_TAIL;
+    var shotsBefore=0; try{ shotsBefore=window.shots|0; }catch(e){}
+    var savedGust=null, savedBreath=null;
+    if(inTail){ savedGust={a:window.gustActive, w:window.gustWind}; try{ window.gustActive=0; }catch(e){} }
+    if(inWindup || inTail){ try{ savedBreath=window.breath; window.breath=Math.max(savedBreath||0, 100); }catch(e){} }
+    var out;
+    try{ out=pgOrigFire.apply(window, arguments); }
+    finally{ /* restore + bookkeeping in finally: if anything inside fire() ever throws, the gust/steadiness state must not be left mutated and a shot that did leave the rifle still counts its parry */
+      if(savedGust){ try{ window.gustActive=savedGust.a; window.gustWind=savedGust.w; }catch(e){} }
+      if(savedBreath!==null && savedBreath!==undefined){ try{ window.breath=Math.min(savedBreath, window.breath); }catch(e){} }
+      var fired=false; try{ fired=(window.shots|0)>shotsBefore; }catch(e){}
+      if(fired && (inWindup || inTail)){
+        pg.parries++;
+        if(inWindup){ pgEndCycle(); pgPopup('🛡️ PARRIED — shot away clean, the gust breaks on empty air!', '#7CFC98'); }
+        else { pg.parriedGust=true; pgPopup('🛡️ PARRIED — gust drift turned aside, shot steady!', '#7CFC98'); }
+      }
+    }
+    return out;
+  };
+}
+window.__pgParry={ state:pg, windup:PG_WINDUP, gust:PG_GUST, tail:PG_TAIL, version:'pg-2026-12-11' };
+})();
+</script>
+
+
+<!-- DEC12 #28: Longshot Ridge Projectile-Speed (Gust) Practice Slider (additive; practice only, scored path forced x1) -->
+<style id="ls-dec12-style">
+#ls-dec12-panel{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(148px + env(safe-area-inset-bottom));z-index:6500;width:min(430px,92vw);background:rgba(24,19,8,.94);border:2px solid rgba(255,209,102,.55);border-radius:14px;color:#f2ead8;padding:10px 14px;box-shadow:0 10px 30px rgba(0,0,0,.5);font-family:inherit}
+#ls-dec12-panel h3{margin:0 0 2px;font-size:.98rem}
+#ls-dec12-panel p{margin:0 0 6px;font-size:.8rem;opacity:.88}
+#ls-dec12-panel .ls-dec12-row{display:flex;align-items:center;gap:10px}
+#ls-dec12-panel input[type="range"]{flex:1;min-height:36px;accent-color:#ffd166}
+#ls-dec12-val{font-weight:800;color:#ffe9a8;min-width:52px;text-align:right}
+</style>
+<script id="ls-dec12-script">
+(function(){
+'use strict';
+/* Longshot Ridge — Gust Speed Practice Slider (Dec 12, idea #28).
+   In PRACTICE only (the Zeroing Range, window.practiceActive — the mode
+   the Daily Target bar sends you to learn today's wind read), a slider
+   scales the wind's DRIFT effect on practice shots from 0.3x to 1x, so a
+   shooter can learn the read slowly and raise the speed themselves.
+   Implementation: this module wraps the game's real windDriftPx(wind,
+   dist) — the exact function the shot resolution in fire() calls with
+   effWind()*curRifle().wind — and scales its wind argument, which is
+   linear in the result. The gate is read AT CALL TIME: the effective
+   multiplier is the stored practice preference ONLY while
+   window.practiceActive is true; in every other state (any scored /
+   official shot: matches, Daily Target, story, contracts) it is forced
+   to exactly 1, so the scored path is byte-for-byte the game's own
+   drift. The slider panel is shown and enabled only in practice; the
+   moment practice ends it is hidden and disabled. HUD wind readouts,
+   effWind(), gusts, scoring and saves are never touched — the only
+   storage is this module's own preference key. */
+var KEY='longshotridge.dec12.gustspeed.v1';
+var MARKER='ls-dec12-gustslider';
+function loadPref(){
+  try{ var d=JSON.parse(localStorage.getItem(KEY)||'null'); if(d && typeof d.mult==='number') return clamp(d.mult); }catch(e){}
+  return 0.6;
+}
+function clamp(m){ m=Number(m); if(!isFinite(m)) return 1; return Math.min(1, Math.max(0.3, Math.round(m*100)/100)); }
+function savePref(m){ try{ localStorage.setItem(KEY, JSON.stringify({ mult:clamp(m) })); }catch(e){} }
+var pref=loadPref();
+function inPractice(){ try{ return !!window.practiceActive; }catch(e){ return false; } }
+function effectiveMult(){ return inPractice() ? clamp(pref) : 1; }
+
+var origDrift=(typeof window.windDriftPx==='function') ? window.windDriftPx : null;
+if(origDrift){
+  window.windDriftPx=function(wind, distM){
+    var m=effectiveMult();
+    if(m===1) return origDrift(wind, distM);
+    return origDrift(wind*m, distM);
+  };
+}
+
+var panel=document.createElement('div');
+panel.id='ls-dec12-panel';
+panel.setAttribute('data-dec12-gustslider','1');
+panel.hidden=true;
+panel.innerHTML='<h3>💨 Gust Speed — practice only</h3>'+
+  '<p>Slows the wind\u2019s drift on practice shots so you can learn the read, then raise it yourself. Scored shots always fly at full wind (\u00d71.00).</p>'+
+  '<div class="ls-dec12-row"><span aria-hidden="true">🐢</span>'+
+  '<input type="range" id="ls-dec12-range" min="30" max="100" step="5" aria-label="Gust speed for practice shots, percent of full wind drift">'+
+  '<span aria-hidden="true">💨</span><span id="ls-dec12-val"></span></div>';
+document.body.appendChild(panel);
+var slider=panel.querySelector('#ls-dec12-range');
+var val=panel.querySelector('#ls-dec12-val');
+function render(){
+  var p=inPractice();
+  panel.hidden=!p;
+  if(slider){ slider.disabled=!p; slider.value=String(Math.round(clamp(pref)*100)); }
+  if(val) val.textContent='\u00d7'+clamp(pref).toFixed(2);
+  panel.setAttribute('data-effective-mult', String(effectiveMult()));
+}
+if(slider){
+  slider.addEventListener('input', function(){
+    pref=clamp((Number(slider.value)||100)/100);
+    savePref(pref);
+    render();
+  });
+}
+setInterval(render, 200);
+render();
+window.__lsDec12Gust={ key:KEY, marker:MARKER,
+  pref:function(){ return clamp(pref); },
+  setPref:function(m){ pref=clamp(m); savePref(pref); render(); return clamp(pref); },
+  effectiveMult:effectiveMult,
+  inPractice:inPractice,
+  slider:slider, panel:panel,
+  drift:function(wind, distM){ return window.windDriftPx(wind, distM); },
+  origDrift:origDrift };
+})();
+</script>
+
 </body>
 </html>
