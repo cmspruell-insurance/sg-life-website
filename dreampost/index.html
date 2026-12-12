@@ -1563,5 +1563,251 @@ window.__dec10dreampost={key:KEY,render:render,shapesFor:shapesFor,marker:"dec10
 </script>
 <!-- /DEC10 dreampost -->
 
+<!-- DEC11 dreampost: Catch the Fading Detail (additive only). Idea #3 [DYNAMIC].
+     Each time a decode renders into #dpOut (via the untouched dpShow), ONE
+     detail of the decode text pulses for ~3.4s. Tapping it in that window pins
+     it in #dp11Pin at the top of the decode view as "the detail that almost
+     got away". No tap = the detail simply settles in as normal text: no
+     penalty, no fail state, nothing blocked. Caught state: NEW key
+     dreampost.dec11.fadingdetail.v1 only. dpShow / dpLines are NOT altered. -->
+<style id="dec11-style-dreampost">
+#dpOut .dp11-detail{border-radius:6px;padding:0 3px}
+#dpOut .dp11-detail.dp11-pulsing{cursor:pointer;animation:dp11Pulse .85s ease-in-out 4 alternate;background:rgba(242,193,78,.5);box-shadow:0 0 0 2px rgba(242,193,78,.7)}
+@keyframes dp11Pulse{from{opacity:.3}to{opacity:1}}
+#dpOut .dp11-detail.dp11-caught{background:rgba(242,193,78,.4);box-shadow:0 0 0 2px rgba(242,193,78,.85)}
+.dp11-pin{display:none;background:rgba(242,193,78,.14);border:1.5px solid rgba(242,193,78,.8);border-radius:14px;padding:12px 16px;margin:0 0 12px;line-height:1.5}
+.dp11-pin.dp11-show{display:block;animation:dp11PinIn .45s ease-out}
+@keyframes dp11PinIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.dp11-pin .dp11-pin-label{display:block;font-weight:800}
+.dp11-pin .dp11-pin-text{font-weight:700}
+.dp11-pin .dp11-pin-note{display:block;font-size:.88rem;opacity:.8;margin-top:2px}
+@media (prefers-reduced-motion: reduce){#dpOut .dp11-detail.dp11-pulsing{animation:none}.dp11-pin.dp11-show{animation:none}}
+html.dp-c-motion #dpOut .dp11-detail.dp11-pulsing{animation:none!important}
+</style>
+<script id="dec11-script-dreampost">
+(function(){
+"use strict";
+var KEY="dreampost.dec11.fadingdetail.v1";
+function load(){ try{ var v=JSON.parse(localStorage.getItem(KEY)||"null"); if(v&&typeof v==="object") return v; }catch(e){} return {}; }
+function save(o){ try{ localStorage.setItem(KEY,JSON.stringify(o)); }catch(e){} }
+var out=document.getElementById("dpOut"); if(!out) return;
+var reduced=false; try{ reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches; }catch(e){}
+/* Pinned banner at the top of the decode view (sits directly above #dpOut,
+   inside the existing reveal wrap when present). */
+var pin=document.createElement("div"); pin.className="dp11-pin"; pin.id="dp11Pin"; pin.setAttribute("role","status");
+out.parentNode.insertBefore(pin,out);
+function showPin(detail){
+  pin.innerHTML='<span class="dp11-pin-label">\uD83C\uDF1F The detail that almost got away</span>'
+    +'<span class="dp11-pin-text"></span>'
+    +'<span class="dp11-pin-note">You caught it while it was fading \u2014 pinned here at the top of your decode so it doesn\u2019t slip away.</span>';
+  pin.querySelector(".dp11-pin-text").textContent="\u201C"+detail+"\u201D";
+  pin.classList.add("dp11-show");
+}
+function hidePin(){ pin.classList.remove("dp11-show"); pin.innerHTML=""; }
+/* Pick ONE detail: prefer a longer or capitalised word in the middle stretch
+   of the decode, plus a short trailing word when it reads as one phrase. */
+function pickDetail(text){
+  var words=String(text||"").split(/\s+/).filter(Boolean);
+  if(words.length<8) return null;
+  var lo=Math.floor(words.length*0.3), hi=words.length-3, scored=[];
+  words.forEach(function(w,i){
+    var clean=w.replace(/[^A-Za-z'\u2019-]/g,""); if(!clean) return;
+    var s=0;
+    if(clean.length>=7) s+=2; else if(clean.length>=5) s+=1;
+    if(/^[A-Z]/.test(clean)&&i>0) s+=2;
+    if(i>=lo&&i<=hi) s+=1;
+    if(s>0) scored.push({i:i,s:s});
+  });
+  if(!scored.length) return null;
+  scored.sort(function(a,b){ return b.s-a.s || a.i-b.i; });
+  var start=scored[0].i, end=start;
+  if(words[start+1] && words[start+1].replace(/[^A-Za-z]/g,"").length<=4) end=start+1;
+  return { start:start, end:end, phrase:words.slice(start,end+1).join(" ") };
+}
+var timer=null, active=null, building=false;
+function clearPulse(){
+  if(timer){ clearTimeout(timer); timer=null; }
+  if(active&&active.span&&active.span.isConnected){
+    active.span.classList.remove("dp11-pulsing");
+    active.span.removeAttribute("role"); active.span.removeAttribute("tabindex"); active.span.removeAttribute("title");
+  }
+  active=null;
+}
+function arm(text){
+  clearPulse();
+  var st=load();
+  if(st.caught&&st.caught.text===text){ showPin(st.caught.detail); return; }
+  /* A catch stored for a DIFFERENT decode stays stored: merely viewing
+     another decode must not erase it. It is only replaced when a new
+     detail is caught (catchIt overwrites s2.caught). */
+  hidePin();
+  var pick=pickDetail(text); if(!pick) return;
+  var words=text.split(/\s+/).filter(Boolean);
+  building=true;
+  out.textContent="";
+  words.forEach(function(w,i){
+    if(i>pick.start&&i<=pick.end) return; /* already inside the detail span */
+    if(i>0) out.appendChild(document.createTextNode(" "));
+    if(i===pick.start){
+      var sp=document.createElement("span");
+      sp.className="dp11-detail"; sp.id="dp11Detail";
+      sp.textContent=words.slice(pick.start,pick.end+1).join(" ");
+      out.appendChild(sp);
+    } else {
+      out.appendChild(document.createTextNode(w));
+    }
+  });
+  building=false;
+  var span=out.querySelector(".dp11-detail"); if(!span) return;
+  active={ span:span, detail:pick.phrase, text:text };
+  span.setAttribute("role","button"); span.setAttribute("tabindex","0");
+  span.setAttribute("title","Tap to pin this detail before it settles");
+  span.classList.add("dp11-pulsing");
+  function catchIt(){
+    if(!active) return;
+    var d=active.detail, t=active.text, sp2=active.span;
+    clearPulse();
+    sp2.classList.add("dp11-caught");
+    var s2=load(); s2.caught={ text:t, detail:d, at:new Date().toISOString() }; save(s2);
+    showPin(d);
+  }
+  span.addEventListener("click",catchIt);
+  span.addEventListener("keydown",function(e){ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); catchIt(); } });
+  /* Un-tapped: the pulse simply ends and the words settle in as normal text. */
+  timer=setTimeout(clearPulse, reduced?3400:3600);
+}
+var lastText=out.textContent;
+new MutationObserver(function(){
+  if(building) return;
+  var t=out.textContent;
+  if(t!==lastText){ lastText=t; if(t&&t.length>20) arm(t); }
+}).observe(out,{childList:true,characterData:true,subtree:true});
+window.__dec11dreampost={key:KEY,arm:arm,pickDetail:pickDetail,state:function(){ return load(); },marker:"dec11-fading-detail"};
+})();
+</script>
+<!-- /DEC11 dreampost -->
+
+<!-- DEC12 dreampost: Guided Light Thread (additive only). Idea #4.
+     A thin light thread is drawn across the REAL morning decode — the
+     Dream Card (.dream-card) — routing from the dream's first image
+     (.dc-dream / .painting) through its symbol/section elements
+     (.dc-callback, each .dc-meaning) to its closing line (.dc-line),
+     in reading order. As the reader scrolls, the thread's glow
+     progresses along the path and the nearest UNVISITED section is
+     highlighted as the next one the thread will touch — so scroll
+     position genuinely re-orders the emphasis. Presentational layer
+     only: decode logic, text and meters are untouched, dpShow/dpLines
+     are NOT altered, and this view-only feature writes NO storage key.
+     Reduced motion (media query or the app's own dp-c-motion comfort
+     setting) removes every transition/animation. -->
+<style id="dec12-style-dreampost">
+.dream-card.dp12-threaded{position:relative}
+.dp12-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;z-index:2}
+.dp12-base{fill:none;stroke:rgba(183,156,255,.38);stroke-width:2}
+.dp12-glow{fill:none;stroke:#F2C14E;stroke-width:2.5;stroke-linecap:round;filter:drop-shadow(0 0 6px rgba(242,193,78,.9));transition:stroke-dashoffset .35s linear}
+.dp12-dot{fill:#1B1845;stroke:rgba(183,156,255,.75);stroke-width:2}
+.dp12-dot.dp12-lit{fill:#F2C14E;stroke:#F2C14E}
+.dream-card .dp12-next{outline:2px solid rgba(242,193,78,.9);outline-offset:4px;border-radius:10px;box-shadow:0 0 18px rgba(242,193,78,.35)}
+.dp12-caption{max-width:520px;margin:10px auto 0;text-align:center;font-size:.9rem;color:var(--faint,#8E86C4)}
+@media (prefers-reduced-motion: reduce){.dp12-glow{transition:none!important}.dream-card .dp12-next{box-shadow:none}}
+html.dp-c-motion .dp12-glow{transition:none!important}
+html.dp-c-motion .dream-card .dp12-next{box-shadow:none}
+</style>
+<script id="dec12-script-dreampost">
+(function(){
+"use strict";
+if(window.__dec12dreampost) return;
+var card=document.querySelector(".dream-card"); if(!card) return;
+var SEL=".dc-dream, .painting, .dc-callback, .dc-meaning, .dc-line";
+function anchors(){ return Array.prototype.slice.call(card.querySelectorAll(SEL)); }
+function reducedMotion(){
+  if(document.documentElement.classList.contains("dp-c-motion")) return true;
+  try{ return !!window.matchMedia("(prefers-reduced-motion: reduce)").matches; }catch(e){ return false; }
+}
+card.classList.add("dp12-threaded");
+var NS="http://www.w3.org/2000/svg";
+var svg=document.createElementNS(NS,"svg");
+svg.setAttribute("class","dp12-svg"); svg.id="dp12ThreadSvg"; svg.setAttribute("aria-hidden","true");
+var base=document.createElementNS(NS,"path"); base.setAttribute("class","dp12-base"); base.setAttribute("pathLength","100");
+var glow=document.createElementNS(NS,"path"); glow.setAttribute("class","dp12-glow"); glow.setAttribute("pathLength","100");
+glow.style.strokeDasharray="100"; glow.style.strokeDashoffset="100";
+svg.appendChild(base); svg.appendChild(glow);
+card.appendChild(svg);
+var caption=document.createElement("p");
+caption.className="dp12-caption"; caption.id="dp12Caption";
+caption.textContent="\u2726 A light thread runs through this decode \u2014 scroll, and it finds each symbol in turn. \u2726";
+if(card.parentNode) card.parentNode.insertBefore(caption,card.nextSibling);
+var pts=[], dots=[], lastProgress=0, nextEl=null, rafPending=false;
+function smoothPath(p){
+  if(!p.length) return "";
+  if(p.length===1) return "M"+p[0].x+" "+p[0].y;
+  var d="M"+p[0].x+" "+p[0].y;
+  for(var i=1;i<p.length-1;i++){
+    var mx=(p[i].x+p[i+1].x)/2, my=(p[i].y+p[i+1].y)/2;
+    d+=" Q"+p[i].x+" "+p[i].y+" "+mx.toFixed(1)+" "+my.toFixed(1);
+  }
+  var last=p[p.length-1];
+  d+=" L"+last.x+" "+last.y;
+  return d;
+}
+function build(){
+  var els=anchors(); if(!els.length) return;
+  var cr=card.getBoundingClientRect();
+  svg.setAttribute("viewBox","0 0 "+Math.max(1,Math.round(cr.width))+" "+Math.max(1,Math.round(cr.height)));
+  pts=els.map(function(el){
+    var r=el.getBoundingClientRect();
+    return { el:el, x:12, y:(r.top-cr.top)+r.height/2 };
+  });
+  var d=smoothPath(pts);
+  base.setAttribute("d",d); glow.setAttribute("d",d);
+  dots.forEach(function(c){ if(c.parentNode) c.parentNode.removeChild(c); });
+  dots=pts.map(function(p){
+    var c=document.createElementNS(NS,"circle");
+    c.setAttribute("class","dp12-dot"); c.setAttribute("cx",p.x); c.setAttribute("cy",p.y.toFixed(1)); c.setAttribute("r","5");
+    svg.appendChild(c); return c;
+  });
+  refresh();
+}
+function refresh(){
+  rafPending=false;
+  if(!pts.length) return;
+  var vc=(window.innerHeight||600)*0.5;
+  var cr=card.getBoundingClientRect();
+  var centers=pts.map(function(p){ return cr.top+p.y; });
+  var first=centers[0], last=centers[centers.length-1];
+  var prog;
+  if(last<=first) prog=(vc>=last)?1:0;
+  else prog=(vc-first)/(last-first);
+  prog=Math.max(0,Math.min(1,prog));
+  lastProgress=prog;
+  glow.style.transition=reducedMotion()?"none":"";
+  glow.style.strokeDashoffset=String(100*(1-prog));
+  nextEl=null;
+  pts.forEach(function(p,i){
+    var visited=centers[i]<=vc+4;
+    if(dots[i]) dots[i].classList.toggle("dp12-lit",visited);
+    p.el.classList.remove("dp12-next");
+    if(!visited&&!nextEl) nextEl=p.el;
+  });
+  if(nextEl) nextEl.classList.add("dp12-next");
+  svg.setAttribute("data-dp12-progress",prog.toFixed(3));
+}
+function onScroll(){ if(!rafPending){ rafPending=true; if(window.requestAnimationFrame) requestAnimationFrame(refresh); else refresh(); } }
+window.addEventListener("scroll",onScroll,{passive:true});
+window.addEventListener("resize",function(){ build(); onScroll(); });
+window.addEventListener("load",function(){ build(); });
+var moTimer=null;
+if(typeof MutationObserver!=="undefined"){
+  new MutationObserver(function(){
+    if(moTimer) return;
+    moTimer=setTimeout(function(){ moTimer=null; build(); },150);
+  }).observe(card,{childList:true,subtree:true});
+}
+build();
+window.__dec12dreampost={marker:"dec12-light-thread",anchors:function(){ return anchors().map(function(el){ return el.className; }); },progress:function(){ return lastProgress; },next:function(){ return nextEl?nextEl.className:null; },rebuild:build};
+})();
+</script>
+<!-- /DEC12 dreampost -->
+
 </body>
 </html>
