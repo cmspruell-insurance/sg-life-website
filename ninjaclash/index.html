@@ -474,7 +474,7 @@ animation:fbTwinkle 2.8s ease-in-out infinite alternate}
       <h3>Control schemes</h3>
       <p><b>Traditional</b>: motion specials at full power; the one-button SPECIAL lands at 80%. <b>Swift</b>: the SPECIAL button is full power too — motions still work. Switch any time from the main menu.</p>
       <h3>🏅 Honor</h3>
-      <p>Land hits (+4), named combos (+20), K.O.s (+80), finishers (+200) and finished matches (+200) to earn Honor — and finishing the <b>Daily Trial</b> adds a <b>+150 daily bonus</b>. It banks forever on this device — it never resets.</p>
+      <p>Land hits (+6), named combos (+30), K.O.s (+120), finishers (+300) and finished matches (+300) to earn Honor — and finishing the <b>Daily Trial</b> adds a <b>+225 daily bonus</b>. It banks forever on this device — it never resets.</p>
       <button class="bigbtn backBtn" data-close="howOv">← Back</button>
     </div>
   </div>
@@ -1213,17 +1213,19 @@ if(typeof save.timerOff !== "boolean") save.timerOff = false;
    re-serialized by this code; the in-memory save carries the stamp too, so
    the game's own persist() keeps it. */
 if(!save.visit || typeof save.visit !== "object") save.visit = { lastDay:null };
-var winbackDue = false;
+var winbackDue = false, winbackGrant = 0;
+function comebackHonorForGap(gap){ return gap >= 30 ? 1500 : (gap >= 7 ? 750 : 0); } /* D1 (2026-12-11, Christopher's Dec 9 directive — BIGGER COMEBACK PRIZES): 750 Honor for a 7+ day return, 1,500 for 30+ days away, granted exactly once per return (lastDay stamped in the same load) and synced into the stored save with the stamp, so it is durable even if the player closes without playing. Honor COSTS/prices/Stripe untouched. */
 try{
   var wbTodayKey = (function(d){ return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); })(new Date());
   if(save.visit.lastDay){
     var wbGapDays = Math.round((Date.parse(wbTodayKey) - Date.parse(save.visit.lastDay)) / 86400000);
     if(wbGapDays >= 7) winbackDue = true;
+    if(winbackDue){ winbackGrant = comebackHonorForGap(wbGapDays); if(winbackGrant > 0) save.honor = (save.honor|0) + winbackGrant; }
   }
   save.visit.lastDay = wbTodayKey;
   try{
     var wbRawSave = localStorage.getItem(SAVE_KEY);
-    if(wbRawSave){ var wbObjSave = JSON.parse(wbRawSave); if(wbObjSave && typeof wbObjSave === "object"){ wbObjSave.visit = { lastDay: wbTodayKey }; localStorage.setItem(SAVE_KEY, JSON.stringify(wbObjSave)); } }
+    if(wbRawSave){ var wbObjSave = JSON.parse(wbRawSave); if(wbObjSave && typeof wbObjSave === "object"){ wbObjSave.visit = { lastDay: wbTodayKey }; if(winbackGrant > 0) wbObjSave.honor = save.honor; localStorage.setItem(SAVE_KEY, JSON.stringify(wbObjSave)); } } /* D1: grant synced into the stored save with the stamp */
   }catch(e){}
 }catch(e){}
 
@@ -2488,7 +2490,7 @@ function endFinisher(){
   banner = { text:"FINISH!", sub: atk.def.name + " — " + atk.def.finisher, t:0, ttl:1800, color:"#ffd98a" };
   spawnComicBurst(def.x, def.y-84, { word:"K.O.!", color:"#ffd98a", scale:2.1, ttl:900 }); spawnDebris(def.x, def.y-40, atk.def.color);
   slowmo(0.25, 900); shake = 14; SFX.ko();
-  addHonor(200); matchHonor += 200;   /* PHASE 2 rewards raise: finisher 100 -> 200 Honor */
+  addHonor(300); matchHonor += 300;   /* D2: finisher 200 -> 300 Honor (+50%; was PHASE 2: 100 -> 200) */
   roundsWon[atk.side]++;
   phase = "finisherHold";
   setTimeout(()=>{ if(phase==="finisherHold"){ finisherCtx = null; endMatch(atk.side, true); } }, 1500);
@@ -2627,7 +2629,7 @@ function applyHit(att, def, moveKey){
     (perfect ? SFX.perfectParry() : SFX.ward()); sparks(def.x - att.face*16, def.y-80, "#7aa2ff", perfect ? 18 : 10, 180);
     def.spirit = Math.min(SPIRIT_MAX, def.spirit + 55);
     att.vx = -att.face * 120;
-    if(perfect){ slowmo(0.3, 300); spawnShockwave(def.x - att.face*16, def.y-80, "#bfe6ff"); spawnHitSparks(def.x - att.face*16, def.y-80, "#bfe6ff", 12); sparks(def.x - att.face*16, def.y-80, "#ffffff", 14, 260); triggerHitStop(45, 3); banner = { text:"PERFECT WARD!", sub: def.def.name + " reads it perfectly", t:0, ttl:900, color:"#7aa2ff" }; if(!def.isCPU) addHonor(10); }   /* PHASE 2 rewards raise: perfect ward 5 -> 10 Honor */
+    if(perfect){ slowmo(0.3, 300); spawnShockwave(def.x - att.face*16, def.y-80, "#bfe6ff"); spawnHitSparks(def.x - att.face*16, def.y-80, "#bfe6ff", 12); sparks(def.x - att.face*16, def.y-80, "#ffffff", 14, 260); triggerHitStop(45, 3); banner = { text:"PERFECT WARD!", sub: def.def.name + " reads it perfectly", t:0, ttl:900, color:"#7aa2ff" }; if(!def.isCPU) addHonor(15); }   /* D2: perfect ward 10 -> 15 Honor (+50%; was PHASE 2: 5 -> 10) */
     return;
   }
   const guarding = (def.blocking || def.warding) && def.y >= GROUND && def.state!=="attack";
@@ -2725,7 +2727,7 @@ function applyHit(att, def, moveKey){
       if(isHuman(att)) vibe(_hv ? [35] : 12);   /* light / heavy hit landed */
       if(isHuman(def)) vibe(20); }              /* hit taken */
     att.comboHits++; att.comboT = 1100;
-    if(!att.isCPU && phase!=="training"){ addHonor(4); matchHonor += 4; if(att.atkComboName){ addHonor(20); matchHonor += 20; }   /* PHASE 2 rewards raise: hit 2 -> 4, named combo 10 -> 20 Honor */ }
+    if(!att.isCPU && phase!=="training"){ addHonor(6); matchHonor += 6; if(att.atkComboName){ addHonor(30); matchHonor += 30; }   /* D2 (2026-12-11, Christopher's Dec 9 directive — LARGER REWARDS): earned Honor +50% — hit 4 -> 6, named combo 20 -> 30 Honor (was PHASE 2: hit 2 -> 4, combo 10 -> 20) */ }
     if(att.rushBuffT > 0) att.rushBuffT = 0;
   }
   /* Grandmaster Second Wind: from ladder level 8, a CPU rival cheats death once per round */
@@ -2773,7 +2775,7 @@ function koFighter(att, def){
   spawnSpeedLines(def.x, def.y-70, att.def.color, 18); zoomPunchT = 90; chromaT = 160;
   slowmo(0.25, 850); triggerHitStop(200, 14); shake = 14; SFX.hurt(true); SFX.ko(); vibe([50,60,80]); /* §8.4: K.O. freeze 200 ms = 12 f (spec band 12–20 f), then the slow-mo carries it */
   roundsWon[att.side]++;
-  addHonor(80); matchHonor += 80;   /* PHASE 2 rewards raise: K.O. 40 -> 80 Honor */
+  addHonor(120); matchHonor += 120;   /* D2: K.O. 80 -> 120 Honor (+50%; was PHASE 2: 40 -> 80) */
   setTimeout(()=>{ if(phase==="fight") endRound(att.side); }, 1250);
 }
 /* ================= CPU AI ================= */
@@ -2922,7 +2924,7 @@ function endMatch(winnerSide, byFinisher){
   fighters[winnerSide].winPose = true;
   if(p1Won) save.wins++; else save.losses++;
   if(mode==="cpu" && p1Won && level > save.bestLevel) save.bestLevel = level;
-  addHonor(200); matchHonor += 200;   /* PHASE 2 rewards raise: finished match 120 -> 200 Honor */
+  addHonor(300); matchHonor += 300;   /* D2: finished match 200 -> 300 Honor (+50%; was PHASE 2: 120 -> 200) */
   persist();
   /* DOJO BELT WALL: every finished match vs a real opponent earns scrolls —
      5 for the win, 2 for the loss. Training never reaches endMatch, and
@@ -5286,9 +5288,9 @@ window.FBKit=(function(){
     if(open && !endSeen && window.__baDailyOpponent != null){
       endSeen = true;
       var s = recordDailyComplete();
-      if(typeof addHonor === "function") addHonor(150);   /* PHASE 2: Daily Trial completion bonus — +150 Honor, awarded by this same once-per-bout end-screen watch that records the streak */
+      if(typeof addHonor === "function") addHonor(225);   /* D2: Daily Trial completion bonus — +225 Honor (+50%; was PHASE 2: +150), awarded by this same once-per-bout end-screen watch that records the streak */
       var sub = document.getElementById('endSub');
-      if(sub && s) sub.textContent = (sub.textContent ? sub.textContent + ' · ' : '') + '\uD83C\uDF05 Daily Trial complete \u2014 streak ' + s + ' day' + (s === 1 ? '' : 's') + ' (a missed day is always forgiven) · +150 🏅 daily bonus';
+      if(sub && s) sub.textContent = (sub.textContent ? sub.textContent + ' · ' : '') + '\uD83C\uDF05 Daily Trial complete \u2014 streak ' + s + ' day' + (s === 1 ? '' : 's') + ' (a missed day is always forgiven) · +225 🏅 daily bonus';
     }
     if(!open) endSeen = false;
   }, 600);
@@ -5315,7 +5317,8 @@ window.FBKit=(function(){
   var box = document.createElement("div");
   box.id = "winbackBox";
   box.style.cssText = "border:2px solid #ffd166;border-radius:14px;padding:10px 12px;margin:8px 0;background:rgba(255,209,102,.10);text-align:left;";
-  box.innerHTML = '<p id="winbackLine" style="font-weight:700;margin:0 0 8px;">👋 Welcome back! The dojo kept your place — today\'s Daily Trial is ready: face ' + oppName + (def && def.title ? ", " + def.title : "") + ', in one bout introduced properly. '
+  var grant = (typeof winbackGrant !== "undefined" && winbackGrant > 0) ? winbackGrant : 0;
+  box.innerHTML = '<p id="winbackLine" style="font-weight:700;margin:0 0 8px;">👋 Welcome back! ' + (grant > 0 ? 'We missed you — +' + grant + ' Honor comeback prize is banked in your account! ' : '') + 'The dojo kept your place — today\'s Daily Trial is ready: face ' + oppName + (def && def.title ? ", " + def.title : "") + ', in one bout introduced properly. '
     + (streak > 0 ? 'Your Daily Trial streak of ' + streak + ' is right where you left it. ' : '')
     + 'Your banked Honor never resets.</p>'
     + '<button type="button" id="winbackBtn" style="display:block;width:100%;min-height:56px;font-size:1.05rem;font-weight:800;margin:0;border:none;border-radius:12px;background:#ffd166;color:#221a05;cursor:pointer;">🌅 Face today\'s Daily Trial — ' + oppName + '</button>';
@@ -5749,7 +5752,7 @@ try { localStorage.setItem("ninjaclash.bv.v1", JSON.stringify({ installed: Date.
     buildFighters=function(){
       if(active){ var r=RUNGS[curRung]; window.__baDailyOpponent = r.boss ? ensureBoss(r.def) : rosterIdx(r.char); }
       var out=_bf.apply(this,arguments);
-      window.__baDailyOpponent=null;
+      if(active) window.__baDailyOpponent=null; /* clear only ladder-fed hooks: a Daily Trial bout must KEEP its hook for the whole bout (Dec-11 parry/duo dailyActive() reads it) */
       if(active && typeof fighters!=="undefined" && fighters[1]){
         var r2=RUNGS[curRung], want=r2.boss ? rosterIdx(r2.def.id) : rosterIdx(r2.char);
         if(fighters[1].charIdx!==want && want>=0){
@@ -6717,6 +6720,239 @@ canvas#game.dec10nc-shadow{filter:brightness(.12) contrast(1.15) saturate(0)}
     if(anchor && anchor.parentNode) anchor.parentNode.insertBefore(panel, anchor.nextSibling); else document.body.appendChild(panel);
     panel.hidden=false;
     requestAnimationFrame(tick);
+  }catch(e){ /* additive module: never break the game */ }
+})();
+</script>
+
+<!-- DEC11 ninjaclash: Real Parry Window (#21) + Duo Technique (#30) -->
+<style id="dec11nc-style">
+#dec11nc-parry{position:fixed;left:50%;top:11%;transform:translateX(-50%);z-index:95;pointer-events:none;background:rgba(24,16,2,.88);border:2px solid #ffd166;border-radius:999px;color:#ffe9a8;font-family:inherit;font-weight:900;letter-spacing:.06em;padding:10px 22px;font-size:17px;text-align:center;box-shadow:0 0 22px rgba(255,209,102,.45);animation:dec11nc-pulse .5s ease-in-out infinite alternate}
+@keyframes dec11nc-pulse{from{transform:translateX(-50%) scale(1)}to{transform:translateX(-50%) scale(1.07)}}
+#dec11nc-duoWrap{position:fixed;right:12px;bottom:118px;z-index:95;display:none;gap:6px;align-items:stretch}
+#dec11nc-duo{flex:1;background:linear-gradient(180deg,#3a2a05,#241a02);color:#ffe9a8;border:2px solid #ffd166;border-radius:14px;padding:10px 14px;font-family:inherit;font-weight:900;cursor:pointer;min-height:52px;font-size:14px;line-height:1.25;text-align:left;box-shadow:0 4px 16px rgba(0,0,0,.5)}
+#dec11nc-duo small{display:block;font-weight:700;font-size:11px;color:#d9b45c;letter-spacing:.04em}
+#dec11nc-duoCycle{background:#241a02;color:#ffe9a8;border:2px solid #ffd166;border-radius:14px;padding:0 12px;font-family:inherit;font-weight:900;cursor:pointer;min-height:52px;font-size:16px}
+@media (max-width:480px){#dec11nc-parry{font-size:14px;padding:8px 16px}#dec11nc-duoWrap{bottom:104px}}
+</style>
+<div id="dec11nc-parry" hidden>⚡ TAP TO PARRY!</div>
+<div id="dec11nc-duoWrap">
+  <button type="button" id="dec11nc-duo">⚡ DUO</button>
+  <button type="button" id="dec11nc-duoCycle" title="Next duo technique" aria-label="Next duo technique">⇄</button>
+</div>
+<script id="dec11nc-script">
+(function(){
+  "use strict";
+  try{
+  /* ================= #21 — REAL PARRY WINDOW (Daily Trial) =================
+     In a Daily Trial bout (window.__baDailyOpponent set, mode "cpu"), the
+     opponent's melee attacks become playable: when the CPU starts a melee
+     move, its wind-up is telegraphed (gold charge glow + gathering sparks +
+     a TAP TO PARRY prompt). Any tap/click (or P1 fight key) before the blow
+     lands arms the parry; when that attack's hit would connect, the wrapped
+     applyHit negates it entirely — no damage, no chip, no guard-stun — refunds
+     a quarter Spirit segment (the Perfect Ward's own terms) and the player
+     immediately strikes back with the game's existing counter move, the
+     Reversal Palm, resolved through the normal applyHit path (so the
+     counter-hit hook, hit-stop and counter numbers all fire as usual).
+     A missed parry changes nothing: the hit lands exactly as it always did.
+     Grabs are excluded (they beat guard by design and never use startAttack's
+     hit path), as are projectile casts (atk "special" set directly). Prices,
+     Honor, Gold and save format are untouched. */
+  var MELEE = { punch:1, kick:1, sword:1, comboA:1, comboB:1, signature:1, break:1, rising:1, dashhit:1, rend:1, tailsweep:1, airslash:1, airsmash:1, airdive:1 };
+  var chip = document.getElementById("dec11nc-parry");
+  var armed = null;          /* { atkId, moveKey } — the telegraphed attack whose window is open */
+  var parriedAtkId = null;   /* atkId the player has parried; consumed by the applyHit wrap */
+  var lastCpuAtkId = -1;
+  var lastSparkAt = 0;
+
+  function dailyActive(){
+    try{
+      return typeof window!=="undefined" && window.__baDailyOpponent!=null
+        && typeof mode!=="undefined" && mode==="cpu"
+        && typeof fighters!=="undefined" && fighters && fighters.length===2
+        && fighters[0] && !fighters[0].isCPU && !fighters[0].dummy
+        && fighters[1] && fighters[1].isCPU;
+    }catch(e){ return false; }
+  }
+  function inFight(){ try{ return typeof phase!=="undefined" && phase==="fight" && (typeof paused==="undefined" || !paused); }catch(e){ return false; } }
+
+  function resolveParry(cpu, pl){
+    /* the hit is negated by the caller (applyHit wrap returns early) */
+    try{ pl.blockStunT = 0; }catch(e){}
+    try{ pl.spirit = Math.min(SPIRIT_MAX, pl.spirit + SPIRIT_SEG * 0.25); }catch(e){} /* Perfect Ward's quarter-segment refund */
+    var px = pl.x - cpu.face * 16, py = pl.y - 80;
+    try{ SFX.perfectWardTing(); }catch(e){}
+    try{ spawnShockwave(px, py, "#ffd166"); }catch(e){}
+    try{ spawnHitSparks(px, py, "#ffd166", 10); }catch(e){}
+    try{ sparks(px, py, "#ffe9a8", 12, 220); }catch(e){}
+    try{ spawnComicBurst(px, py - 26, { word:"PARRIED!", color:"#ffd166", scale:1.0, ttl:620 }); }catch(e){}
+    try{ triggerHitStop(40, 0); }catch(e){}
+    try{ banner = { text:"PARRIED!", sub: pl.def.name + " turns the blow aside — counter!", t:0, ttl:850, color:"#ffd166" }; }catch(e){}
+    try{ vibe([25]); }catch(e){}
+    /* counter: the player immediately strikes back with the Reversal Palm,
+       the game's own counter move — animation via startAttack (its hitbox is
+       pre-spent so the palm cannot double-hit), damage via the normal
+       applyHit path so counter-hit rules apply unchanged. */
+    if(pl.state!=="ko" && cpu.state!=="ko" && pl.state!=="grabbed"){
+      try{
+        pl.atkDmgMul = 1;
+        if(!fighterBusy(pl)){ startAttack(pl, "reversal", null); pl.atkHitDone = true; }
+      }catch(e){}
+      try{ origApplyHit(pl, cpu, "reversal"); }catch(e){}
+    }
+  }
+
+  var origApplyHit = (typeof applyHit==="function") ? applyHit : null;
+  if(origApplyHit){
+    applyHit = function(att, def, moveKey){
+      try{
+        if(parriedAtkId!=null && att && def && att.isCPU && moveKey!=="grab"
+           && def===fighters[0] && att.atkId===parriedAtkId && dailyActive()){
+          parriedAtkId = null; armed = null; if(chip) chip.hidden = true;
+          resolveParry(att, def);
+          return; /* hit negated — no damage, no chip, no stun */
+        }
+      }catch(e){}
+      return origApplyHit(att, def, moveKey);
+    };
+  }
+
+  function attemptParry(){
+    if(!armed || parriedAtkId!=null || !inFight()) return;
+    parriedAtkId = armed.atkId;
+    /* belt-and-braces: a brief roll-through invulnerability covers the same
+       blow even if it connects through an unusual path */
+    try{ var pl = fighters[0]; if(pl) pl.invulnT = Math.max(pl.invulnT || 0, 300); }catch(e){}
+    if(chip){ chip.textContent = "⚡ PARRIED — COUNTER!"; setTimeout(function(){ if(chip) chip.hidden = true; }, 450); }
+  }
+  document.addEventListener("pointerdown", function(e){
+    try{ if(e.target && e.target.closest && e.target.closest("button, a, input, select, textarea")) return; }catch(err){}
+    attemptParry();
+  }, true);
+  window.addEventListener("keydown", function(e){
+    /* attack presses only — movement keys must never parry by accident */
+    try{ if(typeof KEYMAP1!=="undefined" && typeof PRESS_KEYS!=="undefined" && PRESS_KEYS.indexOf(KEYMAP1[e.code]) >= 0) attemptParry(); }catch(err){}
+  }, true);
+
+  /* ================= #30 — DUO TECHNIQUE (Daily Trial) =================
+     Mastery signal: the game's Dojo Trials — save.trials[charId] lists the
+     techniques a player has cleared with that ninja in the Training Dojo
+     (comboA / comboB / signature / qcf bolt / hcf rising / charge dash /
+     qcb Art II / grab / air). There is no separate per-move mastery tracker,
+     so a cleared trial IS "mastered" here. Mastering BOTH halves of a pair
+     unlocks its named Duo Technique, usable in the Daily Trial via the DUO
+     button or the R key. A duo simply performs its two parent moves back to
+     back / fused, at the sum of their normal Spirit costs (combos are free,
+     as always) — no new damage numbers, no new economy. */
+  var duoBtn = document.getElementById("dec11nc-duo");
+  var duoCycleBtn = document.getElementById("dec11nc-duoCycle");
+  var duoWrap = document.getElementById("dec11nc-duoWrap");
+  var duoIdx = 0;
+
+  function duoList(){
+    var out = [];
+    try{
+      if(typeof fighters==="undefined" || !fighters[0] || !fighters[0].def) return out;
+      var p = fighters[0], d = p.def;
+      var t = (typeof save!=="undefined" && save && save.trials && save.trials[d.id]) || [];
+      var has = function(id){ return t.indexOf(id) >= 0; };
+      if(has("qcf") && has("qcb")){
+        out.push({ id:"twinarts", name: d.bolt + " × " + art2Of(d).name, cost: SPIRIT_COST.motion + SPIRIT_COST.art2,
+          run: function(){ doMotionSpecial(p, fighters[1], "qcf", false); doArt2(p, fighters[1], false); } });
+      }
+      if(has("hcf") && has("charge")){
+        out.push({ id:"rushingrise", name: d.risingName + " × " + d.dashName, cost: SPIRIT_COST.motion + SPIRIT_COST.motion,
+          run: function(){ doMotionSpecial(p, fighters[1], "hcf", false); p.vx = p.face * 720; } }); /* rising strike at dash-rush speed */
+      }
+      if(has("comboA") && has("comboB")){
+        var chainName = d.combos[0].name + " × " + d.combos[1].name;
+        out.push({ id:"grandchain", name: chainName, cost: 0,
+          run: function(){ startAttack(p, "comboA", chainName); p._ncDuoNext = "comboB"; p._ncDuoName = chainName; p._ncDuoAt = performance.now(); } });
+      }
+    }catch(e){}
+    return out;
+  }
+
+  function fireDuo(){
+    if(!dailyActive() || !inFight()) return;
+    var p = fighters[0];
+    if(!p || p.state==="ko") return;
+    var list = duoList(); if(!list.length) return;
+    var duo = list[duoIdx % list.length];
+    if(fighterBusy(p)){ try{ showToast("Finish your move first — then DUO!"); }catch(e){} return; }
+    if(duo.cost > 0){
+      if(!spiritCanAfford(p, duo.cost)){ try{ showToast("Not enough Spirit for " + duo.name); }catch(e){} return; }
+      spiritSpend(p, duo.cost);
+    }
+    duo.run();
+    duoIdx++;
+    /* intro flourish — banner last so it wins the single banner slot */
+    try{ SFX.special(); }catch(e){}
+    try{ slowmo(0.35, 300); }catch(e){}
+    try{ spawnComicBurst(p.x, p.y - 132, { word:"DUO!", color:"#ffd166", scale:1.35, ttl:700 }); }catch(e){}
+    try{ banner = { text:"DUO TECHNIQUE!", sub: duo.name, t:0, ttl:1250, color:"#ffd166" }; }catch(e){}
+  }
+  if(duoBtn) duoBtn.addEventListener("click", fireDuo);
+  if(duoCycleBtn) duoCycleBtn.addEventListener("click", function(){ duoIdx++; refreshDuoBtn(); });
+  window.addEventListener("keydown", function(e){ if(e.code==="KeyR" && !e.repeat) fireDuo(); }, true);
+
+  var lastDuoLabel = null;
+  function refreshDuoBtn(){
+    try{
+      var list = duoList();
+      if(!dailyActive() || !list.length){ if(duoWrap) duoWrap.style.display = "none"; lastDuoLabel = null; return; }
+      if(duoWrap) duoWrap.style.display = "flex";
+      var duo = list[duoIdx % list.length];
+      var label = "⚡ DUO — " + duo.name + "<small>" + (duo.cost ? ("Costs " + duo.cost + " Spirit · ") : "") + "Tap or press R" + (list.length > 1 ? " · ⇄ for next" : "") + "</small>";
+      if(duoBtn && label !== lastDuoLabel){ duoBtn.innerHTML = label; lastDuoLabel = label; }
+      if(duoCycleBtn) duoCycleBtn.style.display = list.length > 1 ? "" : "none";
+    }catch(e){}
+  }
+
+  /* ================= shared per-frame watch ================= */
+  function tick(){
+    try{
+      if(dailyActive() && inFight()){
+        var cpu = fighters[1];
+        /* arm the parry window on a fresh telegraphed melee attack */
+        if(cpu.state==="attack" && cpu.atk && MELEE[cpu.atk] && cpu.atkId!==lastCpuAtkId){
+          lastCpuAtkId = cpu.atkId;
+          armed = { atkId: cpu.atkId, moveKey: cpu.atk };
+          if(chip){ chip.textContent = "⚡ TAP TO PARRY!"; chip.hidden = false; }
+          try{ spawnComicBurst(cpu.x, cpu.y - 128, { word:"⚡ PARRY!", color:"#ffd166", scale:0.9, ttl:520 }); }catch(e){}
+        }
+        /* telegraph: gold charge glow + gathering sparks through the wind-up */
+        if(armed && cpu.state==="attack" && cpu.atkId===armed.atkId && !cpu.atkHitDone){
+          var m = (typeof MOVES!=="undefined" && MOVES[armed.moveKey]) || null;
+          if(m && cpu.stateT <= m.windup + 30){
+            cpu.flashT = Math.max(cpu.flashT || 0, 70); cpu.flashColor = "#ffd166";
+            var now = performance.now();
+            if(now - lastSparkAt > 90){ lastSparkAt = now; try{ sparks(cpu.x + cpu.face*30, cpu.y - 84, "#ffd166", 2, 60); }catch(e){} }
+          }
+        } else if(armed){
+          armed = null; if(chip && parriedAtkId==null) chip.hidden = true;
+        }
+        if(parriedAtkId!=null && cpu.atkId!==parriedAtkId && cpu.state!=="attack") parriedAtkId = null;
+        /* Grand Chain: fire the queued second combo the moment the first ends */
+        var pl = fighters[0];
+        if(pl && pl._ncDuoNext){
+          if(performance.now() - (pl._ncDuoAt || 0) > 1200){ pl._ncDuoNext = null; }
+          else if(pl.state!=="attack" && !fighterBusy(pl) && pl.state!=="ko"){
+            var nx = pl._ncDuoNext, nm = pl._ncDuoName; pl._ncDuoNext = null;
+            try{ startAttack(pl, nx, nm); }catch(e){}
+          }
+        }
+      } else {
+        armed = null; parriedAtkId = null; lastCpuAtkId = -1;
+        if(chip) chip.hidden = true;
+      }
+      refreshDuoBtn();
+    }catch(e){}
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+
+  window.__dec11NinjaDuoParry = { marker:"ninjaclash-dec11-parry-duo", fusions:["twinarts","rushingrise","grandchain"] };
   }catch(e){ /* additive module: never break the game */ }
 })();
 </script>
