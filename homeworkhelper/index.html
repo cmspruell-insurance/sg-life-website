@@ -1974,5 +1974,218 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
 })();
 </script>
 
+
+<!-- DEC11 homeworkhelper Idea #7: Parry the Common Mistake -->
+<style id="dec11-style-homeworkhelper">
+.parry-panel{margin-top:14px;border:2px dashed #B97F0E;border-radius:14px;padding:12px 14px;background:#FFF8E6;text-align:left}
+.parry-panel .parry-title{font-weight:900;color:#7A4A12;margin-bottom:4px}
+.parry-panel p{margin:0 0 10px;font-size:.94rem}
+.parry-arena{position:relative;height:64px;overflow:hidden;border-radius:10px;background:#fff;border:1.5px solid rgba(127,127,127,.3)}
+.parry-mistake{position:absolute;top:12px;left:8px;max-width:75%;padding:8px 12px;border-radius:10px;background:#FDE7DF;color:#8C2B12;font-weight:800;font-size:.9rem;transform:translateX(0);opacity:0}
+.parry-mistake.show{opacity:1}
+.parry-mistake.windup{animation:parryWindup 1s ease-in-out forwards}
+.parry-mistake.lunge{animation:parryLunge .22s ease-in forwards}
+.parry-mistake.parried{animation:parryBlocked .35s ease-out forwards}
+.parry-mistake.landed{transform:translateX(46vw)}
+@keyframes parryWindup{0%{transform:translateX(0) rotate(0)}55%{transform:translateX(-4px) rotate(-2deg) scale(1.04)}80%{transform:translateX(6px) rotate(2deg) scale(1.1)}100%{transform:translateX(2px) rotate(0) scale(1.12)}}
+@keyframes parryLunge{from{transform:translateX(2px) scale(1.12)}to{transform:translateX(46vw) scale(1.12)}}
+@keyframes parryBlocked{from{transform:translateX(30vw)}to{transform:translateX(18vw) rotate(-6deg);opacity:.55}}
+.parry-btn{font:inherit;font-weight:900;min-height:48px;padding:11px 22px;border-radius:999px;border:none;background:#B97F0E;color:#fff;cursor:pointer;margin:10px 8px 0 0}
+.parry-btn.parry-go{background:#C0392B}
+.parry-btn[disabled]{opacity:.45;cursor:default}
+.parry-start{font:inherit;font-weight:800;min-height:44px;padding:9px 18px;border-radius:999px;border:2px solid #B97F0E;background:#fff;color:#7A4A12;cursor:pointer}
+.parry-fb{font-weight:700;margin-top:10px;min-height:1.2em}
+.parry-flawless{display:inline-block;margin-top:8px;padding:5px 12px;border-radius:999px;background:#E2F2E9;color:#1E7A46;font-weight:900;font-size:.88rem}
+@media (prefers-reduced-motion: reduce){.parry-mistake.windup,.parry-mistake.lunge,.parry-mistake.parried{animation-duration:.01s}}
+</style>
+<script id="dec11-script-homeworkhelper">
+(function(){
+"use strict";
+if(window.__dec11homework)return; window.__dec11homework=1;
+var KEY="homeworkhelper.dec11.parry.v1";
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||{marks:{}};}catch(e){return{marks:{}};}}
+function save(o){try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;");}
+function hash(s){var h=0;for(var i=0;i<s.length;i++){h=((h<<5)-h+s.charCodeAt(i))|0;}return "h"+h;}
+/* Per-type classic-mistake bank, keyed to this app's own solver kinds
+   (expression / equation / percent / geometry / conversion) plus the
+   fraction and order-of-operations cases its steps produce. */
+var BANK={
+ fraction:{label:"The classic fraction mistake",move:"Add the tops, add the bottoms!",why:"Adding tops and bottoms treats the two fractions like separate piles. Fractions only add once the pieces are the same size — find a common denominator first, change each fraction, then add the tops and keep that denominator."},
+ equation:{label:"The classic equation mistake",move:"Move it across = and keep the same sign!",why:"A number that jumps across the equals sign without changing sign breaks the balance. Whatever you do to one side, do to the other — subtract (or add) on BOTH sides so the equation stays equal."},
+ percent:{label:"The classic percent mistake",move:"Use the percent as a whole number!",why:"Percent means out of 100. Using 25 instead of 25/100 (0.25) makes the answer 100 times too big. Turn the percent into a decimal or a fraction over 100 before you multiply."},
+ area:{label:"The classic geometry mistake",move:"Add the sides to get the area!",why:"Adding length + width gives a distance around, not the space inside. Area multiplies length \u00D7 width; perimeter is the one that adds the sides. Mixing them up is the trap."},
+ conversion:{label:"The classic conversion mistake",move:"Multiply when you should divide!",why:"Going to a BIGGER unit means FEWER of them, so you divide; going to a smaller unit means more of them, so you multiply. If your answer moves the wrong way in size, the operation was backwards."},
+ order:{label:"The classic order-of-operations mistake",move:"Just work left to right!",why:"Multiplication and division are done before addition and subtraction, no matter where they sit in the line. Working strictly left to right answers a different problem than the one written."},
+ power:{label:"The classic powers mistake",move:"Multiply the base by the exponent!",why:"An exponent means multiply the base by ITSELF that many times: 3\u00B2 is 3 \u00D7 3 = 9, not 3 \u00D7 2 = 6. The small number counts copies of the big number."},
+ generic:{label:"The classic mistake",move:"Skip a step and guess!",why:"Rushing past a step is where most wrong answers on this kind of problem come from. The worked steps above do one small thing at a time — follow them in order and check each line before moving on."}
+};
+function mistakeFor(card){
+  var prob=((card.querySelector(".p-text")||{}).textContent||"")+" "+((card.querySelector(".prob")||{}).textContent||"");
+  var src=((card.querySelector(".p-src")||{}).textContent||"").toLowerCase();
+  var t=(prob+" "+src).toLowerCase();
+  if(src.indexOf("percent")>-1)return BANK.percent;
+  if(/\d+\s*\/\s*\d+/.test(prob))return BANK.fraction;
+  if(/area/.test(t))return BANK.area;
+  if(/perimeter|volume|rectangle|circle|triangle|geometry/.test(t)||src.indexOf("geometry")>-1)return BANK.area;
+  if(src.indexOf("conversion")>-1||/convert|\bcm\b|\bkm\b|inches|feet to|metres|meters to/.test(t))return BANK.conversion;
+  if(src.indexOf("percent")>-1||/%|percent|of\s+\d+/.test(t)&&/%/.test(prob))return BANK.percent;
+  if(/%/.test(prob))return BANK.percent;
+  if(/\^|²|³|sqrt|√|square root/.test(prob))return BANK.power;
+  if(prob.indexOf("=")>-1&&/[a-z]/i.test(prob.replace(/=.*/,"")))return BANK.equation;
+  if(src.indexOf("equation")>-1)return BANK.equation;
+  if(/\+/.test(prob)&&/[\u00D7x\*]/.test(prob))return BANK.order;
+  return BANK.generic;
+}
+var RM=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function enhance(card){
+  if(!card||card.hasAttribute("data-parry"))return;
+  if(!card.querySelector("ol.steps"))return;
+  card.setAttribute("data-parry","1");
+  var prob=((card.querySelector(".p-text")||card.querySelector(".prob")||{}).textContent||"").trim();
+  var m=mistakeFor(card);
+  var panel=document.createElement("div");
+  panel.className="parry-panel"; panel.setAttribute("data-dec11","parry");
+  panel.innerHTML='<div class="parry-title">\u2694\uFE0F Parry the Common Mistake</div>'
+    +'<p><b>'+esc(m.label)+'</b> is about to lunge at this worked example. Watch its wind-up (about a second), then tap <b>Parry</b> just as it lunges. Parry it and you earn a Flawless Guard for this example. Miss, and nothing bad happens \u2014 the mistake lands, gets explained exactly the same way, and the example carries on. The mistakes ARE the game.</p>'
+    +'<div class="parry-arena"><div class="parry-mistake" aria-hidden="true">\uD83D\uDCA5 '+esc(m.move)+'</div></div>'
+    +'<button type="button" class="parry-start">Start the lunge</button>'
+    +'<button type="button" class="parry-btn" disabled>\uD83D\uDEE1\uFE0F Parry!</button>'
+    +'<div class="parry-fb" role="status"></div><div class="parry-mark"></div>';
+  card.appendChild(panel);
+  var markSlot=panel.querySelector(".parry-mark");
+  function showMark(){var st=load(); if(prob&&st.marks&&st.marks[hash(prob)]){markSlot.innerHTML='<span class="parry-flawless">\uD83D\uDEE1\uFE0F Flawless Guard \u2014 earned for this example</span>';}}
+  showMark();
+  var startBtn=panel.querySelector(".parry-start"), parryBtn=panel.querySelector(".parry-btn"),
+      foe=panel.querySelector(".parry-mistake"), fb=panel.querySelector(".parry-fb");
+  var t0=0, timer=null, resolved=false;
+  function resolve(parried,prefix){
+    if(resolved)return; resolved=true;
+    if(timer)clearTimeout(timer);
+    parryBtn.disabled=true; startBtn.disabled=false; startBtn.textContent="Lunge again";
+    foe.classList.remove("windup","lunge");
+    foe.classList.add(parried?"parried":"landed");
+    if(parried){
+      var st=load(); if(prob){st.marks=st.marks||{}; st.marks[hash(prob)]=true; save(st);}
+      fb.textContent="\uD83D\uDEE1\uFE0F PARRIED! Flawless Guard earned. Why that mistake is wrong: "+m.why;
+      showMark();
+    }else{
+      fb.textContent=(prefix||"The mistake landed \u2014 no harm done, and no points lost. ")+"Why it is wrong: "+m.why+" The worked steps above carry on exactly as before.";
+    }
+  }
+  startBtn.addEventListener("click",function(){
+    resolved=false; foe.className="parry-mistake show windup"; fb.textContent="It is winding up\u2026 wait for the lunge, then PARRY!";
+    startBtn.disabled=true; parryBtn.disabled=false; parryBtn.classList.add("parry-go");
+    t0=Date.now();
+    timer=setTimeout(function(){ foe.classList.remove("windup"); foe.classList.add("lunge"); setTimeout(function(){resolve(false);}, RM?60:380); }, RM?120:1000);
+  });
+  parryBtn.addEventListener("click",function(){
+    if(resolved||!t0)return;
+    var dt=Date.now()-t0;
+    /* Parry window: the last part of the ~1s wind-up through the lunge.
+       Earlier than that the guard drops too soon and the mistake still lands. */
+    if(dt>=(RM?40:600)) resolve(true);
+    else { resolve(false,"Too early \u2014 your guard dropped before the lunge, so it landed anyway. No harm done. "); }
+  });
+}
+function scan(root){(root||document).querySelectorAll(".prob-card").forEach(enhance);}
+scan(document);
+var host=document.getElementById("hhResults");
+if(host&&window.MutationObserver){var mo=new MutationObserver(function(){scan(host);}); mo.observe(host,{childList:true,subtree:true});}
+window.__dec11hhParry={bank:BANK,mistakeFor:function(card){return mistakeFor(card);},scan:scan};
+})();
+</script>
+
+
+<!-- DEC12 homeworkhelper: Idea #9 Snap-the-Object Word Sticker (additive only) -->
+<style id="dec12-style-homeworkhelper">
+.dec12hh{max-width:680px;margin:26px auto;background:var(--paper,#fff);border:1px solid var(--line,#ddd);border-radius:20px;box-shadow:var(--shadow,0 8px 24px rgba(0,0,0,.08));padding:22px;text-align:left}
+.dec12hh h3{margin:0 0 6px;font-size:1.25rem}.dec12hh p{margin:0 0 12px;color:#55506e}
+.dec12hh input[type=text],.dec12hh textarea{font:inherit;width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1.5px solid rgba(127,127,127,.45);background:#fff;color:inherit;margin:6px 0 12px}
+.dec12hh button{font:inherit;font-weight:800;min-height:48px;padding:12px 22px;border-radius:999px;border:none;background:var(--indigo,#3E3A8C);color:#fff;cursor:pointer;margin:4px 6px 4px 0}
+.dec12hh button.ghost{background:#fff;color:var(--indigo,#3E3A8C);border:2px solid var(--indigo,#3E3A8C)}
+.dec12hh .sticker{display:inline-block;background:#fff;border:3px solid #fff;border-radius:18px;box-shadow:0 10px 24px rgba(0,0,0,.22);padding:10px;transform:rotate(-2deg);text-align:center;max-width:260px}
+.dec12hh .sticker img{max-width:220px;max-height:180px;border-radius:12px;display:block;margin:0 auto}
+.dec12hh .sticker .w{font-size:1.6rem;font-weight:900;margin-top:8px}
+.dec12hh .phon{font-weight:700;opacity:.8}.dec12hh .note{font-size:.88rem;opacity:.75;margin-top:12px}
+.dec12hh .coll{display:flex;gap:14px;flex-wrap:wrap;margin-top:14px}.dec12hh [role=status]{font-weight:700;min-height:1.2em}
+</style>
+<script id="dec12-script-homeworkhelper">
+(function(){
+"use strict";
+if(window.__dec12hhSticker)return;
+var KEY="homeworkhelper.dec12.wordsticker.v1";
+function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||"null");if(v&&Array.isArray(v.stickers))return v;}catch(e){}return{stickers:[]};}
+function save(o){try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
+function esc(s){return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;");}
+function phonetic(word){
+  var w=String(word||"").toLowerCase().trim(); if(!w)return "";
+  var s=w.replace(/ph/g,"f").replace(/ck/g,"k").replace(/qu/g,"kw");
+  var silentE=/[^aeiou]e$/.test(s); if(silentE)s=s.slice(0,-1);
+  var parts=s.match(/[^aeiouy]*[aeiouy]+(?:[^aeiouy](?![aeiouy]))?/g)||[s];
+  var map={a:"a",e:"eh",i:"ih",o:"oh",u:"uh",y:"ee",ee:"ee",ea:"ee",oo:"oo",ou:"ow",ow:"ow",ai:"ay",ay:"ay",oa:"oh",ie:"ee",igh:"eye",ch:"ch",sh:"sh",th:"th"};
+  var out=parts.map(function(p){return p.replace(/ee|ea|oo|ou|ow|ai|ay|oa|ie|igh/g,function(m){return map[m]||m;}).replace(/[aeiouy]/g,function(m){return map[m]||m;});});
+  return out.join("-")+(silentE?" (the final e is silent)":"");
+}
+function sentenceFor(word){return "I found a "+word+" on my desk today.";}
+var imgData="";
+function build(){
+  if(document.getElementById("dec12hhPanel"))return;
+  var anchor=document.getElementById("answers")||document.getElementById("snap");
+  var sec=document.createElement("section"); sec.className="dec12hh"; sec.id="dec12hhPanel"; sec.setAttribute("data-dec12","word-sticker");
+  sec.innerHTML='<h3>\uD83C\uDFF7\uFE0F Snap-the-Object Word Sticker</h3>'
+   +'<p>Found something on the desk? Take its photo, then <b>type the word yourselves</b>. The word on the sticker comes from what you type \u2014 this app does <b>not</b> recognise objects in photos and never claims to. Your photo stays on this device.</p>'
+   +'<label>Photo of the object <input type="file" id="dec12hhPhoto" accept="image/*"></label>'
+   +'<label>The word (typed by you) <input type="text" id="dec12hhWord" placeholder="e.g. pencil" autocomplete="off"></label>'
+   +'<label>Example sentence \u2014 yours to edit <textarea id="dec12hhSentence" rows="2"></textarea></label>'
+   +'<p><button type="button" id="dec12hhMake">Make my sticker</button> <button type="button" class="ghost" id="dec12hhSpeak">\uD83D\uDD0A Hear the word</button> <button type="button" class="ghost" id="dec12hhSave">Save to my collection</button></p>'
+   +'<div id="dec12hhPreview" aria-live="polite"></div><p id="dec12hhStatus" role="status"></p>'
+   +'<h4 style="margin:16px 0 4px">My word stickers</h4><div class="coll" id="dec12hhList"></div>'
+   +'<p class="note">Pronunciation shown is a <b>simple guide</b> built locally from the letters you typed \u2014 not a dictionary entry. The example sentence is built from your typed word with a simple template, and you can edit it before saving.</p>';
+  if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(sec,anchor.nextSibling); else document.body.appendChild(sec);
+  var status=document.getElementById("dec12hhStatus");
+  document.getElementById("dec12hhPhoto").addEventListener("change",function(ev){
+    var f=ev.target.files&&ev.target.files[0]; if(!f)return;
+    var rd=new FileReader(); rd.onload=function(){
+      var im=new Image(); im.onload=function(){
+        try{var c=document.createElement("canvas");var sc=Math.min(1,400/Math.max(im.width,im.height));c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);c.getContext("2d").drawImage(im,0,0,c.width,c.height);imgData=c.toDataURL("image/jpeg",0.82);}catch(e){imgData=String(rd.result||"");}
+        status.textContent="Photo ready \u2014 now type the word for it."; make();
+      }; im.src=String(rd.result||"");
+    }; rd.readAsDataURL(f);
+  });
+  document.getElementById("dec12hhWord").addEventListener("input",function(){
+    var w=document.getElementById("dec12hhWord").value.trim();
+    var s=document.getElementById("dec12hhSentence"); if(w&&(!s.value||s.getAttribute("data-auto")==="1")){s.value=sentenceFor(w);s.setAttribute("data-auto","1");}
+  });
+  document.getElementById("dec12hhSentence").addEventListener("input",function(){this.removeAttribute("data-auto");});
+  function make(){
+    var w=document.getElementById("dec12hhWord").value.trim();
+    var prev=document.getElementById("dec12hhPreview");
+    if(!w){status.textContent="Type the word first \u2014 the sticker uses exactly the word you type.";return null;}
+    var ph=phonetic(w); var sent=document.getElementById("dec12hhSentence").value.trim()||sentenceFor(w);
+    prev.innerHTML='<div class="sticker">'+(imgData?'<img id="dec12hhImg" alt="Your object photo" src="'+imgData+'">':'<div style="font-size:2.4rem">\uD83D\uDDBC\uFE0F</div>')+'<div class="w">'+esc(w)+'</div><div class="phon" id="dec12hhPhonetic">Say it: '+esc(ph)+' <span style="font-weight:600">(simple guide)</span></div><div>'+esc(sent)+'</div></div>';
+    status.textContent="Sticker made from your typed word: "+w;
+    return {word:w,phonetic:ph,sentence:sent,img:imgData};
+  }
+  document.getElementById("dec12hhMake").addEventListener("click",make);
+  document.getElementById("dec12hhSpeak").addEventListener("click",function(){
+    var w=document.getElementById("dec12hhWord").value.trim(); if(!w){status.textContent="Type a word to hear it.";return;}
+    try{var u=new SpeechSynthesisUtterance(w); speechSynthesis.cancel(); speechSynthesis.speak(u); status.textContent="Playing: "+w;}catch(e){status.textContent="Speech is not available in this browser \u2014 use the simple guide under the word.";}
+  });
+  function renderList(){
+    var o=load(); var el=document.getElementById("dec12hhList"); if(!el)return;
+    el.innerHTML=o.stickers.length?o.stickers.map(function(s){return '<div class="sticker">'+(s.img?'<img alt="" src="'+s.img+'">':'')+'<div class="w" style="font-size:1.15rem">'+esc(s.word)+'</div><div class="phon">Say it: '+esc(s.phonetic)+'</div><div style="font-size:.92rem">'+esc(s.sentence)+'</div></div>';}).join(""):'<p style="opacity:.75">No stickers saved yet \u2014 make one above and tap Save.</p>';
+  }
+  document.getElementById("dec12hhSave").addEventListener("click",function(){
+    var cur=make(); if(!cur)return; var o=load(); cur.at=new Date().toISOString(); o.stickers.push(cur); save(o); renderList(); status.textContent="Saved \u201C"+cur.word+"\u201D to your collection on this device.";
+  });
+  renderList();
+  window.__dec12hhSticker={make:make,phonetic:phonetic,sentenceFor:sentenceFor,load:load,KEY:KEY};
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",build);else build();
+})();
+</script>
+<!-- /DEC12 homeworkhelper -->
+
 </body>
 </html>
