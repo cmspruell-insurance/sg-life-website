@@ -650,6 +650,7 @@ function loadSave(){
   if (typeof s.meta.lifetime !== 'number') s.meta.lifetime = 0;
   if (typeof s.meta.gold !== 'number') s.meta.gold = 0;
   if (typeof s.meta.goldFromConvert !== 'number') s.meta.goldFromConvert = 0;
+  if (typeof s.meta.starHalf !== 'number') s.meta.starHalf = 0; /* D2 half-Star-Coin carry (0/1) — additive, migration-safe */
   if (!s.progress || typeof s.progress !== 'object') s.progress = {};
   if (!s.progress.shards || typeof s.progress.shards !== 'object') s.progress.shards = {};
   if (!s.progress.medals || typeof s.progress.medals !== 'object') s.progress.medals = {};
@@ -679,20 +680,30 @@ function persist(){ try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); 
    streak keeps its grace and banked Star Coins never reset, and the copy
    says so. The visit stamp is a targeted read-modify-write of the stored
    save, so nothing else in the save is re-serialized by the greeting code;
-   migration-safe, no economy fields touched. */
+   migration-safe, no economy fields touched.
+   D1 (2026-12-12, Christopher's Dec 9 directive — BIGGER COMEBACK
+   PRIZES): a qualifying return now BANKS a comeback prize at this
+   moment — 750 Star Coins for a 7+ day return, 1,500 for 30+ days
+   away — banked forever (bank + lifetime, so it counts like earned
+   Star Coins), granted exactly once per return because lastDay is
+   stamped in the same load, and the grant is synced into the stored
+   save's meta with the stamp so it is durable even if the player
+   closes without playing. Prices/Stripe untouched. */
 if (!save.visit || typeof save.visit !== 'object') save.visit = { lastDay: null };
-var winbackDue = false;
+var winbackDue = false, winbackGrant = 0;
+function comebackStarCoinsForGap(gap){ return gap >= 30 ? 1500 : (gap >= 7 ? 750 : 0); } /* D1 comeback prize ladder */
 try {
   var wbTodayKey = dailyDateKey();
   if (save.visit.lastDay){
     var wbGapDays = dailyDayNum(wbTodayKey) - dailyDayNum(save.visit.lastDay);
     if (wbGapDays >= 7) winbackDue = true;
+    if (winbackDue){ winbackGrant = comebackStarCoinsForGap(wbGapDays); if (winbackGrant > 0){ save.meta.bank += winbackGrant; save.meta.lifetime += winbackGrant; } }
   }
   save.visit.lastDay = wbTodayKey;
   var wbRawSave = localStorage.getItem(SAVE_KEY);
   if (wbRawSave){
     var wbObjSave = JSON.parse(wbRawSave);
-    if (wbObjSave && typeof wbObjSave === 'object'){ wbObjSave.visit = { lastDay: wbTodayKey }; localStorage.setItem(SAVE_KEY, JSON.stringify(wbObjSave)); }
+    if (wbObjSave && typeof wbObjSave === 'object'){ wbObjSave.visit = { lastDay: wbTodayKey }; if (winbackGrant > 0 && wbObjSave.meta){ wbObjSave.meta.bank = save.meta.bank; wbObjSave.meta.lifetime = save.meta.lifetime; } localStorage.setItem(SAVE_KEY, JSON.stringify(wbObjSave)); } /* D1: grant synced into the stored save with the stamp */
   } else { persist(); }
 } catch (e) {}
 /* Wave 0.5 haptics: guarded vibration helper — fails silently where the
@@ -870,7 +881,7 @@ function recordShard(levelIdx, shardIdx){
    of the free World 1 levels and one of its 3 shards to chase. Clearing the
    Daily Level records the day and extends a streak WITH GRACE (a gap of 2
    days = one missed day, always forgiven; a longer gap restarts at 1 —
-   never loss-framed). Clearing the Daily Level pays a +50 Star Coin daily bonus (Phase 2 rewards raise); the streak itself creates no Star Coins or Gold. */
+   never loss-framed). Clearing the Daily Level pays a +75 Star Coin daily bonus (D2 +50% — was +50 raw); the streak itself creates no Star Coins or Gold. */
 function dailyDateKey(d){
   d = d || new Date();
   var m = d.getMonth() + 1, day = d.getDate();
@@ -1078,10 +1089,17 @@ function fmtTime(sec){
   return Math.floor(sec / 60) + ':' + ('0' + (sec % 60)).slice(-2);
 }
 
+function starCoinCreditFor(raw, carry){ /* D2 (2026-12-12, Christopher's Dec 9 directive — LARGER REWARDS): earned Star Coins +50% — every raw Star Coin credits 1.5 on average; the half-coin remainder carries in meta.starHalf (0/1) so nothing is lost or created. Paid pack crediting (creditPack) does NOT pass through here. */
+  var halves = (raw|0) * 3 + (carry ? 1 : 0);
+  return { credit: Math.floor(halves / 2), carry: halves % 2 };
+}
 /* ---------- earn Star Coins (playing only — this is what raises Leap Level) ---------- */
 function earnStarCoins(n){
   if (n <= 0) return 0;
   if (owned('golden')) n = Math.round(n * 1.25);
+  var cc = starCoinCreditFor(n, save.meta.starHalf); /* D2: +50% earned Star Coins, half-coin carries */
+  save.meta.starHalf = cc.carry;
+  n = cc.credit;
   save.meta.bank += n;
   save.meta.lifetime += n;
   persist();
@@ -1822,7 +1840,7 @@ function levelComplete(){
     '<div><span>Shards</span><span>' + shardCountOf(save.progress.shards[run.levelIdx]|0) + ' / 3</span></div>' +
     '<div><span>Par medal</span><span>' + (medal ? '🏅 Earned!' : '— beat ' + fmtTime(L.par)) + '</span></div>' +
     (isFirst ? '<div><span>First-clear bonus</span><span>included (+100 base)</span></div>' : '') +
-    (dailyInfo ? '<div><span>☀️ Daily Level</span><span>Complete — streak ' + dailyInfo.streak + (dailyInfo.shardGot ? ' · shard of the day ✓' : '') + (dailyBonus ? ' · +50 ⭐ daily bonus' : '') + '</span></div>' : '') +
+    (dailyInfo ? '<div><span>☀️ Daily Level</span><span>Complete — streak ' + dailyInfo.streak + (dailyInfo.shardGot ? ' · shard of the day ✓' : '') + (dailyBonus ? ' · +75 ⭐ daily bonus' : '') + '</span></div>' : '') +
     '<div><span>Score</span><span id="tallyScore">0</span></div></div>' +
     (last ? '<p><b>You finished every level — Starlight Champion!</b></p><p>Game completion: <b>' + completionPct() + '%</b></p>' : '') +
     '<p>' + (last
@@ -2251,7 +2269,7 @@ function update(dt){
       if (it.kind === 'berry'){ if (p.form === 0){ setForm(1); popup(pcx, p.y - 8, 'BIG!', '#ffb703'); } else addScore(750, pcx, p.y); }
       if (it.kind === 'flower'){ setForm(2); popup(pcx, p.y - 8, 'EMBER POWER!', '#ff9f43'); }
       if (it.kind === 'sparkle'){ p.sparkleT = 8; popup(pcx, p.y - 8, 'SPARKLE!', '#ffe66d'); }
-      if (it.kind === 'shardlet'){ earnStarCoins(20); popup(pcx, p.y - 8, '+20 ⭐ SECRET SHARD!', '#ffe66d'); }
+      if (it.kind === 'shardlet'){ earnStarCoins(20); popup(pcx, p.y - 8, '+30 ⭐ SECRET SHARD!', '#ffe66d'); }
       burst(pcx, pcy, 12, '#ffe66d', 180, 0.5, 3, 200);
       world.items.splice(ii, 1);
     } else if (it.y > ROWS * TILE + 60) world.items.splice(ii, 1);
@@ -3156,7 +3174,7 @@ function showMenu(){
     '<p>🆓 <b>Free to play</b> — World 1 free. Run, jump, stomp!</p>' +
     '<p><button type="button" class="btn primary big" id="ovStart">▶ START</button></p>' +
     (winbackDue ? '<div id="winbackBox" style="text-align:left;margin:0 0 12px;padding:12px;border:2px solid #ffb300;border-radius:12px;background:rgba(255,179,0,.12);">' +
-      '<p id="winbackLine" style="font-weight:700;margin:0 0 8px;">👋 Welcome back! The meadow kept your place — today\'s Daily Level is ready: Level ' + (dspec.level + 1) + ': ' + LEVELS[dspec.level].name + ' — chase shard ' + (dspec.shard + 1) + ' of 3! ' +
+      '<p id="winbackLine" style="font-weight:700;margin:0 0 8px;">👋 Welcome back! ' + (winbackGrant > 0 ? 'We missed you — +' + winbackGrant + ' Star Coins comeback prize is banked in your account! ' : '') + 'The meadow kept your place — today\'s Daily Level is ready: Level ' + (dspec.level + 1) + ': ' + LEVELS[dspec.level].name + ' — chase shard ' + (dspec.shard + 1) + ' of 3! ' +
       (save.daily && save.daily.streak ? 'Your Daily streak of ' + save.daily.streak + ' is right where you left it — one missed day is always forgiven here. ' : '') +
       'Your banked Star Coins never reset.</p>' +
       '<button type="button" class="btn" id="winbackBtn" style="display:block;width:100%;min-height:56px;font-size:1.05rem;font-weight:800;">☀️ Play today\'s Daily Level</button></div>' : '') +
@@ -3233,10 +3251,12 @@ function setPause(on){
     state = 'pause';
     showOverlay('<h2>⏸ Paused</h2><p>Take a breath — the meadow waits.</p>' +
       '<p><button type="button" class="btn primary big" id="ovResume">▶ Resume</button></p>' +
+      '<p><button type="button" class="btn" id="ovPhoto">📸 Photo Mode — frame this leap</button></p>' +
       '<p><button type="button" class="btn" id="ovFullP">⭐ Full Game — $6.99</button></p>' +
       '<p><button type="button" class="btn" id="ovHow">❓ How to play</button></p>' +
       '<p><button type="button" class="btn" id="ovRestart">↺ Restart level</button> <button type="button" class="btn" id="ovMenu3">Back to Menu</button></p>');
     document.getElementById('ovResume').addEventListener('click', function(){ setPause(false); });
+    document.getElementById('ovPhoto').addEventListener('click', function(){ if (window.__pmOpen) window.__pmOpen(); });
     document.getElementById('ovFullP').addEventListener('click', function(){ if (window.SG_OPEN_STORE) window.SG_OPEN_STORE(); });
     document.getElementById('ovHow').addEventListener('click', function(){ setPause(false); document.getElementById('howBtn').click(); });
     document.getElementById('ovRestart').addEventListener('click', function(){ hideOverlay(); loadLevel(run.levelIdx, 0); state = 'play'; });
@@ -4197,6 +4217,322 @@ function frame(){
 }
 requestAnimationFrame(frame);
 window.__slDec10Shadow={ canvas:ov, count:function(){ return lastCount; }, floorY:FLOOR_Y };
+})();
+</script>
+
+<!-- Idea #24 Photo Mode Star Pause (additive, pm- prefixed) -->
+<style id="pm-style">
+#pmFloatBtn{position:fixed;top:calc(8px + env(safe-area-inset-top));right:76px;z-index:6000;width:56px;height:56px;border-radius:50%;border:2px solid var(--line,#3a3f63);background:var(--panel,#171a2e);color:var(--ink,#f2ead8);font-size:22px;display:none;cursor:pointer;touch-action:manipulation}
+body.pc-playing #pmFloatBtn{display:block}
+body.pm-open #pmFloatBtn{display:none!important}
+#pmBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));z-index:6600;width:min(680px,94vw);background:rgba(13,16,34,.94);border:2px solid rgba(255,209,102,.55);border-radius:16px;color:#f2ead8;padding:12px 14px;box-shadow:0 12px 34px rgba(0,0,0,.55);text-align:center}
+#pmBar h3{margin:0 0 4px;font-size:1.05rem}
+#pmBar p{margin:0 0 8px;font-size:.86rem;opacity:.88}
+#pmPreview{display:block;margin:0 auto 10px;max-width:100%;border-radius:10px;background:#05060f}
+.pm-borders{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:10px}
+.pm-border{min-height:44px;padding:8px 14px;border-radius:999px;border:2px solid rgba(242,234,216,.35);background:rgba(255,255,255,.06);color:#f2ead8;font-weight:700;cursor:pointer}
+.pm-border[aria-pressed="true"]{border-color:#ffd166;background:rgba(255,209,102,.18);color:#ffe9a8}
+.pm-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.pm-actions button{min-height:48px;padding:10px 18px;border-radius:12px;border:2px solid rgba(242,234,216,.35);background:rgba(255,255,255,.08);color:#f2ead8;font-weight:800;cursor:pointer}
+.pm-actions #pmSave{background:#ffd166;border-color:#ffd166;color:#231a05}
+#pmNote{min-height:1.2em;margin-top:8px;font-size:.85rem;color:#ffe9a8;font-weight:700}
+</style>
+<script id="pm-script">
+(function(){
+"use strict";
+/* PHOTO MODE STAR PAUSE (Idea #24): pause mid-leap and frame the frozen
+   scene — the comet against the constellation — pick one of four borders,
+   and save a share card: the live canvas is drawn onto an offscreen canvas,
+   the chosen border + a caption are painted over it, and the result is
+   offered as a PNG download (or the system share sheet where file sharing
+   exists). The game enters through the core 'pause' state, so frame()
+   stops advancing the world exactly where the leap froze; Resume hands
+   control back to the core setPause(false), returning to the leap at the
+   same spot. Nothing here touches prices, the save format, or Gold. */
+var gameCv=document.getElementById('game'); if(!gameCv) return;
+var BORDERS=[
+  {id:'clean', label:'Clean'},
+  {id:'gold', label:'✦ Golden Frame'},
+  {id:'constellation', label:'🌌 Constellation'},
+  {id:'aurora', label:'🌈 Aurora'}
+];
+var pmBorder='gold', pmOpen=false;
+
+var floatBtn=document.createElement('button');
+floatBtn.type='button'; floatBtn.id='pmFloatBtn'; floatBtn.setAttribute('aria-label','Photo Mode — pause and frame this leap'); floatBtn.textContent='📸';
+document.body.appendChild(floatBtn);
+
+var bar=document.createElement('div'); bar.id='pmBar'; bar.hidden=true;
+bar.innerHTML='<h3>📸 Photo Mode — the leap, frozen</h3>'+
+  '<p>The meadow is holding its breath. Pick a frame, then save your card.</p>'+
+  '<canvas id="pmPreview" width="264" height="132"></canvas>'+
+  '<div class="pm-borders" role="group" aria-label="Border choices"></div>'+
+  '<div class="pm-actions"><button type="button" id="pmSave">💾 Save photo</button>'+
+  '<button type="button" id="pmShare" hidden>📤 Share</button>'+
+  '<button type="button" id="pmResume">▶ Resume the leap</button></div>'+
+  '<div id="pmNote" role="status"></div>';
+document.body.appendChild(bar);
+var bordersBox=bar.querySelector('.pm-borders');
+BORDERS.forEach(function(b){
+  var btn=document.createElement('button'); btn.type='button'; btn.className='pm-border'; btn.textContent=b.label;
+  btn.setAttribute('data-pm-border', b.id); btn.setAttribute('aria-pressed', b.id===pmBorder?'true':'false');
+  btn.addEventListener('click', function(){ pmBorder=b.id; bordersBox.querySelectorAll('.pm-border').forEach(function(x){ x.setAttribute('aria-pressed', x.getAttribute('data-pm-border')===pmBorder?'true':'false'); }); pmRenderPreview(); });
+  bordersBox.appendChild(btn);
+});
+var note=bar.querySelector('#pmNote');
+
+function pmCaption(){
+  var name='';
+  try{ if(window.run && window.LEVELS && window.LEVELS[window.run.levelIdx]) name=window.LEVELS[window.run.levelIdx].name||''; }catch(e){}
+  return '✦ Starlight Leap' + (name ? ' — ' + name : '') + ' ✦';
+}
+/* Paint the chosen border (and caption) onto g for a w x h card.
+   s = scale factor (full-res save: 1 at 960px wide; preview passes less). */
+function pmDrawBorder(g, w, h, border, s){
+  var lw=Math.max(2, Math.round(10*s));
+  if(border==='gold'){
+    g.strokeStyle='#ffd166'; g.lineWidth=lw; g.strokeRect(lw/2+2*s, lw/2+2*s, w-lw-4*s, h-lw-4*s);
+    g.strokeStyle='rgba(255,241,196,.9)'; g.lineWidth=Math.max(1, Math.round(3*s));
+    var inset=lw+8*s; g.strokeRect(inset, inset, w-inset*2, h-inset*2);
+  } else if(border==='aurora'){
+    var grad=g.createLinearGradient(0,0,w,h);
+    grad.addColorStop(0,'#39d5c0'); grad.addColorStop(0.35,'#7ab8ff'); grad.addColorStop(0.65,'#b07aff'); grad.addColorStop(1,'#ff7ac0');
+    g.strokeStyle=grad; g.lineWidth=lw*1.4; g.strokeRect(lw*0.7, lw*0.7, w-lw*1.4, h-lw*1.4);
+    g.strokeStyle='rgba(255,255,255,.55)'; g.lineWidth=Math.max(1, Math.round(2*s)); g.strokeRect(lw*1.5, lw*1.5, w-lw*3, h-lw*3);
+  } else if(border==='constellation'){
+    var band=Math.max(18, Math.round(34*s));
+    g.fillStyle='#0a0d24';
+    g.fillRect(0,0,w,band); g.fillRect(0,h-band,w,band);
+    g.fillRect(0,0,band,h); g.fillRect(w-band,0,band,h);
+    g.strokeStyle='#ffd166'; g.lineWidth=Math.max(1, Math.round(2*s));
+    g.strokeRect(band-1, band-1, w-band*2+2, h-band*2+2);
+    /* deterministic little constellation: stars + connecting lines in the bands */
+    var seed=7; function rnd(){ seed=(seed*1664525+1013904223)>>>0; return seed/4294967296; }
+    var pts=[];
+    for(var i=0;i<26;i++){ var edge=i%4; var px, py;
+      if(edge===0){ px=rnd()*w; py=rnd()*(band-6)+3; } else if(edge===1){ px=rnd()*w; py=h-band+3+rnd()*(band-6); }
+      else if(edge===2){ px=3+rnd()*(band-6); py=rnd()*h; } else { px=w-band+3+rnd()*(band-6); py=rnd()*h; }
+      pts.push([px,py]);
+    }
+    g.strokeStyle='rgba(154,180,255,.5)'; g.lineWidth=1; g.beginPath();
+    for(var j=1;j<pts.length;j++){ if(j%5!==0){ g.moveTo(pts[j-1][0], pts[j-1][1]); g.lineTo(pts[j][0], pts[j][1]); } }
+    g.stroke();
+    g.fillStyle='#ffeec2';
+    pts.forEach(function(p){ g.beginPath(); g.arc(p[0], p[1], Math.max(1, 1.8*s), 0, 7); g.fill(); });
+  }
+  if(border!=='clean'){
+    var fs=Math.max(11, Math.round(17*s));
+    g.font='700 '+fs+'px Georgia, serif'; g.textAlign='center';
+    var ty = border==='constellation' ? h-Math.max(6, Math.round(11*s)) : h-Math.max(8, Math.round(14*s));
+    g.fillStyle='rgba(0,0,0,.55)'; g.fillText(pmCaption(), w/2+1, ty+1);
+    g.fillStyle='#ffe9a8'; g.fillText(pmCaption(), w/2, ty);
+  }
+}
+function pmCompose(targetW){
+  var c=document.createElement('canvas'); c.width=gameCv.width; c.height=gameCv.height;
+  var g=c.getContext('2d'); g.drawImage(gameCv, 0, 0);
+  pmDrawBorder(g, c.width, c.height, pmBorder, c.width/960);
+  if(targetW && targetW<c.width){ var p=document.createElement('canvas'); p.width=targetW; p.height=Math.round(targetW*c.height/c.width); p.getContext('2d').drawImage(c,0,0,p.width,p.height); return p; }
+  return c;
+}
+function pmRenderPreview(){
+  var pv=bar.querySelector('#pmPreview'); if(!pv) return;
+  var full=pmCompose(0); pv.width=264; pv.height=Math.max(1, Math.round(264*full.height/Math.max(1,full.width)));
+  pv.getContext('2d').drawImage(full, 0, 0, pv.width, pv.height);
+}
+function pmOpenFn(){
+  var st=''; try{ st=window.state||''; }catch(e){}
+  if(pmOpen || (st!=='play' && st!=='pause')) return;
+  if(st==='play'){
+    try{ window.state='pause'; }catch(e){}
+    try{ if(window.SFX && SFX.stopAmb) SFX.stopAmb(); }catch(e){}
+    var pb=document.getElementById('pauseBtn'); if(pb) pb.textContent='▶ Resume';
+  } else {
+    try{ if(typeof window.hideOverlay==='function') window.hideOverlay(); }catch(e){}
+  }
+  pmOpen=true; document.body.classList.add('pm-open');
+  bar.hidden=false; note.textContent='';
+  pmRenderPreview();
+  var shareBtn=bar.querySelector('#pmShare');
+  try{ shareBtn.hidden = !(navigator.canShare && navigator.share); }catch(e){ shareBtn.hidden=true; }
+}
+function pmCloseFn(){
+  if(!pmOpen) return;
+  pmOpen=false; document.body.classList.remove('pm-open'); bar.hidden=true;
+  try{ if(window.state==='pause' && typeof window.setPause==='function') window.setPause(false); }catch(e){}
+}
+floatBtn.addEventListener('click', pmOpenFn);
+var pauseBtnEl=document.getElementById('pauseBtn');
+if(pauseBtnEl && pauseBtnEl.parentNode){
+  var ctlBtn=document.createElement('button'); ctlBtn.type='button'; ctlBtn.className='btn'; ctlBtn.id='pmCtlBtn'; ctlBtn.textContent='📸 Photo';
+  ctlBtn.addEventListener('click', pmOpenFn);
+  pauseBtnEl.parentNode.insertBefore(ctlBtn, pauseBtnEl.nextSibling);
+}
+bar.querySelector('#pmResume').addEventListener('click', pmCloseFn);
+bar.querySelector('#pmSave').addEventListener('click', function(){
+  var card=pmCompose(0);
+  function done(){ note.textContent='💾 Saved — starlight-leap-photo.png is yours to share.'; }
+  if(card.toBlob){ card.toBlob(function(blob){ if(!blob){ note.textContent='Save failed in this browser — try the Share button.'; return; }
+    var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='starlight-leap-photo.png';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000); done();
+  }, 'image/png'); }
+  else { var a2=document.createElement('a'); a2.href=card.toDataURL('image/png'); a2.download='starlight-leap-photo.png'; document.body.appendChild(a2); a2.click(); a2.remove(); done(); }
+});
+bar.querySelector('#pmShare').addEventListener('click', function(){
+  var card=pmCompose(0);
+  if(card.toBlob){ card.toBlob(function(blob){ if(!blob) return;
+    var file=null; try{ file=new File([blob], 'starlight-leap-photo.png', {type:'image/png'}); }catch(e){}
+    if(file && navigator.canShare && navigator.canShare({files:[file]})){ navigator.share({files:[file], title:'Starlight Leap'}).catch(function(){}); }
+    else if(navigator.share){ navigator.share({title:'Starlight Leap', text:pmCaption()}).catch(function(){}); }
+  }, 'image/png'); }
+});
+document.addEventListener('keydown', function(e){ if(pmOpen && (e.key==='Escape')) pmCloseFn(); });
+window.__pmOpen=pmOpenFn;
+window.__pmPhoto={ open:pmOpenFn, close:pmCloseFn, borders:BORDERS, compose:pmCompose, isOpen:function(){ return pmOpen; } };
+})();
+</script>
+
+
+<!-- DEC12 #27: Starlight Leap Light-Beam Constellation Route (additive; visual overlay only, Daily Level only) -->
+<style id="sl-dec12-style">
+#sl-dec12-beam{position:absolute;pointer-events:none;z-index:5}
+</style>
+<script id="sl-dec12-script">
+(function(){
+'use strict';
+/* Starlight Leap — Light-Beam Constellation Route (Dec 12, idea #27).
+   DAILY LEVEL ONLY. The constellation points are the level's REAL shards:
+   their positions are read from the live world object (world.shards, built
+   by buildWorld() from LEVELS[level].shards as {x: tx*TILE+20, y: ty*TILE+20}),
+   snapshotted when a world is first seen (so the Star Magnet power-up
+   drifting a shard mid-flight never bends the route) and ordered spatially
+   (left to right, then top to bottom — the order you meet them leaping
+   across the level). The route starts at the level's real spawn point
+   (world.spawn). Each shard collected DURING a Daily run draws one
+   persistent light-beam segment, from the previous constellation point
+   (the preceding shard in spatial order, or the spawn for the first
+   point) to that shard's position, so the constellation visibly draws
+   itself in light as you leap. The full un-drawn route shows only as a
+   faint dotted guide. Purely visual overlay on its own canvas: it only
+   READS window.world / window.run / window.cam — physics, scoring,
+   shard counts and saves are untouched. The only storage is this
+   module's own counter key (beams/routes drawn, for the harness). */
+var KEY='starlightleap.dec12.beamroute.v1';
+var MARKER='sl-dec12-beam';
+function store(){ try{ return JSON.parse(localStorage.getItem(KEY)||'{}')||{}; }catch(e){ return {}; } }
+function saveStore(p){ try{ var d=store(); for(var k in p) d[k]=p[k]; localStorage.setItem(KEY,JSON.stringify(d)); }catch(e){} }
+var cv=document.getElementById('game');
+if(!cv) return;
+var host=cv.parentElement;
+if(!host) return;
+try{ if(getComputedStyle(host).position==='static') host.style.position='relative'; }catch(e){}
+var ov=document.createElement('canvas');
+ov.id=MARKER;
+ov.setAttribute('data-dec12-beamroute','1');
+ov.setAttribute('aria-hidden','true');
+host.appendChild(ov);
+var ctx=ov.getContext('2d');
+var curWorld=null, points=[], origin=null, wasTaken={}, segments=[], dailyRun=false;
+function isDaily(){
+  try{
+    if(window.run && window.run.dailyKey) return true;
+    if(document.body && document.body.classList && document.body.classList.contains('sl-daily')) return true;
+  }catch(e){}
+  return false;
+}
+function resetFor(w){
+  curWorld=w; points=[]; origin=null; wasTaken={}; segments=[];
+  dailyRun=isDaily();
+  if(w && Array.isArray(w.shards)){
+    points=w.shards.map(function(sh){ return { idx:sh.idx, x:sh.x, y:sh.y }; });
+    points.sort(function(a,b){ return (a.x-b.x) || (a.y-b.y); });
+    for(var i=0;i<w.shards.length;i++) wasTaken[w.shards[i].idx]=!!w.shards[i].taken;
+    if(w.spawn) origin={ x:w.spawn.x+13, y:w.spawn.y+15 };
+  }
+}
+function prevPointFor(pt){
+  var k=points.indexOf(pt);
+  if(k>0) return points[k-1];
+  return origin;
+}
+setInterval(function(){
+  try{
+    var w=window.world||null;
+    if(w!==curWorld) resetFor(w);
+    if(!w || !Array.isArray(w.shards)) return;
+    if(!dailyRun) dailyRun=isDaily();
+    for(var i=0;i<w.shards.length;i++){
+      var sh=w.shards[i];
+      if(sh.taken && !wasTaken[sh.idx]){
+        wasTaken[sh.idx]=true;
+        if(dailyRun){
+          var pt=null;
+          for(var j=0;j<points.length;j++) if(points[j].idx===sh.idx) pt=points[j];
+          if(pt){
+            var from=prevPointFor(pt);
+            if(from) segments.push({ from:{x:from.x, y:from.y}, to:{x:pt.x, y:pt.y}, idx:sh.idx });
+            var d=store(); saveStore({ beams:(d.beams||0)+1 });
+            if(segments.length>=points.length && points.length>0){
+              var d2=store(); if(d2.lastRouteWorld!==w) saveStore({ routes:(d2.routes||0)+1, lastRouteWorld:w });
+            }
+          }
+        }
+      } else if(!sh.taken) wasTaken[sh.idx]=false;
+    }
+  }catch(e){}
+},80);
+function draw(){
+  try{
+    var r=cv.getBoundingClientRect();
+    if(r.width>0 && r.height>0){
+      if(ov.width!==Math.round(r.width) || ov.height!==Math.round(r.height)){
+        ov.width=Math.round(r.width); ov.height=Math.round(r.height);
+        ov.style.left=cv.offsetLeft+'px'; ov.style.top=cv.offsetTop+'px';
+        ov.style.width=r.width+'px'; ov.style.height=r.height+'px';
+      }
+      ctx.clearRect(0,0,ov.width,ov.height);
+      var w=curWorld, state=window.state;
+      if(w && dailyRun && state==='play' && points.length){
+        var cam=window.cam||{x:0,y:0};
+        var vw=window.VIEW_W||960, vh=window.VIEW_H||480;
+        function px(p){ return [ (p.x-cam.x)/vw*ov.width, (p.y-cam.y)/vh*ov.height ]; }
+        /* faint dotted guide: the whole constellation route, not yet lit */
+        ctx.save();
+        ctx.strokeStyle='rgba(154,180,255,0.28)'; ctx.lineWidth=1.5; ctx.setLineDash([2,7]);
+        ctx.beginPath();
+        var chain=origin? [origin].concat(points) : points.slice();
+        chain.forEach(function(p,i){ var s=px(p); if(i===0) ctx.moveTo(s[0],s[1]); else ctx.lineTo(s[0],s[1]); });
+        ctx.stroke();
+        ctx.setLineDash([]);
+        points.forEach(function(p){ var s=px(p); ctx.fillStyle='rgba(200,214,255,0.5)'; ctx.beginPath(); ctx.arc(s[0],s[1],3,0,7); ctx.fill(); });
+        ctx.restore();
+        /* the lit beams: one persistent segment per collected shard */
+        segments.forEach(function(seg){
+          var a=px(seg.from), b=px(seg.to);
+          ctx.save();
+          ctx.strokeStyle='rgba(255,230,109,0.30)'; ctx.lineWidth=7; ctx.lineCap='round';
+          ctx.shadowColor='rgba(255,230,109,0.9)'; ctx.shadowBlur=14;
+          ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke();
+          ctx.strokeStyle='rgba(255,247,221,0.95)'; ctx.lineWidth=2.2;
+          ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke();
+          ctx.restore();
+          ctx.fillStyle='#fff7dd'; ctx.strokeStyle='#ffe66d'; ctx.lineWidth=2;
+          ctx.beginPath(); ctx.arc(b[0],b[1],6,0,7); ctx.fill(); ctx.stroke();
+        });
+        ov.setAttribute('data-beam-count', String(segments.length));
+      } else {
+        ov.setAttribute('data-beam-count','0');
+      }
+    }
+  }catch(e){}
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+window.__slDec12Beam={ key:KEY, marker:MARKER, canvas:ov,
+  points:function(){ return points.slice(); },
+  segments:function(){ return segments.slice(); },
+  isDaily:function(){ return dailyRun; },
+  store:store };
 })();
 </script>
 
