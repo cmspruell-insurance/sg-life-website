@@ -198,6 +198,7 @@ body{min-height:100dvh}
         <p>Climb the girders. Jump the barrels. Rescue Rosie.</p>
         <p class="sub">🕹️ <b>Touch:</b> hold the left side of the screen — the stick appears under your thumb — and tap <b>JUMP</b> / <b>SWING</b> at the bottom right.<br>⌨️ <b>Keyboard:</b> arrow keys or WASD to run &amp; climb · <b>Space</b> jump · <b>J</b> / <b>X</b> swing · <b>P</b> pause.</p>
         <p class="sub" id="dailyLine">☀️ Daily Climb — today's climb is ready.</p>
+        <p class="sub">🪵 <b>Daily Climb only:</b> one <b>dead branch</b> caps a broken ladder each day — look for the cracked log with the gold ring. Get close and tap <b>SWING</b> to smash it through: the ladder underneath runs all the way up, a grip route that wasn't there before. One branch per climb.</p>
         <p class="w1-progress" id="w1Progress"></p>
         <button type="button" class="big-start" id="startBtn">▶ Play</button>
         <button type="button" class="btn" id="fullBtn" style="margin-top:10px">⭐ Full Game — $6.99</button>
@@ -1439,6 +1440,22 @@ function buildStage(idx){
     L.yTop = L.frac ? L.yBot - (L.yBot - yTopFull) * L.frac : yTopFull;
     L.broken = !!L.frac;
   });
+  /* ---------- Item #26: Smash the Dead Branch (Daily Climb ONLY) ----------
+     Exactly ONE dead branch per Daily Climb: today's seeded pick of the
+     stage's broken (partway) ladders gets a dead branch wedged across its
+     dead end, visibly drawn (see drawDeadBranch). It is runtime state on
+     the stage object only — built fresh by every buildStage, never saved,
+     and the Rivets economy / scoring are untouched (smashing pays no
+     points and no Rivets; it only opens the route). Non-daily runs never
+     get a branch and their broken ladders stay broken, as before. */
+  st.deadBranch = null;
+  if (dailyMode){
+    var brokenLadders = st.ladders.filter(function(L){ return L.broken; });
+    if (brokenLadders.length){
+      var pickL = brokenLadders[(dailySeed() >>> 0) % brokenLadders.length];
+      st.deadBranch = { ladder: pickL, x: pickL.x, y: pickL.yTop, smashed: false };
+    }
+  }
   pickups = [];
   st.hammers.forEach(function(h){ pickups.push({ kind:'hammer', x:h.x, girder:h.girder, taken:false, phase: rng() * 6 }); });
   st.items.forEach(function(it){ pickups.push({ kind:it.kind, x:it.x, girder:it.girder, taken:false, phase: rng() * 6 }); });
@@ -1498,6 +1515,7 @@ function girderIndexOf(g){
 
 function startRun(daily){
   dailyMode = !!daily;
+  paused = false;   /* a fresh run never inherits a pause (e.g. Help opened from the pause menu, then Start) — update() would freeze on GET READY with the menu hidden */
   score = 0; lives = 3; cycle = 1; stageIdx = 0; runClears = 0; lastWindAt = -1; dawnBannerShown = false;
   runRivets = 0; popups = []; clearFlash();   /* B5/B7 fix 2026-12-08 */
   rng = dailyMode ? mulberry32(dailySeed()) : Math.random;
@@ -1505,7 +1523,7 @@ function startRun(daily){
   loadStage(0);
   state = 'ready'; readyT = 1.15;
   document.body.classList.add('pc-playing', 'pc-state-playing');
-  $('bigOverlay').hidden = true; $('overOverlay').hidden = true; $('helpOverlay').hidden = true;
+  $('bigOverlay').hidden = true; $('overOverlay').hidden = true; $('helpOverlay').hidden = true; $('pcMenu').hidden = true;
   msg('');
   persistGame();
   hudDirty = true;
@@ -1527,6 +1545,12 @@ function loadStage(idx){
     setTimeout(function(){ if (state === 'playing' || state === 'ready'){ popup(player.x, player.y - 80, '+1 LIFE — Second Wind', '#37d67a'); SFX.oneUp(); } }, 400);
   }
   if (cycle >= 5 && !dawnBannerShown){ dawnBannerShown = true; showDawnBanner(); }
+  /* Item #26: point out today's one dead branch once the climb starts */
+  if (dailyMode && stage.deadBranch){
+    var dbRef = stage.deadBranch;
+    popup(dbRef.x, dbRef.y - 40, '🪵 DEAD BRANCH — swing to smash!', '#ff9f1c');
+    setTimeout(function(){ if ((state === 'playing' || state === 'ready') && stage && stage.deadBranch === dbRef && !dbRef.smashed) flash('🪵 One dead branch caps a broken ladder today — SWING at it to smash through to a new grip route!', '#ff9f1c'); }, 1300);
+  }
   $('levelRow').innerHTML = '<b>' + stage.def.sub + ' — ' + stage.def.name + '</b> · Loop ' + cycle + (dailyMode ? ' · ☀️ Daily Climb' : '');
   hudDirty = true;
 }
@@ -1654,6 +1678,32 @@ function findLadderAt(x, feetY, wantUp){
   }
   return null;
 }
+/* Item #26: swinging (SWING / J / X, with or without the hammer) while
+   standing on either girder the capped ladder joins, or on the ladder
+   itself near its dead end, smashes the Daily Climb's one dead branch.
+   The smash REPAIRS the ladder: its frac cap is removed and yTop extends
+   to the girder above, creating the alternate grip route that did not
+   exist before — Sal can climb it, or drop onto it mid-fall and grab it
+   (the existing mid-air ladder grab). One branch per climb: there is
+   only ever one deadBranch, and once smashed it stays smashed for the
+   rest of that climb (respawns keep the same stage object). */
+function trySmashDeadBranch(){
+  if (!dailyMode || !stage || !stage.deadBranch || stage.deadBranch.smashed) return false;
+  var db = stage.deadBranch, p = player;
+  if (!p || p.dead) return false;
+  if (Math.abs(p.x - db.x) > 52 || Math.abs(p.y - db.y) > 96) return false;
+  db.smashed = true;
+  var L = db.ladder;
+  L.yTop = yAt(stage.girders[L.hi], L.x);   /* the grip route now runs all the way up */
+  delete L.frac; L.broken = false;
+  burst(db.x, db.y, 18, ['#8a5a2b', '#c98d4b', '#5d4020', '#ffd166'], 190);
+  if (window.SFX && SFX.smash) SFX.smash(1);
+  vibe([25, 40, 25]);
+  popup(db.x, db.y - 36, '🪵 SMASHED! New grip route!', '#ffd166');
+  flash('🪵 Dead branch smashed — that ladder runs all the way up now!', '#ffd166');
+  hudDirty = true;
+  return true;
+}
 function updatePlayer(dt){
   var p = player;
   p.animT += dt;
@@ -1665,7 +1715,8 @@ function updatePlayer(dt){
     if (p.hammer <= 0) p.hammer = 0;
   }
   if (gameClock - actionPressedAt < 0.05){
-    if (p.hammer > 0){ p.swingT = 0.13; }        /* ACTION: swing right now */
+    if (trySmashDeadBranch()){ /* Item #26: this swing smashes the dead branch instead */ }
+    else if (p.hammer > 0){ p.swingT = 0.13; }        /* ACTION: swing right now */
     else p.reachT = 0.25;                        /* ACTION: reach — wider pickup grab */
     actionPressedAt = -9;
   }
@@ -2385,6 +2436,32 @@ function drawLadder(L){
     ctx.stroke();
   }
 }
+/* Item #26: the Daily Climb's one dead branch — a cracked, dry log wedged
+   across the dead end of its capped ladder, with a pulsing amber marker
+   ring so it is unmistakably the smashable one. Drawn only while intact. */
+function drawDeadBranch(){
+  var db = stage && stage.deadBranch;
+  if (!db || db.smashed) return;
+  var x = db.x, y = db.y, pulse = 0.5 + 0.5 * Math.sin(ambientT * 4);
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,209,102,' + (0.35 + 0.4 * pulse) + ')'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(x, y - 4, 24 + pulse * 4, 0, 6.283); ctx.stroke();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#5d4020'; ctx.lineWidth = 11;
+  ctx.beginPath(); ctx.moveTo(x - 30, y + 3); ctx.lineTo(x + 30, y - 7); ctx.stroke();
+  ctx.strokeStyle = '#8a5a2b'; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.moveTo(x - 30, y + 2); ctx.lineTo(x + 30, y - 8); ctx.stroke();
+  ctx.strokeStyle = '#3d2a12'; ctx.lineWidth = 1.8;   /* cracks */
+  ctx.beginPath();
+  ctx.moveTo(x - 14, y - 1); ctx.lineTo(x - 4, y - 6); ctx.lineTo(x + 3, y - 1);
+  ctx.moveTo(x + 8, y - 4); ctx.lineTo(x + 16, y - 8);
+  ctx.stroke();
+  ctx.strokeStyle = '#6e4f24'; ctx.lineWidth = 4;    /* snapped twig stubs */
+  ctx.beginPath(); ctx.moveTo(x - 20, y + 1); ctx.lineTo(x - 27, y - 9); ctx.moveTo(x + 22, y - 6); ctx.lineTo(x + 29, y - 14); ctx.stroke();
+  ctx.fillStyle = '#ffd166'; ctx.font = '800 11px system-ui, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('🪵 SMASH!', x, y - 32);
+  ctx.restore();
+}
 function drawCrane(){
   if (!crane) return;
   var d = crane.def;
@@ -2415,6 +2492,7 @@ function drawStage(){
   for (i = 0; i < stage.girders.length; i++) drawGirder(stage.girders[i]);
   if (crane) drawGirder(crane.girder);
   for (i = 0; i < stage.ladders.length; i++) drawLadder(stage.ladders[i]);
+  drawDeadBranch();
   drawCrane();
   /* the oil drum barrels land in (decorative, bottom right) */
   ctx.fillStyle = '#7a2d3a';
@@ -4372,6 +4450,194 @@ function frame(now){
 }
 requestAnimationFrame(frame);
 window.__aaDec10NextGrip={ canvas:ov, target:pickTarget };
+})();
+</script>
+
+
+<style id="dec12aa-style">
+#dec12aa-panel{max-width:560px;width:calc(100% - 16px);margin:10px auto;padding:12px;box-sizing:border-box;background:rgba(24,18,40,.95);border:2px solid #ffb35c;border-radius:16px;color:#fff3e2;font-family:inherit;text-align:center}
+#dec12aa-panel .aa12-title{font-size:12px;font-weight:800;letter-spacing:.08em}
+#dec12aa-panel .aa12-note{font-size:11px;color:#d9c6ac;margin-top:4px}
+#dec12aa-panel .aa12-stage{font-size:14px;font-weight:800;margin-top:6px}
+#dec12aa-days{display:flex;gap:5px;justify-content:center;margin:9px 0 4px;flex-wrap:wrap}
+.aa12-day{width:40px;padding:5px 0;border-radius:10px;border:1px solid rgba(255,255,255,.22);font-size:10px;line-height:1.5;background:rgba(255,255,255,.05)}
+.aa12-day b{display:block;font-size:14px}
+.aa12-day.today{border-color:#ffb35c;background:rgba(255,179,92,.18)}
+.aa12-day.done{border-color:#8affd1}
+#dec12aa-panel .aa12-btn{display:inline-block;margin:5px 4px 2px;padding:9px 14px;min-height:42px;border-radius:12px;border:1px solid #ffb35c;background:rgba(255,179,92,.14);color:#fff3e2;font:inherit;font-weight:800;cursor:pointer}
+#dec12aa-panel .aa12-btn[disabled]{opacity:.45;cursor:default}
+#dec12aa-status{font-size:12px;font-weight:700;min-height:1.2em;margin-top:5px}
+#dec12aa-canvas{position:absolute;pointer-events:none;z-index:36}
+</style>
+<div id="dec12aa-panel" data-dec12="apexape-climberweek" hidden>
+  <div class="aa12-title">🐒 RAISE-A-CLIMBER WEEK</div>
+  <div class="aa12-note">One young climber is counting on you this week. Finish the Daily Climb, or tap Rest / Bond on a quiet day — every cared-for day helps them grow. No failing, no cost: a missed day is just a quiet day. On the weekend climb, they cheer you on from the girders!</div>
+  <div class="aa12-stage" id="dec12aa-stage">🐒 Tiny sprout</div>
+  <div id="dec12aa-days" aria-label="This week, day by day"></div>
+  <div>
+    <button type="button" class="aa12-btn" id="dec12aa-rest">💤 Rest today</button>
+    <button type="button" class="aa12-btn" id="dec12aa-bond">🤲 Bond today</button>
+  </div>
+  <div id="dec12aa-status"></div>
+</div>
+<script id="dec12aa-script">
+(function(){
+  "use strict";
+  /* DEC12-APEX-CLIMBERWEEK-v1 — Apex Ape #29 Raise-a-Climber Week.
+     COSMETIC ONLY. A young climber companion grows across the week from
+     the player's REAL Daily Climb completions (read from the game's own
+     AA.daily.lastDone) plus explicit Rest/Bond taps on this week card.
+     Week state lives only in this module's new key
+     (apexape.dec12.climberweek.v1). The companion is drawn on this
+     module's own overlay canvas beside Sal (weekend: cheering, arms up);
+     it never touches physics, scoring, Rivets, saves or prices, and
+     there are no fail states — a missed day is a quiet day. */
+  try{
+    var MARKER="DEC12-APEX-CLIMBERWEEK-v1";
+    var KEY="apexape.dec12.climberweek.v1";
+    var panel=document.getElementById("dec12aa-panel");
+    var cv=document.getElementById("game");
+    if(!panel||!cv) return;
+    var host=cv.parentNode;
+    if(host && getComputedStyle(host).position==="static") host.style.position="relative";
+    var oc=document.createElement("canvas"); oc.id="dec12aa-canvas"; oc.setAttribute("aria-hidden","true"); host.appendChild(oc);
+    var octx=null; try{ octx=oc.getContext("2d"); }catch(e){ octx=null; }
+    if(cv.parentNode) cv.parentNode.insertBefore(panel, cv.nextSibling);
+    panel.hidden=false;
+    var stageEl=document.getElementById("dec12aa-stage");
+    var daysEl=document.getElementById("dec12aa-days");
+    var statusEl=document.getElementById("dec12aa-status");
+    var restBtn=document.getElementById("dec12aa-rest");
+    var bondBtn=document.getElementById("dec12aa-bond");
+    var HEAD_PAD=120; /* the game's own draw() translates y by HEAD_PAD */
+
+    function pad2(n){ return (n<10?"0":"")+n; }
+    function dayStr(d){ d=d||new Date(); return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate()); }
+    function weekId(d){ /* ISO week, Monday start — same scheme as Buddy Summit */
+      var date=new Date(Date.UTC((d||new Date()).getFullYear(),(d||new Date()).getMonth(),(d||new Date()).getDate()));
+      var day=(date.getUTCDay()+6)%7;
+      date.setUTCDate(date.getUTCDate()-day+3);
+      var firstThu=new Date(Date.UTC(date.getUTCFullYear(),0,4));
+      var fday=(firstThu.getUTCDay()+6)%7;
+      firstThu.setUTCDate(firstThu.getUTCDate()-fday+3);
+      var week=1+Math.round((date-firstThu)/604800000);
+      return date.getUTCFullYear()+"-W"+(week<10?"0":"")+week;
+    }
+    function mondayOf(d){ var x=new Date(d.getFullYear(),d.getMonth(),d.getDate()); var day=(x.getDay()+6)%7; x.setDate(x.getDate()-day); return x; }
+    function loadAll(){ try{ var a=JSON.parse(localStorage.getItem(KEY)||"null");
+      if(a&&typeof a==="object"&&a.weeks&&typeof a.weeks==="object") return a; }catch(e){} return {weeks:{}}; }
+    function saveAll(a){ try{ localStorage.setItem(KEY, JSON.stringify(a)); }catch(e){} }
+    function weekState(a,wk){ var w=a.weeks[wk]; if(!w||typeof w!=="object") { w={days:{}}; a.weeks[wk]=w; } if(!w.days||typeof w.days!=="object") w.days={}; return w; }
+    function careDays(w){ var n=0; for(var k in w.days) if(w.days[k]) n++; return n; }
+    var STAGES=[ {min:0,name:"Tiny sprout",face:"🐒"}, {min:1,name:"Finding their feet",face:"🐒"}, {min:3,name:"Growing stronger",face:"🦧"}, {min:5,name:"Summit buddy",face:"🦍"} ];
+    function stageFor(n){ var s=STAGES[0]; STAGES.forEach(function(st){ if(n>=st.min) s=st; }); return s; }
+    function isWeekend(d){ var g=(d||new Date()).getDay(); return g===0||g===6; }
+
+    function noteClimbToday(){
+      var AA=window.AA; if(!AA||!AA.daily) return false;
+      if(AA.daily.lastDone!==dayStr()) return false;
+      var a=loadAll(), wk=weekId(), w=weekState(a,wk), today=dayStr();
+      if(w.days[today]!=="climb"){ w.days[today]="climb"; saveAll(a); render(); return true; }
+      return false;
+    }
+    function care(kind){
+      var a=loadAll(), wk=weekId(), w=weekState(a,wk), today=dayStr();
+      if(w.days[today]==="climb"){ setStatus("Today already counts — you finished the Daily Climb! 🧗"); return false; }
+      if(w.days[today]){ setStatus("Today is already cared for ("+(w.days[today]==="rest"?"💤 rest":"🤲 bond")+"). See you tomorrow!"); return false; }
+      w.days[today]=kind; saveAll(a); render();
+      setStatus(kind==="rest" ? "💤 Rest day logged — climbers grow on rest days too." : "🤲 Bond day logged — a story, a snack, a stronger climber.");
+      return true;
+    }
+    function setStatus(t){ if(statusEl) statusEl.textContent=t; }
+    var DAYLBL=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"], ICONS={climb:"🧗",rest:"💤",bond:"🤲"};
+    function render(){
+      var a=loadAll(), wk=weekId(), w=weekState(a,wk), n=careDays(w), st=stageFor(n);
+      if(stageEl) stageEl.textContent=st.face+" "+st.name+" · "+n+" cared-for day"+(n===1?"":"s")+" this week ("+wk+")"+(isWeekend()?" · 🎉 Weekend climb — they'll be cheering!":"");
+      if(daysEl){ var mon=mondayOf(new Date()), today=dayStr(), html="";
+        for(var i=0;i<7;i++){ var d=new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+i), ds=dayStr(d), mark=w.days[ds];
+          html+='<div class="aa12-day'+(ds===today?" today":"")+(mark?" done":"")+'">'+DAYLBL[i]+"<b>"+(mark?ICONS[mark]:"·")+"</b>"+(mark?mark:"quiet")+"</div>"; }
+        daysEl.innerHTML=html; }
+      var marked=weekState(loadAll(),weekId()).days[dayStr()];
+      var doneToday=!!marked;
+      if(restBtn) restBtn.disabled=doneToday;
+      if(bondBtn) bondBtn.disabled=doneToday;
+      if(doneToday && !statusEl.textContent) setStatus(marked==="climb" ? "🧗 Today's Daily Climb counts — your climber felt that!" : "Today is cared for already. 💛");
+    }
+    if(restBtn) restBtn.addEventListener("click", function(){ care("rest"); });
+    if(bondBtn) bondBtn.addEventListener("click", function(){ care("bond"); });
+
+    function syncSize(){
+      var r=cv.getBoundingClientRect();
+      oc.width=cv.width||960; oc.height=cv.height||760;
+      oc.style.left=cv.offsetLeft+"px"; oc.style.top=cv.offsetTop+"px";
+      oc.style.width=r.width+"px"; oc.style.height=r.height+"px";
+    }
+    syncSize(); window.addEventListener("resize", syncSize);
+
+    function drawApe(x,y,s,cheer,now){
+      if(!octx) return;
+      var bob=cheer? Math.abs(Math.sin(now/170))*7*s : Math.sin(now/600)*1.6*s;
+      octx.save(); octx.translate(x, y-bob); octx.scale(s,s);
+      octx.fillStyle="rgba(8,5,18,.30)"; octx.beginPath(); octx.ellipse(0,2,13,3.4,0,0,7); octx.fill();
+      /* body + belly */
+      octx.fillStyle="#7a4a26"; octx.beginPath(); octx.ellipse(0,-13,10.5,12,0,0,7); octx.fill();
+      octx.fillStyle="#d9a066"; octx.beginPath(); octx.ellipse(0,-10,6.4,8,0,0,7); octx.fill();
+      /* arms: cheering = both up with pom-pom stars; otherwise one waving */
+      octx.strokeStyle="#7a4a26"; octx.lineWidth=4.6; octx.lineCap="round";
+      if(cheer){
+        octx.beginPath(); octx.moveTo(-8,-18); octx.lineTo(-14,-30); octx.stroke();
+        octx.beginPath(); octx.moveTo(8,-18); octx.lineTo(14,-30); octx.stroke();
+        octx.fillStyle="#ffd166";
+        [[-15,-33],[15,-33]].forEach(function(pp){ octx.beginPath(); octx.arc(pp[0],pp[1],4.4,0,7); octx.fill(); });
+      } else {
+        var wv=Math.sin(now/300)*2.4;
+        octx.beginPath(); octx.moveTo(-8,-18); octx.lineTo(-13,-8); octx.stroke();
+        octx.beginPath(); octx.moveTo(8,-18); octx.lineTo(13,-24+wv); octx.stroke();
+      }
+      /* head + ears + face */
+      octx.fillStyle="#7a4a26";
+      octx.beginPath(); octx.arc(-10.5,-27,3.8,0,7); octx.fill();
+      octx.beginPath(); octx.arc(10.5,-27,3.8,0,7); octx.fill();
+      octx.beginPath(); octx.arc(0,-27,10,0,7); octx.fill();
+      octx.fillStyle="#eec39a"; octx.beginPath(); octx.ellipse(0,-24.6,6.8,5.6,0,0,7); octx.fill();
+      octx.fillStyle="#241408";
+      octx.beginPath(); octx.arc(-3,-28,1.25,0,7); octx.fill();
+      octx.beginPath(); octx.arc(3,-28,1.25,0,7); octx.fill();
+      octx.strokeStyle="#241408"; octx.lineWidth=1.3;
+      octx.beginPath(); octx.arc(0,-23.4,2.8, cheer?0.15:0.5, cheer?Math.PI-0.15:Math.PI-0.5); octx.stroke();
+      octx.restore();
+      if(cheer){
+        octx.save(); octx.fillStyle="#fff3e2"; octx.font="700 "+Math.round(15*s+5)+"px system-ui"; octx.textAlign="center";
+        octx.fillText("Go Sal, go!", x, y-bob-52*s);
+        octx.restore();
+      }
+    }
+    function frame(now){
+      try{
+        if(octx) octx.clearRect(0,0,oc.width,oc.height);
+        noteClimbToday();
+        var AA=window.AA, p=null, st="";
+        try{ p=AA?AA.player:(typeof player!=="undefined"?player:null); st=(typeof state!=="undefined")?state:""; }catch(e){}
+        if(octx && p && (st==="playing"||st==="ready"||st==="clear")){
+          var a=loadAll(), w=weekState(a,weekId()), n=careDays(w);
+          var s=0.62+n*0.075; /* grows with cared-for days: ~0.62 → ~1.1 */
+          var weekend=isWeekend();
+          var face=p.face||1;
+          var x=Math.max(26, Math.min((cv.width||960)-26, p.x-face*40));
+          drawApe(x, p.y+HEAD_PAD, s, weekend, now||0);
+        }
+      }catch(e){}
+      requestAnimationFrame(frame);
+    }
+    render();
+    requestAnimationFrame(frame);
+    window.__dec12ApexClimber={
+      marker:MARKER, KEY:KEY, weekId:weekId, dayStr:dayStr,
+      state:function(){ var a=loadAll(), wk=weekId(), w=weekState(a,wk); var n=careDays(w); return {week:wk, days:Object.assign({},w.days), careDays:n, stage:stageFor(n).name, weekend:isWeekend()}; },
+      care:care,
+      noteClimbToday:noteClimbToday
+    };
+  }catch(e){ /* additive module: never break the game */ }
 })();
 </script>
 
