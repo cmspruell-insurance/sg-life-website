@@ -1475,6 +1475,134 @@ window.__dec9kc={key:KEY, count:function(){return load().cards.length;}};
 <!-- /DEC9 kincircle -->
 
 
+<!-- DEC11 kincircle: Family Sprint (Idea #10, additive only) -->
+<style id="kc-sprint-style">
+.kc-sprint{max-width:720px;margin:26px auto;background:rgba(127,127,127,.07);border:1.5px solid rgba(127,127,127,.28);border-radius:18px;padding:22px}
+.kc-sprint h2{margin:0 0 6px;font-size:1.3rem}
+.kc-sprint p{margin:0 0 10px;opacity:.85;line-height:1.5}
+.kc-sprint label{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:700;cursor:pointer}
+.kc-sprint label input{width:22px;height:22px;flex:none}
+.kc-sprint .kc-sp-month{font-weight:900;font-size:1.05rem;margin:12px 0 4px}
+.kc-sprint .kc-sp-lane{display:flex;align-items:center;gap:10px;margin:9px 0}
+.kc-sprint .kc-sp-name{flex:0 0 52px;font-weight:900}
+.kc-sprint .kc-sp-track{flex:1 1 auto;background:rgba(127,127,127,.15);border-radius:999px;height:30px;position:relative;overflow:hidden}
+.kc-sprint .kc-sp-bar{height:100%;border-radius:999px;width:0%;transition:width .7s ease;display:flex;align-items:center;justify-content:flex-end;padding-right:6px;font-size:1rem}
+.kc-sprint .kc-sp-count{flex:0 0 74px;font-weight:800;font-size:.92rem}
+.kc-sprint .kc-sp-run{font:inherit;font-weight:900;border:none;border-radius:999px;padding:12px 24px;min-height:48px;cursor:pointer;background:#2FA37C;color:#fff;margin-top:10px}
+.kc-sprint .kc-sp-run[disabled]{opacity:.55;cursor:default}
+.kc-sprint .kc-sp-line{font-weight:700;margin:12px 0 0;min-height:1.3em}
+.kc-sprint .kc-sp-note{font-size:.88rem;opacity:.65;margin:10px 0 0}
+@media (prefers-reduced-motion: reduce){.kc-sprint .kc-sp-bar{transition:none}}
+</style>
+<section class="kc-sprint" id="kcSprint" aria-label="Family Sprint — the check-in race">
+  <h2>🏃 Family Sprint — the check-in race</h2>
+  <p>New in the evening digest: a friendly race of your circle&rsquo;s own <b>check-in counts</b>, month by month. Who tapped &ldquo;I&rsquo;m home&rdquo; most this season? Press play and watch the bars chase each other to the finish line.</p>
+  <p><b>Opt-in only, always:</b> a racer appears <b>only</b> if they have turned on their own Family Sprint switch below — everyone starts <b>off</b>, and anyone who hasn&rsquo;t opted in simply doesn&rsquo;t appear. And it is <b>counts only, zero location data</b>: the race knows how many check-ins, never where anybody was.</p>
+  <div id="kcSprintOptIns"></div>
+  <div class="kc-sp-month" id="kcSprintMonth" role="status">Ready when you are — opt in at least two racers, then run the race.</div>
+  <div id="kcSprintTrack"></div>
+  <button type="button" class="kc-sp-run" id="kcSprintPlay">▶ Run the race</button>
+  <p class="kc-sp-line" id="kcSprintLine" role="status"></p>
+  <p class="kc-sp-note">Preview with sample racers and sample monthly counts, so you can feel how it plays. Opt-in choices are kept on this device only, under the local key <code>kincircle.familysprint.v1</code>. In the app, the race is built in the evening digest from your own circle&rsquo;s check-in counts — counts only, never locations.</p>
+</section>
+<script id="kc-sprint">
+/* KinCircle Idea #10 — Family Sprint (additive only).
+   An animated race of the circle members' own CHECK-IN COUNTS, month by
+   month, shown with the evening digest. HARD GUARDRAILS:
+   - OPT-IN ONLY: a member appears ONLY if their own sprint switch is on.
+     Switches are OFF BY DEFAULT; non-opted-in members simply don't appear.
+   - ZERO location data: monthly check-in counts only — no places, no GPS,
+     no trails, nothing about where anyone was.
+   Opt-in state lives on-device only under the NEW key
+   'kincircle.familysprint.v1' = { "optIn": { "Mom": true, ... } }.
+   Counts below are SAMPLE preview data, labelled as such on the card. */
+(function(){
+"use strict";
+if(window.__kcFamilySprint) return;
+var KEY='kincircle.familysprint.v1';
+var MONTHS=['July','August','September','October','November','December'];
+var RACERS=[
+  {name:'Mom', color:'#2FA37C', counts:[14,16,15,19,18,21]},
+  {name:'Dad', color:'#F2B33D', counts:[10,13,17,15,18,19]},
+  {name:'Sam', color:'#E4572E', counts:[8,11,9,14,17,22]}
+];
+function load(){ try{ var v=JSON.parse(localStorage.getItem(KEY)||'null'); if(v&&typeof v==='object'&&v.optIn&&typeof v.optIn==='object') return v; }catch(e){} return {optIn:{}}; }
+function save(st){ try{ localStorage.setItem(KEY, JSON.stringify(st)); }catch(e){} }
+var sec=document.getElementById('kcSprint'); if(!sec) return;
+/* Show it with the evening digest: park the card right after the evening section. */
+var evening=document.getElementById('kcEveningBody');
+if(evening){ var esec=evening.closest('section'); if(esec&&esec.parentNode) esec.parentNode.insertBefore(sec, esec.nextSibling); }
+var optBox=document.getElementById('kcSprintOptIns'),
+    monthEl=document.getElementById('kcSprintMonth'),
+    trackEl=document.getElementById('kcSprintTrack'),
+    playBtn=document.getElementById('kcSprintPlay'),
+    lineEl=document.getElementById('kcSprintLine');
+optBox.innerHTML=RACERS.map(function(r){
+  return '<label><input type="checkbox" data-kc-sprint="'+r.name+'"> '+r.name+' — count me in the Family Sprint</label>';
+}).join('');
+function optedIn(){
+  var st=load();
+  return RACERS.filter(function(r){ return !!st.optIn[r.name]; });
+}
+function cum(r, upto){ var t=0; for(var i=0;i<=upto;i++) t+=r.counts[i]; return t; }
+var timer=null, step=-1;
+function stop(){ if(timer){ clearInterval(timer); timer=null; } }
+function render(upto){
+  var racers=optedIn();
+  if(racers.length<2){
+    trackEl.innerHTML='';
+    monthEl.textContent=racers.length===1
+      ? racers[0].name+' is in — but a race needs at least two racers. One more opt-in and you\u2019re off!'
+      : 'Ready when you are — opt in at least two racers, then run the race.';
+    playBtn.disabled=racers.length<2;
+    lineEl.textContent=racers.length? '' : 'Nobody is racing yet — that\u2019s the opt-in rule working exactly as promised.';
+    return;
+  }
+  playBtn.disabled=false;
+  var idx=upto<0?MONTHS.length-1:upto;
+  var max=1; racers.forEach(function(r){ var c=cum(r,idx); if(c>max)max=c; });
+  var sorted=racers.slice().sort(function(a,b){ return cum(b,idx)-cum(a,idx); });
+  monthEl.textContent=(upto<0?'🏁 Final standings — through ':'🏃 Now racing through ')+MONTHS[idx]+'…';
+  trackEl.innerHTML=sorted.map(function(r,i){
+    var c=cum(r,idx);
+    return '<div class="kc-sp-lane"><span class="kc-sp-name">'+r.name+'</span>'
+      +'<span class="kc-sp-track"><span class="kc-sp-bar" style="background:'+r.color+';width:'+Math.round(c/max*100)+'%">🏃</span></span>'
+      +'<span class="kc-sp-count">'+c+' check-ins</span></div>';
+  }).join('');
+  if(upto>=MONTHS.length-1||upto<0){
+    var w=sorted[0];
+    lineEl.textContent='🏆 '+w.name+' takes the Family Sprint with '+cum(w,idx)+' check-ins — bragging rights until next month. Counts only, as always: the race never knew where anyone was.';
+  } else if(upto>=0){
+    lineEl.textContent=sorted[0].name+' leads after '+MONTHS[idx]+' — but the season isn\u2019t over yet…';
+  }
+}
+function play(){
+  stop(); step=-1;
+  var racers=optedIn(); if(racers.length<2) return;
+  /* Start from a clean track at month 0, then advance month by month. */
+  step=0; render(step);
+  timer=setInterval(function(){
+    step++;
+    if(step>=MONTHS.length){ stop(); render(-1); playBtn.textContent='↻ Run it again'; return; }
+    render(step);
+  }, 850);
+}
+playBtn.addEventListener('click', function(){ playBtn.textContent='▶ Run the race'; play(); });
+optBox.querySelectorAll('[data-kc-sprint]').forEach(function(cb){
+  cb.addEventListener('change', function(){
+    var st=load(); st.optIn[cb.getAttribute('data-kc-sprint')]=cb.checked; save(st);
+    stop(); step=-1; render(-1);
+  });
+});
+(function syncBoxes(){ var st=load(); optBox.querySelectorAll('[data-kc-sprint]').forEach(function(cb){ cb.checked=!!st.optIn[cb.getAttribute('data-kc-sprint')]; }); })();
+render(-1);
+window.__kcFamilySprint={ key:KEY, optedIn:function(){ return optedIn().map(function(r){return r.name;}); },
+  totals:function(){ var o={}; optedIn().forEach(function(r){ o[r.name]=cum(r, MONTHS.length-1); }); return o; },
+  play:play, months:MONTHS.slice() };
+})();
+</script>
+<!-- /DEC11 kincircle Family Sprint -->
+
 <!-- DEC10 kincircle additive module -->
 <style id="dec10-style-kincircle">
 .dec10kc{max-width:680px;margin:26px auto;background:var(--paper,#fff);border:1px solid var(--line,#ddd);border-radius:20px;box-shadow:var(--shadow,0 8px 24px rgba(0,0,0,.08));padding:22px;text-align:left}
@@ -1537,6 +1665,96 @@ function build(){
     renderMine();
   });
   renderMine();
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",build);else build();
+})();
+</script>
+
+<!-- DEC12-KC-BOTTLE-TREE: KinCircle #12 Bottle-the-Memory Evening (additive only) -->
+<style id="dec12-style-kincircle">
+.dec12kc{max-width:680px;margin:26px auto;background:var(--paper,#fff);border:1px solid var(--line,#ddd);border-radius:20px;box-shadow:var(--shadow,0 8px 24px rgba(0,0,0,.08));padding:22px;text-align:left}
+.dec12kc h3{margin:0 0 6px;font-size:1.25rem}
+.dec12kc p{margin:0 0 12px;opacity:.85}
+.dec12kc .dec12kc-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.dec12kc select,.dec12kc input[type=text]{font:inherit;min-height:48px;padding:10px 14px;border-radius:12px;border:1.5px solid var(--line,#ddd);background:var(--paper,#fff);color:inherit}
+.dec12kc input[type=text]{flex:1;min-width:220px}
+.dec12kc button.act{font:inherit;font-weight:800;min-height:48px;padding:12px 22px;border-radius:999px;border:2px solid #0E3B36;background:#0E3B36;color:#fff;cursor:pointer}
+.dec12kc .dec12kc-toggle{display:flex;align-items:center;gap:10px;font-weight:700;margin:12px 0}
+.dec12kc .dec12kc-tree{position:relative;margin:14px 0 6px;padding:18px 14px 10px;border-radius:16px;background:linear-gradient(180deg,#EAF3EC,#FFFDF8);border:1.5px dashed var(--line,#ddd);min-height:90px}
+.dec12kc .dec12kc-tree:before{content:"";position:absolute;left:50%;top:8px;bottom:8px;width:4px;margin-left:-2px;background:#8A6D3B;border-radius:99px;opacity:.55}
+.dec12kc .dec12kc-bottle{position:relative;display:flex;gap:10px;align-items:flex-start;background:#FFFDF8;border:1.5px solid #E9C46A;border-radius:14px;padding:10px 14px;margin:8px 0;box-shadow:0 4px 12px rgba(14,59,54,.10)}
+.dec12kc .dec12kc-bottle .b-ic{flex:none;font-size:1.3rem;line-height:1}
+.dec12kc .dec12kc-bottle b{color:var(--deep,#0E3B36)}
+.dec12kc [role=status]{font-weight:700;min-height:1.2em}
+.dec12kc .dec12kc-note{font-size:.88rem;opacity:.7}
+.dec12kc .dec12kc-empty{text-align:center;opacity:.75;padding:14px 6px;position:relative}
+</style>
+<script id="dec12-script-kincircle">
+(function(){
+"use strict";
+/* DEC12-KC-BOTTLE-TREE — Bottle-the-Memory Evening.
+   Opt-in only (default OFF per member), words only: the ONLY data stored is the
+   member name the user picked, the words the user typed, and the calendar day.
+   No location, no time-of-day, nothing auto-collected, nothing transmitted. */
+if(window.__dec12kincircle)return; window.__dec12kincircle=1;
+var KEY="kincircle.dec12.bottle.v1";
+var MEMBERS=["Mom","Dad","Sam"];
+function today(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||"null");if(v&&typeof v==="object"&&v.optIn&&typeof v.optIn==="object")return v;}catch(e){}return{optIn:{},bottles:{}};}
+function save(s){try{localStorage.setItem(KEY,JSON.stringify(s));}catch(e){}}
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+function treeEntries(st){
+  /* The tree shows ONLY opted-in members who bottled a moment today. */
+  var day=today(), out=[];
+  if(!st.bottles||st.bottles.day!==day)return out;
+  MEMBERS.forEach(function(m){
+    if(st.optIn[m]&&st.bottles.entries&&st.bottles.entries[m])out.push({member:m,words:st.bottles.entries[m]});
+  });
+  return out;
+}
+function build(){
+  if(document.getElementById("dec12kcPanel"))return;
+  var sec=document.createElement("section");
+  sec.className="dec12kc"; sec.id="dec12kcPanel"; sec.setAttribute("data-dec12","bottle-tree");
+  sec.innerHTML='<h3>\uD83C\uDF7E Bottle the Memory \u2014 the evening bottle tree</h3>'
+    +'<p>End the evening digest on what was mended and kept. A member who has <b>opted in</b> can bottle <b>one good moment from today \u2014 words only</b> \u2014 and hang it on the family bottle tree below. Off by default for everyone. No location, no time beyond today, nothing is collected automatically \u2014 a bottle holds only the words that member typed for it.</p>'
+    +'<div class="dec12kc-row"><label for="dec12kcMember" style="font-weight:800">Member</label><select id="dec12kcMember" aria-label="Choose the member bottling a memory">'+MEMBERS.map(function(m){return '<option value="'+esc(m)+'">'+esc(m)+'</option>';}).join("")+'</select></div>'
+    +'<label class="dec12kc-toggle"><input type="checkbox" id="dec12kcOpt" style="width:22px;height:22px"> <span id="dec12kcOptLabel">I opt in to bottling a memory (off by default)</span></label>'
+    +'<div class="dec12kc-row"><input type="text" id="dec12kcWords" maxlength="140" placeholder="One good moment from today, in your own words\u2026" aria-label="Your good moment from today, words only"><button type="button" class="act" id="dec12kcHang">Hang it on the tree</button></div>'
+    +'<p id="dec12kcStatus" role="status"></p>'
+    +'<div class="dec12kc-tree" id="dec12kcTree" aria-label="Family bottle tree: bottled moments from opted-in members"></div>'
+    +'<p class="dec12kc-note">Kept on this device only, under the local key <code>kincircle.dec12.bottle.v1</code>, by day \u2014 a new day starts with an empty tree. Opting out hides that member\u2019s bottle from the tree straight away. Words only, ever: there is no location field and none is read.</p>';
+  var anchor=document.getElementById("kcEveningBody");
+  var host=anchor?anchor.closest("section"):null;
+  if(host&&host.parentNode)host.parentNode.insertBefore(sec,host.nextSibling);else document.body.appendChild(sec);
+  var sel=document.getElementById("dec12kcMember"), opt=document.getElementById("dec12kcOpt"),
+      words=document.getElementById("dec12kcWords"), stEl=document.getElementById("dec12kcStatus");
+  function renderTree(){
+    var st=load(), entries=treeEntries(st), tree=document.getElementById("dec12kcTree");
+    tree.innerHTML=entries.length?entries.map(function(e){return '<div class="dec12kc-bottle" data-dec12-bottle="'+esc(e.member)+'"><span class="b-ic" aria-hidden="true">\uD83C\uDF7E</span><span><b>'+esc(e.member)+'</b> \u00B7 &ldquo;'+esc(e.words)+'&rdquo;</span></div>';}).join(""):'<div class="dec12kc-empty">The bottle tree is bare tonight \u2014 no opted-in member has bottled a moment yet.</div>';
+  }
+  function syncOpt(){
+    var st=load(), m=sel.value;
+    opt.checked=!!st.optIn[m];
+    document.getElementById("dec12kcOptLabel").textContent=m+" opts in to bottling a memory (off by default)";
+  }
+  sel.addEventListener("change",function(){syncOpt();stEl.textContent="";});
+  opt.addEventListener("change",function(){
+    var st=load(); st.optIn[sel.value]=opt.checked; save(st);
+    stEl.textContent=opt.checked?sel.value+" is opted in \u2014 one good moment from today can be bottled below.":sel.value+" is opted out \u2014 nothing of theirs appears on the bottle tree.";
+    renderTree();
+  });
+  document.getElementById("dec12kcHang").addEventListener("click",function(){
+    var st=load(), m=sel.value, w=(words.value||"").trim();
+    if(!st.optIn[m]){stEl.textContent=m+" has not opted in \u2014 a bottle can only be hung for an opted-in member.";return;}
+    if(!w){stEl.textContent="Type the good moment first \u2014 words only, in your own words.";return;}
+    if(!st.bottles||st.bottles.day!==today())st.bottles={day:today(),entries:{}};
+    st.bottles.entries[m]=w; save(st); words.value="";
+    stEl.textContent="Bottled \u2014 "+m+"\u2019s moment is hanging on the tree, at the end of today\u2019s digest.";
+    renderTree();
+  });
+  syncOpt(); renderTree();
+  window.__dec12kcBottle={key:KEY,members:MEMBERS.slice(),load:load,treeEntries:function(){return treeEntries(load());},renderTree:renderTree};
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",build);else build();
 })();
