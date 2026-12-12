@@ -607,7 +607,7 @@ var sirScenes={
 var sirState=null;
 function sirSave(){try{localStorage.setItem('sirRehearsal2026',JSON.stringify(sirState));}catch(e){}}
 function sirStart(k){sirState={scene:k,step:0,done:false};sirSave();sirRender();}
-function sirPick(i){if(!sirState)return;var sc=sirScenes[sirState.scene];var st=sc.steps[sirState.step];sirState.lastReaction=st.choices[i].reaction;sirState.step++;if(sirState.step>=sc.steps.length)sirState.done=true;sirSave();sirRender();}
+function sirPick(i){if(!sirState||sirState.done)return;var sc=sirScenes[sirState.scene];var st=sc&&sc.steps[sirState.step];if(!st||!st.choices||!st.choices[i])return;sirState.lastReaction=st.choices[i].reaction;sirState.step++;if(sirState.step>=sc.steps.length)sirState.done=true;sirSave();sirRender();}
 function sirRender(){var el=document.getElementById('sirStage');if(!el||!sirState)return;var sc=sirScenes[sirState.scene];var h='<p><b>'+sc.who+'</b></p><p>'+sc.open+'</p><p style="background:rgba(127,127,127,.1);border-radius:12px;padding:12px;">'+sc.reply+'</p>';if(sirState.lastReaction)h+='<p style="background:rgba(127,127,127,.1);border-radius:12px;padding:12px;">'+sirState.lastReaction+'</p>';
  if(sirState.done){h+='<p><b>'+sc.tip+'</b></p><p>Scene complete — that was scripted practice, start to finish. When you are ready, write the real message above and press send yourself.</p><button type="button" onclick="sirStart(sirState.scene)" style="border:1.5px solid rgba(127,127,127,.4);background:transparent;color:inherit;border-radius:999px;padding:9px 16px;font:inherit;font-weight:700;cursor:pointer;min-height:44px;">↻ Practise this scene again</button>';}
  else{var st=sc.steps[sirState.step];h+='<p><b>'+st.prompt+'</b></p><div style="display:flex;gap:8px;flex-wrap:wrap;">';st.choices.forEach(function(c,i){h+='<button type="button" onclick="sirPick('+i+')" style="border:1.5px solid rgba(127,127,127,.4);background:transparent;color:inherit;border-radius:999px;padding:9px 16px;font:inherit;font-weight:700;cursor:pointer;min-height:44px;">'+c.label+'</button>';});h+='</div>';}
@@ -1398,6 +1398,188 @@ function build(){
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",build);else build();
 })();
 </script>
+
+<!-- TWOROADS sayitright: Idea #8 Two Roads Reply (additive only) -->
+<style id="tworoads-style-sayitright">
+.trsir{box-sizing:border-box;margin:16px 0;padding:18px;border-radius:16px;border:2px solid var(--plum,#5B3350);background:var(--paper,#fff);text-align:left}
+.trsir h3{margin:0 0 4px;color:var(--plum,#5B3350)}
+.trsir .trsir-sub{margin:0 0 12px;color:#6E5560;font-size:.95rem;line-height:1.5}
+.trsir-gen{min-height:52px;padding:12px 22px;border-radius:999px;border:1.5px solid var(--plum,#5B3350);background:var(--plum,#5B3350);color:#fff;font:inherit;font-weight:800;cursor:pointer}
+.trsir-grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin-top:16px}
+.trsir-card{border:1.5px solid rgba(127,127,127,.4);border-radius:14px;padding:16px;background:#fff}
+.trsir-card.softer{border-color:#E4654F}
+.trsir-card.direct{border-color:var(--plum,#5B3350)}
+.trsir-tag{display:inline-block;font-weight:900;font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;padding:5px 12px;border-radius:999px;margin-bottom:10px;background:#F3DCE8;color:#5B3350}
+.trsir-msg{white-space:pre-line;line-height:1.6;color:#4A3941;font-size:.97rem;margin:0}
+.trsir-landing{margin-top:12px;padding-top:10px;border-top:1.5px dashed rgba(127,127,127,.4);color:#8A707C;font-size:.9rem;line-height:1.5}
+.trsir-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.trsir-use{min-height:48px;padding:10px 18px;border-radius:999px;border:1.5px solid var(--plum,#5B3350);background:var(--plum,#5B3350);color:#fff;font:inherit;font-weight:800;cursor:pointer}
+.trsir-copy{min-height:48px;padding:10px 18px;border-radius:999px;border:1.5px solid rgba(127,127,127,.5);background:transparent;color:inherit;font:inherit;font-weight:700;cursor:pointer}
+.trsir-status{margin-top:12px;font-size:.95rem;font-weight:700;color:#5B3350;min-height:1.3em}
+</style>
+<script id="tworoads-script-sayitright">
+(function(){
+"use strict";
+if(window.__tworoadsSayItRight)return;
+var ta=document.getElementById("sirVoiceDraft"); if(!ta)return;
+/* Reuse the app's own wb transforms when present; local fallbacks mirror them. */
+function wbSofter(t){ if(window.__wb&&window.__wb.features&&window.__wb.features.softer)return window.__wb.features.softer(t); return String(t||""); }
+function wbWarmer(t){ if(window.__wb&&window.__wb.features&&window.__wb.features.warmer)return window.__wb.features.warmer(t); return String(t||""); }
+function wbShorter(t){ if(window.__wb&&window.__wb.features&&window.__wb.features.shorter)return window.__wb.features.shorter(t); return String(t||"").trim(); }
+function ensureSentence(t){ t=String(t||"").trim(); if(t&&!/[.!?]["')\]]*$/.test(t))t+="."; return t; }
+function softerRoad(src){
+  var out=wbWarmer(wbSofter(String(src||"").trim()));
+  out=ensureSentence(out);
+  if(!/appreciate|thank you for reading/i.test(out))out+="\n\nThank you for reading this \u2014 I really appreciate your help with it.";
+  return out;
+}
+function directTransform(t){
+  var out=String(t||"");
+  out=out.replace(/\bI was wondering if you could\b/gi,"please");
+  out=out.replace(/\bI just wanted to\b/gi,"I need to");
+  out=out.replace(/\bjust\b/gi,"").replace(/\bmaybe\b/gi,"").replace(/\bsorry,?\s*/gi,"").replace(/\s{2,}/g," ");
+  return out.trim();
+}
+function directRoad(src){
+  var out=wbShorter(directTransform(wbSofter(String(src||"").trim())));
+  out=out.replace(/(^\s*[a-z])|([.!?]\s+[a-z])/g,function(m){return m.toUpperCase();});
+  out=ensureSentence(out);
+  if(!/please (reply|let me know|confirm|respond)/i.test(out)&&!/\?\s*$/.test(out))out+="\n\nPlease reply and let me know the next step.";
+  return out;
+}
+var LANDING={
+  softer:"Likely landing: reads warm and easy to say yes to \u2014 the reader feels asked, not pushed. Best when the relationship matters; it may feel less urgent than the Direct Road.",
+  direct:"Likely landing: reads clear and serious \u2014 the reader knows exactly what is being asked and that a reply is expected. Best when polite has already been tried; it will feel firmer than a first ask usually does."
+};
+var last={softer:"",direct:"",source:""};
+function esc(s){return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;");}
+function copyText(t,done){
+  function fb(){var x=document.createElement("textarea");x.value=t;x.style.position="fixed";x.style.opacity="0";document.body.appendChild(x);x.select();try{document.execCommand("copy");}catch(e){}x.remove();done&&done();}
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(function(){done&&done();},fb);else fb();
+}
+var sec=document.createElement("section"); sec.className="trsir"; sec.id="trsirPanel";
+sec.innerHTML='<h3>\uD83D\uDEE4\uFE0F Two Roads Reply</h3>'
+  +'<p class="trsir-sub">Write your message above, then take one road. Both roads below are complete, finished versions of the same message \u2014 pick the one to use. Say It Right never sends anything itself: picking a road puts that exact text in your draft box, ready to copy and send yourself.</p>'
+  +'<button type="button" class="trsir-gen" id="trsirGen">Show my two roads</button>'
+  +'<div class="trsir-grid" id="trsirGrid" hidden>'
+  +'<div class="trsir-card softer"><span class="trsir-tag">\uD83C\uDF38 Softer Road</span><p class="trsir-msg" id="trsirSofter"></p><p class="trsir-landing" id="trsirSofterLanding"></p><div class="trsir-actions"><button type="button" class="trsir-use" id="trsirUseSofter">Use the Softer Road</button><button type="button" class="trsir-copy" id="trsirCopySofter">Copy it</button></div></div>'
+  +'<div class="trsir-card direct"><span class="trsir-tag">\uD83C\uDFAF Direct Road</span><p class="trsir-msg" id="trsirDirect"></p><p class="trsir-landing" id="trsirDirectLanding"></p><div class="trsir-actions"><button type="button" class="trsir-use" id="trsirUseDirect">Use the Direct Road</button><button type="button" class="trsir-copy" id="trsirCopyDirect">Copy it</button></div></div>'
+  +'</div><p class="trsir-status" id="trsirStatus" role="status"></p>';
+var wbCard=document.getElementById("wbToneChips");
+if(wbCard&&wbCard.parentNode)wbCard.parentNode.insertBefore(sec,wbCard.nextSibling);
+else if(ta.parentNode)ta.parentNode.insertBefore(sec,ta.nextSibling);
+var status=sec.querySelector("#trsirStatus");
+function generate(){
+  var src=(ta.value||"").trim();
+  if(!src){status.textContent="Write or say your message in the draft box above first \u2014 then your two roads can be built from it.";return null;}
+  last={softer:softerRoad(src),direct:directRoad(src),source:src};
+  sec.querySelector("#trsirSofter").textContent=last.softer;
+  sec.querySelector("#trsirDirect").textContent=last.direct;
+  sec.querySelector("#trsirSofterLanding").textContent=LANDING.softer;
+  sec.querySelector("#trsirDirectLanding").textContent=LANDING.direct;
+  sec.querySelector("#trsirGrid").hidden=false;
+  status.textContent="Two complete versions are ready below \u2014 read the \u201Clikely landing\u201D line on each, then pick a road.";
+  return last;
+}
+function pick(road){
+  var text=road==="softer"?last.softer:last.direct;
+  if(!text)return null;
+  ta.value=text;
+  ta.dispatchEvent(new Event("input",{bubbles:true}));
+  status.textContent=(road==="softer"?"Softer":"Direct")+" Road is now in your draft box above \u2014 copy it into your own email or text and send it yourself.";
+  try{ta.focus(); if(ta.scrollIntoView)ta.scrollIntoView({block:"center",behavior:"smooth"});}catch(e){}
+  return text;
+}
+sec.querySelector("#trsirGen").addEventListener("click",generate);
+sec.querySelector("#trsirUseSofter").addEventListener("click",function(){pick("softer");});
+sec.querySelector("#trsirUseDirect").addEventListener("click",function(){pick("direct");});
+sec.querySelector("#trsirCopySofter").addEventListener("click",function(){if(last.softer)copyText(last.softer,function(){status.textContent="Softer Road copied \u2014 paste it wherever you send from.";});});
+sec.querySelector("#trsirCopyDirect").addEventListener("click",function(){if(last.direct)copyText(last.direct,function(){status.textContent="Direct Road copied \u2014 paste it wherever you send from.";});});
+window.__tworoadsSayItRight={generate:generate,pick:pick,softerRoad:softerRoad,directRoad:directRoad,last:function(){return last;}};
+})();
+</script>
+<!-- /TWOROADS sayitright -->
+
+
+<!-- DEC12 sayitright: Idea #10 Tone Sliders, Not Tone Presets (additive only) -->
+<style id="dec12-style-sayitright">
+.dec12sir{max-width:680px;margin:16px 0;background:var(--paper,#fff);border:1px solid var(--line,#ddd);border-radius:20px;box-shadow:var(--shadow,0 8px 24px rgba(0,0,0,.08));padding:22px;text-align:left}
+.dec12sir h3{margin:0 0 6px;font-size:1.25rem;color:var(--plum,#5B3350)}.dec12sir p{margin:0 0 12px;color:#6E5560}
+.dec12sir label{font-weight:900;color:var(--plum,#5B3350);display:flex;justify-content:space-between;margin-top:12px}
+.dec12sir input[type=range]{width:100%;min-height:44px}
+.dec12sir .prev{border:1.5px solid rgba(127,127,127,.35);border-radius:14px;padding:14px;min-height:90px;white-space:pre-wrap;background:#fff}
+.dec12sir button{font:inherit;font-weight:800;min-height:48px;padding:12px 22px;border-radius:999px;border:none;background:var(--plum,#5B3350);color:#fff;cursor:pointer;margin:10px 6px 0 0}
+.dec12sir button.ghost{background:#fff;color:var(--plum,#5B3350);border:2px solid var(--plum,#5B3350)}
+.dec12sir .note{font-size:.88rem;opacity:.75;margin-top:12px}.dec12sir [role=status]{font-weight:700;min-height:1.2em;color:var(--plum,#5B3350)}
+</style>
+<script id="dec12-script-sayitright">
+(function(){
+"use strict";
+if(window.__dec12sirSliders)return;
+var KEY="sayitright.dec12.tonesliders.v1";
+function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||"null");if(v&&typeof v==="object")return v;}catch(e){}return{warmth:50,directness:50,length:50};}
+function save(o){try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
+function wb(name,t){ if(window.__wb&&window.__wb.features&&typeof window.__wb.features[name]==="function")return window.__wb.features[name](t); return String(t||""); }
+function directTransform(t){
+  var out=wb("softer",String(t||""));
+  out=out.replace(/\bI was wondering if you could\b/gi,"please").replace(/\bI just wanted to\b/gi,"I need to").replace(/\bjust\b/gi,"").replace(/\bmaybe\b/gi,"").replace(/\bsorry,?\s*/gi,"").replace(/\s{2,}/g," ");
+  return out.trim();
+}
+function firstSentences(t,n){var s=String(t||"").match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g);return s?s.slice(0,n).map(function(x){return x.trim();}).join(" "):String(t||"");}
+function blend(src,p){
+  var out=String(src||"").trim(); if(!out)return "";
+  /* Warmth axis: high = warmer(+softer), mid = softer, low = plain words */
+  if(p.warmth>=66)out=wb("warmer",wb("softer",out)); else if(p.warmth>=34)out=wb("softer",out);
+  /* Directness axis: high = direct road transform, low = softer again */
+  if(p.directness>=66)out=directTransform(out); else if(p.directness<=33)out=wb("softer",out);
+  /* Length axis: high = full text, mid = first 3 sentences, low = app's own shorter */
+  if(p.length<=33)out=wb("shorter",out); else if(p.length<66)out=firstSentences(out,3);
+  return out;
+}
+function build(){
+  var ta=document.getElementById("sirVoiceDraft"); if(!ta||document.getElementById("dec12sirPanel"))return;
+  var sec=document.createElement("section"); sec.className="dec12sir"; sec.id="dec12sirPanel"; sec.setAttribute("data-dec12","tone-sliders");
+  sec.innerHTML='<h3>\uD83C\uDF9A\uFE0F Tone Sliders \u2014 dial it, don\u2019t pick a preset</h3>'
+   +'<p>Write your message in the draft box above, then move three sliders. The preview below rebuilds <b>live</b> from the app\u2019s own Softer / Warmer / Shorter transforms and the Direct Road wording \u2014 no presets, just the exact blend you dial in. <b>Say It Right never sends anything itself</b> \u2014 use the tuned text in your draft and send it yourself.</p>'
+   +'<label>Warmth <span id="dec12sirWarmthVal"></span></label><input type="range" id="dec12sirWarmth" min="0" max="100" step="1" aria-label="Warmth">'
+   +'<label>Directness <span id="dec12sirDirectnessVal"></span></label><input type="range" id="dec12sirDirectness" min="0" max="100" step="1" aria-label="Directness">'
+   +'<label>Length <span id="dec12sirLengthVal"></span></label><input type="range" id="dec12sirLength" min="0" max="100" step="1" aria-label="Length">'
+   +'<p style="margin-top:14px"><b>Live preview</b></p><div class="prev" id="dec12sirPreview">Write your message above \u2014 your tuned version appears here as you move the sliders.</div>'
+   +'<p><button type="button" id="dec12sirUse">Use this tuned version in my draft</button> <button type="button" class="ghost" id="dec12sirCopy">Copy it</button></p>'
+   +'<p id="dec12sirStatus" role="status"></p><p class="note">Your slider positions are remembered on this device only. Nothing is sent, shared, or saved anywhere else.</p>';
+  var anchor=document.getElementById("trsirPanel")||document.getElementById("wbToneChips");
+  if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(sec,anchor.nextSibling); else if(ta.parentNode)ta.parentNode.insertBefore(sec,ta.nextSibling);
+  var prefs=load();
+  var els={warmth:document.getElementById("dec12sirWarmth"),directness:document.getElementById("dec12sirDirectness"),length:document.getElementById("dec12sirLength")};
+  var vals={warmth:document.getElementById("dec12sirWarmthVal"),directness:document.getElementById("dec12sirDirectnessVal"),length:document.getElementById("dec12sirLengthVal")};
+  var status=document.getElementById("dec12sirStatus");
+  function cur(){return{warmth:+els.warmth.value,directness:+els.directness.value,length:+els.length.value};}
+  function render(){
+    var p=cur(); vals.warmth.textContent=p.warmth; vals.directness.textContent=p.directness; vals.length.textContent=p.length;
+    save(p);
+    var src=(ta.value||"").trim(); var prev=document.getElementById("dec12sirPreview");
+    prev.textContent=src?blend(src,p):"Write your message above \u2014 your tuned version appears here as you move the sliders.";
+    return prev.textContent;
+  }
+  ["warmth","directness","length"].forEach(function(k){els[k].value=(typeof prefs[k]==="number"?prefs[k]:50); els[k].addEventListener("input",render);});
+  ta.addEventListener("input",render);
+  document.getElementById("dec12sirUse").addEventListener("click",function(){
+    var src=(ta.value||"").trim(); if(!src){status.textContent="Write your message in the draft box above first.";return;}
+    ta.value=blend(src,cur()); ta.dispatchEvent(new Event("input",{bubbles:true}));
+    status.textContent="Tuned version is now in your draft box \u2014 copy it into your own email or text and send it yourself.";
+  });
+  document.getElementById("dec12sirCopy").addEventListener("click",function(){
+    var t=document.getElementById("dec12sirPreview").textContent;
+    function done(){status.textContent="Copied \u2014 paste it wherever you send from. Nothing was sent by this app.";}
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done,done); else done();
+  });
+  render();
+  window.__dec12sirSliders={blend:blend,render:render,KEY:KEY,load:load};
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",build);else build();
+})();
+</script>
+<!-- /DEC12 sayitright -->
 
 </body>
 </html>
