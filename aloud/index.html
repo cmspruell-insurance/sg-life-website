@@ -6828,5 +6828,87 @@ window.__dec12aloud={stickerKey:SKEY,verseKey:VKEY,motionKey:MKEY,
 </script>
 <!-- /DEC12 aloud -->
 
+
+<!-- DEC13 aloud: Sanctuary Story Shelf -->
+<style>
+.d13al{max-width:680px;width:100%;box-sizing:border-box;margin:26px auto;background:#fffdf8;border:1.5px solid #d8cfc0;border-radius:18px;padding:20px;text-align:left;font-family:inherit}
+.d13al *{box-sizing:border-box;max-width:100%}
+.d13al h2{margin:0 0 6px;font-size:1.3rem}
+.d13al p{margin:0 0 10px}
+.d13al .d13al-note{font-size:.9rem;opacity:.8}
+.d13al .d13al-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.d13al button{font:inherit;font-weight:700;min-height:44px;padding:10px 16px;border-radius:999px;border:2px solid #5b4a8a;background:#5b4a8a;color:#fff;cursor:pointer}
+.d13al .d13al-meter{margin:8px 0}
+.d13al .d13al-bar{height:14px;background:#eee6f5;border-radius:99px;overflow:hidden}
+.d13al .d13al-fill{height:100%;background:#8a6fd0;width:0%}
+.d13al .d13al-shelf{display:flex;gap:6px;flex-wrap:wrap;align-items:flex-end;min-height:74px;border-bottom:6px solid #a8895a;background:#fbf7ee;border-radius:10px 10px 0 0;padding:10px}
+.d13al .d13al-spine{background:#7fb069;color:#fff;border-radius:4px 4px 0 0;padding:10px 6px;font-size:.8rem;font-weight:700;max-width:110px}
+.d13al .d13al-spine.d13al-calm{background:#5b8e7d}
+.d13al .d13al-spine.d13al-funny{background:#e07a5f}
+.d13al .d13al-visitor{border:2px dashed #b98a2f;background:#fff7dd;border-radius:12px;padding:12px;margin:10px 0;width:100%}
+.d13al [role=status]{font-weight:700;min-height:1.2em}
+</style>
+<section class="d13al" id="d13alPanel" aria-label="Story Sanctuary">
+<h2>📚 Story Sanctuary</h2>
+<p class="d13al-note">Shelve a story of each kind today and watch the sanctuary balance. Every kind belongs here — there are no wrong shelves.</p>
+<div class="d13al-row">
+<button type="button" class="d13al-shelve" data-d13-kind="Adventure">Shelve an Adventure story</button>
+<button type="button" class="d13al-shelve" data-d13-kind="Calm">Shelve a Calm story</button>
+<button type="button" class="d13al-shelve" data-d13-kind="Funny">Shelve a Funny story</button>
+</div>
+<div id="d13alMeters"></div>
+<div class="d13al-shelf" id="d13alShelf" aria-label="Sanctuary shelf"></div>
+<div id="d13alVisitor"></div>
+<p id="d13alStatus" role="status"></p>
+<div id="d13alAdopted"></div>
+</section>
+<script>
+(function(){
+"use strict";
+if(window.__d13al)return; window.__d13al=1;
+var KEY="aloud.dec13.v1";
+var KINDS=["Adventure","Calm","Funny"];
+var TITLES={Adventure:["The Brave Little Boat","Pip and the Mountain Path","The Kite That Wouldn't Quit","Captain Clover's Voyage"],Calm:["The Sleepy River","Moonlight on the Porch","The Quiet Garden","Soft Rain, Warm Blanket"],Funny:["The Giggling Goat","Sir Wobbles the Knight","The Pancake Parade","A Hat for a Hippo"]};
+var VISITORS={Adventure:"The Visiting Comet — an Adventure story, here for morning and bedtime",Calm:"The Visiting Brook — a Calm story, here for morning and bedtime",Funny:"The Visiting Juggler — a Funny story, here for morning and bedtime"};
+function today(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function def(){return {day:today(),shelf:[],adopted:[]};}
+function load(){try{var s=JSON.parse(localStorage.getItem(KEY));if(s){s=Object.assign(def(),s);if(s.day!==today()){s.day=today();s.shelf=[];}return s;}}catch(e){}return def();}
+function save(s){try{localStorage.setItem(KEY,JSON.stringify(s));}catch(e){}}
+function esc(t){return String(t==null?"":t).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+var st=load(); save(st);
+function counts(){var c={Adventure:0,Calm:0,Funny:0};st.shelf.forEach(function(b){if(c[b.kind]!==undefined)c[b.kind]++;});return c;}
+function missingKind(){var c=counts();if(!st.shelf.length)return null;for(var i=0;i<KINDS.length;i++)if(c[KINDS[i]]===0)return KINDS[i];return null;}
+function render(){
+  var c=counts(), total=Math.max(1,st.shelf.length);
+  document.getElementById("d13alMeters").innerHTML=KINDS.map(function(k){
+    return '<div class="d13al-meter"><b>'+k+': '+c[k]+'</b><div class="d13al-bar"><div class="d13al-fill" data-d13-meter="'+k+'" style="width:'+Math.round(c[k]/total*100)+'%"></div></div></div>';
+  }).join("");
+  var shelf=document.getElementById("d13alShelf");
+  shelf.innerHTML=st.shelf.length?st.shelf.map(function(b){return '<div class="d13al-spine d13al-'+b.kind.toLowerCase()+'">'+esc(b.title)+'<br><small>'+esc(b.kind)+'</small></div>';}).join(""):'<p class="d13al-note">The sanctuary shelf is empty — shelve the first story of the day.</p>';
+  var mk=missingKind(), v=document.getElementById("d13alVisitor");
+  if(mk){v.innerHTML='<div class="d13al-visitor" id="d13alVisitorCard">✨ <b>Visitor story</b><br>'+esc(VISITORS[mk])+'<br><span>Shelve a '+esc(mk)+' story and this visitor stays for good.</span></div>';}
+  else v.innerHTML="";
+  var ad=document.getElementById("d13alAdopted");
+  ad.innerHTML=st.adopted.length?'<p><b>Sanctuary visitors</b></p>'+st.adopted.map(function(t){return '<div class="d13al-spine" style="display:inline-block;margin:2px">'+esc(t)+'</div>';}).join(""):"";
+}
+document.querySelectorAll(".d13al-shelve").forEach(function(b){
+  b.addEventListener("click",function(){
+    var kind=b.getAttribute("data-d13-kind");
+    var wasMissing=missingKind()===kind;
+    var idx=counts()[kind]%TITLES[kind].length;
+    var title=TITLES[kind][idx];
+    st.shelf.push({title:title,kind:kind});
+    var msg="Shelved “"+title+"” ("+kind+").";
+    if(wasMissing){st.adopted.push(VISITORS[kind].split(" — ")[0]+" ("+kind+")");msg+=" The visitor story was adopted into the sanctuary.";}
+    save(st); render();
+    document.getElementById("d13alStatus").textContent=msg;
+  });
+});
+render();
+window.__d13aloud={key:KEY,load:load};
+})();
+</script>
+<!-- /DEC13 aloud -->
+
 </body>
 </html>
