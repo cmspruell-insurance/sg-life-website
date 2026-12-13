@@ -2187,5 +2187,67 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
 </script>
 <!-- /DEC12 homeworkhelper -->
 
+<!-- DEC13 homeworkhelper rewind tokens -->
+<style>
+.d13-wrap{max-width:100%;box-sizing:border-box;margin:26px auto;padding:18px;border:2px solid #345995;border-radius:16px;background:#f7fbff;font-family:inherit}
+.d13-wrap *{box-sizing:border-box;max-width:100%}
+.d13-step{border:1px solid #cbd6e6;border-radius:10px;padding:10px;margin:10px 0;background:#fff}
+.d13-step.d13-wrong{border-color:#b58900;background:#fff8dc;box-shadow:0 0 0 3px rgba(181,137,0,.2)}
+.d13-step.d13-done{border-color:#2e7d32;background:#eef8ee}
+.d13-wrap button{cursor:pointer;margin:2px;padding:6px 10px;border-radius:999px}
+.d13-wrap input{padding:7px;margin:2px;max-width:100%}
+.d13-think{font-style:italic;color:#345995}.d13-success{font-weight:700;color:#2e7d32}
+</style>
+<section class="d13-wrap" id="d13-hh">
+<h3>✏️ Step-by-Step Practice</h3>
+<p id="d13-problem"></p>
+<p>Rewind tokens today: <strong id="d13-tokens">3</strong> / 3 — they refill tomorrow, and they're never for sale.</p>
+<div id="d13-steps"></div>
+<p id="d13-success"></p>
+<button type="button" id="d13-new">New problem</button>
+</section>
+<script>
+(function(){
+var KEY="homeworkhelper.dec13.v1";
+function today(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||null;}catch(e){return null;}}
+function rnd(a,b){return a+Math.floor(Math.random()*(b-a+1));}
+function gen(n){
+ if(n%3===0){var a=rnd(3,9),b=rnd(2,8),c=rnd(2,20);return{type:"two-step",prompt:"Solve: "+a+" × "+b+" + "+c+" = ?",steps:[{q:"First, what is "+a+" × "+b+"?",answer:a*b,thinking:"Multiply first: "+a+" × "+b+" = "+(a*b)+"."},{q:"Now add "+c+": what is "+(a*b)+" + "+c+"?",answer:a*b+c,thinking:"Add the "+c+" to "+(a*b)+" to get "+(a*b+c)+"."} ,{q:"So the final answer is?",answer:a*b+c,thinking:"The final answer is "+(a*b+c)+", from multiplying first, then adding."}]};}
+ if(n%3===1){var s=rnd(4,12),m=rnd(3,9);return{type:"word",prompt:"Maya has "+s+" packs of "+m+" stickers. She gives away 5 stickers. How many stickers does she have left?",steps:[{q:"How many stickers does Maya start with? ("+s+" × "+m+")",answer:s*m,thinking:"Multiply packs by stickers per pack: "+s+" × "+m+" = "+(s*m)+"."},{q:"She gives away 5. What is "+(s*m)+" − 5?",answer:s*m-5,thinking:"Subtract the 5 she gave away: "+(s*m)+" − 5 = "+(s*m-5)+"."},{q:"So the final answer is?",answer:s*m-5,thinking:"Maya has "+(s*m-5)+" stickers left."}]};}
+ var x=rnd(120,480),y=rnd(35,190);return{type:"long-addition",prompt:"Solve: "+x+" + "+y+" = ?",steps:[{q:"Add the ones: "+(x%10)+" + "+(y%10)+" — write the total (before carrying).",answer:(x%10)+(y%10),thinking:"Ones column: "+(x%10)+" + "+(y%10)+" = "+((x%10)+(y%10))+". Carry if it's 10 or more."},{q:"What is "+x+" + "+y+"?",answer:x+y,thinking:"Add column by column with any carries: "+x+" + "+y+" = "+(x+y)+"."},{q:"Check by subtracting: what is "+(x+y)+" − "+y+"?",answer:x,thinking:"Subtraction undoes addition: "+(x+y)+" − "+y+" = "+x+", which matches where we started."}]};
+}
+var S=load();
+if(!S||!S.problem){S={date:today(),tokens:3,counter:0,problem:gen(0),values:[],done:[],wrong:-1,showThink:-1};}
+if(S.date!==today()){S.date=today();S.tokens=3;}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+function render(){
+ document.getElementById("d13-problem").textContent=S.problem.prompt;
+ document.getElementById("d13-tokens").textContent=S.tokens;
+ var box=document.getElementById("d13-steps");box.innerHTML="";
+ S.problem.steps.forEach(function(st,i){
+  var div=document.createElement("div");div.className="d13-step"+(S.done[i]?" d13-done":(S.wrong===i?" d13-wrong":""));
+  var html="<p><strong>Step "+(i+1)+":</strong> "+st.q+"</p>";
+  html+='<input type="number" id="d13-in-'+i+'" value="'+(S.values[i]!=null?S.values[i]:"")+'"> <button type="button" data-check="'+i+'">Check</button>';
+  if(S.done[i])html+=' <span>✓ Nice work</span>';
+  if(S.wrong===i){html+='<p>Not quite — you can try again, or rewind.</p>';if(S.tokens>0)html+='<button type="button" data-rewind="'+i+'">⏪ Rewind to before this step (token)</button>';}
+  if(S.showThink===i)html+='<p class="d13-think">Here\'s the thinking: '+st.thinking+"</p>";
+  div.innerHTML=html;box.appendChild(div);
+ });
+ var all=S.problem.steps.every(function(_,i){return S.done[i];});
+ document.getElementById("d13-success").innerHTML=all?'<span class="d13-success">🎉 All steps complete — great, careful work!</span>':"";
+ save();
+}
+document.getElementById("d13-hh").addEventListener("click",function(e){
+ var c=e.target.getAttribute("data-check"),r=e.target.getAttribute("data-rewind");
+ if(c!==null&&c!==undefined&&e.target.hasAttribute("data-check")){var i=+c;var v=parseFloat(document.getElementById("d13-in-"+i).value);S.values[i]=isNaN(v)?"":v;if(v===S.problem.steps[i].answer){S.done[i]=true;if(S.wrong===i)S.wrong=-1;}else{S.wrong=i;}render();}
+ if(e.target.hasAttribute("data-rewind")){var j=+e.target.getAttribute("data-rewind");if(S.tokens<=0)return;S.tokens--;for(var k=j;k<S.problem.steps.length;k++){S.values[k]="";S.done[k]=false;}S.wrong=-1;S.showThink=j;render();}
+});
+document.getElementById("d13-new").addEventListener("click",function(){S.counter++;S.problem=gen(S.counter);S.values=[];S.done=[];S.wrong=-1;S.showThink=-1;render();});
+render();window.__d13Homework={key:KEY,state:function(){return S;}};
+})();
+</script>
+<!-- /DEC13 homeworkhelper -->
+
 </body>
 </html>

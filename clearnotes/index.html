@@ -1836,5 +1836,55 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
 })();
 </script>
 
+<!-- DEC13 clearnotes promise board -->
+<style>
+.d13-wrap{max-width:100%;box-sizing:border-box;margin:26px auto;padding:18px;border:2px solid #345995;border-radius:16px;background:#fbfcff;font-family:inherit}
+.d13-wrap *{box-sizing:border-box;max-width:100%}
+.d13-card{border:1px solid #ddd;border-radius:10px;padding:10px;margin:8px 0;background:#fff}
+.d13-card.d13-glow{box-shadow:0 0 0 4px rgba(255,176,0,.45);border-color:#b58900}
+.d13-wrap button{cursor:pointer;margin:2px;padding:6px 10px;border-radius:999px}
+.d13-wrap input,.d13-wrap select{padding:7px;margin:2px;max-width:100%}
+.d13-wait{font-style:italic;color:#6b5900}.d13-sub{color:#555;font-size:.9em}
+</style>
+<section class="d13-wrap" id="d13-cn">
+<h3>🤝 Promise Dispatch Board</h3>
+<p id="d13-counts">Total: 0 · Dispatched: 0 · Waiting: 0</p>
+<form id="d13-form"><input id="d13-text" type="text" placeholder="Promise" required maxlength="120"><input id="d13-owner" type="text" placeholder="Owner name" required maxlength="40"><input id="d13-next" type="text" placeholder="Next action" required maxlength="120"><select id="d13-due"><option>Today</option><option>Tomorrow</option><option>This week</option></select><button type="submit">Add promise</button></form>
+<div id="d13-list"></div>
+</section>
+<script>
+(function(){
+var KEY="clearnotes.dec13.v1";
+function today(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function dayDiff(a,b){return Math.round((new Date(b+"T12:00:00")-new Date(a+"T12:00:00"))/86400000);}
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||null;}catch(e){return null;}}
+var S=load();if(!S||!Array.isArray(S.promises))S={promises:[]};
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+function esc(s){return String(s||"").replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function render(){
+ var disp=S.promises.filter(function(p){return p.dispatched;}).length;
+ document.getElementById("d13-counts").textContent="Total: "+S.promises.length+" · Dispatched: "+disp+" · Waiting: "+(S.promises.length-disp);
+ var box=document.getElementById("d13-list");box.innerHTML=S.promises.length?"":"<p>No promises yet — add your first one above.</p>";
+ S.promises.forEach(function(p){
+  var waiting=!p.dispatched&&dayDiff(p.created,today())>=2;
+  var div=document.createElement("div");div.className="d13-card"+(waiting?" d13-glow":"");
+  var html="<strong>"+esc(p.text)+"</strong><div class='d13-sub'>Owner: "+esc(p.owner)+" · Next action: "+esc(p.next)+" · Due: "+esc(p.due)+"</div>";
+  if(p.dispatched)html+="<div class='d13-sub'>Dispatched ✓ on "+esc(p.dispatchedDate||"")+"</div>";
+  if(waiting)html+="<p class='d13-wait'>waiting kindly — dispatch when ready</p>";
+  html+='<button type="button" data-toggle="'+p.id+'">'+(p.dispatched?"Dispatched ✓":"Mark Dispatched ✓")+'</button><button type="button" data-del="'+p.id+'">Delete</button>';
+  div.innerHTML=html;box.appendChild(div);
+ });
+ save();
+}
+document.getElementById("d13-form").addEventListener("submit",function(e){e.preventDefault();S.promises.push({id:"p"+Date.now(),text:document.getElementById("d13-text").value.trim(),owner:document.getElementById("d13-owner").value.trim(),next:document.getElementById("d13-next").value.trim(),due:document.getElementById("d13-due").value,created:today(),dispatched:false,dispatchedDate:""});e.target.reset();render();});
+document.getElementById("d13-cn").addEventListener("click",function(e){
+ if(e.target.hasAttribute("data-toggle")){var id=e.target.getAttribute("data-toggle");S.promises.forEach(function(p){if(p.id===id){p.dispatched=!p.dispatched;p.dispatchedDate=p.dispatched?today():"";}});render();}
+ if(e.target.hasAttribute("data-del")){S.promises=S.promises.filter(function(p){return p.id!==e.target.getAttribute("data-del");});render();}
+});
+render();window.__d13Clear={key:KEY,state:function(){return S;}};
+})();
+</script>
+<!-- /DEC13 clearnotes -->
+
 </body>
 </html>

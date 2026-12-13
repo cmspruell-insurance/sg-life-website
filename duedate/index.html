@@ -2029,5 +2029,76 @@ window.__dec12duedateMyDay={key:KEY,load:load,state:function(){return state;},cl
 </script>
 <!-- /DEC12 duedate myday -->
 
+<!-- DEC13 duedate dispatch board -->
+<style>
+.d13-wrap{max-width:100%;box-sizing:border-box;margin:26px auto;padding:18px;border:2px solid #0B4F4A;border-radius:16px;background:#fffdf5;font-family:inherit}
+.d13-wrap *{box-sizing:border-box;max-width:100%}
+.d13-wrap h3{margin:0 0 6px}.d13-wrap p{margin:0 0 10px;color:#555}
+.d13-cols{display:flex;gap:10px;flex-wrap:wrap}.d13-col{flex:1 1 180px;border:1px solid #ccc;border-radius:12px;padding:10px;background:#fff}
+.d13-card{border:1px solid #ddd;border-radius:10px;padding:8px;margin:8px 0;background:#fafafa}
+.d13-card.d13-return{border-color:#b58900;background:#fff8dc;box-shadow:0 0 0 3px rgba(181,137,0,.25)}
+.d13-wrap button{cursor:pointer;margin:2px;padding:6px 10px;border-radius:999px}
+.d13-wrap input,.d13-wrap select{padding:7px;margin:2px;max-width:100%}
+.d13-badge{display:inline-block;background:#0B4F4A;color:#fff;padding:3px 9px;border-radius:999px}
+.d13-sub{font-size:.85em;color:#666}.d13-note{font-style:italic;color:#6b5900}
+</style>
+<section class="d13-wrap" id="d13-board">
+<h3>🌅 Morning Dispatch Board</h3>
+<p>Add today's jobs, then dispatch each one: do it now, delegate it, or park it kindly for later.</p>
+<p><button type="button" id="d13-rewind">⏪ Rewind (1 token/day)</button> <span id="d13-badge"></span></p>
+<form id="d13-form"><input id="d13-title" type="text" placeholder="Job title" required maxlength="80"><input id="d13-time" type="text" placeholder="Time tag (e.g. 9:00 AM)" maxlength="20"><select id="d13-energy"><option>Low</option><option>Med</option><option>High</option></select><button type="submit">Add job</button></form>
+<div class="d13-cols">
+<div class="d13-col"><h4>Do Now (<span id="d13-count-now">0</span>)</h4><div id="d13-col-now"></div></div>
+<div class="d13-col"><h4>Delegate (<span id="d13-count-delegate">0</span>)</h4><div id="d13-col-delegate"></div></div>
+<div class="d13-col"><h4>Park (<span id="d13-count-park">0</span>)</h4><div id="d13-col-park"></div></div>
+</div>
+</section>
+<script>
+(function(){
+var KEY="duedate.dec13.v1";
+function today(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function dayDiff(a,b){return Math.round((new Date(b+"T12:00:00")-new Date(a+"T12:00:00"))/86400000);}
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||null;}catch(e){return null;}}
+var S=load();
+if(!S||typeof S!=="object"||!Array.isArray(S.jobs)){S={date:today(),jobs:[],history:[],tokenDate:today(),tokenUsed:false,rewound:false,seeded:false};}
+if(S.tokenDate!==today()){S.tokenUsed=false;S.tokenDate=today();}
+if(S.date!==today()){S.date=today();S.history=[];S.rewound=false;}
+if(!S.seeded&&S.jobs.length===0){S.seeded=true;S.jobs=[{id:"s1",title:"Reply to the most important email",time:"9:00 AM",energy:"Med",col:"park",parkedDate:today(),orig:""},{id:"s2",title:"Take a 10-minute walk",time:"Midday",energy:"Low",col:"park",parkedDate:today(),orig:""},{id:"s3",title:"Plan tomorrow's top task",time:"4:00 PM",energy:"Low",col:"park",parkedDate:today(),orig:""}];}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+function snapshot(){S.history.push(JSON.stringify(S.jobs));if(S.history.length>20)S.history.shift();}
+function esc(s){return String(s||"").replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function render(){
+ ["now","delegate","park"].forEach(function(col){
+  var box=document.getElementById("d13-col-"+col);if(!box)return;box.innerHTML="";
+  document.getElementById("d13-count-"+col).textContent=S.jobs.filter(function(j){return j.col===col;}).length;
+  S.jobs.filter(function(j){return j.col===col;}).forEach(function(j){
+   var div=document.createElement("div");div.className="d13-card";
+   var returned=j.col==="park"&&j.parkedDate&&dayDiff(j.parkedDate,today())>=2;
+   if(returned)div.classList.add("d13-return");
+   var html="<strong>"+esc(j.title)+"</strong>";
+   if(j.orig)html+='<div class="d13-sub">Originally: '+esc(j.orig)+"</div>";
+   html+='<div class="d13-sub">'+esc(j.time||"Any time")+" · Energy: "+esc(j.energy||"Med")+"</div>";
+   if(returned)html+='<p class="d13-note">still here, smaller first step?</p><p class="d13-sub">First step: spend 10 minutes on '+esc(j.orig||j.title)+'</p><button type="button" data-small="'+j.id+'">Do the small step</button>';
+   html+='<div><button type="button" data-move="now" data-id="'+j.id+'">Do Now</button><button type="button" data-move="delegate" data-id="'+j.id+'">Delegate</button><button type="button" data-move="park" data-id="'+j.id+'">Park</button><button type="button" data-del="'+j.id+'">Delete</button></div>';
+   div.innerHTML=html;box.appendChild(div);
+  });
+ });
+ var rw=document.getElementById("d13-rewind");if(rw)rw.disabled=S.tokenUsed||S.history.length===0;
+ document.getElementById("d13-badge").innerHTML=S.rewound?'<span class="d13-badge">rewound</span>':"";
+ save();
+}
+document.getElementById("d13-form").addEventListener("submit",function(e){e.preventDefault();var t=document.getElementById("d13-title").value.trim();if(!t)return;snapshot();S.rewound=false;S.jobs.push({id:"j"+Date.now(),title:t,time:document.getElementById("d13-time").value.trim(),energy:document.getElementById("d13-energy").value,col:"park",parkedDate:today(),orig:""});e.target.reset();render();});
+document.getElementById("d13-board").addEventListener("click",function(e){
+ var m=e.target.getAttribute("data-move"),id=e.target.getAttribute("data-id"),del=e.target.getAttribute("data-del"),small=e.target.getAttribute("data-small");
+ if(m&&id){snapshot();S.rewound=false;S.jobs.forEach(function(j){if(j.id===id){j.col=m;if(m==="park")j.parkedDate=today();}});render();}
+ else if(del){snapshot();S.rewound=false;S.jobs=S.jobs.filter(function(j){return j.id!==del;});render();}
+ else if(small){snapshot();S.rewound=false;S.jobs.forEach(function(j){if(j.id===small){var orig=j.orig||j.title;j.orig=orig;j.title="First step: spend 10 minutes on "+orig;j.col="now";}});render();}
+});
+document.getElementById("d13-rewind").addEventListener("click",function(){if(S.tokenUsed||!S.history.length)return;var prev=S.history.pop();try{S.jobs=JSON.parse(prev);}catch(e){return;}S.tokenUsed=true;S.tokenDate=today();S.rewound=true;render();});
+render();window.__d13Duedate={key:KEY,state:function(){return S;}};
+})();
+</script>
+<!-- /DEC13 duedate -->
+
 </body>
 </html>
