@@ -5212,5 +5212,94 @@ window.__krDec10OneThumb={ KEY:KEY, isOn:function(){ return st.on; }, set:functi
 })();
 </script>
 
+<!-- DEC13 #26 Pit Crew Dispatch (additive, d13- prefixed) -->
+<style>
+.d13-panel{width:100%;max-width:100%;box-sizing:border-box;margin:10px auto;padding:12px;border:1px solid rgba(255,209,102,.45);border-radius:14px;background:rgba(10,12,24,.55);color:#eef1ff;font-size:14px}
+.d13-panel *{box-sizing:border-box}
+.d13-panel h3{margin:0 0 6px;font-size:17px}
+.d13-btn{min-height:44px;min-width:44px;padding:10px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.1);color:inherit;font:inherit;cursor:pointer;margin:4px 4px 4px 0}
+.d13-crew{display:block;width:100%;text-align:left;margin:6px 0}
+.d13-bar{height:12px;background:rgba(255,255,255,.15);border-radius:6px;overflow:hidden;margin:6px 0}
+.d13-bar i{display:block;height:100%;background:#ffd166;width:100%}
+.d13-msg{min-height:20px;margin:6px 0}
+</style>
+<section class="d13-panel" id="d13-kr-panel" aria-label="Pit Crew Dispatch">
+<h3>🏁 Pit Crew Dispatch — Daily Spotlight</h3>
+<p>Cosmetic timing fun only — your race, saves and economy are untouched. Dispatch a crew member to each pit job. Bench a crew member to rest them (+Freshness) but they skip that job. A crew benched at least once is fresh for the Final Lap Stop and scores a bonus.</p>
+<div id="d13-kr-best"></div>
+<button type="button" class="d13-btn" id="d13-kr-start">▶ Start Spotlight Stint</button>
+<div id="d13-kr-job"></div>
+<div class="d13-bar" id="d13-kr-barwrap" hidden><i id="d13-kr-bar"></i></div>
+<div id="d13-kr-crew"></div>
+<div class="d13-msg" id="d13-kr-msg" role="status"></div>
+<div id="d13-kr-end"></div>
+</section>
+<script>
+(function(){try{
+var KEY="kartrush.dec13.v1";
+function today(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||"null");if(v&&typeof v==="object")return v;}catch(e){}return{best:{}};}
+function save(v){try{localStorage.setItem(KEY,JSON.stringify(v));}catch(e){}}
+var CREW=[{id:"pip",name:"Pip",skills:{Tyres:3,Fuel:2,Calm:1},fresh:4},{id:"jo",name:"Jo",skills:{Tyres:1,Fuel:3,Calm:2},fresh:4}];
+var JOBS=["Tyres","Fuel","Calm","Tyres"];
+var st=null,timer=null;
+var bestEl=document.getElementById("d13-kr-best"),jobEl=document.getElementById("d13-kr-job"),crewEl=document.getElementById("d13-kr-crew"),msgEl=document.getElementById("d13-kr-msg"),endEl=document.getElementById("d13-kr-end"),bar=document.getElementById("d13-kr-bar"),barwrap=document.getElementById("d13-kr-barwrap");
+function stars(n){return "⭐".repeat(n);}
+function renderBest(){var v=load(),b=v.best[today()];bestEl.textContent=b!=null?("Best stint today: "+b+" stop quality"):"No stint yet today — set your best!";}
+function renderCrew(){
+ crewEl.innerHTML=CREW.map(function(c){var dis=st&&st.benchedThisJob[c.id];return '<button type="button" class="d13-btn d13-crew" data-dispatch="'+c.id+'" '+(st&&!dis?"":"disabled")+'>'+c.name+" — Tyres "+stars(c.skills.Tyres)+", Fuel "+stars(c.skills.Fuel)+", Calm "+stars(c.skills.Calm)+" · Freshness "+"🍃".repeat(Math.max(0,c.fresh))+" ("+c.fresh+'/5)</button><button type="button" class="d13-btn" data-bench="'+c.id+'" '+(st&&!dis?"":"disabled")+'>🛋 Bench '+c.name+" (rest)</button>";}).join("");
+}
+function clearTimer(){if(timer){clearInterval(timer);timer=null;}}
+function startTimer(){
+ clearTimer();var t0=Date.now();barwrap.hidden=false;bar.style.width="100%";
+ timer=setInterval(function(){var left=6000-(Date.now()-t0);bar.style.width=Math.max(0,left/60)+"%";if(left<=0){clearTimer();resolveJob(null,true);}},100);
+}
+function nextJob(){
+ if(!st)return;
+ if(st.idx>=JOBS.length){finish();return;}
+ st.benchedThisJob={};
+ var type=JOBS[st.idx],final=st.idx===JOBS.length-1;
+ jobEl.innerHTML="<b>Job "+(st.idx+1)+" of "+JOBS.length+(final?" — 🏁 Final Lap Stop":"")+": "+type+" needed!</b> Tap a crew card to dispatch, or bench someone to rest them.";
+ renderCrew();startTimer();
+}
+function resolveJob(crew,slow){
+ clearTimer();barwrap.hidden=true;
+ if(!st)return;
+ var type=JOBS[st.idx],final=st.idx===JOBS.length-1,fit=0,note="";
+ if(slow){note="Slow stop — the clock ran out on the "+type+" job (0 fit). No fail, the stint rolls on.";}
+ else{
+   fit=crew.skills[type];
+   if(final&&st.benchedEver[crew.id]){fit+=2;note=crew.name+" was benched earlier — fresh for the final! Bonus fit applied. ";}
+   crew.fresh=Math.max(0,crew.fresh-1);
+   note+=crew.name+" on "+type+": fit "+fit+" ⭐. Freshness now "+crew.fresh+"/5.";
+ }
+ st.total+=fit;st.results.push({job:type,fit:fit,crew:crew?crew.name:"—",slow:!!slow});
+ msgEl.textContent=note;st.idx++;setTimeout(nextJob,60);nextJobSoon();
+}
+function nextJobSoon(){ /* advance handled by setTimeout above; guard double-advance */ }
+crewEl.addEventListener("click",function(e){
+ var d=e.target.closest("[data-dispatch]"),b=e.target.closest("[data-bench]");
+ if(d&&st){var c=CREW.filter(function(x){return x.id===d.getAttribute("data-dispatch");})[0];if(c&&!st.benchedThisJob[c.id])resolveJob(c,false);return;}
+ if(b&&st){var c2=CREW.filter(function(x){return x.id===b.getAttribute("data-bench");})[0];if(c2&&!st.benchedThisJob[c2.id]){st.benchedThisJob[c2.id]=true;st.benchedEver[c2.id]=true;c2.fresh=Math.min(5,c2.fresh+1);msgEl.textContent=c2.name+" benched — resting (+Freshness, now "+c2.fresh+"/5) and skipping this job. Dispatch the other crew member!";renderCrew();}}
+});
+document.getElementById("d13-kr-start").addEventListener("click",function(){
+ CREW.forEach(function(c){c.fresh=4;});
+ st={idx:0,total:0,results:[],benchedEver:{},benchedThisJob:{}};
+ endEl.innerHTML="";msgEl.textContent="Spotlight stint started — job 1 incoming!";nextJob();
+});
+function finish(){
+ clearTimer();barwrap.hidden=true;jobEl.innerHTML="";renderCrew();
+ var v=load(),t=today(),prev=v.best[t];
+ if(prev==null||st.total>prev)v.best[t]=st.total;
+ save(v);renderBest();
+ var flavour=st.total>=12?"A championship pit wall — the crowd is on its feet! 🏆":st.total>=8?"Sharp stops all stint — the driver sends thanks! 👏":"Every stop done and dusted — the crew earns its cocoa. ☕";
+ endEl.innerHTML="<b>Stint complete!</b> Total stop quality: "+st.total+" ⭐<br>"+flavour;
+ msgEl.textContent="Stint finished.";st=null;renderCrew();
+}
+renderBest();renderCrew();
+window.__d13KartRush={key:KEY,state:function(){return st?{idx:st.idx,total:st.total}:null;},crew:function(){return CREW.map(function(c){return{id:c.id,fresh:c.fresh};});}};
+}catch(e){}})();
+</script>
+
 </body>
 </html>

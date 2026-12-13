@@ -4641,5 +4641,67 @@ window.__aaDec10NextGrip={ canvas:ov, target:pickTarget };
 })();
 </script>
 
+<!-- DEC13 #29 Canopy Sanctuary Dex (additive, d13- prefixed; cosmetic only) -->
+<style>
+.d13-panel{width:100%;max-width:100%;box-sizing:border-box;margin:10px auto;padding:12px;border:1px solid rgba(90,200,120,.5);border-radius:14px;background:rgba(8,26,14,.55);color:#eaffef;font-size:14px}
+.d13-panel *{box-sizing:border-box}
+.d13-panel h3{margin:0 0 6px;font-size:17px}
+.d13-btn{min-height:44px;min-width:44px;padding:10px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.1);color:inherit;font:inherit;cursor:pointer;margin:4px 4px 4px 0}
+.d13-meter{margin:8px 0}
+.d13-pips{font-size:18px;letter-spacing:2px}
+.d13-pop{animation:d13pop .45s ease}
+@keyframes d13pop{0%{transform:scale(1)}40%{transform:scale(1.06)}100%{transform:scale(1)}}
+.d13-msg{min-height:20px;margin:6px 0}
+.d13-card{border:2px solid #ffd166;border-radius:12px;padding:10px;margin:6px 0;background:rgba(255,209,102,.12)}
+</style>
+<section class="d13-panel" id="d13-aa-panel" aria-label="Canopy Sanctuary">
+<h3>🌿 Canopy Sanctuary</h3>
+<p>A cosmetic sanctuary that never affects climbing, grips or saves. Tend the canopy — when Fruit, Shade and Water are all thriving (4+), a new visitor arrives for your Canopy Dex.</p>
+<div id="d13-aa-meters"></div>
+<div class="d13-msg" id="d13-aa-msg" role="status"></div>
+<div id="d13-aa-visitor"></div>
+<button type="button" class="d13-btn" id="d13-aa-snap">📸 Snap a keepsake of the latest visitor</button>
+<div id="d13-aa-dex"></div>
+</section>
+<script>
+(function(){try{
+var KEY="apexape.dec13.v1";
+var VISITORS=[["🦜","Toucan"],["🐸","Tree Frog"],["🦥","Sloth"],["🦩","Parrot"],["🐒","Monkey Cub"],["✨","Firefly Swarm"],["🐝","Orchid Bee"],["🦋","Morpho Butterfly"]];
+function today(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||"null");if(v&&typeof v==="object"&&v.meters)return v;}catch(e){}return{meters:{fruit:2,shade:2,water:2},lastDay:"",dex:[],keepsakes:[],peakArmed:true};}
+function save(v){try{localStorage.setItem(KEY,JSON.stringify(v));}catch(e){}}
+var store=load(),t=today();
+if(store.lastDay&&store.lastDay!==t){store.meters.fruit=Math.max(0,store.meters.fruit-1);store.meters.shade=Math.max(0,store.meters.shade-1);store.meters.water=Math.max(0,store.meters.water-1);store.peakArmed=true;}
+store.lastDay=t;save(store);
+var metersEl=document.getElementById("d13-aa-meters"),msg=document.getElementById("d13-aa-msg"),visEl=document.getElementById("d13-aa-visitor"),dexEl=document.getElementById("d13-aa-dex");
+var LABELS={fruit:"🍌 Fruit",shade:"🌳 Shade",water:"💧 Water"};
+function pips(n){return "●".repeat(n)+"○".repeat(5-n);}
+function render(popKey){
+ metersEl.innerHTML=Object.keys(LABELS).map(function(k){return '<div class="d13-meter'+(popKey===k?" d13-pop":"")+'"><b>'+LABELS[k]+'</b> <span class="d13-pips">'+pips(store.meters[k])+"</span> "+store.meters[k]+'/5 <button type="button" class="d13-btn" data-tend="'+k+'">Tend +1</button></div>';}).join("");
+ var latest=store.dex[store.dex.length-1];
+ visEl.innerHTML=latest?('<div class="d13-card">Latest visitor: '+latest.emoji+" <b>"+latest.name+"</b> · arrived "+latest.date+"</div>"):"<p>No visitor yet — raise all three meters to 4+.</p>";
+ dexEl.innerHTML="<b>Canopy Dex ("+store.dex.length+"):</b> "+(store.dex.length?store.dex.map(function(d){return d.emoji+" "+d.name+" ("+d.date+")";}).join(" · "):"empty for now")+(store.keepsakes.length?("<br><b>Keepsakes ("+store.keepsakes.length+"):</b> "+store.keepsakes.map(function(k2){return "📸 "+k2.emoji+" "+k2.name+" — "+k2.date;}).join(" · ")):"");
+}
+function checkVisitor(){
+ var m=store.meters;
+ if(m.fruit>=4&&m.shade>=4&&m.water>=4&&store.peakArmed){
+   var v=VISITORS[store.dex.length%VISITORS.length];
+   store.dex.push({emoji:v[0],name:v[1],date:today()});store.peakArmed=false;save(store);
+   msg.textContent="A new visitor arrives in the canopy: "+v[0]+" "+v[1]+"! Logged in your Canopy Dex. 🌿";
+ }
+}
+metersEl.addEventListener("click",function(e){var b=e.target.closest("[data-tend]");if(!b)return;var k=b.getAttribute("data-tend]")||b.getAttribute("data-tend");store.meters[k]=Math.min(5,store.meters[k]+1);save(store);msg.textContent=LABELS[k]+" tended — the canopy breathes a little easier. 🍃";checkVisitor();render(k);});
+document.getElementById("d13-aa-snap").addEventListener("click",function(){
+ var latest=store.dex[store.dex.length-1];
+ if(!latest){msg.textContent="No visitor to snap yet — tend the canopy until one arrives.";return;}
+ store.keepsakes.push({emoji:latest.emoji,name:latest.name,date:today()});save(store);
+ msg.textContent="📸 Keepsake saved: "+latest.emoji+" "+latest.name+" framed with today's date, in your dex.";
+ render(null);
+});
+render(null);
+window.__d13Apex={key:KEY,store:function(){return JSON.parse(JSON.stringify(store));}};
+}catch(e){}})();
+</script>
+
 </body>
 </html>

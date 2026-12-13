@@ -4416,5 +4416,83 @@ window.__lsDec12Gust={ key:KEY, marker:MARKER,
 })();
 </script>
 
+<!-- DEC13 #28 Practice Rewind (additive, d13- prefixed; PRACTICE drill only) -->
+<style>
+.d13-panel{width:100%;max-width:100%;box-sizing:border-box;margin:10px auto;padding:12px;border:1px solid rgba(255,209,102,.45);border-radius:14px;background:rgba(12,14,10,.55);color:#f2ead8;font-size:14px}
+.d13-panel *{box-sizing:border-box}
+.d13-panel h3{margin:0 0 6px;font-size:17px}
+.d13-btn{min-height:44px;min-width:44px;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.1);color:inherit;font:inherit;cursor:pointer;margin:4px 4px 4px 0}
+.d13-btn.sel{background:#ffd166;color:#231a04;font-weight:800}
+.d13-msg{min-height:20px;margin:6px 0}
+.d13-cols{display:flex;gap:8px;flex-wrap:wrap}
+.d13-col{flex:1 1 140px;border:1px solid rgba(255,209,102,.3);border-radius:10px;padding:8px}
+</style>
+<section class="d13-panel" id="d13-ls-panel" aria-label="Practice Rewind">
+<h3>⏪ Practice Rewind — Wind-Read Drill</h3>
+<p><b>Practice only.</b> The scored shot is never rewound — this drill never touches scored modes, scores or saves. Wind pushes your shot sideways; aim off into the wind to cancel the drift. Landing drift = true wind + your aim-off.</p>
+<div id="d13-ls-rangecard"></div>
+<button type="button" class="d13-btn" id="d13-ls-deal">🎯 Deal a practice target</button>
+<div id="d13-ls-target"></div>
+<div id="d13-ls-aims">
+<button type="button" class="d13-btn" data-aim="-2">Left 2</button><button type="button" class="d13-btn" data-aim="-1">Left 1</button><button type="button" class="d13-btn" data-aim="0">Centre</button><button type="button" class="d13-btn" data-aim="1">Right 1</button><button type="button" class="d13-btn" data-aim="2">Right 2</button>
+</div>
+<button type="button" class="d13-btn" id="d13-ls-fire">🔥 Fire practice shot</button>
+<button type="button" class="d13-btn" id="d13-ls-rewind" hidden>⏪ Rewind this practice shot (1 token today)</button>
+<div class="d13-msg" id="d13-ls-msg" role="status"></div>
+<div class="d13-cols" id="d13-ls-compare"></div>
+</section>
+<script>
+(function(){try{
+var KEY="longshotridge.dec13.v1";
+function today(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||"null");if(v&&typeof v==="object")return v;}catch(e){}return{attempts:0,tokenDate:"",tokenUsed:false,lastCompare:null};}
+function save(v){try{localStorage.setItem(KEY,JSON.stringify(v));}catch(e){}}
+function hash(s){var h=0;for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return Math.abs(h);}
+var store=load(),target=null,aim=0,firstRead=null,phase="first";
+var msg=document.getElementById("d13-ls-msg"),tgt=document.getElementById("d13-ls-target"),rw=document.getElementById("d13-ls-rewind"),cmp=document.getElementById("d13-ls-compare"),rc=document.getElementById("d13-ls-rangecard");
+function rangeCard(){
+ var parts=[];
+ try{if(window.__baLongshot&&window.__baLongshot.daily)parts.push("Range card: today's Daily Target "+window.__baLongshot.daily.dist+" m · wind "+window.__baLongshot.daily.wind);}catch(e){}
+ try{if(typeof window.effWind==="function")parts.push("Live range wind (effWind): "+window.effWind());}catch(e){}
+ rc.textContent=parts.length?parts.join(" · "):"Range card: no live range read available right now — the drill below is standalone.";
+}
+function tokenLeft(){var v=load();return !(v.tokenDate===today()&&v.tokenUsed);}
+function aimName(a){return a===0?"Centre":a<0?"Left "+Math.abs(a):"Right "+a;}
+function driftText(d){return d===0?"dead on 🎯":Math.abs(d)+" unit(s) "+(d>0?"right":"left")+" of centre";}
+document.getElementById("d13-ls-aims").addEventListener("click",function(e){var b=e.target.closest("[data-aim]");if(!b)return;aim=parseInt(b.getAttribute("data-aim"),10);var all=document.querySelectorAll("#d13-ls-aims .d13-btn");for(var i=0;i<all.length;i++)all[i].classList.toggle("sel",all[i]===b);msg.textContent="Aim-off set: "+aimName(aim)+".";});
+document.getElementById("d13-ls-deal").addEventListener("click",function(){
+ store=load();store.attempts=(store.attempts|0)+1;save(store);
+ var h=hash(today()+"|d13|"+store.attempts);
+ target={dist:140+(h%181),wind:(h%5)-2};if(target.wind===0)target.wind=1;
+ firstRead=null;phase="first";cmp.innerHTML="";rw.hidden=true;
+ tgt.innerHTML="<b>Practice target:</b> "+target.dist+" m · wind "+(target.wind>0?"→ pushes right "+target.wind:"← pushes left "+Math.abs(target.wind))+". Pick your aim-off, then fire.";
+ msg.textContent="Target dealt. Your read?";
+});
+document.getElementById("d13-ls-fire").addEventListener("click",function(){
+ if(!target){msg.textContent="Deal a practice target first.";return;}
+ var drift=target.wind+aim;
+ if(phase==="first"){
+   firstRead={aim:aim,drift:drift};
+   msg.textContent="Shot landed "+driftText(drift)+" (true wind "+target.wind+", your read "+aimName(aim)+").";
+   if(tokenLeft()){rw.hidden=false;msg.textContent+=" You hold today's rewind token — rewind to try the same target again and compare reads.";}
+ } else {
+   var v=load();v.tokenDate=today();v.tokenUsed=true;
+   v.lastCompare={dist:target.dist,wind:target.wind,first:firstRead,second:{aim:aim,drift:drift},date:today()};save(v);store=v;
+   cmp.innerHTML='<div class="d13-col"><b>First read</b><br>'+aimName(firstRead.aim)+"<br>Landed: "+driftText(firstRead.drift)+'</div><div class="d13-col"><b>Rewind read</b><br>'+aimName(aim)+"<br>Landed: "+driftText(drift)+"</div>";
+   msg.textContent="Rewind spent for today. Same wind, two reads — the difference is the lesson. 🎓";
+   rw.hidden=true;phase="done";
+ }
+});
+rw.addEventListener("click",function(){
+ if(!target||!firstRead||!tokenLeft())return;
+ phase="rewind";rw.hidden=true;
+ tgt.innerHTML="<b>⏪ Rewound practice target:</b> "+target.dist+" m · wind "+(target.wind>0?"→ pushes right "+target.wind:"← pushes left "+Math.abs(target.wind))+" — same target, same wind. Pick a new aim-off and fire to compare.";
+ msg.textContent="Rewound! Pick a different read and fire.";
+});
+rangeCard();setInterval(rangeCard,2000);
+window.__d13Longshot={key:KEY,store:load,target:function(){return target;},tokenLeft:tokenLeft};
+}catch(e){}})();
+</script>
+
 </body>
 </html>
