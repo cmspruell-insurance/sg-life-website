@@ -6363,5 +6363,86 @@ window.__dec12GuideLight={ fireBeam:fireBeam, refreshMarker:refreshMarker, isDai
 </script>
 <!-- /DEC12 tumblestones #18 -->
 
+<!-- DEC13 tumblestones #17+#18 -->
+<style>
+.d13-panel{box-sizing:border-box;width:100%;max-width:100%;margin:12px auto;padding:14px;border-radius:14px;background:rgba(20,24,38,.92);color:#eef1ff;border:1px solid rgba(140,160,255,.35);font-family:inherit}
+.d13-panel *{box-sizing:border-box}
+.d13-panel h3{margin:0 0 6px;font-size:17px}
+.d13-panel p{margin:4px 0;font-size:13px;line-height:1.45}
+.d13-btn{min-height:44px;min-width:44px;padding:10px 14px;margin:4px 4px 4px 0;border-radius:10px;border:1px solid rgba(140,160,255,.5);background:#2a3352;color:#eef1ff;font-size:14px;cursor:pointer}
+.d13-btn:disabled{opacity:.45}
+.d13-meter{height:16px;border-radius:8px;background:#171c2e;overflow:hidden;margin:4px 0 8px}
+.d13-fill{height:100%;width:0%}
+.d13-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;max-width:320px;margin:8px auto}
+.d13-cell{min-height:52px;border-radius:10px;border:1px solid rgba(140,160,255,.4);font-size:22px;cursor:pointer;color:#fff}
+.d13-list{font-size:13px;margin:6px 0;padding-left:18px}
+</style>
+<section class="d13-panel" id="d13-ts-panel" aria-label="Sanctuary corner and rewind drill">
+<h3>🏡 Sanctuary Board Corner</h3>
+<p>A quiet corner of the Daily Board. Tend it a little each day — purely cosmetic, just for the calm of it.</p>
+<p>💧 Water <span id="d13-ts-water-n">0/4</span></p>
+<div class="d13-meter"><div class="d13-fill" id="d13-ts-water" style="background:#4db2ff"></div></div>
+<p>🌿 Plants <span id="d13-ts-plants-n">0/4</span></p>
+<div class="d13-meter"><div class="d13-fill" id="d13-ts-plants" style="background:#5fd06a"></div></div>
+<button class="d13-btn" id="d13-ts-tend-water" type="button">💧 Tend Water</button>
+<button class="d13-btn" id="d13-ts-tend-plants" type="button">🌿 Tend Plants</button>
+<p id="d13-ts-visitor">No visitor yet — fill both halves and a stone-visitor may settle in for the day.</p>
+<ul class="d13-list" id="d13-ts-visitor-list"></ul>
+<hr style="border-color:rgba(140,160,255,.25)">
+<h3>⏪ Daily Board Rewind Drill</h3>
+<p>A 4×4 practice board in the Daily spirit: drop stones, fill a whole row or column with one colour to clear 4+ and earn a rewind token, then spend it to undo your last drop. (Drill board only — the main board is untouched.)</p>
+<p>Next stone: <span id="d13-ts-next">🔴</span> · Rewind tokens: <span id="d13-ts-tokens">0</span></p>
+<div class="d13-grid" id="d13-ts-grid"></div>
+<button class="d13-btn" id="d13-ts-rewind" type="button">⏪ Rewind last drop (token)</button>
+<button class="d13-btn" id="d13-ts-reset" type="button">↺ Reset drill</button>
+<p id="d13-ts-msg" role="status"></p>
+</section>
+<script>
+(function(){
+'use strict';
+var KEY='tumblestones.dec13.v1';
+var VISITORS=[['Pebble Fox','🦊'],['Moss Turtle','🐢'],['Crystal Owl','🦉'],['Fern Frog','🐸'],['Amber Snail','🐌'],['Opal Deer','🦌']];
+var COLORS=['','🔴','🟢','🔵','🟡'];
+var BG=['#232a44','#8c2f39','#2f7a3d','#2b4f9e','#8a6d1f'];
+function today(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function load(){ try{ var s=JSON.parse(localStorage.getItem(KEY)||'null'); if(s&&typeof s==='object') return s; }catch(e){} return null; }
+var st=load()||{water:0,plants:0,visitorDate:'',visitors:[],drill:{board:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],next:1,token:0,snap:null}};
+if(!st.drill) st.drill={board:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],next:1,token:0,snap:null};
+function save(){ try{ localStorage.setItem(KEY,JSON.stringify(st)); }catch(e){} }
+var $=function(id){ return document.getElementById(id); };
+function visitorFor(dateStr){ var h=0; for(var i=0;i<dateStr.length;i++) h=(h*31+dateStr.charCodeAt(i))>>>0; return VISITORS[h%VISITORS.length]; }
+function render(){
+ $('d13-ts-water').style.width=(st.water*25)+'%'; $('d13-ts-plants').style.width=(st.plants*25)+'%';
+ $('d13-ts-water-n').textContent=st.water+'/4'; $('d13-ts-plants-n').textContent=st.plants+'/4';
+ var vEl=$('d13-ts-visitor');
+ if(st.water>=4&&st.plants>=4){ var v=visitorFor(today()); vEl.textContent=v[1]+' '+v[0]+' has settled into the sanctuary corner for today. Purely cosmetic — a small reward for tending.'; }
+ else vEl.textContent='No visitor yet — fill both halves and a stone-visitor may settle in for the day.';
+ var ul=$('d13-ts-visitor-list'); ul.innerHTML='';
+ st.visitors.slice(-5).reverse().forEach(function(v){ var li=document.createElement('li'); li.textContent=v.date+' — '+v.emoji+' '+v.name; ul.appendChild(li); });
+ var g=$('d13-ts-grid'); g.innerHTML='';
+ st.drill.board.forEach(function(cell,i){ var b=document.createElement('button'); b.type='button'; b.className='d13-cell'; b.style.background=BG[cell]; b.textContent=cell?COLORS[cell]:'·'; b.setAttribute('aria-label','Drill cell '+(i+1)); b.addEventListener('click',function(){ drop(i); }); g.appendChild(b); });
+ $('d13-ts-next').textContent=COLORS[st.drill.next];
+ $('d13-ts-tokens').textContent=st.drill.token;
+ $('d13-ts-rewind').disabled=!(st.drill.token>0&&st.drill.snap);
+}
+function maybeVisitor(){ if(st.water>=4&&st.plants>=4&&st.visitorDate!==today()){ var v=visitorFor(today()); st.visitors.push({date:today(),name:v[0],emoji:v[1]}); st.visitorDate=today(); } }
+$('d13-ts-tend-water').addEventListener('click',function(){ if(st.water<4) st.water++; maybeVisitor(); save(); render(); });
+$('d13-ts-tend-plants').addEventListener('click',function(){ if(st.plants<4) st.plants++; maybeVisitor(); save(); render(); });
+function drop(i){ var d=st.drill; if(d.board[i]){ $('d13-ts-msg').textContent='That cell is already filled — pick an empty one.'; return; }
+ d.snap=d.board.slice(); d.board[i]=d.next; d.next=(d.next%4)+1;
+ var cleared=0;
+ for(var r=0;r<4;r++){ var row=[r*4,r*4+1,r*4+2,r*4+3]; if(row.every(function(j){ return d.board[j]===d.board[row[0]]&&d.board[j]!==0; })){ row.forEach(function(j){ d.board[j]=0; }); cleared=4; } }
+ for(var c=0;c<4;c++){ var col=[c,c+4,c+8,c+12]; if(col.every(function(j){ return d.board[j]===d.board[col[0]]&&d.board[j]!==0; })){ col.forEach(function(j){ d.board[j]=0; }); cleared=4; } }
+ if(cleared>=4){ if(d.token<1){ d.token=1; $('d13-ts-msg').textContent='Clear! 4 stones gone — you earned a rewind token ⏪'; } else $('d13-ts-msg').textContent='Clear! 4 stones gone (token already held — max 1).'; }
+ else $('d13-ts-msg').textContent='Stone dropped.';
+ save(); render(); }
+$('d13-ts-rewind').addEventListener('click',function(){ var d=st.drill; if(d.token>0&&d.snap){ d.board=d.snap.slice(); d.snap=null; d.token=0; $('d13-ts-msg').textContent='Rewound — the board is exactly as it was before your last drop.'; save(); render(); } });
+$('d13-ts-reset').addEventListener('click',function(){ st.drill={board:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],next:1,token:st.drill.token,snap:null}; $('d13-ts-msg').textContent='Drill board reset.'; save(); render(); });
+save(); render();
+window.__dec13Tumble={state:function(){ return st; }, drop:drop};
+})();
+</script>
+<!-- /DEC13 tumblestones -->
+
 </body>
 </html>

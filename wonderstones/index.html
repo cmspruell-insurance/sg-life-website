@@ -5897,5 +5897,83 @@ window.__dec12Angle={ setMode:setMode, refresh:refresh, route:function(){ return
 </script>
 <!-- /DEC12 wonderstones #19 -->
 
+<!-- DEC13 wonderstones #19 -->
+<style>
+.d13-panel{box-sizing:border-box;width:100%;max-width:100%;margin:12px auto;padding:14px;border-radius:14px;background:rgba(24,20,38,.93);color:#f2efff;border:1px solid rgba(170,140,255,.35);font-family:inherit}
+.d13-panel *{box-sizing:border-box}
+.d13-panel h3{margin:0 0 6px;font-size:17px}
+.d13-panel p{margin:4px 0;font-size:13px;line-height:1.45}
+.d13-btn{min-height:44px;min-width:44px;padding:10px 14px;margin:4px 4px 4px 0;border-radius:10px;border:1px solid rgba(170,140,255,.5);background:#322a52;color:#f2efff;font-size:14px;cursor:pointer}
+.d13-btn.d13-on{background:#6a4fd0}
+.d13-board{position:relative;width:100%;max-width:340px;height:230px;margin:10px auto;border-radius:12px;background:rgba(255,255,255,.06);transition:transform .25s}
+.d13-board.d13-angleB{transform:skewX(-7deg) scale(.97)}
+.d13-node{position:absolute;width:48px;height:48px;min-height:44px;border-radius:50%;border:2px solid #b9a5ff;background:#241d40;color:#fff;font-size:15px;cursor:pointer;transform:translate(-50%,-50%)}
+.d13-node.d13-sel{border-color:#ffd75e;background:#5a4510}
+.d13-node.d13-linked{border-color:#5fd06a;background:#1e4630}
+.d13-list{font-size:13px;margin:6px 0;padding-left:18px}
+</style>
+<section class="d13-panel" id="d13-ws-panel" aria-label="Weekly chamber angle link">
+<h3>🔭 Weekly Chamber — Angle Link</h3>
+<p id="d13-ws-chamber">Chamber: —</p>
+<p>One chamber per week. Tap two nodes in order to link them. One glowing link can only be connected from the second angle — this is a 2D angle view: tap <b>Angle B</b> to snap the view and reveal it.</p>
+<button class="d13-btn d13-on" id="d13-ws-angleA" type="button">Angle A</button>
+<button class="d13-btn" id="d13-ws-angleB" type="button">Angle B</button>
+<div class="d13-board" id="d13-ws-board"></div>
+<ul class="d13-list" id="d13-ws-links"></ul>
+<p id="d13-ws-msg" role="status"></p>
+</section>
+<script>
+(function(){
+'use strict';
+var KEY='wonderstones.dec13.v1';
+var NAMES=['Chamber of Tilted Light','Chamber of the Second Sight','Chamber of Skewed Stars','Chamber of the Hidden Span','Chamber of Angled Echoes','Chamber of the Far Corner','Chamber of Twin Views','Chamber of the Quiet Prism'];
+var POS=[[14,20],[50,12],[86,20],[86,78],[50,88],[14,78]];
+function weekKey(d){ d=d||new Date(); var t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())); var day=(t.getUTCDay()+6)%7; t.setUTCDate(t.getUTCDate()-day+3); var first=new Date(Date.UTC(t.getUTCFullYear(),0,4)); var wk=1+Math.round(((t-first)/864e5-3+((first.getUTCDay()+6)%7))/7); return t.getUTCFullYear()+'-W'+String(wk).padStart(2,'0'); }
+function hash(s){ var h=0; for(var i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))>>>0; return h; }
+var WK=weekKey(); var seed=hash(WK);
+var LINKS=[[0,1],[1,2],[2,4],[4,5],[5,0],[1,4]];
+var SPECIAL=(seed%LINKS.length);
+var CHAMBER=NAMES[seed%NAMES.length];
+function load(){ try{ var s=JSON.parse(localStorage.getItem(KEY)||'null'); if(s&&s.week===WK) return s; }catch(e){} return {week:WK,done:[],angle:'A',complete:false}; }
+var st=load();
+function save(){ try{ localStorage.setItem(KEY,JSON.stringify(st)); }catch(e){} }
+var $=function(id){ return document.getElementById(id); };
+var sel=-1;
+function render(){
+ $('d13-ws-chamber').textContent='Chamber: '+CHAMBER+' · '+WK;
+ $('d13-ws-angleA').classList.toggle('d13-on',st.angle==='A');
+ $('d13-ws-angleB').classList.toggle('d13-on',st.angle==='B');
+ var board=$('d13-ws-board'); board.classList.toggle('d13-angleB',st.angle==='B'); board.innerHTML='';
+ for(var i=0;i<6;i++){ (function(i){ var b=document.createElement('button'); b.type='button'; b.className='d13-node'; b.id='d13-ws-node-'+i; b.style.left=POS[i][0]+'%'; b.style.top=POS[i][1]+'%'; b.textContent=String(i+1);
+   var linked=LINKS.some(function(L,li){ return st.done.indexOf(li)>=0&&(L[0]===i||L[1]===i); });
+   if(linked) b.classList.add('d13-linked'); if(sel===i) b.classList.add('d13-sel');
+   b.addEventListener('click',function(){ tap(i); }); board.appendChild(b); })(i); }
+ var ul=$('d13-ws-links'); ul.innerHTML='';
+ LINKS.forEach(function(L,li){ var item=document.createElement('li'); var done=st.done.indexOf(li)>=0;
+   item.textContent=(done?'✅ ':'⬜ ')+'Link '+(L[0]+1)+' ↔ '+(L[1]+1)+(li===SPECIAL?' ✨ (angle link)':''); ul.appendChild(item); });
+ if(st.complete) $('d13-ws-msg').textContent='🏆 Chamber complete — '+CHAMBER+' is open for '+WK+'. Come back next week for a new chamber.';
+}
+function tap(i){ if(st.complete) return;
+ if(sel===-1){ sel=i; render(); return; }
+ if(sel===i){ sel=-1; render(); return; }
+ var a=sel,b=i; sel=-1;
+ var li=-1; LINKS.forEach(function(L,k){ if((L[0]===a&&L[1]===b)||(L[0]===b&&L[1]===a)) li=k; });
+ if(li===-1){ $('d13-ws-msg').textContent='No link runs between those two nodes — try another pair.'; render(); return; }
+ if(st.done.indexOf(li)>=0){ $('d13-ws-msg').textContent='That link is already connected.'; render(); return; }
+ if(li===SPECIAL&&st.angle!=='B'){ render(); $('d13-ws-msg').textContent='This link only exists from the second angle 🔭 — snap to Angle B first.'; return; }
+ st.done.push(li);
+ if(st.done.length===LINKS.length){ st.complete=true; }
+ save(); render();
+ if(st.complete) $('d13-ws-msg').textContent='🏆 Chamber complete — '+CHAMBER+' is open for '+WK+'.';
+ else $('d13-ws-msg').textContent='Linked! '+(LINKS.length-st.done.length)+' to go.';
+}
+$('d13-ws-angleA').addEventListener('click',function(){ st.angle='A'; save(); render(); });
+$('d13-ws-angleB').addEventListener('click',function(){ st.angle='B'; save(); render(); });
+save(); render();
+window.__dec13Wonder={state:function(){ return st; }, tap:tap, special:SPECIAL, links:LINKS, week:WK};
+})();
+</script>
+<!-- /DEC13 wonderstones -->
+
 </body>
 </html>

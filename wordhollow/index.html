@@ -4093,6 +4093,80 @@ window.__dec12Reweave={marker:MARKER, state:function(){ return store; }, week:we
 </script>
 <!-- /DEC12 wordhollow -->
 
+<!-- DEC13 wordhollow #21 -->
+<style>
+.d13-panel{box-sizing:border-box;width:100%;max-width:100%;margin:12px auto;padding:14px;border-radius:14px;background:rgba(18,22,30,.93);color:#eef4ee;border:1px solid rgba(120,200,150,.35);font-family:inherit}
+.d13-panel *{box-sizing:border-box}
+.d13-panel h3{margin:0 0 6px;font-size:17px}
+.d13-panel p{margin:4px 0;font-size:13px;line-height:1.45}
+.d13-btn{min-height:44px;min-width:44px;padding:10px 14px;margin:4px 4px 4px 0;border-radius:10px;border:1px solid rgba(120,200,150,.5);background:#22382a;color:#eef4ee;font-size:14px;cursor:pointer}
+.d13-input{display:block;width:100%;min-height:44px;margin:6px 0;padding:10px;border-radius:10px;border:1px solid rgba(120,200,150,.4);background:#101820;color:#eef4ee;font-size:15px}
+.d13-quote{font-size:17px;line-height:1.6;font-style:italic;margin:10px 0}
+.d13-card{border:1px dashed rgba(120,200,150,.6);border-radius:10px;padding:14px;margin:10px 0;text-align:center;font-size:18px;background:rgba(255,255,255,.05)}
+</style>
+<section class="d13-panel" id="d13-wh-panel" aria-label="Quote night deduction">
+<h3>🕵️ Quote Night — Deduction</h3>
+<p>Same-room pass-and-play edition — the live phone-join version arrives with the app edition.</p>
+<p>This week's quote has one impostor letter hiding in it, shown only as ❓. Each player privately receives a suspect letter; exactly one card carries the true impostor letter. Then the group votes — can you catch it?</p>
+<p class="d13-quote" id="d13-wh-quote"></p>
+<div id="d13-wh-stage"></div>
+<p id="d13-wh-msg" role="status"></p>
+</section>
+<script>
+(function(){
+'use strict';
+var KEY='wordhollow.dec13.v1';
+var QUOTES=[
+ 'The only way to do great work is to love what you do',
+ 'In the middle of difficulty lies opportunity',
+ 'What we think we become',
+ 'The journey of a thousand miles begins with a single step',
+ 'That which does not kill us makes us stronger',
+ 'Life is what happens when you are busy making other plans',
+ 'The best way to predict the future is to invent it',
+ 'Simplicity is the ultimate sophistication'];
+function weekKey(d){ d=d||new Date(); var t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())); var day=(t.getUTCDay()+6)%7; t.setUTCDate(t.getUTCDate()-day+3); var first=new Date(Date.UTC(t.getUTCFullYear(),0,4)); var wk=1+Math.round(((t-first)/864e5-3+((first.getUTCDay()+6)%7))/7); return t.getUTCFullYear()+'-W'+String(wk).padStart(2,'0'); }
+function hash(s){ var h=0; for(var i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))>>>0; return h; }
+var WK=weekKey(); var seed=hash('wordhollow-dec13:'+WK);
+var QUOTE=QUOTES[seed%QUOTES.length];
+var letters=[]; for(var i=0;i<QUOTE.length;i++){ if(/[A-Za-z]/.test(QUOTE[i])) letters.push(i); }
+var POS=letters[seed%letters.length];
+var TRUE_L=QUOTE[POS].toUpperCase();
+var IMPOSTORS='ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').filter(function(c){ return c!==TRUE_L; });
+var IMP=IMPOSTORS[seed%IMPOSTORS.length];
+var DISPLAY=QUOTE.slice(0,POS)+'❓'+QUOTE.slice(POS+1);
+function load(){ try{ var s=JSON.parse(localStorage.getItem(KEY)||'null'); if(s&&typeof s==='object') return s; }catch(e){} return {lastResult:null}; }
+var st=load();
+function save(){ try{ localStorage.setItem(KEY,JSON.stringify(st)); }catch(e){} }
+var $=function(id){ return document.getElementById(id); };
+var phase='setup', players=[], cards=[], turn=0, revealed=false;
+function decoys(n){ var out=[], pool=IMPOSTORS.filter(function(c){ return c!==IMP; }); var k=seed; while(out.length<n){ var c=pool[k%pool.length]; k+=7; if(out.indexOf(c)<0&&c!==IMP) out.push(c); } return out; }
+function render(){
+ $('d13-wh-quote').textContent='“'+(revealed?QUOTE:DISPLAY)+'”';
+ var box=$('d13-wh-stage'); box.innerHTML='';
+ if(phase==='setup'){
+   box.innerHTML='<p>Enter 2–4 player names:</p>';
+   for(var i=0;i<4;i++){ var inp=document.createElement('input'); inp.className='d13-input'; inp.id='d13-wh-name-'+i; inp.placeholder='Player '+(i+1)+(i>=2?' (optional)':''); inp.maxLength=20; box.appendChild(inp); }
+   var b=document.createElement('button'); b.type='button'; b.className='d13-btn'; b.id='d13-wh-start'; b.textContent='Start Quote Night'; b.addEventListener('click',start); box.appendChild(b);
+   if(st.lastResult&&st.lastResult.week===WK){ var p=document.createElement('p'); p.textContent='Last result this week: '+(st.lastResult.caught?'the group caught the impostor 🎉':'the impostor slipped away 🕵️')+' (impostor letter '+st.lastResult.impostor+', true letter '+st.lastResult.true+').'; box.appendChild(p); }
+ }
+ if(phase==='pass'){ var nm=players[turn]; box.innerHTML='<p>📱 Pass the phone to <b>'+nm+'</b>. Everyone else, look away!</p>'; var b2=document.createElement('button'); b2.type='button'; b2.className='d13-btn'; b2.id='d13-wh-pass'; b2.textContent='I am '+nm+' — reveal my card'; b2.addEventListener('click',function(){ phase='card'; render(); }); box.appendChild(b2); }
+ if(phase==='card'){ var card=document.createElement('div'); card.className='d13-card'; card.id='d13-wh-card'; card.textContent='🔤 '+players[turn]+', your suspect letter is: '+cards[turn]; box.appendChild(card); var b3=document.createElement('button'); b3.type='button'; b3.className='d13-btn'; b3.id='d13-wh-hide'; b3.textContent='Hide my card & pass on'; b3.addEventListener('click',function(){ turn++; phase=turn>=players.length?'vote':'pass'; render(); }); box.appendChild(b3); }
+ if(phase==='vote'){ box.innerHTML='<p>🗳️ Group vote — which suspect letter is the impostor hiding in the quote?</p>'; var uniq=[]; cards.forEach(function(c){ if(uniq.indexOf(c)<0) uniq.push(c); }); uniq.forEach(function(c){ var vb=document.createElement('button'); vb.type='button'; vb.className='d13-btn d13-wh-vote'; vb.textContent='Accuse letter '+c; vb.setAttribute('data-letter',c); vb.addEventListener('click',function(){ vote(c); }); box.appendChild(vb); }); }
+ if(phase==='done'){ var r=st.lastResult; box.innerHTML='<p>'+(r.caught?'🎉 The group caught the impostor!':'🕵️ The impostor slipped away this time.')+'</p><p>The impostor letter was <b>'+r.impostor+'</b>; the true letter is <b>'+r.true+'</b>. The full quote is revealed above.</p>'; var rb=document.createElement('button'); rb.type='button'; rb.className='d13-btn'; rb.id='d13-wh-again'; rb.textContent='Play again this week'; rb.addEventListener('click',function(){ phase='setup'; revealed=false; render(); }); box.appendChild(rb); }
+}
+function start(){ var names=[]; for(var i=0;i<4;i++){ var v=($('d13-wh-name-'+i).value||'').trim(); if(v) names.push(v); }
+ if(names.length<2){ $('d13-wh-msg').textContent='Please enter at least 2 player names.'; return; }
+ players=names; var holder=seed%players.length; var dec=decoys(players.length-1); var di=0;
+ cards=players.map(function(_,idx){ return idx===holder?IMP:dec[di++]; });
+ turn=0; phase='pass'; $('d13-wh-msg').textContent=''; render(); }
+function vote(letter){ var caught=(letter===IMP); revealed=true; st.lastResult={week:WK,caught:caught,impostor:IMP,true:TRUE_L,quote:QUOTE,voted:letter}; save(); phase='done'; render(); $('d13-wh-msg').textContent=caught?'Correct accusation!':'The group accused '+letter+' — but the impostor was '+IMP+'.'; }
+render();
+window.__dec13Wordhollow={state:function(){ return st; }, week:WK, quote:QUOTE, impostor:IMP, trueLetter:TRUE_L, start:start, vote:vote, phase:function(){ return phase; }};
+})();
+</script>
+<!-- /DEC13 wordhollow -->
+
 </body>
 
 </html>
