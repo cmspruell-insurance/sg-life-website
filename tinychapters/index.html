@@ -2139,5 +2139,101 @@ window.__dec12tinychaptersSprout={key:KEY,weekKey:weekKey,weekCaptures:weekCaptu
 </script>
 <!-- /DEC12 tinychapters sprout -->
 
+<!-- DEC13 tinychapters: Jobs + Quiz Night -->
+<style>
+.d13-card{width:100%;max-width:100%;box-sizing:border-box;margin:18px auto;padding:18px;border-radius:18px;background:#fff8ec;border:2px solid #e0b46a;font-family:inherit;color:#33291a}
+.d13-card *{box-sizing:border-box;max-width:100%}
+.d13-btn{padding:12px 16px;min-height:44px;font-size:1rem;border-radius:999px;border:1px solid #b9842f;background:#ffe1a0;cursor:pointer;font-weight:700;margin:3px}
+.d13-btn:disabled{opacity:.5}.d13-chip{padding:10px 14px;min-height:44px;margin:3px;border-radius:999px;border:1px solid #bbb;background:#fff;cursor:pointer}
+.d13-chip.d13-on{background:#bfe8b0;border-color:#4a8a3a;font-weight:800}
+.d13-input{padding:12px;min-height:44px;font-size:16px;border-radius:10px;border:1px solid #bbb;width:100%;margin:4px 0}
+.d13-badge{background:#ffe08a;padding:2px 8px;border-radius:999px;font-size:.8em;font-weight:700}
+</style>
+<section class="d13-card" id="d13-tc-jobs">
+<h2>🧺 Dispatch the Day's Jobs</h2>
+<p>Members: <span id="d13-jobs-members"></span></p>
+<label>Add member <input class="d13-input" id="d13-jobs-newmember" type="text" placeholder="Name"></label>
+<button class="d13-btn" id="d13-jobs-addmember" type="button">Add member</button>
+<div id="d13-jobs-list"></div>
+<p id="d13-jobs-yesterday"></p>
+</section>
+<section class="d13-card" id="d13-tc-quiz">
+<h2>🎉 Family Quiz Night</h2>
+<p>One-device pass-and-vote edition — pass the device, vote privately, then reveal together.</p>
+<p id="d13-quiz-source"></p>
+<div id="d13-quiz-area"><button class="d13-btn" id="d13-quiz-start" type="button">Start quiz</button></div>
+<div id="d13-quiz-last"></div>
+</section>
+<script>
+(function(){
+var KEY="tinychapters.dec13.v1";
+var JOBS=[{id:"capture",label:"📸 Capture a moment"},{id:"tidy",label:"🧺 Tidy one small thing"},{id:"story",label:"📖 Story time"}];
+function dstr(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function today(){return dstr(new Date());}
+function load(){try{var s=JSON.parse(localStorage.getItem(KEY)||"{}");return{members:Array.isArray(s.members)&&s.members.length?s.members:["Grown-up","Partner","Grandparent"],assignmentsByDate:s.assignmentsByDate||{},lastDate:s.lastDate||"",yesterdayDate:s.yesterdayDate||"",yesterdayAssignees:Array.isArray(s.yesterdayAssignees)?s.yesterdayAssignees:[],lastQuiz:s.lastQuiz||null};}catch(e){return{members:["Grown-up","Partner","Grandparent"],assignmentsByDate:{},lastDate:"",yesterdayDate:"",yesterdayAssignees:[],lastQuiz:null};}}
+function save(s){try{localStorage.setItem(KEY,JSON.stringify(s));}catch(e){}}
+var st=load();
+(function rollover(){var t=today();if(st.lastDate&&st.lastDate!==t){var prev=st.assignmentsByDate[st.lastDate]||{};var vals=[];Object.keys(prev).forEach(function(k){if(prev[k])vals.push(prev[k]);});st.yesterdayAssignees=vals;st.yesterdayDate=st.lastDate;}st.lastDate=t;save(st);})();
+function todays(){var t=today();if(!st.assignmentsByDate[t])st.assignmentsByDate[t]={};return st.assignmentsByDate[t];}
+function renderJobs(){
+ document.getElementById("d13-jobs-members").textContent=st.members.join(", ");
+ var box=document.getElementById("d13-jobs-list");box.innerHTML="";var cur=todays();
+ JOBS.forEach(function(job){var row=document.createElement("div");var h=document.createElement("p");h.innerHTML="";h.textContent=job.label+" — assigned: "+(cur[job.id]||"nobody yet");row.appendChild(h);
+  st.members.forEach(function(m){var c=document.createElement("button");c.type="button";c.className="d13-chip"+(cur[job.id]===m?" d13-on":"");c.textContent=m;c.addEventListener("click",function(){var a=todays();a[job.id]=(a[job.id]===m?"":m);save(st);renderJobs();});row.appendChild(c);});
+  box.appendChild(row);});
+ var y=document.getElementById("d13-jobs-yesterday");
+ if(st.yesterdayDate){var first=st.members.filter(function(m){return st.yesterdayAssignees.indexOf(m)<0;});y.innerHTML="";y.textContent="Yesterday ("+st.yesterdayDate+"): ";first.forEach(function(m){var b=document.createElement("span");b.className="d13-badge";b.textContent="⭐ first pick today: "+m;y.appendChild(b);});if(!first.length)y.textContent+="everyone had a job yesterday.";}
+ else y.textContent="No yesterday on record yet — first-pick badges appear tomorrow.";
+}
+document.getElementById("d13-jobs-addmember").addEventListener("click",function(){var v=document.getElementById("d13-jobs-newmember").value.trim();if(!v)return;if(st.members.indexOf(v)<0)st.members.push(v);document.getElementById("d13-jobs-newmember").value="";save(st);renderJobs();renderQuizLast();});
+renderJobs();
+/* Quiz */
+function moments(){
+ try{var a=JSON.parse(localStorage.getItem("tinychapters.entries.v1")||"[]");if(Array.isArray(a)&&a.length){return{real:true,items:a.slice(-3).map(function(s){s=String(s);return{title:s.slice(0,60),caption:s};})};}}catch(e){}
+ return{real:false,items:[{title:"The Great Blanket Fort",caption:"They built a blanket fort and read stories inside it all afternoon."},{title:"Pancake Morning",caption:"Breakfast turned into a pancake-flipping contest in the kitchen."},{title:"The Lost Teddy Rescue",caption:"The whole family searched the house and found the teddy behind the sofa."}]};
+}
+var M=moments();
+document.getElementById("d13-quiz-source").textContent=M.real?"Moments from your saved chapters.":"Sample moments — save chapters and your own moments appear here.";
+var players=st.members.slice(0,4);
+var game=null;
+function renderQuizLast(){var el=document.getElementById("d13-quiz-last");if(st.lastQuiz){el.textContent="Last game: "+st.lastQuiz.date+" — "+st.lastQuiz.summary;}else el.textContent="No finished quiz yet.";}
+renderQuizLast();
+function area(){return document.getElementById("d13-quiz-area");}
+function showPass(){
+ var a=area();a.innerHTML="";var mom=M.items[game.mi];
+ var p=document.createElement("p");p.textContent="Pass to "+game.players[game.pi]+" — tap when ready";p.id="d13-quiz-pass";a.appendChild(p);
+ var b=document.createElement("button");b.type="button";b.className="d13-btn";b.id="d13-quiz-ready";b.textContent="I'm "+game.players[game.pi]+" — ready";b.addEventListener("click",showVote);a.appendChild(b);
+ var t=document.createElement("p");t.textContent="Moment: "+mom.title;a.appendChild(t);
+}
+function showVote(){
+ var a=area();var mom=M.items[game.mi];
+ a.innerHTML="<p><b>"+mom.title.replace(/</g,"&lt;")+"</b></p><p>What happened next?</p>";
+ var opts=[mom.caption,"Nothing happened — everyone napped instead.","A surprise dance party broke out."];
+ opts.forEach(function(opt,idx){var b=document.createElement("button");b.type="button";b.className="d13-btn d13-quiz-opt";b.textContent=opt;b.addEventListener("click",function(){game.votes[game.players[game.pi]]=(opt===mom.caption);game.pi++;if(game.pi<game.players.length)showPass();else showReveal();});a.appendChild(b);});
+}
+function showReveal(){
+ var a=area();var mom=M.items[game.mi];
+ var right=game.players.filter(function(pl){return game.votes[pl];});
+ right.forEach(function(pl){game.scores[pl]=(game.scores[pl]||0)+1;});
+ a.innerHTML="";var h=document.createElement("p");h.id="d13-quiz-reveal";h.textContent="Real caption: "+mom.caption+" — got it right: "+(right.join(", ")||"nobody");a.appendChild(h);
+ var sc=document.createElement("p");sc.textContent="Scores: "+game.players.map(function(pl){return pl+" "+(game.scores[pl]||0);}).join(" · ");a.appendChild(sc);
+ var b=document.createElement("button");b.type="button";b.className="d13-btn";b.id="d13-quiz-next";b.textContent=(game.mi+1<M.items.length)?"Next moment":"Finish quiz";
+ b.addEventListener("click",function(){game.mi++;game.pi=0;game.votes={};if(game.mi<M.items.length)showPass();else finishQuiz();});a.appendChild(b);
+}
+function finishQuiz(){
+ var summary=game.players.map(function(pl){return pl+" "+(game.scores[pl]||0);}).join(", ");
+ st.lastQuiz={date:today(),summary:summary,moment:M.items[0].title};save(st);
+ area().innerHTML="<p id=\"d13-quiz-done\">Quiz complete! Final scores: "+summary+"</p>";
+ renderQuizLast();
+}
+document.getElementById("d13-quiz-start").addEventListener("click",function(){
+ players=st.members.slice(0,4);if(!players.length)players=["Player 1"];
+ game={mi:0,pi:0,players:players,scores:{},votes:{}};players.forEach(function(pl){game.scores[pl]=0;});showPass();
+});
+window.__dec13tinychapters={key:KEY,load:load,quizSource:M.real?"saved":"sample"};
+})();
+</script>
+<!-- /DEC13 tinychapters -->
+
 </body>
 </html>
