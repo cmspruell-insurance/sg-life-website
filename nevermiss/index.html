@@ -2037,5 +2037,94 @@ window.__dec12nevermiss={product:"nevermiss",marker:"dec12-paper-cut",key:null,o
 </script>
 <!-- /DEC12 nevermiss -->
 
+
+<!-- DEC13 nevermiss: Rewind the Send List -->
+<style>
+.d13nm{max-width:680px;width:100%;box-sizing:border-box;margin:26px auto;background:#fffdf8;border:1.5px solid #d8cfc0;border-radius:18px;padding:20px;text-align:left;font-family:inherit}
+.d13nm *{box-sizing:border-box;max-width:100%}
+.d13nm h2{margin:0 0 6px;font-size:1.3rem}
+.d13nm p{margin:0 0 10px}
+.d13nm .d13nm-note{font-size:.9rem;opacity:.8}
+.d13nm .d13nm-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.d13nm input[type=text]{flex:1;min-width:140px;min-height:44px;padding:8px 12px;border-radius:10px;border:1.5px solid #ccc;font:inherit}
+.d13nm button{font:inherit;font-weight:700;min-height:44px;padding:10px 16px;border-radius:999px;border:2px solid #7a2d4d;background:#7a2d4d;color:#fff;cursor:pointer}
+.d13nm button.d13nm-ghost{background:#fff;color:#7a2d4d}
+.d13nm button[disabled]{opacity:.45;cursor:default}
+.d13nm .d13nm-card{border:1.5px solid #e5dcc8;background:#fff;border-radius:12px;padding:12px;margin:8px 0}
+.d13nm .d13nm-badge{display:inline-block;background:#ffe9a8;border:1px solid #d9b64a;border-radius:999px;padding:2px 10px;font-size:.82rem;font-weight:700;margin-left:8px}
+.d13nm [role=status]{font-weight:700;min-height:1.2em}
+</style>
+<section class="d13nm" id="d13nmPanel" aria-label="Today's Send List">
+<h2>📋 Today's Send List</h2>
+<p class="d13nm-note">This is your own planning list, kept on this device to help you remember who you plan to write to. It never contacts or messages anyone — you do the sending yourself, your way.</p>
+<div class="d13nm-row">
+<input type="text" id="d13nmName" placeholder="Recipient name" aria-label="Recipient name">
+<input type="text" id="d13nmOccasion" placeholder="Occasion" aria-label="Occasion">
+<input type="text" id="d13nmNote" placeholder="Short note" aria-label="Short note">
+<button type="button" id="d13nmAdd">Add card</button>
+</div>
+<div id="d13nmCards"></div>
+<div class="d13nm-row"><button type="button" class="d13nm-ghost" id="d13nmRewind">⏪ Rewind removal</button></div>
+<p id="d13nmStatus" role="status"></p>
+</section>
+<script>
+(function(){
+"use strict";
+if(window.__d13nm)return; window.__d13nm=1;
+var KEY="nevermiss.dec13.v1";
+function today(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function def(){return {cards:[],stack:[],rewindDay:"",rewindUsed:false,nextId:1};}
+function load(){try{var s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.cards))return Object.assign(def(),s);}catch(e){}return def();}
+function save(s){try{localStorage.setItem(KEY,JSON.stringify(s));}catch(e){}}
+function esc(t){return String(t==null?"":t).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+var st=load();
+function rewindLeft(){return !(st.rewindDay===today()&&st.rewindUsed);}
+function render(){
+  var wrap=document.getElementById("d13nmCards");
+  wrap.innerHTML=st.cards.length?st.cards.map(function(c){
+    return '<div class="d13nm-card" data-id="'+c.id+'"><b>'+esc(c.name)+'</b> — '+esc(c.occasion)
+      +(c.restored?'<span class="d13nm-badge">restored</span>':"")
+      +(c.note?'<br><span>'+esc(c.note)+'</span>':"")
+      +'<div class="d13nm-row"><button type="button" class="d13nm-ghost d13nm-remove" data-id="'+c.id+'">Remove</button></div></div>';
+  }).join(""):'<p class="d13nm-note">No cards yet — add the first person you plan to write to today.</p>';
+  wrap.querySelectorAll(".d13nm-remove").forEach(function(b){
+    b.addEventListener("click",function(){
+      var id=+b.getAttribute("data-id"), idx=st.cards.findIndex(function(c){return c.id===id;});
+      if(idx<0)return;
+      var card=st.cards.splice(idx,1)[0]; delete card.restored;
+      st.stack.push(card); save(st); render();
+      document.getElementById("d13nmStatus").textContent=card.name+" removed — today's rewind can bring that card back.";
+    });
+  });
+  var rw=document.getElementById("d13nmRewind");
+  rw.disabled=!st.stack.length||!rewindLeft();
+  rw.textContent=rewindLeft()?"⏪ Rewind removal":"⏪ Rewind used today";
+}
+document.getElementById("d13nmAdd").addEventListener("click",function(){
+  var name=document.getElementById("d13nmName").value.trim();
+  var occ=document.getElementById("d13nmOccasion").value.trim();
+  var note=document.getElementById("d13nmNote").value.trim();
+  var msg=document.getElementById("d13nmStatus");
+  if(!name||!occ){msg.textContent="Add a recipient name and an occasion first.";return;}
+  st.cards.push({id:st.nextId++,name:name,occasion:occ,note:note});
+  save(st); render();
+  document.getElementById("d13nmName").value="";document.getElementById("d13nmOccasion").value="";document.getElementById("d13nmNote").value="";
+  msg.textContent=name+" added to today's send list.";
+});
+document.getElementById("d13nmRewind").addEventListener("click",function(){
+  var msg=document.getElementById("d13nmStatus");
+  if(!rewindLeft()){msg.textContent="Today's one rewind is already used — it resets tomorrow.";return;}
+  if(!st.stack.length){msg.textContent="Nothing to rewind — no card has been removed.";return;}
+  var card=st.stack.pop(); card.restored=true;
+  st.cards.push(card); st.rewindDay=today(); st.rewindUsed=true; save(st); render();
+  msg.textContent="Rewound — "+card.name+" is back on the list with its occasion and note intact.";
+  setTimeout(function(){card.restored=false;save(st);render();},6000);
+});
+render();
+window.__d13nevermiss={key:KEY,load:load};
+})();
+</script>
+<!-- /DEC13 nevermiss -->
+
 </body>
 </html>

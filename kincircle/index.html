@@ -1760,5 +1760,102 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
 })();
 </script>
 
+
+<!-- DEC13 kincircle: Evening Dispatch Check -->
+<style>
+.d13kc{max-width:680px;width:100%;box-sizing:border-box;margin:26px auto;background:#fffdf8;border:1.5px solid #d8cfc0;border-radius:18px;padding:20px;text-align:left;font-family:inherit}
+.d13kc *{box-sizing:border-box;max-width:100%}
+.d13kc h2{margin:0 0 6px;font-size:1.3rem}
+.d13kc p{margin:0 0 10px}
+.d13kc .d13kc-note{font-size:.9rem;opacity:.8}
+.d13kc .d13kc-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.d13kc input[type=text]{flex:1;min-width:140px;min-height:44px;padding:8px 12px;border-radius:10px;border:1.5px solid #ccc;font:inherit}
+.d13kc select{font:inherit;min-height:44px;padding:8px 12px;border-radius:10px;border:1.5px solid #ccc}
+.d13kc button{font:inherit;font-weight:700;min-height:44px;padding:10px 16px;border-radius:999px;border:2px solid #0E3B36;background:#0E3B36;color:#fff;cursor:pointer}
+.d13kc button.d13kc-ghost{background:#fff;color:#0E3B36}
+.d13kc .d13kc-board{border:1.5px dashed #b9a888;border-radius:14px;padding:12px;margin-top:12px;background:#fbf7ee}
+.d13kc .d13kc-entry{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;padding:8px 10px;background:#fff;border:1px solid #e5dcc8;border-radius:10px;margin:6px 0}
+.d13kc [role=status]{font-weight:700;min-height:1.2em}
+</style>
+<section class="d13kc" id="d13kcPanel" aria-label="Evening Dispatch">
+<h2>🌆 Evening Dispatch</h2>
+<p class="d13kc-note">Statuses are set by each member, only if they've opted in. No location is ever shared.</p>
+<div id="d13kcMembers"></div>
+<div class="d13kc-row"><label for="d13kcMe"><b>I am:</b></label><select id="d13kcMe"></select></div>
+<div class="d13kc-row" role="group" aria-label="Set my status">
+<button type="button" class="d13kc-status" data-d13-status="🏠 Home">🏠 Home</button>
+<button type="button" class="d13kc-status" data-d13-status="🚶 On the Way">🚶 On the Way</button>
+<button type="button" class="d13kc-status" data-d13-status="🙋 Need a Hand">🙋 Need a Hand</button>
+<button type="button" class="d13kc-ghost" id="d13kcClear">Clear my status</button>
+</div>
+<p id="d13kcStatus" role="status"></p>
+<div class="d13kc-board" id="d13kcBoard" aria-label="Dispatch board"></div>
+</section>
+<script>
+(function(){
+"use strict";
+if(window.__d13kc)return; window.__d13kc=1;
+var KEY="kincircle.dec13.v1";
+function today(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function nowTime(){var d=new Date();return d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});}
+function def(){return {names:["Member 1","Member 2","Member 3"],optIn:{},statuses:{},me:0};}
+function load(){try{var s=JSON.parse(localStorage.getItem(KEY));if(s&&s.names&&s.names.length)return Object.assign(def(),s);}catch(e){}return def();}
+function save(s){try{localStorage.setItem(KEY,JSON.stringify(s));}catch(e){}}
+function esc(t){return String(t==null?"":t).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+var st=load();
+function render(){
+  var members=document.getElementById("d13kcMembers");
+  members.innerHTML=st.names.map(function(n,i){
+    return '<div class="d13kc-row"><input type="text" class="d13kc-name" data-i="'+i+'" value="'+esc(n)+'" aria-label="Member name '+(i+1)+'">'
+      +'<label><input type="checkbox" class="d13kc-opt" data-i="'+i+'"'+(st.optIn[n]?" checked":"")+'> Opt in to the board</label></div>';
+  }).join("");
+  var me=document.getElementById("d13kcMe");
+  me.innerHTML=st.names.map(function(n,i){return '<option value="'+i+'"'+(i===st.me?" selected":"")+'>'+esc(n)+'</option>';}).join("");
+  members.querySelectorAll(".d13kc-name").forEach(function(inp){
+    inp.addEventListener("change",function(){
+      var i=+inp.getAttribute("data-i"), old=st.names[i], v=inp.value.trim()||old;
+      st.names[i]=v;
+      if(st.optIn[old]!==undefined){st.optIn[v]=st.optIn[old]; if(v!==old)delete st.optIn[old];}
+      if(st.statuses[old]){st.statuses[v]=st.statuses[old]; if(v!==old)delete st.statuses[old];}
+      save(st); render();
+    });
+  });
+  members.querySelectorAll(".d13kc-opt").forEach(function(cb){
+    cb.addEventListener("change",function(){
+      var n=st.names[+cb.getAttribute("data-i")]; st.optIn[n]=cb.checked; save(st); renderBoard();
+      document.getElementById("d13kcStatus").textContent=cb.checked?n+" opted in — they can now appear on the board.":n+" opted out — they will not appear on the board.";
+    });
+  });
+  renderBoard();
+}
+function renderBoard(){
+  var board=document.getElementById("d13kcBoard");
+  var rows=st.names.filter(function(n){return st.optIn[n];}).map(function(n){
+    var s=st.statuses[n];
+    return '<div class="d13kc-entry"><span><b>'+esc(n)+'</b></span><span>'+(s?esc(s.status)+' · set at '+esc(s.time):'No status set yet')+'</span></div>';
+  }).join("");
+  board.innerHTML='<b>Dispatch board</b>'+(rows||'<p class="d13kc-note">No members have opted in yet — the board stays empty until someone does.</p>');
+}
+function meName(){return st.names[st.me]||st.names[0];}
+document.getElementById("d13kcMe").addEventListener("change",function(e){st.me=+e.target.value;save(st);});
+document.querySelectorAll(".d13kc-status").forEach(function(b){
+  b.addEventListener("click",function(){
+    var n=meName();
+    if(!st.optIn[n]){document.getElementById("d13kcStatus").textContent=n+" has not opted in — opt in above before setting a status.";return;}
+    st.statuses[n]={status:b.getAttribute("data-d13-status"),time:nowTime(),day:today()};
+    save(st); renderBoard();
+    document.getElementById("d13kcStatus").textContent=n+" set to "+b.getAttribute("data-d13-status")+" at "+st.statuses[n].time+".";
+  });
+});
+document.getElementById("d13kcClear").addEventListener("click",function(){
+  var n=meName(); delete st.statuses[n]; save(st); renderBoard();
+  document.getElementById("d13kcStatus").textContent=n+"'s status cleared.";
+});
+render();
+window.__d13kincircle={key:KEY,load:load};
+})();
+</script>
+<!-- /DEC13 kincircle -->
+
 </body>
 </html>

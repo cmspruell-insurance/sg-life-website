@@ -3003,5 +3003,102 @@ window.__dec12offmenu={marker:"dec12-view-from-above",toggle:function(){ setAbov
 </script>
 <!-- /DEC12 offmenu -->
 
+
+<!-- DEC13 offmenu: Sail to Tonight's Island -->
+<style>
+.d13om{max-width:680px;width:100%;box-sizing:border-box;margin:26px auto;background:#fdfcf7;border:1.5px solid #cfd8dc;border-radius:18px;padding:20px;text-align:left;font-family:inherit}
+.d13om *{box-sizing:border-box;max-width:100%}
+.d13om h2{margin:0 0 6px;font-size:1.3rem}
+.d13om p{margin:0 0 10px}
+.d13om .d13om-note{font-size:.9rem;opacity:.8}
+.d13om .d13om-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.d13om button{font:inherit;font-weight:700;min-height:44px;padding:10px 16px;border-radius:999px;border:2px solid #14586e;background:#14586e;color:#fff;cursor:pointer}
+.d13om button.d13om-ghost{background:#fff;color:#14586e}
+.d13om button[disabled]{opacity:.45;cursor:default}
+.d13om .d13om-map{position:relative;height:190px;border-radius:14px;background:linear-gradient(180deg,#bfe6f2,#7fc4dd);overflow:hidden;transition:transform .8s ease}
+.d13om .d13om-map.d13om-evening{transform:rotate(180deg)}
+.d13om .d13om-island{position:absolute;width:34%;min-width:110px;text-align:center;background:#f4e3ac;border:2px solid #d9b64a;border-radius:50%;padding:16px 6px;font-weight:700}
+.d13om .d13om-lunch{left:4%;top:56px}
+.d13om .d13om-dinner{right:4%;top:56px}
+.d13om .d13om-boat{position:absolute;top:78px;left:6%;font-size:1.8rem;transition:none}
+.d13om .d13om-card{border:1.5px solid #e5dcc8;background:#fff;border-radius:12px;padding:12px;margin:10px 0}
+.d13om [role=status]{font-weight:700;min-height:1.2em}
+</style>
+<section class="d13om" id="d13omPanel" aria-label="Tonight's Island">
+<h2>🏝️ Tonight's Island</h2>
+<p class="d13om-note">Sail from Lunch Island to Dinner Island to reveal tonight's pick — chosen from a built-in list that rotates by date.</p>
+<div class="d13om-map" id="d13omMap">
+<div class="d13om-island d13om-lunch">🍽️ Lunch Island</div>
+<div class="d13om-island d13om-dinner">🌙 Dinner Island</div>
+<div class="d13om-boat" id="d13omBoat">⛵</div>
+</div>
+<div class="d13om-row">
+<button type="button" id="d13omSail">⛵ Sail to tonight</button>
+<button type="button" class="d13om-ghost" id="d13omSkip" disabled>Skip the sail</button>
+<button type="button" class="d13om-ghost" id="d13omAngle" aria-pressed="false">🗺 Evening angle</button>
+</div>
+<p id="d13omStatus" role="status"></p>
+<div class="d13om-card" id="d13omPick" hidden></div>
+<div class="d13om-card" id="d13omGem" hidden></div>
+</section>
+<script>
+(function(){
+"use strict";
+if(window.__d13om)return; window.__d13om=1;
+var KEY="offmenu.dec13.v1";
+var PICKS=["Slow tomato pasta with basil and a big green salad","Miso soup, rice bowls and cucumber salad","Sheet-pan chicken with sweet potatoes and greens","Bean and cheese quesadillas with corn salsa","Lentil soup with crusty bread and lemon","Stir-fried noodles with whatever vegetables are left","Baked potatoes with all the toppings, buffet style","Tomato soup and grilled cheese, diner style"];
+var GEMS=["Breakfast for dinner: eggs, toast and fruit","A picnic supper on a blanket, indoors or out","Soup from the freezer, reheated like it was planned all along","Flatbreads with odds and ends from the fridge"];
+function today(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function dayIdx(){var d=new Date();var start=new Date(d.getFullYear(),0,0);return Math.floor((d-start)/86400000);}
+function pick(){return PICKS[dayIdx()%PICKS.length];}
+function gem(){return GEMS[dayIdx()%GEMS.length];}
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||{};}catch(e){return{};}}
+function save(s){try{localStorage.setItem(KEY,JSON.stringify(s));}catch(e){}}
+function esc(t){return String(t==null?"":t).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+var st=load(); var sailing=false, timer=null, evening=false;
+function showPick(){
+  var el=document.getElementById("d13omPick");
+  el.hidden=false;
+  el.innerHTML="<b>🌙 Tonight's Pick</b><br>"+esc(pick());
+  st.lastPickDate=today(); st.lastPick=pick(); save(st);
+  document.getElementById("d13omStatus").textContent="Arrived at Dinner Island — tonight's pick is revealed.";
+}
+function finishSail(){
+  if(timer){clearInterval(timer);timer=null;}
+  sailing=false;
+  document.getElementById("d13omBoat").style.left="82%";
+  document.getElementById("d13omSkip").disabled=true;
+  document.getElementById("d13omSail").disabled=false;
+  showPick();
+}
+document.getElementById("d13omSail").addEventListener("click",function(){
+  if(sailing)return; sailing=true;
+  document.getElementById("d13omSail").disabled=true;
+  document.getElementById("d13omSkip").disabled=false;
+  document.getElementById("d13omStatus").textContent="Sailing to Dinner Island…";
+  var boat=document.getElementById("d13omBoat"), pct=6, started=Date.now();
+  boat.style.left="6%";
+  timer=setInterval(function(){
+    pct=6+Math.min(76,(Date.now()-started)/4000*76);
+    boat.style.left=pct+"%";
+    if(pct>=82)finishSail();
+  },100);
+});
+document.getElementById("d13omSkip").addEventListener("click",function(){if(sailing)finishSail();});
+document.getElementById("d13omAngle").addEventListener("click",function(){
+  evening=!evening;
+  document.getElementById("d13omMap").classList.toggle("d13om-evening",evening);
+  this.setAttribute("aria-pressed",String(evening));
+  this.textContent=evening?"🗺 Back to daytime angle":"🗺 Evening angle";
+  var g=document.getElementById("d13omGem");
+  g.hidden=!evening;
+  if(evening)g.innerHTML="<b>⚓ Hidden-Gem Dock</b><br>"+esc(gem())+"<br><span>A lesser-known pick, only visible from the evening angle.</span>";
+  document.getElementById("d13omStatus").textContent=evening?"Evening angle — the Hidden-Gem Dock is in view.":"Daytime angle — the Hidden-Gem Dock is hidden again.";
+});
+window.__d13offmenu={key:KEY,pick:pick,gem:gem,load:load};
+})();
+</script>
+<!-- /DEC13 offmenu -->
+
 </body>
 </html>
