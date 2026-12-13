@@ -6203,5 +6203,168 @@ try{
 })();
 </script>
 
+<!-- DEC13-SKYPATROL-ROSTER-v1 -->
+<style id="d13sp-style">
+#d13sp-panel{max-width:560px;width:calc(100% - 16px);margin:10px auto;padding:12px;box-sizing:border-box;background:rgba(13,28,52,.95);border:2px solid #7fb2e8;border-radius:16px;color:#eaf2ff;font-family:inherit}
+#d13sp-panel .d13-title{font-size:12px;font-weight:800;letter-spacing:.08em;text-align:center;margin-bottom:8px}
+#d13sp-panel .d13-sub{font-size:12px;color:#cfe0f5;text-align:center;line-height:1.45;margin-bottom:8px}
+.d13sp-jobs,.d13sp-mates{display:flex;flex-direction:column;gap:8px}
+.d13sp-job,.d13sp-mate{width:100%;box-sizing:border-box;background:#0d2142;border:2px solid #5b7ba6;border-radius:12px;padding:8px 10px;color:#eaf2ff;font-family:inherit;text-align:left}
+.d13sp-job{min-height:44px;cursor:pointer}
+.d13sp-job h4,.d13sp-mate h4{margin:0 0 3px;font-size:13.5px}
+.d13sp-job .d13-need,.d13sp-mate .d13-traits{font-size:12px;color:#9db8d8;line-height:1.5}
+.d13sp-mate.sel{border-color:#ffd166;box-shadow:0 0 0 2px rgba(255,209,102,.35)}
+.d13sp-fat{font-size:12px;color:#ffd166;letter-spacing:.15em}
+.d13sp-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.d13sp-btn{flex:1 1 30%;min-height:44px;box-sizing:border-box;background:#16305c;color:#eaf2ff;border:2px solid #5b7ba6;border-radius:10px;padding:8px 6px;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.d13sp-btn:disabled{opacity:.45;cursor:default}
+.d13sp-btn.bench{border-color:#8fce7a}
+.d13sp-assign{font-size:12.5px;font-weight:700;color:#ffd166;min-height:1.2em}
+.d13sp-go{display:block;width:100%;min-height:48px;margin-top:10px;background:#ffd166;color:#221a05;border:none;border-radius:12px;font-family:inherit;font-size:15px;font-weight:800;cursor:pointer}
+.d13sp-go:disabled{opacity:.45;cursor:default}
+.d13sp-results{font-size:12.5px;line-height:1.55;color:#cfe0f5;margin-top:8px}
+.d13sp-note{font-size:11px;color:#9db8d8;text-align:center;margin-top:8px;line-height:1.45}
+</style>
+<div id="d13sp-panel" data-dec13="skypatrol-roster-dispatch" hidden>
+  <div class="d13-title">🛩️ ROSTER DISPATCH — TODAY'S SORTIES</div>
+  <div class="d13-sub">Three jobs are waiting. Tap a wingmate, then tap a job to assign them — or use the job buttons on each wingmate's card. Benching rests a wingmate: their Fatigue clears and they come back ⭐ Keen tomorrow.</div>
+  <div class="d13sp-jobs" id="d13sp-jobs"></div>
+  <div class="d13sp-mates" id="d13sp-mates" style="margin-top:8px"></div>
+  <button type="button" class="d13sp-go" id="d13sp-go">✈️ Dispatch the roster</button>
+  <div class="d13sp-results" id="d13sp-results" role="status"></div>
+  <div class="d13sp-note">One dispatch per day. Fatigue carries over to tomorrow unless a wingmate is benched. Roster only — your flights, stars and saves are untouched.</div>
+</div>
+<script id="d13sp-script">
+(function(){
+  "use strict";
+  /* DEC13-SKYPATROL-ROSTER-v1 — idea #22 Dispatch the Sortie Roster.
+     Self-contained pre-sortie panel. State ONLY under "skypatrol.dec13.v1".
+     No engine hooks needed: assignments, fit results and fatigue are the
+     module's own roster layer; the game's flights/economy are untouched. */
+  try{
+    var KEY="skypatrol.dec13.v1";
+    var JOBS=[
+      {id:"harbour", name:"🌊 Harbour Patrol", need:"Strength"},
+      {id:"mountain", name:"🏔️ Mountain Rescue", need:"Calm"},
+      {id:"escort", name:"🌙 Night Escort", need:"Sharp"}
+    ];
+    var MATES=[
+      {id:"rook", name:"Rook", traits:{Strength:5,Calm:2,Sharp:3}},
+      {id:"vesper", name:"Vesper", traits:{Strength:2,Calm:4,Sharp:5}}
+    ];
+    function today(){ var d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+    function load(){ try{ var s=JSON.parse(localStorage.getItem(KEY)||"null"); if(s&&typeof s==="object") return s; }catch(e){} return null; }
+    function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
+    function freshDay(dateStr, carry){
+      var mates={};
+      MATES.forEach(function(m){
+        var c=carry&&carry.mates&&carry.mates[m.id];
+        var wasBenched=c&&carry.today&&carry.today.benched&&carry.today.benched.indexOf(m.id)>=0;
+        mates[m.id]={
+          fatigue: wasBenched?0:(c?c.fatigue:0),
+          keen: (c?c.keen:0)+(wasBenched?1:0)
+        };
+      });
+      return { day:dateStr, mates:mates, today:{ assign:{}, benched:[], resolved:false, results:null } };
+    }
+    var state=load();
+    var T=today();
+    if(!state||state.day!==T){ state=freshDay(T, state); save(); }
+    var selected=null;
+    var panel=document.getElementById("d13sp-panel");
+    if(!panel) return;
+    var anchor=document.getElementById("dec12sp-panel")||document.getElementById("dec10sp-panel")||document.getElementById("menuPanel");
+    if(anchor&&anchor.parentNode) anchor.parentNode.insertBefore(panel, anchor.nextSibling);
+    panel.hidden=false;
+    var jobsEl=document.getElementById("d13sp-jobs"), matesEl=document.getElementById("d13sp-mates"),
+        goBtn=document.getElementById("d13sp-go"), resEl=document.getElementById("d13sp-results");
+    function mateById(id){ for(var i=0;i<MATES.length;i++) if(MATES[i].id===id) return MATES[i]; return null; }
+    function jobById(id){ for(var i=0;i<JOBS.length;i++) if(JOBS[i].id===id) return JOBS[i]; return null; }
+    function effRating(mate){
+      var st=state.mates[mate.id]; var base=0;
+      return function(trait){ base=mate.traits[trait]||0; var v=base+(st.keen||0); if(st.fatigue>=4) v-=1; return v; };
+    }
+    function assign(mateId, jobId){
+      if(state.today.resolved) return false;
+      if(state.today.benched.indexOf(mateId)>=0) return false;
+      /* one job per wingmate, one wingmate per job */
+      Object.keys(state.today.assign).forEach(function(j){ if(state.today.assign[j]===mateId) delete state.today.assign[j]; });
+      state.today.assign[jobId]=mateId; save(); render(); return true;
+    }
+    function bench(mateId){
+      if(state.today.resolved) return false;
+      if(state.today.benched.indexOf(mateId)<0) state.today.benched.push(mateId);
+      Object.keys(state.today.assign).forEach(function(j){ if(state.today.assign[j]===mateId) delete state.today.assign[j]; });
+      if(selected===mateId) selected=null;
+      save(); render(); return true;
+    }
+    function fitFor(job, mateId){
+      if(!mateId) return "Wingmate benched — job flown solo, slower";
+      var mate=mateById(mateId); var v=effRating(mate)(job.need);
+      return (v>=4?"Great fit":"Tight fit")+" — "+mate.name+" ("+job.need+" "+v+")";
+    }
+    function resolve(){
+      if(state.today.resolved) return state.today.results;
+      var results={};
+      JOBS.forEach(function(job){ results[job.id]=fitFor(job, state.today.assign[job.id]||null); });
+      Object.keys(state.today.assign).forEach(function(j){
+        var mid=state.today.assign[j]; var st=state.mates[mid];
+        st.fatigue=Math.min(5, st.fatigue+2);
+      });
+      state.today.resolved=true; state.today.results=results; save(); render();
+      return results;
+    }
+    function render(){
+      var t=state.today;
+      jobsEl.innerHTML=""; matesEl.innerHTML="";
+      JOBS.forEach(function(job){
+        var b=document.createElement("button"); b.type="button"; b.className="d13sp-job"; b.setAttribute("data-job",job.id);
+        var mid=t.assign[job.id];
+        b.innerHTML="<h4>"+job.name+"</h4><div class='d13-need'>Needs "+job.need+"</div><div class='d13sp-assign'>"+(t.resolved?(t.results[job.id]):(mid?("Assigned: "+mateById(mid).name):"Unassigned — will fly solo"))+"</div>";
+        b.disabled=!!t.resolved;
+        b.addEventListener("click", function(){ if(selected) assign(selected, job.id); });
+        jobsEl.appendChild(b);
+      });
+      MATES.forEach(function(mate){
+        var st=state.mates[mate.id]; var benched=t.benched.indexOf(mate.id)>=0;
+        var card=document.createElement("div"); card.className="d13sp-mate"+(selected===mate.id?" sel":""); card.setAttribute("data-mate",mate.id);
+        var dots=""; for(var i=0;i<5;i++) dots+=(i<st.fatigue?"●":"○");
+        var h="<h4>"+mate.name+(st.keen?" · ⭐ Keen +"+st.keen:"")+(benched?" · 🛋️ Benched today":"")+"</h4>"
+          +"<div class='d13-traits'>💪 Strength "+mate.traits.Strength+" · 🕊️ Calm "+mate.traits.Calm+" · 🎯 Sharp "+mate.traits.Sharp+"</div>"
+          +"<div class='d13sp-fat'>Fatigue "+dots+" "+st.fatigue+"/5</div>";
+        card.innerHTML=h;
+        var btns=document.createElement("div"); btns.className="d13sp-btns";
+        var pick=document.createElement("button"); pick.type="button"; pick.className="d13sp-btn"; pick.textContent=selected===mate.id?"✓ Selected":"Select";
+        pick.disabled=!!t.resolved||benched;
+        pick.addEventListener("click", function(){ selected=(selected===mate.id?null:mate.id); render(); });
+        btns.appendChild(pick);
+        JOBS.forEach(function(job){
+          var jb=document.createElement("button"); jb.type="button"; jb.className="d13sp-btn"; jb.textContent=job.name.split(" ").slice(1).join(" ");
+          jb.setAttribute("data-assign",mate.id+":"+job.id);
+          jb.disabled=!!t.resolved||benched;
+          jb.addEventListener("click", function(){ assign(mate.id, job.id); });
+          btns.appendChild(jb);
+        });
+        var bb=document.createElement("button"); bb.type="button"; bb.className="d13sp-btn bench"; bb.textContent="🛋️ Bench";
+        bb.setAttribute("data-bench",mate.id);
+        bb.disabled=!!t.resolved||benched;
+        bb.addEventListener("click", function(){ bench(mate.id); });
+        btns.appendChild(bb);
+        card.appendChild(btns);
+        matesEl.appendChild(card);
+      });
+      goBtn.disabled=!!t.resolved;
+      goBtn.textContent=t.resolved?"✅ Dispatched — see you tomorrow":"✈️ Dispatch the roster";
+      if(t.resolved&&t.results){
+        resEl.innerHTML=JOBS.map(function(job){ return "• "+job.name+": "+t.results[job.id]; }).join("<br>");
+      } else resEl.textContent="";
+    }
+    goBtn.addEventListener("click", resolve);
+    render();
+    window.__dec13SkyRoster={ state:function(){ return state; }, assign:assign, bench:bench, resolve:resolve, fitFor:fitFor };
+  }catch(e){ /* additive module: never break the game */ }
+})();
+</script>
+
 </body>
 </html>

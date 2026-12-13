@@ -7051,5 +7051,137 @@ canvas#game.dec10nc-shadow{filter:brightness(.12) contrast(1.15) saturate(0)}
 })();
 </script>
 
+<!-- DEC13-NINJACLASH-REWIND-v1 -->
+<style id="d13nc-style">
+#d13nc-panel{max-width:560px;width:calc(100% - 16px);margin:10px auto;padding:12px;box-sizing:border-box;background:rgba(16,12,34,.95);border:2px solid #8f7fe8;border-radius:16px;color:#efeaff;font-family:inherit;text-align:center}
+#d13nc-panel .d13-title{font-size:12px;font-weight:800;letter-spacing:.08em;margin-bottom:6px}
+#d13nc-panel .d13-sub{font-size:12.5px;line-height:1.45;color:#cfc4f5}
+.d13nc-barwrap{width:100%;box-sizing:border-box;height:22px;background:#120c26;border:2px solid #8f7fe8;border-radius:999px;margin:10px 0;overflow:hidden}
+#d13nc-bar{height:100%;width:0%;background:#ffd166}
+.d13nc-tele{font-size:16px;font-weight:800;min-height:1.3em;margin-top:6px}
+.d13nc-btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:8px}
+.d13nc-btn{flex:1 1 30%;min-height:48px;background:#241a4d;color:#efeaff;border:2px solid #8f7fe8;border-radius:12px;padding:10px 8px;font-family:inherit;font-weight:800;font-size:14px;cursor:pointer}
+.d13nc-btn:disabled{opacity:.45;cursor:default}
+.d13nc-wide{display:block;width:100%;min-height:48px;margin-top:8px;background:#ffd166;color:#221a05;border:none;border-radius:12px;font-family:inherit;font-size:15px;font-weight:800;cursor:pointer}
+.d13nc-wide:disabled{opacity:.45;cursor:default}
+#d13nc-rewind{background:#8f7fe8;color:#120c26}
+.d13nc-status{font-size:12.5px;line-height:1.5;color:#cfc4f5;min-height:1.3em;margin-top:8px}
+.d13nc-note{font-size:11px;color:#a99ad8;margin-top:8px;line-height:1.45}
+</style>
+<div id="d13nc-panel" data-dec13="ninjaclash-rewind-training" hidden>
+  <div class="d13-title">⏪ DAILY TRIAL — REWIND TRAINING</div>
+  <div class="d13-sub">Read the wind-up, pick your counter before the strike lands. Land 3 good counters to earn a rewind token; whiff with a token in hand and you can rewind that exchange at half speed and re-choose your counter once.</div>
+  <div class="d13nc-tele" id="d13nc-tele">The training partner is waiting.</div>
+  <div class="d13nc-barwrap"><div id="d13nc-bar"></div></div>
+  <div class="d13nc-btns">
+    <button type="button" class="d13nc-btn" id="d13nc-strike">⚔️ Strike</button>
+    <button type="button" class="d13nc-btn" id="d13nc-block">🛡️ Block</button>
+    <button type="button" class="d13nc-btn" id="d13nc-grab">🤼 Grab</button>
+  </div>
+  <button type="button" class="d13nc-wide" id="d13nc-start">▶ Start an exchange</button>
+  <button type="button" class="d13nc-wide" id="d13nc-rewind" hidden>⏪ Rewind the whiff (half speed)</button>
+  <div class="d13nc-status" id="d13nc-status" role="status">Counters: Strike beats Grab · Block beats Strike · Grab beats Block.</div>
+  <div class="d13nc-note">Trial training — rewinds live here and in the Daily Trial's spirit; the scored bout itself is never rewound. Training only: no Honor, scrolls, saves or economy are touched.</div>
+</div>
+<script id="d13nc-script">
+(function(){
+  "use strict";
+  /* DEC13-NINJACLASH-REWIND-v1 — idea #24 Rewind the Whiff, SCOPED FORM.
+     FLAG (see cluster log): the BA Daily Trial module exposes only
+     opponent-selection/display hooks (window.__baNinja, __baDailyOpponent);
+     whiff detection inside the fight engine is an internal local with no
+     event/callback surface, so no verifiable hook into live trial
+     exchanges exists. This panel therefore embodies the mechanic as a
+     self-contained timing drill. State ONLY under "ninjaclash.dec13.v1";
+     the game's saves and economy are untouched. */
+  try{
+    var KEY="ninjaclash.dec13.v1";
+    var BEATS={Strike:"Grab", Block:"Strike", Grab:"Block"}; /* counter X beats attack BEATS[X]... see correctFor */
+    var ATTACKS=["Strike","Block","Grab"];
+    var NAMES={Strike:"⚔️ a sweeping Strike", Block:"🛡️ a shoulder Block rush", Grab:"🤼 a reaching Grab"};
+    function correctFor(attack){ /* the counter that beats this attack */
+      for(var k in BEATS){ if(BEATS[k]===attack) return k; } return "Block";
+    }
+    function load(){ try{ var s=JSON.parse(localStorage.getItem(KEY)||"null"); if(s&&typeof s==="object") return s; }catch(e){} return null; }
+    function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
+    var state=load()||{good:0, tokens:0, drills:0, whiffs:0};
+    if(typeof state.good!=="number") state.good=0;
+    if(typeof state.tokens!=="number") state.tokens=0;
+    var panel=document.getElementById("d13nc-panel");
+    if(!panel) return;
+    var anchor=document.getElementById("dec12nc-panel")||document.getElementById("dec10nc-panel")||document.getElementById("stage");
+    if(anchor&&anchor.parentNode) anchor.parentNode.insertBefore(panel, anchor.nextSibling);
+    panel.hidden=false;
+    var teleEl=document.getElementById("d13nc-tele"), barEl=document.getElementById("d13nc-bar"),
+        statusEl=document.getElementById("d13nc-status"), startBtn=document.getElementById("d13nc-start"),
+        rewindBtn=document.getElementById("d13nc-rewind");
+    var btns={Strike:document.getElementById("d13nc-strike"), Block:document.getElementById("d13nc-block"), Grab:document.getElementById("d13nc-grab")};
+    var cur=null; /* {attack, progress, speed, phase:'live'|'whiffed'|'done', rewound} */
+    var timer=null;
+    function setStatus(t){ statusEl.textContent=t; }
+    function tokenLine(){ return "Good counters: "+state.good+" · Rewind tokens: "+state.tokens+" (land 3 good counters to earn one, max 1 held)."; }
+    function stopTimer(){ if(timer){ clearInterval(timer); timer=null; } }
+    function setBtns(on){ ATTACKS.forEach(function(a){ btns[a].disabled=!on; }); }
+    function startExchange(halfSpeed, keepAttack){
+      stopTimer();
+      var attack=keepAttack||ATTACKS[Math.floor(Math.random()*ATTACKS.length)];
+      cur={attack:attack, progress:0, speed:halfSpeed?0.5:1, phase:"live", rewound:!!keepAttack};
+      state.drills++; save();
+      teleEl.textContent="Opponent winds up "+NAMES[attack]+" — counter it!";
+      barEl.style.width="0%";
+      rewindBtn.hidden=true;
+      startBtn.disabled=true; setBtns(true);
+      var stepMs=30, totalMs=halfSpeed?2400:1200;
+      timer=setInterval(function(){
+        if(!cur) { stopTimer(); return; }
+        cur.progress+= (stepMs/totalMs)*100;
+        if(cur.progress>=100){ barEl.style.width="100%"; onWhiff("too late"); }
+        else barEl.style.width=cur.progress.toFixed(1)+"%";
+      }, stepMs);
+      setStatus((halfSpeed?"⏪ Rewound — half speed. ":"")+tokenLine());
+      return cur;
+    }
+    function start(){ return startExchange(false, null); }
+    function onWhiff(why){
+      if(!cur||cur.phase!=="live") return;
+      stopTimer(); cur.phase="whiffed"; state.whiffs++; save();
+      setBtns(false); startBtn.disabled=false;
+      teleEl.textContent="Whiffed — "+why+". The "+cur.attack+" got through.";
+      if(state.tokens>=1){ rewindBtn.hidden=false; setStatus("You hold a rewind token — rewind this exchange at half speed and re-choose your counter once. "+tokenLine()); }
+      else setStatus("Whiffed ("+why+"). Earn a token with 3 good counters, then a whiff can be rewound. "+tokenLine());
+    }
+    function choose(counter){
+      if(!cur||cur.phase!=="live") return false;
+      if(counter===correctFor(cur.attack)){
+        stopTimer(); cur.phase="done";
+        state.good++;
+        var earned=false;
+        if(state.good>=3 && state.tokens<1){ state.tokens=1; state.good=0; earned=true; }
+        save();
+        setBtns(false); startBtn.disabled=false; rewindBtn.hidden=true;
+        teleEl.textContent="✅ Clean counter!";
+        setStatus("The right read was "+correctFor(cur.attack)+" against the "+cur.attack+". "+(earned?"⏪ Rewind token earned! ":"")+tokenLine());
+        return true;
+      }
+      onWhiff("wrong counter — "+counter+" doesn't beat a "+cur.attack);
+      return false;
+    }
+    function rewind(){
+      if(!cur||cur.phase!=="whiffed"||state.tokens<1) return false;
+      state.tokens--; save();
+      var atk=cur.attack;
+      startExchange(true, atk);
+      return true;
+    }
+    ATTACKS.forEach(function(a){ btns[a].addEventListener("click", function(){ choose(a); }); });
+    startBtn.addEventListener("click", start);
+    rewindBtn.addEventListener("click", rewind);
+    setBtns(false);
+    setStatus(tokenLine());
+    window.__dec13NinjaRewind={ state:function(){ return state; }, current:function(){ return cur; }, start:start, choose:choose, rewind:rewind, correctFor:correctFor };
+  }catch(e){ /* additive module: never break the game */ }
+})();
+</script>
+
 </body>
 </html>

@@ -4465,5 +4465,109 @@ window["__"+P]={open:open,close:close,panel:panel,chip:chip};
 })();
 </script>
 
+<!-- DEC13-MAZEMUNCHER-SAIL-v1 -->
+<style id="d13mm-style">
+#d13mm-panel{max-width:560px;width:calc(100% - 16px);margin:10px auto;padding:10px;box-sizing:border-box;background:rgba(16,32,52,.95);border:2px solid #7fd4e8;border-radius:16px;color:#eaf7ff;font-family:inherit;text-align:center}
+#d13mm-panel .d13-title{font-size:12px;font-weight:800;letter-spacing:.08em}
+#d13mm-panel .d13-sub{font-size:12px;line-height:1.45;color:#bfe2f2;margin-top:4px}
+.d13mm-sea{position:relative;width:100%;box-sizing:border-box;height:54px;margin-top:8px;background:linear-gradient(180deg,#1d5f86,#123f5c);border-radius:12px;overflow:hidden}
+.d13mm-boat{position:absolute;top:12px;left:2%;font-size:28px;line-height:1}
+.d13mm-boat.sailing{transition:left 4s linear;left:calc(98% - 34px)}
+.d13mm-btn{display:block;width:100%;min-height:48px;margin-top:8px;background:#7fd4e8;color:#0b2233;border:none;border-radius:12px;font-family:inherit;font-size:15px;font-weight:800;cursor:pointer}
+.d13mm-btn.ghost{background:rgba(127,212,232,.14);color:#eaf7ff;border:2px solid #7fd4e8}
+.d13mm-btn:disabled{opacity:.45;cursor:default}
+#d13mm-island{transition:transform .5s ease;font-size:34px;margin-top:6px}
+#d13mm-island.rotated{transform:rotate(180deg)}
+.d13mm-dock{margin-top:8px;background:#0d2438;border:2px solid #ffe9a8;border-radius:12px;padding:10px;font-size:13.5px;line-height:1.5;color:#fff7dd}
+.d13mm-status{font-size:12px;font-weight:700;margin-top:6px;min-height:1.2em}
+.d13mm-note{font-size:11px;color:#a9c8d8;margin-top:6px;line-height:1.45}
+</style>
+<div id="d13mm-panel" data-dec13="mazemuncher-sail-between" hidden>
+  <div class="d13-title">⛵ SAIL-BETWEEN MAZES</div>
+  <div class="d13-sub">Between mazes, take a calm little sail — pure ambience, always optional. The Daily Maze start button stays right where it always is; the sail never gates it.</div>
+  <div class="d13mm-sea"><span class="d13mm-boat" id="d13mm-boat">⛵</span></div>
+  <button type="button" class="d13mm-btn" id="d13mm-sail">⛵ Sail to the next maze</button>
+  <button type="button" class="d13mm-btn ghost" id="d13mm-skip" hidden>⏭ Skip the sail</button>
+  <div id="d13mm-island">🏝️</div>
+  <button type="button" class="d13mm-btn ghost" id="d13mm-rotate">🔄 Rotate island</button>
+  <div class="d13mm-dock" id="d13mm-dock" hidden></div>
+  <div class="d13mm-status" id="d13mm-status" role="status"></div>
+  <div class="d13mm-note">The Bonus-Fruit Dock names today's bonus fruit. Rotating the island back tucks the dock away again.</div>
+</div>
+<script id="d13mm-script">
+(function(){
+  "use strict";
+  /* DEC13-MAZEMUNCHER-SAIL-v1 — idea #25 Sail-Between Mazes.
+     Optional ambience ONLY: the panel never touches the Daily start flow.
+     The Bonus-Fruit Dock reads the game's OWN daily config —
+     dailyMazeSpec(todayStr()).fruit.name — read-only, when available;
+     otherwise it falls back to this module's date-seeded pick, labelled
+     as the dock's own pick. State ONLY under "mazemuncher.dec13.v1"
+     (last sail date + island rotation); no game saves/economy touched. */
+  try{
+    var KEY="mazemuncher.dec13.v1";
+    var FALLBACK_FRUITS=["Star Berry","Moon Melon","Comet Cherry","Sun Plum","Cloud Fig"];
+    function today(){ var d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+    function load(){ try{ var s=JSON.parse(localStorage.getItem(KEY)||"null"); if(s&&typeof s==="object") return s; }catch(e){} return null; }
+    function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
+    var state=load()||{lastSailDate:null, rotated:false};
+    var panel=document.getElementById("d13mm-panel");
+    if(!panel) return;
+    var anchor=document.getElementById("dec12mm-panel")||document.getElementById("dec10mm-panel")||document.getElementById("stage");
+    if(anchor&&anchor.parentNode) anchor.parentNode.insertBefore(panel, anchor.nextSibling);
+    panel.hidden=false;
+    var boat=document.getElementById("d13mm-boat"), sailBtn=document.getElementById("d13mm-sail"),
+        skipBtn=document.getElementById("d13mm-skip"), island=document.getElementById("d13mm-island"),
+        rotBtn=document.getElementById("d13mm-rotate"), dock=document.getElementById("d13mm-dock"),
+        statusEl=document.getElementById("d13mm-status");
+    var sailing=false, sailTimer=null;
+    function fruitSource(){
+      try{
+        if(typeof dailyMazeSpec==="function" && typeof todayStr==="function"){
+          var spec=dailyMazeSpec(todayStr());
+          if(spec&&spec.fruit&&spec.fruit.name) return {name:spec.fruit.name, source:"game"};
+        }
+      }catch(e){}
+      var h=0, s="mazemuncher-dock:"+today();
+      for(var i=0;i<s.length;i++){ h=(Math.imul(h,31)+s.charCodeAt(i))>>>0; }
+      return {name:FALLBACK_FRUITS[h%FALLBACK_FRUITS.length], source:"dock"};
+    }
+    function setStatus(t){ statusEl.textContent=t; }
+    function endSail(finished){
+      if(sailTimer){ clearTimeout(sailTimer); sailTimer=null; }
+      sailing=false; boat.classList.remove("sailing");
+      skipBtn.hidden=true; sailBtn.disabled=false;
+      if(finished){ state.lastSailDate=today(); save(); setStatus("⛵ Smooth sailing — you arrived on "+state.lastSailDate+". The next maze awaits whenever you're ready."); }
+    }
+    function sail(){
+      if(sailing) return false;
+      sailing=true; sailBtn.disabled=true; skipBtn.hidden=false;
+      boat.classList.remove("sailing"); void boat.offsetWidth; boat.classList.add("sailing");
+      setStatus("⛵ Sailing… the water is calm today.");
+      sailTimer=setTimeout(function(){ endSail(true); }, 4100);
+      return true;
+    }
+    function skip(){ if(!sailing) return false; endSail(true); return true; }
+    function renderDock(){
+      if(state.rotated){
+        var f=fruitSource();
+        dock.hidden=false;
+        dock.innerHTML="⚓ <b>Bonus-Fruit Dock</b><br>Today's bonus fruit: <b>"+f.name+"</b><br><span style='font-size:11px'>"+(f.source==="game"?"Read from the game's own Daily Maze config for today.":"The dock's own pick for today.")+"</span>";
+        island.classList.add("rotated"); rotBtn.textContent="🔄 Rotate island back";
+      } else {
+        dock.hidden=true; island.classList.remove("rotated"); rotBtn.textContent="🔄 Rotate island";
+      }
+    }
+    function toggleRotate(){ state.rotated=!state.rotated; save(); renderDock(); return state.rotated; }
+    sailBtn.addEventListener("click", sail);
+    skipBtn.addEventListener("click", skip);
+    rotBtn.addEventListener("click", toggleRotate);
+    if(state.lastSailDate) setStatus("⛵ Last sail: "+state.lastSailDate+".");
+    renderDock();
+    window.__dec13MazeSail={ state:function(){ return state; }, sail:sail, skip:skip, toggleRotate:toggleRotate, fruitSource:fruitSource };
+  }catch(e){ /* additive module: never break the game */ }
+})();
+</script>
+
 </body>
 </html>

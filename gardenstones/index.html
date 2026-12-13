@@ -4966,5 +4966,171 @@ try{
 </script>
 <!-- /DEC12 gardenstones -->
 
+<!-- DEC13-GARDENSTONES-BIOSCORE-PHOTO-v1 -->
+<style id="d13gs-style">
+#d13gs-panel{max-width:560px;width:calc(100% - 16px);margin:10px auto;padding:12px;box-sizing:border-box;background:rgba(24,42,26,.95);border:2px solid #8fce7a;border-radius:16px;color:#eef7e6;font-family:inherit;text-align:center}
+#d13gs-panel .d13-title{font-size:12px;font-weight:800;letter-spacing:.08em;margin-bottom:6px}
+#d13gs-panel .d13-sub{font-size:12.5px;line-height:1.45;color:#cfe6c2;margin-bottom:8px}
+.d13gs-meter{display:flex;align-items:center;gap:8px;margin:8px 0;text-align:left}
+.d13gs-meter .d13gs-mlabel{flex:0 0 92px;font-size:13px;font-weight:700}
+.d13gs-pips{flex:1 1 auto;font-size:15px;letter-spacing:.12em;color:#8fce7a}
+.d13gs-tend{flex:0 0 auto;min-height:44px;min-width:76px;background:#2c5230;color:#eef7e6;border:2px solid #8fce7a;border-radius:10px;padding:8px 10px;font-family:inherit;font-weight:800;cursor:pointer}
+.d13gs-tend:disabled{opacity:.45;cursor:default}
+@keyframes d13gsBob{0%{transform:translateY(0) scale(1)}50%{transform:translateY(-5px) scale(1.18)}100%{transform:translateY(0) scale(1)}}
+.d13gs-pop{animation:d13gsBob .45s ease}
+.d13gs-status{font-size:12.5px;line-height:1.5;color:#eef7e6;min-height:1.3em;margin-top:6px}
+.d13gs-visitor{font-size:15px;font-weight:800;margin-top:8px}
+.d13gs-dex,.d13gs-photos{display:flex;flex-direction:column;gap:6px;margin-top:8px;text-align:left}
+.d13gs-dexrow{display:flex;align-items:center;gap:8px;background:#1d3520;border:2px solid #4a7042;border-radius:10px;padding:6px 8px;font-size:13px}
+.d13gs-dexrow .d13gs-photobtn{margin-left:auto;min-height:44px;background:#2c5230;color:#eef7e6;border:2px solid #8fce7a;border-radius:10px;padding:8px 12px;font-family:inherit;font-weight:800;cursor:pointer}
+.d13gs-frame{margin-top:10px;background:#fffbe9;color:#3a2f16;border:3px solid #c9a227;border-radius:14px;padding:14px 10px}
+.d13gs-frame .d13gs-big{font-size:56px;line-height:1.1}
+.d13gs-frame .d13gs-cap{font-size:13px;font-weight:700;margin-top:4px}
+.d13gs-frame input{width:100%;max-width:320px;box-sizing:border-box;min-height:44px;margin-top:8px;padding:8px;border:2px solid #c9a227;border-radius:10px;font-family:inherit;font-size:14px;text-align:center}
+.d13gs-save{display:block;width:100%;min-height:48px;margin-top:10px;background:#8fce7a;color:#14260f;border:none;border-radius:12px;font-family:inherit;font-size:15px;font-weight:800;cursor:pointer}
+.d13gs-photocard{background:#fffbe9;color:#3a2f16;border:2px solid #c9a227;border-radius:10px;padding:8px;font-size:13px;text-align:center}
+.d13gs-note{font-size:11px;color:#a9c79b;margin-top:8px;line-height:1.45}
+</style>
+<div id="d13gs-panel" data-dec13="gardenstones-bioscore-photo" hidden>
+  <div class="d13-title">🌿 SANCTUARY BIOSCORE — THIS MORNING</div>
+  <div class="d13-sub">A gentle look at the garden's three comforts. Tend each one, and when all three are thriving (4 or more), a new garden friend may wander in to say hello.</div>
+  <div id="d13gs-meters"></div>
+  <div class="d13gs-status" id="d13gs-status" role="status"></div>
+  <div class="d13gs-visitor" id="d13gs-visitor"></div>
+  <div class="d13gs-dex" id="d13gs-dex"></div>
+  <div id="d13gs-photowrap"></div>
+  <div class="d13gs-photos" id="d13gs-photos"></div>
+  <div class="d13gs-note">Overnight the garden sips a little from each comfort — that's just gardens being gardens, and a moment's tending tops everything back up. Photos and visitors are kept in your Garden Dex, here on this device.</div>
+</div>
+<script id="d13gs-script">
+(function(){
+  "use strict";
+  /* DEC13-GARDENSTONES-BIOSCORE-PHOTO-v1 — ideas #23 + #30 in ONE module.
+     Cozy contract binding: no fail states, no loss framing, nothing ever
+     resets downward in copy. Overnight drift is framed as the garden
+     sipping. State ONLY under "gardenstones.dec13.v1"; the game's own
+     saves, stones and economy are untouched. */
+  try{
+    var KEY="gardenstones.dec13.v1";
+    var METERS=[{id:"water",label:"💧 Water"},{id:"bloom",label:"🌸 Bloom"},{id:"shelter",label:"🏠 Shelter"}];
+    var VISITORS=[
+      {id:"ladybird",emoji:"🐞",name:"Ladybird"},{id:"bee",emoji:"🐝",name:"Honey Bee"},
+      {id:"robin",emoji:"🐦",name:"Robin"},{id:"frog",emoji:"🐸",name:"Frog"},
+      {id:"butterfly",emoji:"🦋",name:"Butterfly"},{id:"snail",emoji:"🐌",name:"Snail"},
+      {id:"dragonfly",emoji:"🪰",name:"Dragonfly"},{id:"hedgehog",emoji:"🦔",name:"Hedgehog"}
+    ];
+    function today(){ var d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+    function load(){ try{ var s=JSON.parse(localStorage.getItem(KEY)||"null"); if(s&&typeof s==="object") return s; }catch(e){} return null; }
+    function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
+    var state=load();
+    var T=today();
+    if(!state){
+      state={ day:T, meters:{water:3,bloom:3,shelter:3}, dex:[], photos:[], beds:{}, visitorToday:null };
+      save();
+    } else if(state.day!==T){
+      /* a new morning: each comfort settles by one sip, to a cosy floor of 0 */
+      METERS.forEach(function(m){ state.meters[m.id]=Math.max(0,(state.meters[m.id]||0)-1); });
+      state.day=T; state.visitorToday=null; save();
+    }
+    var panel=document.getElementById("d13gs-panel");
+    if(!panel) return;
+    var strip=document.getElementById("gardenStrip");
+    if(strip) strip.appendChild(panel);
+    else { var sb=document.getElementById("startBtn"); if(sb&&sb.parentNode) sb.parentNode.insertBefore(panel, sb.nextSibling); }
+    panel.hidden=false;
+    var metersEl=document.getElementById("d13gs-meters"), statusEl=document.getElementById("d13gs-status"),
+        visitorEl=document.getElementById("d13gs-visitor"), dexEl=document.getElementById("d13gs-dex"),
+        photoWrap=document.getElementById("d13gs-photowrap"), photosEl=document.getElementById("d13gs-photos");
+    function setStatus(t){ statusEl.textContent=t; }
+    function visitorById(id){ for(var i=0;i<VISITORS.length;i++) if(VISITORS[i].id===id) return VISITORS[i]; return null; }
+    function maybeVisitor(){
+      var allHigh=METERS.every(function(m){ return state.meters[m.id]>=4; });
+      if(!allHigh||state.visitorToday) return null;
+      var next=null;
+      VISITORS.forEach(function(v){ if(!next && !state.dex.some(function(d){ return d.id===v.id; })) next=v; });
+      if(!next) return null;
+      var entry={id:next.id, emoji:next.emoji, name:next.name, date:T};
+      state.dex.push(entry); state.visitorToday=next.id; save();
+      return entry;
+    }
+    function tend(id){
+      if(state.meters[id]>=5){ setStatus("That comfort is full to the brim — lovely."); return state.meters[id]; }
+      state.meters[id]=Math.min(5,(state.meters[id]||0)+1); save();
+      var arrived=maybeVisitor(); render();
+      var row=metersEl.querySelector("[data-pips='"+id+"']");
+      if(row){ row.classList.remove("d13gs-pop"); void row.offsetWidth; row.classList.add("d13gs-pop"); }
+      if(arrived) setStatus("✨ A new friend has wandered in: "+arrived.emoji+" "+arrived.name+"! Find them in your Garden Dex below.");
+      else setStatus("🌱 Tended with care. The garden hums a little happier.");
+      return state.meters[id];
+    }
+    var photoFor=null;
+    function openPhoto(visitorId){
+      var v=visitorById(visitorId); if(!v) return false;
+      photoFor=visitorId;
+      var bed=state.beds[visitorId]||"Rose Bed";
+      photoWrap.innerHTML="";
+      var frame=document.createElement("div"); frame.className="d13gs-frame"; frame.id="d13gs-frame";
+      frame.innerHTML="<div class='d13gs-big'>"+v.emoji+"</div><div class='d13gs-cap'>"+v.name+" · visited "+T+"</div>";
+      var input=document.createElement("input"); input.type="text"; input.id="d13gs-bed"; input.value=bed;
+      input.setAttribute("aria-label","Bed name for this photo");
+      frame.appendChild(input);
+      var saveBtn=document.createElement("button"); saveBtn.type="button"; saveBtn.className="d13gs-save"; saveBtn.id="d13gs-savephoto"; saveBtn.textContent="💾 Save photo to the Dex";
+      saveBtn.addEventListener("click", savePhoto);
+      frame.appendChild(saveBtn);
+      photoWrap.appendChild(frame);
+      return true;
+    }
+    function savePhoto(){
+      if(!photoFor) return null;
+      var v=visitorById(photoFor); var input=document.getElementById("d13gs-bed");
+      var bed=(input&&input.value.trim())?input.value.trim():"Rose Bed";
+      state.beds[photoFor]=bed;
+      var photo={visitorId:photoFor, emoji:v.emoji, name:v.name, bed:bed, date:T};
+      state.photos.push(photo); save(); render();
+      setStatus("📸 Photo saved — "+v.name+" in the "+bed+", on the Dex photo page below.");
+      return photo;
+    }
+    function render(){
+      metersEl.innerHTML="";
+      METERS.forEach(function(m){
+        var val=state.meters[m.id]||0;
+        var row=document.createElement("div"); row.className="d13gs-meter";
+        var pips=""; for(var i=0;i<5;i++) pips+=(i<val?"●":"○");
+        row.innerHTML="<span class='d13gs-mlabel'>"+m.label+"</span><span class='d13gs-pips' data-pips='"+m.id+"'>"+pips+" "+val+"/5</span>";
+        var b=document.createElement("button"); b.type="button"; b.className="d13gs-tend"; b.textContent="🌱 Tend";
+        b.setAttribute("data-tend",m.id); b.disabled=val>=5;
+        b.addEventListener("click", function(){ tend(m.id); });
+        row.appendChild(b); metersEl.appendChild(row);
+      });
+      var latest=state.dex.length?state.dex[state.dex.length-1]:null;
+      visitorEl.textContent=latest?("Latest garden friend: "+latest.emoji+" "+latest.name+" (arrived "+latest.date+")"):"No visitors yet — tend all three comforts to 4 or more and a friend will wander in.";
+      dexEl.innerHTML="";
+      if(state.dex.length){
+        var h=document.createElement("div"); h.style.fontWeight="800"; h.textContent="📖 Garden Dex"; dexEl.appendChild(h);
+        state.dex.forEach(function(d){
+          var row=document.createElement("div"); row.className="d13gs-dexrow";
+          row.innerHTML="<span>"+d.emoji+" "+d.name+"</span><span style='color:#a9c79b'>"+d.date+"</span>";
+          var pb=document.createElement("button"); pb.type="button"; pb.className="d13gs-photobtn"; pb.textContent="📸 Photo";
+          pb.setAttribute("data-photo",d.id);
+          pb.addEventListener("click", function(){ openPhoto(d.id); });
+          row.appendChild(pb); dexEl.appendChild(row);
+        });
+      }
+      photosEl.innerHTML="";
+      if(state.photos.length){
+        var ph=document.createElement("div"); ph.style.fontWeight="800"; ph.textContent="🖼️ Dex Photo Page"; photosEl.appendChild(ph);
+        state.photos.forEach(function(p){
+          var c=document.createElement("div"); c.className="d13gs-photocard";
+          c.textContent=p.emoji+" "+p.name+" · "+p.bed+" · "+p.date;
+          photosEl.appendChild(c);
+        });
+      }
+    }
+    render();
+    window.__dec13GardenBio={ state:function(){ return state; }, tend:tend, openPhoto:openPhoto, savePhoto:savePhoto, maybeVisitor:maybeVisitor };
+  }catch(e){ /* additive module: never break the game */ }
+})();
+</script>
+
 </body>
 </html>
