@@ -2794,5 +2794,90 @@ window.__dec13pawday={key:KEY,load:load};
 </script>
 <!-- /DEC13 pawday -->
 
+<!-- DEC14 pawday: Widget-Shaped Pet Glance Tile + Coat-Colour Accent -->
+<style>
+.d14-pd-panel{width:100%;max-width:100%;box-sizing:border-box;margin:18px 0;padding:14px;border-radius:18px;background:#fff8ef;border:2px solid #e8cfa8;font-family:inherit;color:#3a2c1c}
+.d14-pd-panel *{box-sizing:border-box}
+.d14-pd-h{font-size:19px;font-weight:800;margin:0 0 10px}
+.d14-pd-tile{width:100%;max-width:100%;box-sizing:border-box;border-radius:20px;padding:16px;background:#fffdf8;border:3px solid #f0a832;box-shadow:0 6px 18px rgba(0,0,0,.10);animation:d14pdsettle .7s cubic-bezier(.34,1.56,.64,1) both}
+@keyframes d14pdsettle{0%{transform:scale(.92) translateY(10px);opacity:.4}60%{transform:scale(1.02) translateY(-2px);opacity:1}100%{transform:scale(1) translateY(0);opacity:1}}
+.d14-pd-tile-emoji{font-size:40px;line-height:1}
+.d14-pd-tile-title{font-size:17px;font-weight:800;margin:6px 0 2px}
+.d14-pd-fact{font-size:16px;margin:4px 0 12px}
+.d14-pd-btn{display:block;width:100%;min-height:44px;padding:12px;border:0;border-radius:12px;background:#f0a832;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+.d14-pd-sub{font-size:13px;color:#7a6a55;margin:10px 0 6px}
+.d14-pd-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.d14-pd-color{min-height:44px;min-width:64px;padding:4px;border:1px solid #d8c4a0;border-radius:10px;background:#fff;font-size:16px}
+.d14-pd-file{min-height:44px;font-size:16px;width:100%;max-width:100%;padding:10px;border:1px dashed #d8c4a0;border-radius:10px;background:#fff}
+.d14-pd-note{font-size:13px;color:#7a6a55;margin-top:8px}
+</style>
+<section class="d14-pd-panel" id="d14-pd-panel" aria-label="PawDay glance tile">
+ <h3 class="d14-pd-h">🐾 Your Pet Today — Glance Tile</h3>
+ <div class="d14-pd-tile" id="d14-pd-tile">
+  <div class="d14-pd-tile-emoji">🐶</div>
+  <div class="d14-pd-tile-title">Your pet today</div>
+  <p class="d14-pd-fact" id="d14-pd-fact">One happy pet, ready for the day.</p>
+  <button type="button" class="d14-pd-btn" id="d14-pd-log">Log a quick moment</button>
+ </div>
+ <p class="d14-pd-sub"><strong>Coat-Colour Accent</strong> — pick a colour, or sample one from your pet's photo. The tile border takes your pet's colour.</p>
+ <div class="d14-pd-row">
+  <label>Accent colour <input type="color" class="d14-pd-color" id="d14-pd-color" value="#f0a832"></label>
+ </div>
+ <label class="d14-pd-sub" for="d14-pd-photo">Sample from a photo</label>
+ <input type="file" class="d14-pd-file" id="d14-pd-photo" accept="image/*">
+ <p class="d14-pd-note" id="d14-pd-note">Your accent choice is saved on this device.</p>
+</section>
+<script>
+(function(){
+"use strict";
+var KEY="pawday.dec14.v1";
+function load(){try{var s=JSON.parse(localStorage.getItem(KEY)||"null");if(s&&typeof s==="object")return s;}catch(e){}return{};}
+function save(st){try{localStorage.setItem(KEY,JSON.stringify(st));}catch(e){}}
+function today(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function hexOk(v){return /^#[0-9a-fA-F]{6}$/.test(v||"");}
+var FACTS=["One happy pet, ready for the day.","Fresh water, full bowl, big plans: a nap.","Tail status: wagging. Mood: excellent.","Today's forecast: treats with a chance of zoomies.","Your pet checked: you are still their favourite human."];
+var st=load(); if(!st.moments)st.moments={}; if(!hexOk(st.accent))st.accent="#f0a832";
+var tile=document.getElementById("d14-pd-tile"),fact=document.getElementById("d14-pd-fact"),colorIn=document.getElementById("d14-pd-color"),note=document.getElementById("d14-pd-note");
+function dayFact(){var n=st.moments[today()]||0;if(n>0)return n+(n===1?" moment":" moments")+" logged today — your pet is having a good one. 🐾";var d=new Date();return FACTS[(d.getDate()+d.getMonth())%FACTS.length];}
+function render(){tile.style.borderColor=st.accent;fact.textContent=dayFact();colorIn.value=st.accent;}
+document.getElementById("d14-pd-log").addEventListener("click",function(){
+ var t=today();st.moments[t]=(st.moments[t]||0)+1;save(st);
+ tile.style.animation="none";void tile.offsetWidth;tile.style.animation="";
+ fact.textContent="Moment logged — nice one! 🐾 ("+(st.moments[t])+" today)";
+ note.textContent="Saved on this device.";
+});
+colorIn.addEventListener("change",function(){if(hexOk(colorIn.value)){st.accent=colorIn.value.toLowerCase();save(st);render();note.textContent="Accent set to your picked colour.";}});
+document.getElementById("d14-pd-photo").addEventListener("change",function(ev){
+ var f=ev.target.files&&ev.target.files[0];if(!f)return;
+ try{
+  var rd=new FileReader();
+  rd.onload=function(){
+   try{
+    var img=new Image();
+    img.onload=function(){
+     try{
+      var cv=document.createElement("canvas");cv.width=8;cv.height=8;
+      var ctx=cv.getContext&&cv.getContext("2d");if(!ctx){note.textContent="Photo sampling isn't available here — pick a colour instead.";return;}
+      ctx.drawImage(img,0,0,8,8);
+      var px=ctx.getImageData(0,0,8,8).data,r=0,g=0,b=0,n=0;
+      for(var i=0;i<px.length;i+=4){r+=px[i];g+=px[i+1];b+=px[i+2];n++;}
+      if(!n)return;
+      var hex="#"+[Math.round(r/n),Math.round(g/n),Math.round(b/n)].map(function(v){return v.toString(16).padStart(2,"0");}).join("");
+      st.accent=hex;save(st);render();note.textContent="Accent sampled from your pet's photo: "+hex;
+     }catch(e){note.textContent="Couldn't sample that photo — pick a colour instead.";}
+    };
+    img.onerror=function(){note.textContent="Couldn't read that photo — pick a colour instead.";};
+    img.src=rd.result;
+   }catch(e){note.textContent="Couldn't read that photo — pick a colour instead.";}
+  };
+  rd.readAsDataURL(f);
+ }catch(e){note.textContent="Photo sampling isn't available here — pick a colour instead.";}
+});
+render();
+window.__dec14pawday={key:KEY,load:load};
+})();
+</script>
+<!-- /DEC14 pawday -->
+
 </body>
 </html>
