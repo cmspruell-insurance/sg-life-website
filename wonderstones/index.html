@@ -5975,5 +5975,83 @@ window.__dec13Wonder={state:function(){ return st; }, tap:tap, special:SPECIAL, 
 </script>
 <!-- /DEC13 wonderstones -->
 
+<!-- DEC14 wonderstones: Shrinking-Rounds Link Bracket -->
+<style>
+.d14-wrap{width:100%;max-width:100%;box-sizing:border-box;margin:12px 0;padding:12px;border:1px solid rgba(128,128,128,.35);border-radius:12px}
+.d14-wrap *{box-sizing:border-box}
+.d14-btn{min-height:44px;min-width:44px;padding:10px 14px;margin:4px 4px 4px 0;border-radius:10px;border:1px solid rgba(128,128,128,.5);background:transparent;color:inherit;font-size:16px;cursor:pointer}
+.d14-btn:disabled{opacity:.45}
+.d14-board{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%;max-width:340px;margin:8px auto}
+.d14-stone{min-height:64px;font-size:24px;border-radius:12px;border:2px solid rgba(128,128,128,.5);background:transparent;color:inherit;cursor:pointer}
+.d14-stone.d14-next{border-color:#e8a13a;box-shadow:0 0 0 3px rgba(232,161,58,.45)}
+.d14-stone.d14-hit{background:#2e7d32;color:#fff}
+.d14-note{font-size:13px;opacity:.8}
+.d14-row{padding:6px 0;border-bottom:1px solid rgba(128,128,128,.25)}
+</style>
+<section class="d14-wrap" id="d14ws-wrap" aria-label="Shrinking-Rounds Link Bracket">
+<h3>🔮 Shrinking-Rounds Link Bracket — Weekly Chamber</h3>
+<p class="d14-note">Solo bracket against your own seeded link times — no live multiplayer. The weekly chamber runs 32 → 16 → 8: tap the glowing stones <strong>in order</strong> against the clock. The final-8 board is the final.</p>
+<div id="d14ws-bracket"></div>
+<p id="d14ws-status"></p>
+<div class="d14-board" id="d14ws-board"></div>
+<p>Round clock: <span id="d14ws-clock">0.0s</span> · Links: <span id="d14ws-prog">0/0</span> · Faults: <span id="d14ws-faults">0</span></p>
+<p><button type="button" class="d14-btn" id="d14ws-start">▶ Start round</button></p>
+<p id="d14ws-log"></p>
+</section>
+<script>
+(function(){
+"use strict";
+var KEY="wonderstones.dec14.v1";
+var GLYPHS=["🔷","🔶","💜","💚","⭐","🌙","🔺","⚪","🟡"];
+var LINKS=[8,6,5],LABELS=["Round of 32 — 8 links","Round of 16 — 6 links","🏆 FINAL 8 — 5 links, the final board"];
+function hash(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+function rng(seed){var a=seed;return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function isoWeek(d){var t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));var day=(t.getUTCDay()+6)%7;t.setUTCDate(t.getUTCDate()-day+3);var first=new Date(Date.UTC(t.getUTCFullYear(),0,4));return t.getUTCFullYear()+"-W"+String(1+Math.round(((t-first)/86400000-3+((first.getUTCDay()+6)%7))/7)).padStart(2,"0");}
+function week(){return isoWeek(new Date());}
+var ghosts=(function(){var r=rng(hash(week()+"|wonderstones"));return [14+r()*4,10+r()*3,8+r()*2];})();
+function sequence(round){var r=rng(hash(week()+"|seq|"+round));var pool=[0,1,2,3,4,5,6,7,8];for(var i=pool.length-1;i>0;i--){var j=Math.floor(r()*(i+1));var t=pool[i];pool[i]=pool[j];pool[j]=t;}return pool.slice(0,LINKS[round-1]);}
+function load(){try{var s=JSON.parse(localStorage.getItem(KEY)||"{}");if(s.week!==week()||!Array.isArray(s.times))return{week:week(),round:1,times:[],done:false,champion:false};return s;}catch(e){return{week:week(),round:1,times:[],done:false,champion:false};}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(st));}catch(e){}}
+var st=load();
+var playing=false,seq=[],step=0,faults=0,t0=0,timer=null;
+function render(){
+ var b=document.getElementById("d14ws-bracket");b.innerHTML="";
+ LABELS.forEach(function(lab,i){var div=document.createElement("div");div.className="d14-row";div.textContent=lab+" — ghost "+ghosts[i].toFixed(1)+"s"+(st.times[i]!=null?(" · your "+st.times[i].toFixed(1)+"s "+(st.times[i]<=ghosts[i]?"✅":"❌")):(i===st.round-1&&!st.done?" · up next":""));b.appendChild(div);});
+ var s=document.getElementById("d14ws-status");
+ if(st.done)s.innerHTML=st.champion?"<strong>🏆 FINAL RESULT: You cleared the Final 8 board — weekly champion!</strong>":"Bracket over — the ghost was faster in the "+LABELS[Math.min(st.round-1,2)].split(" — ")[0]+".";
+ else s.innerHTML="Up next: <strong>"+LABELS[st.round-1]+"</strong> — beat <strong>"+ghosts[st.round-1].toFixed(1)+"s</strong>.";
+ document.getElementById("d14ws-log").textContent=st.times.length?("Your link times this week: "+st.times.map(function(t,i){return "R"+(i+1)+" "+t.toFixed(1)+"s";}).join(" · ")):"";
+ document.getElementById("d14ws-start").disabled=playing||st.done;
+ drawBoard();
+}
+function drawBoard(){
+ var board=document.getElementById("d14ws-board");board.innerHTML="";
+ for(var i=0;i<9;i++){var btn=document.createElement("button");btn.type="button";btn.className="d14-stone";btn.textContent=GLYPHS[i];btn.setAttribute("aria-label","Stone "+(i+1));
+  if(playing){if(seq.indexOf(i)>-1&&seq.indexOf(i)<step)btn.className+=" d14-hit";if(seq[step]===i)btn.className+=" d14-next";}
+  (function(idx){btn.addEventListener("click",function(){tapStone(idx);});})(i);
+  board.appendChild(btn);}
+ document.getElementById("d14ws-prog").textContent=(playing||st.done)?(Math.min(step,seq.length)+"/"+(seq.length||LINKS[Math.min(st.round,3)-1])):"0/"+LINKS[Math.min(st.round,3)-1];
+ document.getElementById("d14ws-faults").textContent=String(faults);
+}
+function tapStone(i){
+ if(!playing)return;
+ if(i===seq[step]){step++;drawBoard();
+  if(step>=seq.length){var t=(Date.now()-t0)/1000;clearInterval(timer);playing=false;st.times.push(t);
+   if(t<=ghosts[st.round-1]){if(st.round>=3){st.done=true;st.champion=true;}else{st.round++;}}
+   else{st.done=true;st.champion=false;}
+   save();render();}
+ } else {faults++;step=0;drawBoard();}
+}
+document.getElementById("d14ws-start").addEventListener("click",function(){
+ if(playing||st.done)return;seq=sequence(st.round);step=0;faults=0;playing=true;t0=Date.now();
+ document.getElementById("d14ws-clock").textContent="0.0s";render();
+ clearInterval(timer);timer=setInterval(function(){document.getElementById("d14ws-clock").textContent=((Date.now()-t0)/1000).toFixed(1)+"s";},100);
+});
+render();
+window.__dec14wonderstones={key:KEY,ghosts:ghosts,sequence:sequence,load:load,week:week};
+})();
+</script>
+<!-- /DEC14 wonderstones -->
+
 </body>
 </html>

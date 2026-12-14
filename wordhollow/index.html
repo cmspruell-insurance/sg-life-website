@@ -4167,6 +4167,105 @@ window.__dec13Wordhollow={state:function(){ return st; }, week:WK, quote:QUOTE, 
 </script>
 <!-- /DEC13 wordhollow -->
 
+<!-- DEC14 wordhollow: Quick Rumble Quote Bracket -->
+<style>
+.d14-wrap{width:100%;max-width:100%;box-sizing:border-box;margin:12px 0;padding:12px;border:1px solid rgba(128,128,128,.35);border-radius:12px}
+.d14-wrap *{box-sizing:border-box}
+.d14-btn{min-height:44px;min-width:44px;padding:10px 14px;margin:4px 4px 4px 0;border-radius:10px;border:1px solid rgba(128,128,128,.5);background:transparent;color:inherit;font-size:16px;cursor:pointer}
+.d14-btn:disabled{opacity:.45}
+.d14-letter{min-width:48px;font-size:20px;font-weight:700}
+.d14-slots{font-size:24px;letter-spacing:4px;font-weight:700;margin:8px 0;word-break:break-all}
+.d14-quote{font-size:18px;font-style:italic;margin:8px 0}
+.d14-note{font-size:13px;opacity:.8}
+</style>
+<section class="d14-wrap" id="d14wh-wrap" aria-label="Quick Rumble Quote Bracket">
+<h3>📜 Quick Rumble Quote Bracket — Weekly</h3>
+<p class="d14-note">Solo bracket against your own times — no live multiplayer. The weekly quote set runs as three shrinking rounds: 3 quotes → 2 quotes → 1 final quote. Tap letters to complete each missing word against the clock.</p>
+<p id="d14wh-status"></p>
+<p class="d14-quote" id="d14wh-quote"></p>
+<div class="d14-slots" id="d14wh-slots"></div>
+<div id="d14wh-bank"></div>
+<p>Round clock: <span id="d14wh-clock">0.0s</span> · Ghost round times: <span id="d14wh-ghosts"></span></p>
+<p><button type="button" class="d14-btn" id="d14wh-start">▶ Start round</button>
+<button type="button" class="d14-btn" id="d14wh-replay" disabled>🔁 Replay the final quote</button>
+<button type="button" class="d14-btn" id="d14wh-clear">⌫ Clear word</button></p>
+<p id="d14wh-log"></p>
+</section>
+<script>
+(function(){
+"use strict";
+var KEY="wordhollow.dec14.v1";
+var QUOTES=[
+ {text:"The best way out is always _____.",word:"THROUGH",by:"after Robert Frost"},
+ {text:"What we achieve inwardly will change outer _____.",word:"REALITY",by:"after Plutarch"},
+ {text:"A single sunbeam is enough to drive away many _____.",word:"SHADOWS",by:"after St Francis"},
+ {text:"In the middle of difficulty lies _____.",word:"OPPORTUNITY",by:"after Albert Einstein"},
+ {text:"The journey of a thousand miles begins with a single _____.",word:"STEP",by:"after Lao Tzu"},
+ {text:"Hope is the thing with feathers that perches in the _____.",word:"SOUL",by:"after Emily Dickinson"}
+];
+var ROUNDS=[[0,1,2],[3,4],[5]];
+function hash(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+function rng(seed){var a=seed;return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function isoWeek(d){var t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));var day=(t.getUTCDay()+6)%7;t.setUTCDate(t.getUTCDate()-day+3);var first=new Date(Date.UTC(t.getUTCFullYear(),0,4));return t.getUTCFullYear()+"-W"+String(1+Math.round(((t-first)/86400000-3+((first.getUTCDay()+6)%7))/7)).padStart(2,"0");}
+function week(){return isoWeek(new Date());}
+var ghosts=(function(){var r=rng(hash(week()+"|wordhollow"));return [55+r()*15,38+r()*10,20+r()*6];})();
+function load(){try{var s=JSON.parse(localStorage.getItem(KEY)||"{}");if(s.week!==week()||!Array.isArray(s.times))return{week:week(),round:1,times:[],done:false,replays:0,lastReplay:null};return s;}catch(e){return{week:week(),round:1,times:[],done:false,replays:0,lastReplay:null};}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(st));}catch(e){}}
+var st=load();
+var playing=false,qi=0,typed="",t0=0,timer=null,replayMode=false;
+function curQuoteIdx(){var r=replayMode?2:st.round-1;return ROUNDS[r][qi];}
+function render(){
+ document.getElementById("d14wh-ghosts").textContent=ghosts.map(function(g,i){return "R"+(i+1)+" "+g.toFixed(0)+"s";}).join(" · ");
+ var s=document.getElementById("d14wh-status");
+ if(st.done)s.innerHTML="<strong>🏆 Bracket complete!</strong> Round times: "+st.times.map(function(t,i){return "R"+(i+1)+" "+t.toFixed(1)+"s";}).join(" · ")+". The final quote is below — replay it any time.";
+ else s.innerHTML="Round <strong>"+st.round+" of 3</strong> — "+ROUNDS[st.round-1].length+" quote(s) this round. Ghost to beat: "+ghosts[st.round-1].toFixed(0)+"s.";
+ document.getElementById("d14wh-replay").disabled=!st.done;
+ document.getElementById("d14wh-start").disabled=playing||st.done;
+ document.getElementById("d14wh-log").textContent=(st.times.length?("Finished rounds: "+st.times.map(function(t,i){return "R"+(i+1)+" "+t.toFixed(1)+"s";}).join(" · ")):"")+(st.replays?(" · Final-quote replays: "+st.replays+(st.lastReplay!=null?(" · last replay "+st.lastReplay.toFixed(1)+"s"):"")):"");
+ if(!playing){document.getElementById("d14wh-quote").textContent=st.done?("Final quote: "+QUOTES[5].text.replace("_____",QUOTES[5].word.toLowerCase())+" ("+QUOTES[5].by+")"):"";document.getElementById("d14wh-slots").textContent="";document.getElementById("d14wh-bank").innerHTML="";}
+}
+function showQuote(){
+ var q=QUOTES[curQuoteIdx()];
+ document.getElementById("d14wh-quote").textContent="“"+q.text+"” ("+q.by+")";
+ typed="";drawSlots();buildBank(q);
+}
+function drawSlots(){
+ var q=QUOTES[curQuoteIdx()];var out="";for(var i=0;i<q.word.length;i++)out+=(typed[i]||"_");document.getElementById("d14wh-slots").textContent=out;
+}
+function buildBank(q){
+ var r=rng(hash(week()+"|bank|"+curQuoteIdx()+"|"+typed.length));var letters=q.word.split("");letters.push("X","Z");
+ for(var i=letters.length-1;i>0;i--){var j=Math.floor(r()*(i+1));var tmp=letters[i];letters[i]=letters[j];letters[j]=tmp;}
+ var bank=document.getElementById("d14wh-bank");bank.innerHTML="";
+ letters.forEach(function(L){var b=document.createElement("button");b.type="button";b.className="d14-btn d14-letter";b.textContent=L;b.addEventListener("click",function(){tapLetter(L,b);});bank.appendChild(b);});
+}
+function tapLetter(L,btn){
+ if(!playing)return;var q=QUOTES[curQuoteIdx()];
+ if(L===q.word[typed.length]){typed+=L;btn.disabled=true;drawSlots();
+  if(typed===q.word){qi++;if(qi>=(replayMode?1:ROUNDS[st.round-1].length)){finishRound();}else{showQuote();}}
+ } else {btn.disabled=true;setTimeout(function(){btn.disabled=false;},350);}
+}
+function finishRound(){
+ var t=(Date.now()-t0)/1000;clearInterval(timer);playing=false;
+ if(replayMode){st.replays++;st.lastReplay=t;replayMode=false;}
+ else{st.times.push(t);if(st.round>=3){st.done=true;}else{st.round++;}}
+ save();render();
+ if(st.done&&!replayMode)render();
+}
+function startRound(isReplay){
+ if(playing)return;if(!isReplay&&st.done)return;replayMode=!!isReplay;qi=0;playing=true;t0=Date.now();
+ document.getElementById("d14wh-clock").textContent="0.0s";render();showQuote();
+ clearInterval(timer);timer=setInterval(function(){document.getElementById("d14wh-clock").textContent=((Date.now()-t0)/1000).toFixed(1)+"s";},100);
+ document.getElementById("d14wh-start").disabled=true;
+}
+document.getElementById("d14wh-start").addEventListener("click",function(){startRound(false);});
+document.getElementById("d14wh-replay").addEventListener("click",function(){startRound(true);});
+document.getElementById("d14wh-clear").addEventListener("click",function(){if(playing){typed="";drawSlots();buildBank(QUOTES[curQuoteIdx()]);}});
+render();
+window.__dec14wordhollow={key:KEY,quotes:QUOTES,ghosts:ghosts,load:load,week:week};
+})();
+</script>
+<!-- /DEC14 wordhollow -->
+
 </body>
 
 </html>
