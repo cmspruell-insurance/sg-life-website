@@ -5301,5 +5301,113 @@ window.__d13KartRush={key:KEY,state:function(){return st?{idx:st.idx,total:st.to
 }catch(e){}})();
 </script>
 
+<!-- DEC14 kartrush: Quick Rumble Spotlight + Quick Mode -->
+<style>
+.d14-wrap{width:100%;max-width:100%;box-sizing:border-box;margin:12px 0;padding:12px;border:1px solid rgba(128,128,128,.35);border-radius:12px}
+.d14-wrap *{box-sizing:border-box}
+.d14-btn{min-height:44px;min-width:44px;padding:10px 14px;margin:4px 4px 4px 0;border-radius:10px;border:1px solid rgba(128,128,128,.5);background:transparent;color:inherit;font-size:16px;cursor:pointer}
+.d14-btn:disabled{opacity:.45}
+.d14-inp{min-height:44px;font-size:16px;padding:8px;width:110px;max-width:45%;border-radius:8px;border:1px solid rgba(128,128,128,.5);background:transparent;color:inherit}
+.d14-track{width:100%;height:26px;border:1px solid rgba(128,128,128,.5);border-radius:13px;overflow:hidden;margin:8px 0}
+.d14-fill{height:100%;width:0%;background:#e8a13a;transition:width .1s linear}
+.d14-chip{display:inline-block;padding:6px 10px;margin:3px 3px 3px 0;border:1px solid rgba(128,128,128,.4);border-radius:999px;font-size:14px}
+.d14-big{font-size:20px;font-weight:700}
+.d14-note{font-size:13px;opacity:.8}
+</style>
+<section class="d14-wrap" id="d14kr-wrap" aria-label="Quick Rumble Spotlight">
+<h3>🏁 Quick Rumble Spotlight</h3>
+<p class="d14-note">Solo bracket — no live multiplayer. You race <strong>your own seeded ghost times</strong> (set deterministically from today's date and your stored best). Field: 32 → 16 → Final 8. Beat the ghost target each round to advance.</p>
+<p id="d14kr-status"></p>
+<p>Ghost targets today: <span id="d14kr-ghosts"></span></p>
+<div class="d14-track"><div class="d14-fill" id="d14kr-fill"></div></div>
+<p><span id="d14kr-clock">0.0s</span> · Boosts hit: <span id="d14kr-boosts">0</span></p>
+<p>
+<button type="button" class="d14-btn" id="d14kr-start">▶ Start round race</button>
+<button type="button" class="d14-btn" id="d14kr-boost" disabled>⚡ BOOST</button>
+</p>
+<p class="d14-note">Tap BOOST the moment it lights up — each clean boost makes your kart faster. Or record a time from a real race below.</p>
+<p><input class="d14-inp" id="d14kr-manual" type="number" step="0.1" min="1" placeholder="Seconds" inputmode="decimal"> <button type="button" class="d14-btn" id="d14kr-record">Record time manually</button></p>
+<p id="d14kr-log"></p>
+<hr>
+<h4>⚡ Quick Mode Spotlight — 60-second version</h4>
+<p class="d14-note">Same track theme, short lap, honestly labelled: this is the quick version. Quick medals are kept <strong>separate</strong> from the full run.</p>
+<div class="d14-track"><div class="d14-fill" id="d14kr-qfill"></div></div>
+<p><span id="d14kr-qclock">0.0s</span> · <span id="d14kr-qinfo">No quick run yet today.</span></p>
+<p><button type="button" class="d14-btn" id="d14kr-qstart">▶ Start Quick Mode</button>
+<button type="button" class="d14-btn" id="d14kr-qboost" disabled>⚡ BOOST</button></p>
+</section>
+<script>
+(function(){
+"use strict";
+var KEY="kartrush.dec14.v1";
+function hash(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+function rng(seed){var a=seed;return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function dstr(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function today(){return dstr(new Date());}
+function storedBest(){try{var raw=localStorage.getItem("kartrush-save-v1");if(!raw)return 75;var o=JSON.parse(raw);var best=75;function scan(v,d){if(d>3||v==null)return;if(typeof v==="number"&&v>=20&&v<=300&&v<best)best=v;else if(typeof v==="object"){for(var k in v)scan(v[k],d+1);}}scan(o,0);return best;}catch(e){return 75;}}
+var ghosts=(function(){var r=rng(hash(today()+"|"+storedBest()));return [11.5+r()*1.5,10.5+r()*1.5,9.5+r()*1.2];})();
+function load(){try{var s=JSON.parse(localStorage.getItem(KEY)||"{}");if(s.date!==today())return{date:today(),round:1,times:[],done:false,champion:false,quick:{best:null,runs:0,medals:[]}};s.quick=s.quick||{best:null,runs:0,medals:[]};return s;}catch(e){return{date:today(),round:1,times:[],done:false,champion:false,quick:{best:null,runs:0,medals:[]}};}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(st));}catch(e){}}
+var st=load();
+var RN=["Round 1 — Full field of 32","Round 2 — Down to 16","🏆 FINAL — Final 8"];
+function medal(t){return t<=8?"🥇 Gold":t<=10?"🥈 Silver":t<=12?"🥉 Bronze":"Finisher";}
+function render(){
+ document.getElementById("d14kr-ghosts").textContent=ghosts.map(function(g,i){return RN[i].split(" — ")[0]+": beat "+g.toFixed(1)+"s";}).join(" · ");
+ var s=document.getElementById("d14kr-status");
+ if(st.done){s.innerHTML=st.champion?"<span class='d14-big'>🏆 FINAL RESULT: You won the Final 8! Champion today.</span>":"Bracket complete — you were eliminated in "+RN[Math.min(st.round-1,2)]+". Times: "+st.times.map(function(t){return t.toFixed(1)+"s";}).join(", ");}
+ else{s.innerHTML="Now racing: <strong>"+RN[st.round-1]+"</strong> — beat <strong>"+ghosts[st.round-1].toFixed(1)+"s</strong> to advance.";}
+ document.getElementById("d14kr-log").textContent=st.times.length?("Your round times: "+st.times.map(function(t,i){return "R"+(i+1)+" "+t.toFixed(1)+"s";}).join(" · ")):"";
+ document.getElementById("d14kr-start").disabled=st.done||racing;
+ var q=st.quick;
+ document.getElementById("d14kr-qinfo").textContent=q.runs?("Quick runs today: "+q.runs+" · Best: "+q.best.toFixed(1)+"s · Medals (quick only): "+q.medals.join(", ")):"No quick run yet today.";
+}
+var racing=false,raf=null,t0=0,prog=0,speed=1,boosts=0,boostLive=false,nextBoost=0.25;
+function startRace(){
+ if(st.done||racing)return;racing=true;prog=0;speed=1;boosts=0;boostLive=false;nextBoost=0.2+Math.random()*0.25;t0=Date.now();
+ document.getElementById("d14kr-boosts").textContent="0";render();
+ var fill=document.getElementById("d14kr-fill"),clock=document.getElementById("d14kr-clock"),bb=document.getElementById("d14kr-boost");
+ function tick(){
+   var el=(Date.now()-t0)/1000;prog+=0.011*speed;fill.style.width=Math.min(100,prog*100)+"%";clock.textContent=el.toFixed(1)+"s";
+   if(!boostLive&&prog>=nextBoost){boostLive=true;bb.disabled=false;bb.textContent="⚡ BOOST — TAP!";}
+   if(boostLive&&prog>nextBoost+0.22){boostLive=false;bb.disabled=true;bb.textContent="⚡ BOOST";}
+   if(prog>=1){racing=false;bb.disabled=true;finishRace(el);return;}
+   raf=setTimeout(tick,100);
+ }
+ tick();
+}
+function finishRace(t){
+ document.getElementById("d14kr-fill").style.width="100%";
+ applyTime(t);
+}
+function applyTime(t){
+ if(st.done)return;
+ var g=ghosts[st.round-1];st.times.push(t);
+ if(t<=g){if(st.round>=3){st.done=true;st.champion=true;}else{st.round++;}}
+ else{st.done=true;st.champion=false;}
+ save();render();
+}
+document.getElementById("d14kr-start").addEventListener("click",startRace);
+document.getElementById("d14kr-boost").addEventListener("click",function(){if(racing&&boostLive){boostLive=false;speed+=0.45;boosts++;nextBoost=prog+0.25+Math.random()*0.25;document.getElementById("d14kr-boosts").textContent=String(boosts);this.disabled=true;this.textContent="⚡ BOOST";}});
+document.getElementById("d14kr-record").addEventListener("click",function(){var v=parseFloat(document.getElementById("d14kr-manual").value);if(isFinite(v)&&v>0&&!st.done)applyTime(v);});
+var qracing=false,qt0=0,qprog=0,qspeed=1,qLive=false,qNext=0.3;
+document.getElementById("d14kr-qstart").addEventListener("click",function(){
+ if(qracing)return;qracing=true;qprog=0;qspeed=1;qLive=false;qNext=0.25+Math.random()*0.2;qt0=Date.now();
+ var fill=document.getElementById("d14kr-qfill"),clock=document.getElementById("d14kr-qclock"),bb=document.getElementById("d14kr-qboost");
+ function tick(){
+  var el=(Date.now()-qt0)/1000;qprog+=0.02*qspeed;fill.style.width=Math.min(100,qprog*100)+"%";clock.textContent=el.toFixed(1)+"s";
+  if(!qLive&&qprog>=qNext){qLive=true;bb.disabled=false;bb.textContent="⚡ BOOST — TAP!";}
+  if(qLive&&qprog>qNext+0.25){qLive=false;bb.disabled=true;bb.textContent="⚡ BOOST";}
+  if(qprog>=1){qracing=false;bb.disabled=true;st.quick.runs++;if(st.quick.best==null||el<st.quick.best)st.quick.best=el;st.quick.medals.push(medal(el));save();render();return;}
+  setTimeout(tick,100);
+ }
+ tick();
+});
+document.getElementById("d14kr-qboost").addEventListener("click",function(){if(qracing&&qLive){qLive=false;qspeed+=0.5;qNext=qprog+0.3+Math.random()*0.2;this.disabled=true;this.textContent="⚡ BOOST";}});
+render();
+window.__dec14kartrush={key:KEY,ghosts:ghosts,load:load};
+})();
+</script>
+<!-- /DEC14 kartrush -->
+
 </body>
 </html>

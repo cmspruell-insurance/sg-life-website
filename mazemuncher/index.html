@@ -4569,5 +4569,96 @@ window["__"+P]={open:open,close:close,panel:panel,chip:chip};
 })();
 </script>
 
+<!-- DEC14 mazemuncher: Three Shrinking Mazes -->
+<style>
+.d14-wrap{width:100%;max-width:100%;box-sizing:border-box;margin:12px 0;padding:12px;border:1px solid rgba(128,128,128,.35);border-radius:12px}
+.d14-wrap *{box-sizing:border-box}
+.d14-btn{min-height:44px;min-width:44px;padding:10px 14px;margin:4px;border-radius:10px;border:1px solid rgba(128,128,128,.5);background:transparent;color:inherit;font-size:18px;cursor:pointer}
+.d14-btn:disabled{opacity:.45}
+.d14-grid{display:grid;width:100%;max-width:340px;margin:8px auto;gap:2px}
+.d14-cell{aspect-ratio:1/1;border-radius:3px;background:rgba(128,128,128,.12);display:flex;align-items:center;justify-content:center;font-size:16px;line-height:1}
+.d14-wall{background:#3a3f4a}
+.d14-goal{background:#2e7d32;color:#fff}
+.d14-note{font-size:13px;opacity:.8}
+.d14-pad{display:grid;grid-template-columns:repeat(3,64px);justify-content:center;gap:4px;margin:6px auto}
+</style>
+<section class="d14-wrap" id="d14mm-wrap" aria-label="Three Shrinking Mazes">
+<h3>🧀 Three Shrinking Mazes — Daily Quick Rumble</h3>
+<p class="d14-note">Solo bracket against your own round times — no live multiplayer. Three rounds, each maze smaller and faster: 9×9, then 7×7, then 5×5. Built to finish in under two minutes. Main-game scoring is unchanged.</p>
+<p id="d14mm-status"></p>
+<div class="d14-grid" id="d14mm-grid"></div>
+<div class="d14-pad">
+<span></span><button type="button" class="d14-btn" id="d14mm-up" aria-label="Move up">▲</button><span></span>
+<button type="button" class="d14-btn" id="d14mm-left" aria-label="Move left">◀</button>
+<button type="button" class="d14-btn" id="d14mm-down" aria-label="Move down">▼</button>
+<button type="button" class="d14-btn" id="d14mm-right" aria-label="Move right">▶</button>
+</div>
+<p>Round time: <span id="d14mm-clock">0.0s</span> · Par: <span id="d14mm-par"></span></p>
+<p><button type="button" class="d14-btn" id="d14mm-start">▶ Start round</button>
+<button type="button" class="d14-btn" id="d14mm-reset">↺ Restart today</button></p>
+<p id="d14mm-log"></p>
+</section>
+<script>
+(function(){
+"use strict";
+var KEY="mazemuncher.dec14.v1";
+var SIZES=[9,7,5],PARS=[40,28,16];
+function hash(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+function rng(seed){var a=seed;return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function dstr(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function today(){return dstr(new Date());}
+function load(){try{var s=JSON.parse(localStorage.getItem(KEY)||"{}");if(s.date!==today()||!Array.isArray(s.times))return{date:today(),round:1,times:[],done:false};return s;}catch(e){return{date:today(),round:1,times:[],done:false};}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(st));}catch(e){}}
+var st=load();
+var maze=null,px=1,py=1,playing=false,t0=0,timer=null;
+function genMaze(n,round){
+ var r=rng(hash(today()+"|maze|"+round));
+ var g=[];for(var y=0;y<n;y++){g.push([]);for(var x=0;x<n;x++)g[y].push(1);}
+ var stack=[[1,1]];g[1][1]=0;
+ var dirs=[[2,0],[-2,0],[0,2],[0,-2]];
+ while(stack.length){var cur=stack[stack.length-1];var opts=[];
+  for(var i=0;i<4;i++){var nx=cur[0]+dirs[i][0],ny=cur[1]+dirs[i][1];if(nx>0&&ny>0&&nx<n-1&&ny<n-1&&g[ny][nx]===1)opts.push([nx,ny,dirs[i]]);}
+  if(!opts.length){stack.pop();continue;}
+  var pick=opts[Math.floor(r()*opts.length)];g[pick[1]][pick[0]]=0;g[cur[1]+pick[2][1]/2][cur[0]+pick[2][0]/2]=0;stack.push([pick[0],pick[1]]);
+ }
+ g[n-2][n-2]=0;g[n-2][n-3]=0;g[n-3][n-2]=0;
+ return g;
+}
+function draw(){
+ var grid=document.getElementById("d14mm-grid");var n=SIZES[st.round-1]||5;grid.style.gridTemplateColumns="repeat("+n+",1fr)";grid.innerHTML="";
+ if(!maze){grid.innerHTML="<p class='d14-note' style='grid-column:1/-1'>Tap Start round to build today's maze.</p>";return;}
+ for(var y=0;y<n;y++)for(var x=0;x<n;x++){var c=document.createElement("div");c.className="d14-cell"+(maze[y][x]===1?" d14-wall":"");if(x===n-2&&y===n-2){c.className+=" d14-goal";c.textContent="🧀";}if(x===px&&y===py)c.textContent="🐭";grid.appendChild(c);}
+}
+function render(){
+ var s=document.getElementById("d14mm-status");
+ if(st.done){var tot=st.times.reduce(function(a,b){return a+b;},0);s.innerHTML="<strong>🏁 All three mazes done in "+tot.toFixed(1)+"s total</strong> — "+(tot<120?"under two minutes! 🎉":"a Quick Rumble clear.")+" Times: "+st.times.map(function(t,i){return "R"+(i+1)+" "+t.toFixed(1)+"s";}).join(" · ");}
+ else s.innerHTML="Round <strong>"+st.round+" of 3</strong> — "+SIZES[st.round-1]+"×"+SIZES[st.round-1]+" maze. Reach the cheese 🧀.";
+ document.getElementById("d14mm-par").textContent=st.done?"—":(PARS[st.round-1]+"s");
+ document.getElementById("d14mm-log").textContent=st.times.length?("Finished rounds: "+st.times.map(function(t,i){return "R"+(i+1)+" "+t.toFixed(1)+"s (par "+PARS[i]+"s)";}).join(" · ")):"";
+ document.getElementById("d14mm-start").disabled=playing||st.done;
+ draw();
+}
+function startRound(){
+ if(st.done||playing)return;maze=genMaze(SIZES[st.round-1],st.round);px=1;py=1;playing=true;t0=Date.now();
+ document.getElementById("d14mm-clock").textContent="0.0s";render();
+ clearInterval(timer);timer=setInterval(function(){document.getElementById("d14mm-clock").textContent=((Date.now()-t0)/1000).toFixed(1)+"s";},100);
+}
+function move(dx,dy){
+ if(!playing||!maze)return;var n=SIZES[st.round-1];var nx=px+dx,ny=py+dy;
+ if(nx<0||ny<0||nx>=n||ny>=n||maze[ny][nx]===1)return;px=nx;py=ny;draw();
+ if(px===n-2&&py===n-2){var t=(Date.now()-t0)/1000;clearInterval(timer);playing=false;st.times.push(t);if(st.round>=3){st.done=true;}else{st.round++;}maze=null;save();render();}
+}
+document.getElementById("d14mm-up").addEventListener("click",function(){move(0,-1);});
+document.getElementById("d14mm-down").addEventListener("click",function(){move(0,1);});
+document.getElementById("d14mm-left").addEventListener("click",function(){move(-1,0);});
+document.getElementById("d14mm-right").addEventListener("click",function(){move(1,0);});
+document.getElementById("d14mm-start").addEventListener("click",startRound);
+document.getElementById("d14mm-reset").addEventListener("click",function(){clearInterval(timer);playing=false;maze=null;st={date:today(),round:1,times:[],done:false};save();render();});
+render();
+window.__dec14mazemuncher={key:KEY,load:load,genMaze:genMaze};
+})();
+</script>
+<!-- /DEC14 mazemuncher -->
+
 </body>
 </html>
