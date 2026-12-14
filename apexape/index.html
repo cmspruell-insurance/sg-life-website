@@ -4703,5 +4703,75 @@ window.__d13Apex={key:KEY,store:function(){return JSON.parse(JSON.stringify(stor
 }catch(e){}})();
 </script>
 
+
+<!-- DEC14 apexape co-op canopy (additive, d14- prefixed) -->
+<style>
+.d14-panel{width:100%;max-width:100%;box-sizing:border-box;margin:10px auto;padding:12px;border:2px solid var(--d14-accent,#7a5fd0);border-radius:14px;background:rgba(10,14,34,.72);color:#f2efff;font-size:14px}
+.d14-panel *{box-sizing:border-box}
+.d14-panel h3{margin:0 0 6px;font-size:17px}
+.d14-btn{min-height:44px;padding:10px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.35);background:var(--d14-accent,#7a5fd0);color:#fff;font:inherit;font-size:16px;cursor:pointer;margin:4px 4px 4px 0}
+.d14-btn:disabled{opacity:.45;cursor:default}
+.d14-inp{min-height:44px;width:100%;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.08);color:inherit;font:inherit;font-size:16px;margin:4px 0}
+.d14-meter{height:16px;border-radius:8px;background:rgba(255,255,255,.15);overflow:hidden;margin:8px 0}
+.d14-fill{height:100%;width:0;background:var(--d14-accent,#7a5fd0);transition:width .5s}
+.d14-msg{min-height:20px;margin:6px 0}
+.d14-small{font-size:12px;opacity:.85;line-height:1.45}
+.d14-big{font-size:34px;line-height:1.2;text-align:center}
+</style>
+<section class="d14-panel" id="d14-panel" aria-label="Co-Op Canopy Target" style="--d14-accent:#2e8b57">
+<h3>🌳 Co-Op Canopy Target</h3>
+<p class="d14-small">Shown here at the start of your session. Local tally — share your week's code to add friends' totals. This is your device + codes you add, never a global counter.</p>
+<p id="d14-status" role="status"></p>
+<div class="d14-meter"><div class="d14-fill" id="d14-fill"></div></div>
+<label class="d14-small" for="d14-height">Height climbed today (metres)</label>
+<input class="d14-inp" id="d14-height" type="number" min="1" max="999" value="20">
+<button type="button" class="d14-btn" id="d14-log">Log today's climb</button>
+<div class="d14-msg" id="d14-msg" role="status"></div>
+<label class="d14-small" for="d14-code-out">Your share code for this week</label>
+<input class="d14-inp" id="d14-code-out" readonly value="">
+<label class="d14-small" for="d14-code-in">Add a friend's code</label>
+<input class="d14-inp" id="d14-code-in" placeholder="Paste a friend's code">
+<button type="button" class="d14-btn" id="d14-import">Add friend's total</button>
+</section>
+<script>
+(function(){try{
+var KEY='apexape.dec14.v1';var PREFIX='AA14-';var TARGET=500;
+
+function today(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function weekKey(){var d=new Date();var date=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));var day=(date.getUTCDay()+6)%7;date.setUTCDate(date.getUTCDate()-day+3);var first=new Date(Date.UTC(date.getUTCFullYear(),0,4));var fd=(first.getUTCDay()+6)%7;first.setUTCDate(first.getUTCDate()-fd+3);var wk=1+Math.round((date-first)/(7*864e5));return date.getUTCFullYear()+'-W'+String(wk).padStart(2,'0');}
+function load(){try{var s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&typeof s==='object')return s;}catch(e){}return null;}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(st));}catch(e){}}
+function enc(o){return PREFIX+btoa(unescape(encodeURIComponent(JSON.stringify(o))));}
+function dec(t){try{var s=String(t||'').trim();if(s.indexOf(PREFIX)!==0)return null;return JSON.parse(decodeURIComponent(escape(atob(s.slice(PREFIX.length)))));}catch(e){return null;}}
+
+var WK=weekKey();
+var st=load();if(!st||st.week!==WK){st={week:WK,local:0,logs:{},imported:{}};save();}
+var $=function(id){return document.getElementById(id);};
+function combined(){var t=st.local;Object.keys(st.imported).forEach(function(k){t+=st.imported[k];});return t;}
+function render(){
+ var c=combined(),left=Math.max(0,TARGET-c);
+ $('d14-status').textContent='Canopy height: '+c+' / '+TARGET+' m'+(left>0?' — '+left+' m to go this week.':' — canopy target reached this week! 🎉');
+ $('d14-fill').style.width=Math.min(100,Math.round(c/TARGET*100))+'%';
+ $('d14-log').disabled=!!st.logs[today()];
+ $('d14-log').textContent=st.logs[today()]?"Log today's climb ✓ done today":"Log today's climb";
+ $('d14-code-out').value=enc({w:WK,t:st.local});
+}
+$('d14-log').addEventListener('click',function(){
+ if(st.logs[today()])return;
+ var h=parseInt($('d14-height').value,10); if(!(h>0))h=20; if(h>999)h=999;
+ st.logs[today()]=h; st.local+=h; save(); render();
+ $('d14-msg').textContent='Logged! +'+h+' m of canopy height for today. 🌳';
+});
+$('d14-import').addEventListener('click',function(){
+ var v=dec($('d14-code-in').value);
+ if(!v||typeof v.t!=='number'){$('d14-msg').textContent='That code did not parse — check it and try again.';return;}
+ if(v.w!==WK){$('d14-msg').textContent='That code is for a different week ('+v.w+'), so it is not added.';return;}
+ st.imported[$('d14-code-in').value.trim()]=v.t; save(); render();
+ $('d14-msg').textContent="Friend's total added. Combined local tally updated.";
+});
+render();
+}catch(e){}})();
+</script>
+
 </body>
 </html>
