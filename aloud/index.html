@@ -6910,5 +6910,70 @@ window.__d13aloud={key:KEY,load:load};
 </script>
 <!-- /DEC13 aloud -->
 
+<style>
+.d14-wrap{box-sizing:border-box;width:100%;max-width:100%;margin:18px auto;padding:16px;border:2px solid #7a6fb0;border-radius:14px;background:#f6f4ff;color:#241d4d;font-family:inherit}
+.d14-wrap *{box-sizing:border-box}
+.d14-wrap h2{margin:0 0 6px;font-size:20px}
+.d14-wrap h3{margin:14px 0 6px;font-size:17px}
+.d14-wrap p{margin:4px 0 10px;font-size:15px;line-height:1.45}
+.d14-btn{min-height:44px;padding:10px 14px;border-radius:10px;border:2px solid #5a4f96;background:#7a6fb0;color:#fff;font-size:16px;cursor:pointer;margin:4px 4px 4px 0}
+.d14-btn2{min-height:44px;padding:10px 14px;border-radius:10px;border:2px solid #5a4f96;background:#fff;color:#463a7d;font-size:16px;cursor:pointer;margin:4px 4px 4px 0}
+.d14-in{width:100%;min-height:44px;font-size:16px;padding:10px;border:1px solid #b3aad9;border-radius:8px;margin:4px 0 10px;background:#fff}
+.d14-sel{width:100%;min-height:44px;font-size:16px;padding:10px;border:1px solid #b3aad9;border-radius:8px;margin:4px 0 10px;background:#fff}
+.d14-view{height:220px;overflow-y:auto;border:2px solid #b3aad9;border-radius:10px;background:#fff;padding:14px;font-size:26px;line-height:1.6}
+.d14-line{display:block;padding:2px 6px;border-radius:6px}
+.d14-line.d14-on{background:#ffe9a8}
+.d14-note{font-size:13px;color:#5c5390}
+.d14-code{width:100%;min-height:44px;font-size:16px;padding:10px;border:1px solid #b3aad9;border-radius:8px;margin:4px 0 10px;background:#fff;word-break:break-all}
+</style>
+<section class="d14-wrap" id="d14-al">
+<h2>📖 Teleprompter-Paced Read-Along</h2>
+<p>Story text moves at a calm, parent-set pace matched to reading aloud — large type, no tapping needed. <span class="d14-note" id="d14-al-src"></span></p>
+<label>Reading pace<select class="d14-sel" id="d14-al-pace"><option value="2600">Gentle (slowest)</option><option value="2000" selected>Calm</option><option value="1400">Brisk</option></select></label>
+<div class="d14-view" id="d14-al-view" aria-label="Read-along story"></div>
+<div>
+<button class="d14-btn" id="d14-al-start" type="button">▶ Start read-along</button>
+<button class="d14-btn2" id="d14-al-pause" type="button">⏸ Pause</button>
+</div>
+<p class="d14-note" id="d14-al-status" role="status"></p>
+<h3>⭐ Publish a Story Template</h3>
+<p>Save this story setup — voice pace, warmth and shelf order — as a named template with a share code. Another family member pastes the code to reuse it exactly.</p>
+<label>Template name<input class="d14-in" id="d14-al-tname" type="text" placeholder="e.g. Bedtime with Grandma"></label>
+<label>Voice pace<select class="d14-sel" id="d14-al-vpace"><option value="slow">Slow &amp; sleepy</option><option value="steady" selected>Steady</option><option value="lively">Lively</option></select></label>
+<label>Warmth setting<select class="d14-sel" id="d14-al-warm"><option value="cozy" selected>Cozy</option><option value="bright">Bright</option><option value="soft">Soft</option></select></label>
+<label>Shelf order<select class="d14-sel" id="d14-al-shelf"><option value="bedtime" selected>Bedtime favourites first</option><option value="newest">Newest first</option><option value="az">A to Z</option></select></label>
+<button class="d14-btn" id="d14-al-tsave" type="button">Save template &amp; make share code</button>
+<label>Share code (copy and send)<textarea class="d14-code" id="d14-al-code" rows="3" readonly></textarea></label>
+<label>Apply a template by code<input class="d14-in" id="d14-al-applyin" type="text" placeholder="Paste a share code here"></label>
+<button class="d14-btn2" id="d14-al-apply" type="button">Apply code</button>
+<p class="d14-note" id="d14-al-tstatus" role="status"></p>
+</section>
+<script>
+(function(){
+"use strict";
+var KEY="aloud.dec14.v1";
+function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||"{}");return v&&typeof v==="object"?v:{}}catch(e){return{}}}
+function save(s){try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}}
+function $(id){return document.getElementById(id)}
+var BUILTIN="The little lantern boat waited by the dock. Mina climbed in with her blanket and her brave face on. The water went hush, hush, hush against the side. One star, then two, then a whole sky of them winked awake. Sail slow, said the moon. We have all night.";
+var storyText=null,srcLabel="";
+try{var cand=document.querySelector("[id*='storyText'],[id*='story-text'],[id*='readerText']");if(cand&&cand.textContent&&cand.textContent.trim().length>80){storyText=cand.textContent.trim();srcLabel="Using the story text from this page."}}catch(e){}
+if(!storyText){storyText=BUILTIN;srcLabel="Built-in short story shown — this page's story text wasn't safely readable."}
+$("d14-al-src").textContent=srcLabel;
+var lines=storyText.split(/(?<=[.!?])\s+/).filter(function(x){return x.trim().length});
+var view=$("d14-al-view");var spans=[];
+lines.forEach(function(l){var sp=document.createElement("span");sp.className="d14-line";sp.textContent=l;view.appendChild(sp);spans.push(sp)});
+var idx=-1,timer=null;
+function step(){idx++;if(idx>=spans.length){stop();$("d14-al-status").textContent="Story finished. Lovely reading.";var s=load();s.readAlong={done:true,pace:$("d14-al-pace").value};save(s);return}spans.forEach(function(sp,i){sp.classList.toggle("d14-on",i===idx)});try{view.scrollTop=spans[idx].offsetTop-20}catch(e){}$("d14-al-status").textContent="Reading along — line "+(idx+1)+" of "+spans.length+"."}
+function stop(){if(timer){clearInterval(timer);timer=null}}
+$("d14-al-start").addEventListener("click",function(){stop();if(idx>=spans.length-1)idx=-1;step();timer=setInterval(step,parseInt($("d14-al-pace").value,10)||2000);var s=load();s.readAlong={started:true,pace:$("d14-al-pace").value};save(s)});
+$("d14-al-pause").addEventListener("click",function(){stop();$("d14-al-status").textContent="Paused — tap Start to keep reading."});
+$("d14-al-pace").addEventListener("change",function(){if(timer){stop();timer=setInterval(step,parseInt($("d14-al-pace").value,10)||2000)}});
+$("d14-al-tsave").addEventListener("click",function(){var t={name:$("d14-al-tname").value||"Story template",voicePace:$("d14-al-vpace").value,warmth:$("d14-al-warm").value,shelf:$("d14-al-shelf").value};var code="";try{code=btoa(unescape(encodeURIComponent(JSON.stringify(t))))}catch(e){code=""}var s=load();s.template=t;s.shareCode=code;save(s);$("d14-al-code").value=code;$("d14-al-tstatus").textContent="Template saved: "+t.name+". Share code ready to copy."});
+$("d14-al-apply").addEventListener("click",function(){var raw=$("d14-al-applyin").value.trim();try{var t=JSON.parse(decodeURIComponent(escape(atob(raw))));$("d14-al-tname").value=t.name||"";$("d14-al-vpace").value=t.voicePace;$("d14-al-warm").value=t.warmth;$("d14-al-shelf").value=t.shelf;var s=load();s.applied=t;save(s);$("d14-al-tstatus").textContent="Template applied: "+(t.name||"shared template")+" — pace "+t.voicePace+", warmth "+t.warmth+", shelf "+t.shelf+"."}catch(e){$("d14-al-tstatus").textContent="That code didn't parse — check it was copied in full."}});
+var prev=load();if(prev.template){$("d14-al-tname").value=prev.template.name||"";$("d14-al-vpace").value=prev.template.voicePace||"steady";$("d14-al-warm").value=prev.template.warmth||"cozy";$("d14-al-shelf").value=prev.template.shelf||"bedtime";if(prev.shareCode)$("d14-al-code").value=prev.shareCode}
+})();
+</script>
+
 </body>
 </html>

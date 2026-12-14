@@ -6444,5 +6444,78 @@ window.__dec13Tumble={state:function(){ return st; }, drop:drop};
 </script>
 <!-- /DEC13 tumblestones -->
 
+
+<!-- DEC14 tumblestones co-op target (additive, d14- prefixed) -->
+<style>
+.d14-panel{width:100%;max-width:100%;box-sizing:border-box;margin:10px auto;padding:12px;border:2px solid var(--d14-accent,#7a5fd0);border-radius:14px;background:rgba(10,14,34,.72);color:#f2efff;font-size:14px}
+.d14-panel *{box-sizing:border-box}
+.d14-panel h3{margin:0 0 6px;font-size:17px}
+.d14-btn{min-height:44px;padding:10px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.35);background:var(--d14-accent,#7a5fd0);color:#fff;font:inherit;font-size:16px;cursor:pointer;margin:4px 4px 4px 0}
+.d14-btn:disabled{opacity:.45;cursor:default}
+.d14-inp{min-height:44px;width:100%;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.08);color:inherit;font:inherit;font-size:16px;margin:4px 0}
+.d14-meter{height:16px;border-radius:8px;background:rgba(255,255,255,.15);overflow:hidden;margin:8px 0}
+.d14-fill{height:100%;width:0;background:var(--d14-accent,#7a5fd0);transition:width .5s}
+.d14-msg{min-height:20px;margin:6px 0}
+.d14-small{font-size:12px;opacity:.85;line-height:1.45}
+.d14-big{font-size:34px;line-height:1.2;text-align:center}
+</style>
+<section class="d14-panel" id="d14-panel" aria-label="Co-Op Stone Golem Target" style="--d14-accent:#7a5fd0">
+<h3>🗿 Co-Op Stone Golem Target</h3>
+<p class="d14-small">Local tally — share your week's code to add friends' totals. This is your device + codes you add, never a global counter.</p>
+<div class="d14-big" id="d14-emoji">🗿</div>
+<p id="d14-status" role="status"></p>
+<div class="d14-meter"><div class="d14-fill" id="d14-fill"></div></div>
+<p id="d14-drill" class="d14-small"></p>
+<button type="button" class="d14-btn" id="d14-log">Log today's clear</button>
+<div class="d14-msg" id="d14-msg" role="status"></div>
+<label class="d14-small" for="d14-code-out">Your share code for this week</label>
+<input class="d14-inp" id="d14-code-out" readonly value="">
+<label class="d14-small" for="d14-code-in">Add a friend's code</label>
+<input class="d14-inp" id="d14-code-in" placeholder="Paste a friend's code">
+<button type="button" class="d14-btn" id="d14-import">Add friend's total</button>
+</section>
+<script>
+(function(){try{
+var KEY='tumblestones.dec14.v1';var PREFIX='TS14-';var TARGET=1000;var PER=25;var LOG_LABEL="Log today's clear";
+
+function today(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function weekKey(){var d=new Date();var date=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));var day=(date.getUTCDay()+6)%7;date.setUTCDate(date.getUTCDate()-day+3);var first=new Date(Date.UTC(date.getUTCFullYear(),0,4));var fd=(first.getUTCDay()+6)%7;first.setUTCDate(first.getUTCDate()-fd+3);var wk=1+Math.round((date-first)/(7*864e5));return date.getUTCFullYear()+'-W'+String(wk).padStart(2,'0');}
+function load(){try{var s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&typeof s==='object')return s;}catch(e){}return null;}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(st));}catch(e){}}
+function enc(o){return PREFIX+btoa(unescape(encodeURIComponent(JSON.stringify(o))));}
+function dec(t){try{var s=String(t||'').trim();if(s.indexOf(PREFIX)!==0)return null;return JSON.parse(decodeURIComponent(escape(atob(s.slice(PREFIX.length)))));}catch(e){return null;}}
+
+var WK=weekKey();
+var st=load();if(!st||st.week!==WK){st={week:WK,local:0,logs:{},imported:{}};save();}
+var $=function(id){return document.getElementById(id);};
+
+function bonus(){ try{ var s=JSON.parse(localStorage.getItem('tumblestones.dec13.v1')||'null'); if(s&&s.drill&&typeof s.drill.token==='number') return s.drill.token*10; }catch(e){} return 0; }
+function drillNote(){ var b=bonus(); return b>0?('Rewind Drill bonus: '+b+' damage from drill tokens on hand (read-only from the Dec 13 Rewind Drill).'):'Play the Dec 13 Daily Board Rewind Drill above to earn tokens — tokens on hand add bonus golem damage here.'; }
+
+function combined(){var t=st.local+(typeof bonus==='function'?bonus():0);Object.keys(st.imported).forEach(function(k){t+=st.imported[k];});return t;}
+function render(){
+ var c=combined(),left=Math.max(0,TARGET-c);
+ $('d14-status').textContent='Stone Golem damage: '+c+' / '+TARGET+' damage'+(left>0?' — '+left+' to go this week.':' — target reached this week! 🎉');
+ $('d14-fill').style.width=Math.min(100,Math.round(c/TARGET*100))+'%';
+ $('d14-log').disabled=!!st.logs[today()];
+ $('d14-log').textContent=st.logs[today()]?LOG_LABEL+' ✓ done today':LOG_LABEL;
+ $('d14-code-out').value=enc({w:WK,t:st.local});
+ var dEl=$('d14-drill'); if(typeof drillNote==='function') dEl.textContent=drillNote();
+}
+$('d14-log').addEventListener('click',function(){
+ if(st.logs[today()])return; st.logs[today()]=PER; st.local+=PER; save(); render();
+ $('d14-msg').textContent='Logged! +'+PER+' damage chipped in for today. 💪';
+});
+$('d14-import').addEventListener('click',function(){
+ var v=dec($('d14-code-in').value);
+ if(!v||typeof v.t!=='number'){$('d14-msg').textContent='That code did not parse — check it and try again.';return;}
+ if(v.w!==WK){$('d14-msg').textContent='That code is for a different week ('+v.w+'), so it is not added.';return;}
+ st.imported[$('d14-code-in').value.trim()]=v.t; save(); render();
+ $('d14-msg').textContent="Friend's total added. Combined local tally updated.";
+});
+render();
+}catch(e){}})();
+</script>
+
 </body>
 </html>
