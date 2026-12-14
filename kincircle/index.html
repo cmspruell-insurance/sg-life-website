@@ -1857,5 +1857,126 @@ window.__d13kincircle={key:KEY,load:load};
 </script>
 <!-- /DEC13 kincircle -->
 
+<!-- DEC14 kincircle family co-op target -->
+<style>
+.d14kc{width:100%;max-width:680px;box-sizing:border-box;margin:26px auto;padding:18px;border:1.5px solid #d8cfc0;border-radius:18px;background:#fffdf8;font-family:inherit;color:#33302a}
+.d14kc *{box-sizing:border-box;max-width:100%}
+.d14kc h2{margin:0 0 8px;font-size:22px}
+.d14kc h3{margin:16px 0 8px;font-size:18px}
+.d14kc-note{margin:0 0 12px;font-size:15px;line-height:1.45}
+.d14kc-guard{border:1.5px solid #b7a77f;border-radius:12px;background:#fdf6e0;padding:12px;font-size:15px;line-height:1.45;margin:0 0 12px}
+.d14kc-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.d14kc input[type=text]{flex:1 1 160px;min-height:44px;font-size:16px;padding:10px;border:1.5px solid #cfc4ae;border-radius:10px;background:#fff}
+.d14kc input[type=number]{width:110px;min-height:44px;font-size:16px;padding:10px;border:1.5px solid #cfc4ae;border-radius:10px;background:#fff}
+.d14kc select{min-height:44px;font-size:16px;padding:10px;border:1.5px solid #cfc4ae;border-radius:10px;background:#fff}
+.d14kc-btn{min-height:44px;padding:10px 16px;font-size:16px;border-radius:10px;border:1.5px solid #7a6a45;background:#7a6a45;color:#fff;cursor:pointer}
+.d14kc-alt{background:#fff;color:#7a6a45}
+.d14kc-member{border:1.5px solid #e2d9c6;border-radius:12px;background:#fff;padding:12px;margin:10px 0}
+.d14kc-check{display:flex;gap:10px;align-items:center;min-height:44px;font-size:16px;margin-top:8px}
+.d14kc-check input[type=checkbox]{width:24px;height:24px}
+.d14kc-ringwrap{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.d14kc-ringtxt{font-size:17px;line-height:1.45}
+.d14kc-status{min-height:22px;font-size:15px;margin:8px 0 0}
+.d14kc-digest{border:1.5px solid #e2d9c6;border-radius:12px;background:#fff;padding:12px}
+.d14kc-digest p{margin:6px 0;font-size:16px}
+</style>
+<section class="d14kc" id="d14kcPanel" aria-label="Family co-op target">
+<h2>🤝 Family Co-Op Target</h2>
+<p class="d14kc-note">Pick one words-only weekly target together — like “everyone checks in 5 evenings” — and chip away at it as a circle. Every opt-in check-in moves the shared ring in the evening digest below.</p>
+<p class="d14kc-guard">Check-ins are set by each member only if they've opted in. No location is ever shared.</p>
+<h3>Your circle</h3>
+<div id="d14kcMembers"></div>
+<h3>This week's target</h3>
+<div class="d14kc-row">
+<input type="text" id="d14kcTargetText" placeholder="Target in words — e.g. everyone checks in 5 evenings" aria-label="Weekly target in words">
+</div>
+<div class="d14kc-row">
+<label for="d14kcTargetGoal">Target check-ins this week</label>
+<input type="number" id="d14kcTargetGoal" min="1" max="200" step="1" value="15">
+<button type="button" class="d14kc-btn" id="d14kcSetTarget">Set target</button>
+</div>
+<h3>Evening digest</h3>
+<div class="d14kc-digest">
+<div class="d14kc-ringwrap">
+<svg width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="Shared progress ring">
+<circle cx="60" cy="60" r="52" fill="none" stroke="#e2d9c6" stroke-width="12"></circle>
+<circle id="d14kcRing" cx="60" cy="60" r="52" fill="none" stroke="#7a6a45" stroke-width="12" stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="326.7" transform="rotate(-90 60 60)"></circle>
+<text id="d14kcRingPct" x="60" y="66" text-anchor="middle" font-size="20" font-weight="700" fill="#33302a">0%</text>
+</svg>
+<p class="d14kc-ringtxt" id="d14kcRingText">No target set yet.</p>
+</div>
+<div class="d14kc-row">
+<label for="d14kcMe">I am</label>
+<select id="d14kcMe"></select>
+<button type="button" class="d14kc-btn" id="d14kcCheckin">✓ Check in this evening</button>
+</div>
+<div id="d14kcToday"></div>
+</div>
+<p class="d14kc-status" id="d14kcStatus" aria-live="polite"></p>
+</section>
+<script>
+(function(){
+var KEY="kincircle.dec14.v1";
+function pad(n){return String(n).padStart(2,"0");}
+function dateStr(d){return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());}
+function weekKey(){var d=new Date();var day=(d.getDay()+6)%7;d.setDate(d.getDate()-day);return dateStr(d);}
+var S={targetText:"",targetGoal:15,members:[{name:"Member 1",optIn:false},{name:"Member 2",optIn:false},{name:"Member 3",optIn:false}],weekKey:weekKey(),checkins:[]};
+try{var raw=localStorage.getItem(KEY);if(raw){var p=JSON.parse(raw);if(p&&typeof p==="object"){if(typeof p.targetText==="string")S.targetText=p.targetText;if(p.targetGoal>0)S.targetGoal=p.targetGoal;if(Array.isArray(p.members)&&p.members.length)S.members=p.members;if(typeof p.weekKey==="string")S.weekKey=p.weekKey;if(Array.isArray(p.checkins))S.checkins=p.checkins;}}}catch(e){}
+if(S.weekKey!==weekKey()){S.weekKey=weekKey();S.checkins=[];}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+save();
+var membersEl=document.getElementById("d14kcMembers"),meSel=document.getElementById("d14kcMe"),status=document.getElementById("d14kcStatus");
+function esc(t){return String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function renderMembers(){
+ var h="";
+ S.members.forEach(function(m,i){
+  h+="<div class='d14kc-member'><input type='text' data-name='"+i+"' value='"+esc(m.name)+"' aria-label='Member name'>";
+  h+="<label class='d14kc-check'><input type='checkbox' data-optin='"+i+"'"+(m.optIn?" checked":"")+"> I opt in to check-ins (off by default)</label></div>";
+ });
+ membersEl.innerHTML=h;
+ var mh="";S.members.forEach(function(m,i){mh+="<option value='"+i+"'>"+esc(m.name)+"</option>";});
+ var cur=meSel.value;meSel.innerHTML=mh;if(cur!==""&&S.members[parseInt(cur,10)])meSel.value=cur;
+}
+function renderRing(){
+ var total=S.checkins.length,goal=Math.max(1,S.targetGoal||1),pct=Math.min(100,Math.round(total/goal*100));
+ var ring=document.getElementById("d14kcRing");
+ ring.setAttribute("stroke-dashoffset",String(326.7*(1-Math.min(1,total/goal))));
+ document.getElementById("d14kcRingPct").textContent=pct+"%";
+ document.getElementById("d14kcRingText").innerHTML=S.targetText?("<strong>"+esc(S.targetText)+"</strong><br>"+total+" of "+goal+" check-ins this week."):(total+" of "+goal+" check-ins this week — set a target above to name it.");
+ var t=todayStrSafe(),list=S.checkins.filter(function(c){return c.date===t;});
+ var th=list.length?list.map(function(c){return "<p>✓ "+esc(S.members[c.idx]?S.members[c.idx].name:"Member")+" checked in this evening.</p>";}).join(""):"<p>No check-ins yet this evening.</p>";
+ document.getElementById("d14kcToday").innerHTML=th;
+}
+function todayStrSafe(){return dateStr(new Date());}
+function render(){renderMembers();renderRing();}
+document.getElementById("d14kcTargetText").value=S.targetText;
+document.getElementById("d14kcTargetGoal").value=String(S.targetGoal);
+membersEl.addEventListener("change",function(e){
+ var n=e.target.getAttribute&&e.target.getAttribute("data-name");
+ if(n!==null&&n!==undefined&&e.target.getAttribute("data-name")!==null){S.members[parseInt(n,10)].name=e.target.value;save();render();return;}
+ var o=e.target.getAttribute&&e.target.getAttribute("data-optin");
+ if(o!==null&&o!==undefined&&e.target.getAttribute("data-optin")!==null){S.members[parseInt(o,10)].optIn=!!e.target.checked;save();renderRing();status.textContent=S.members[parseInt(o,10)].name+(e.target.checked?" opted in — they can check in now.":" opted out — their check-ins are off.");}
+});
+document.getElementById("d14kcSetTarget").addEventListener("click",function(){
+ S.targetText=document.getElementById("d14kcTargetText").value.trim();
+ var g=parseInt(document.getElementById("d14kcTargetGoal").value,10);if(g>0)S.targetGoal=g;
+ save();renderRing();
+ status.textContent=S.targetText?("Target set: “"+S.targetText+"” — "+S.targetGoal+" check-ins this week."):"Target updated.";
+});
+document.getElementById("d14kcCheckin").addEventListener("click",function(){
+ var idx=parseInt(meSel.value,10)||0,m=S.members[idx];
+ if(!m.optIn){status.textContent=m.name+" hasn't opted in — check-ins are set by each member only if they've opted in. Nothing was recorded.";return;}
+ var t=todayStrSafe();
+ var dup=S.checkins.some(function(c){return c.date===t&&c.idx===idx;});
+ if(dup){status.textContent=m.name+" already checked in this evening — one chip per member per evening.";return;}
+ S.checkins.push({date:t,idx:idx});save();renderRing();
+ status.textContent="✓ "+m.name+" checked in — the shared ring just moved.";
+});
+render();
+window.__d14KinCircle={key:KEY,state:function(){return S;}};
+})();
+</script>
+<!-- /DEC14 kincircle -->
+
 </body>
 </html>

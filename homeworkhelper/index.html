@@ -2249,5 +2249,87 @@ render();window.__d13Homework={key:KEY,state:function(){return S;}};
 </script>
 <!-- /DEC13 homeworkhelper -->
 
+
+<!-- DEC14 homeworkhelper: Quick Rumble Study Bracket -->
+<style>
+.d14-hh{width:100%;max-width:100%;box-sizing:border-box;margin:14px 0;padding:16px;border-radius:16px;border:1.5px solid rgba(127,127,127,.35);background:rgba(255,255,255,.6);font:inherit}
+.d14-hh *{box-sizing:border-box}
+.d14-hh .d14-btn{min-height:44px;padding:10px 14px;border-radius:12px;border:1.5px solid rgba(127,127,127,.4);background:#fff;cursor:pointer;font:inherit;width:100%;max-width:100%;margin-top:8px}
+.d14-hh input{min-height:44px;font-size:16px;padding:8px;border-radius:10px;border:1.5px solid rgba(127,127,127,.4);width:100%;max-width:100%;margin:4px 0}
+.d14-hh .d14-hh-bracket{font-weight:700;font-size:1.05rem;margin:8px 0}
+.d14-hh .d14-hh-q{font-size:1.3rem;font-weight:700;margin:10px 0}
+</style>
+<section class="d14-hh" id="d14-hh-wrap" aria-label="Quick Rumble study bracket">
+<h2>&#127942; Quick Rumble Study Bracket</h2>
+<p>Today&rsquo;s practice as a shrinking bracket, against your own best times &mdash; nobody else&rsquo;s.</p>
+<p class="d14-hh-bracket" id="d14-hh-progress">Bracket: Round 1 &mdash; 8 questions &rarr; Round 2 &mdash; 4 questions &rarr; Final &mdash; 2 questions</p>
+<p id="d14-hh-best"></p>
+<div id="d14-hh-area"><button class="d14-btn" id="d14-hh-start" type="button">Start today&rsquo;s bracket</button></div>
+<p id="d14-hh-result" aria-live="polite"></p>
+</section>
+<script>
+(function(){
+"use strict";
+var KEY="homeworkhelper.dec14.v1";
+function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||"null");if(v&&typeof v==="object")return v;}catch(e){}return{best:{},last:null};}
+function save(s){try{localStorage.setItem(KEY,JSON.stringify(s));}catch(e){}}
+var st=load(); if(!st.best||typeof st.best!=="object")st.best={};
+var ROUNDS=[8,4,2], NAMES=["Round 1","Round 2","Final"];
+var game=null, seed=1;
+function rnd(n){seed=(seed*1103515245+12345)%2147483648;return Math.floor(seed/2147483648*n);}
+function gen(){
+ var kind=rnd(4),a=2+rnd(11),b=2+rnd(11);
+ if(kind===0)return{q:"What is "+a+" + "+b+"?",ans:a+b};
+ if(kind===1){var hi=Math.max(a,b),lo=Math.min(a,b);return{q:"What is "+hi+" \u2212 "+lo+"?",ans:hi-lo};}
+ if(kind===2)return{q:"What is "+a+" \u00D7 "+b+"?",ans:a*b};
+ return{q:"Sam has "+a+" packs of "+b+" stickers. How many stickers in all?",ans:a*b};
+}
+function fmt(s){return (Math.round(s*10)/10).toFixed(1)+"s";}
+function bestLine(){
+ var el=document.getElementById("d14-hh-best");if(!el)return;
+ var parts=[];NAMES.forEach(function(n,i){if(st.best[i]!=null)parts.push(n+" best: "+fmt(st.best[i]));});
+ el.textContent=parts.length?("Your personal bests &mdash; "+parts.join(" &middot; ")):"No personal bests yet &mdash; your first finished bracket sets them.";
+}
+function renderQ(){
+ var area=document.getElementById("d14-hh-area");
+ document.getElementById("d14-hh-progress").textContent="Bracket: "+NAMES[game.round]+" \u2014 question "+(game.qi+1)+" of "+ROUNDS[game.round]+" (8 \u2192 4 \u2192 2)";
+ area.innerHTML='<p class="d14-hh-q" id="d14-hh-question">'+game.cur.q+'</p><label>Your answer <input id="d14-hh-answer" type="number" inputmode="numeric"></label><button class="d14-btn" id="d14-hh-submit" type="button">Submit answer</button><p id="d14-hh-msg" aria-live="polite"></p>';
+ document.getElementById("d14-hh-submit").addEventListener("click",submit);
+}
+function submit(){
+ var inp=document.getElementById("d14-hh-answer");var msg=document.getElementById("d14-hh-msg");
+ var v=parseInt((inp.value||"").trim(),10);
+ if(isNaN(v)){if(msg)msg.textContent="Type a number first.";return;}
+ if(v!==game.cur.ans){if(msg)msg.textContent="Not yet \u2014 try again, the clock is still running.";return;}
+ game.qi++;
+ if(game.qi>=ROUNDS[game.round]){
+  var t=Math.max(0.1,(Date.now()-game.roundStart)/1000);game.times.push(t);
+  var prev=st.best[game.round];var isBest=(prev==null||t<prev);if(isBest)st.best[game.round]=t;
+  game.round++;game.qi=0;game.roundStart=Date.now();save(st);bestLine();
+  if(game.round>=ROUNDS.length){finish();return;}
+ }
+ game.cur=gen();renderQ();
+}
+function finish(){
+ var total=game.times.reduce(function(x,y){return x+y;},0);
+ var txt="Bracket complete! Final screen \u2014 Round 1: "+fmt(game.times[0])+", Round 2: "+fmt(game.times[1])+", Final: "+fmt(game.times[2])+". Total: "+fmt(total)+". Those times are your own, compared only with your own personal bests above.";
+ st.last={times:game.times,total:total,date:new Date().toISOString()};save(st);
+ document.getElementById("d14-hh-progress").textContent="Bracket: complete (8 \u2192 4 \u2192 2)";
+ document.getElementById("d14-hh-area").innerHTML='<button class="d14-btn" id="d14-hh-start2" type="button">Play the bracket again</button>';
+ document.getElementById("d14-hh-result").textContent=txt;
+ document.getElementById("d14-hh-start2").addEventListener("click",start);
+ bestLine();game=null;
+}
+function start(){
+ seed=(Date.now()%100000)+7;game={round:0,qi:0,times:[],roundStart:Date.now(),cur:gen()};
+ document.getElementById("d14-hh-result").textContent="";renderQ();
+}
+document.getElementById("d14-hh-start").addEventListener("click",start);
+bestLine();
+window.__dec14homework={key:KEY,state:function(){return st;},game:function(){return game;}};
+})();
+</script>
+<!-- /DEC14 homeworkhelper -->
+
 </body>
 </html>
