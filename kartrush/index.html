@@ -5529,5 +5529,210 @@ window.__dec14kartrush={key:KEY,ghosts:ghosts,load:load};
 })();
 </script>
 <!-- /DEC15 kartrush #29 -->
+<!-- DEC16 kartrush #4 Lead-Change Banner, Daily Spotlight -->
+<style id="d16-style-kartrush-4">
+.d16i4-wrap{max-width:560px;margin:18px auto;padding:16px;background:#141a2e;color:#eef1ff;border:1px solid #2c3a5e;border-radius:14px;font-family:inherit;box-sizing:border-box;width:100%}
+.d16i4-wrap *{box-sizing:border-box}
+.d16i4-wrap h2{margin:0 0 6px;font-size:1.15rem}
+.d16i4-wrap p{margin:6px 0;font-size:.92rem;line-height:1.45}
+.d16i4-row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.d16i4-wrap input[type=text]{flex:1 1 180px;min-height:48px;padding:10px;border-radius:10px;border:1px solid #3a4a75;background:#0d1222;color:#eef1ff;font-size:1rem;width:100%}
+.d16i4-btn{min-height:48px;padding:10px 16px;border:none;border-radius:10px;background:#ffd166;color:#231a04;font-weight:800;font-size:1rem;cursor:pointer}
+.d16i4-btn.alt{background:#2c3a5e;color:#eef1ff}
+.d16i4-banner{min-height:44px;display:flex;align-items:center;justify-content:center;text-align:center;padding:8px 12px;border-radius:10px;background:#1d2745;color:#ffd166;font-weight:800;font-size:1rem;margin:10px 0;opacity:0;transition:opacity .25s}
+.d16i4-banner.show{opacity:1}
+.d16i4-canvas{width:100%;height:150px;display:block;background:linear-gradient(#87b5e5 0 55%,#3f7a3a 55% 100%);border-radius:10px}
+.d16i4-status{font-size:.9rem;color:#b9c6ee;min-height:1.3em}
+</style>
+<section class="d16i4-wrap" aria-label="Daily Spotlight ghost race">
+<h2>🏁 Daily Spotlight — Lead-Change Banner</h2>
+<p>Race a friend-code ghost in this self-contained spotlight run. Paste a ghost code, or load the demo ghost. Tap <strong>BOOST</strong> while you run — every time the lead changes, the banner pops with the gap.</p>
+<div class="d16i4-row">
+<input type="text" id="d16i4-code" placeholder="Paste ghost code (KRG-…)" aria-label="Ghost code">
+<button type="button" class="d16i4-btn" id="d16i4-import">Import ghost</button>
+<button type="button" class="d16i4-btn alt" id="d16i4-demo">Demo ghost</button>
+</div>
+<div class="d16i4-row">
+<button type="button" class="d16i4-btn" id="d16i4-mkcode">Make my ghost code</button>
+<input type="text" id="d16i4-mycode" readonly placeholder="Your shareable ghost code appears here" aria-label="Your ghost code">
+</div>
+<p class="d16i4-status" id="d16i4-ghostinfo">No ghost loaded yet.</p>
+<canvas class="d16i4-canvas" id="d16i4-cv" width="520" height="150"></canvas>
+<div class="d16i4-banner" id="d16i4-banner" role="status"></div>
+<div class="d16i4-row">
+<button type="button" class="d16i4-btn" id="d16i4-start">Start Spotlight Run</button>
+<button type="button" class="d16i4-btn alt" id="d16i4-boost">BOOST ⚡</button>
+</div>
+<p class="d16i4-status" id="d16i4-status">Your best spotlight time is saved on this device only.</p>
+</section>
+<script id="d16-script-kartrush-4">
+(function(){
+var PAR=45,RACE=12;
+var ghost=null,running=false,raf=0,lastBannerSign=0;
+var cv=document.getElementById('d16i4-cv'),ctx=cv.getContext('2d');
+var info=document.getElementById('d16i4-ghostinfo'),banner=document.getElementById('d16i4-banner'),status=document.getElementById('d16i4-status');
+function say(m){status.textContent=m;}
+function showBanner(t){banner.textContent=t;banner.classList.add('show');clearTimeout(banner._t);banner._t=setTimeout(function(){banner.classList.remove('show');},2600);}
+function setGhost(g){ghost=g;info.textContent='Ghost loaded: '+g.n+' — best lap '+g.t.toFixed(1)+'s. Hit Start when ready.';}
+document.getElementById('d16i4-demo').addEventListener('click',function(){setGhost({n:'Rex (demo)',t:44.2});});
+document.getElementById('d16i4-import').addEventListener('click',function(){
+ var v=document.getElementById('d16i4-code').value.trim();
+ try{ if(v.indexOf('KRG-')!==0) throw 0; var g=JSON.parse(atob(v.slice(4))); if(!g.n||!(g.t>5&&g.t<600)) throw 0; setGhost({n:String(g.n).slice(0,24),t:+g.t}); }
+ catch(e){ info.textContent='That code did not read — check it and try again.'; }
+});
+document.getElementById('d16i4-mkcode').addEventListener('click',function(){
+ var best=+localStorage.getItem('d16_kartrush_spotlight_best')||43.6;
+ var code='KRG-'+btoa(JSON.stringify({n:'You',t:Math.round(best*10)/10}));
+ var out=document.getElementById('d16i4-mycode'); out.value=code; out.select();
+ say('Ghost code ready — copy it and send it to a friend. It carries only a name and a lap time.');
+});
+function draw(pp,gp){
+ ctx.clearRect(0,0,cv.width,cv.height);
+ ctx.fillStyle='#2b2b2b';ctx.fillRect(0,52,cv.width,20);ctx.fillRect(0,102,cv.width,20);
+ ctx.fillStyle='#fff';for(var i=0;i<cv.width;i+=26){ctx.fillRect(i,61,14,2);ctx.fillRect(i,111,14,2);}
+ function kart(p,y,color,label){var x=14+p*(cv.width-40);ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x-13,y-9,26,18,5);ctx.fill();ctx.fillStyle='#111';ctx.beginPath();ctx.arc(x-8,y+9,4,0,7);ctx.arc(x+8,y+9,4,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 10px sans-serif';ctx.fillText(label,x-13,y-14);}
+ kart(gp,62,'rgba(160,200,255,.75)','GHOST');
+ kart(pp,112,'#ef476f','YOU');
+}
+draw(0,0);
+document.getElementById('d16i4-start').addEventListener('click',function(){
+ if(running) return;
+ if(!ghost){ setGhost({n:'Rex (demo)',t:44.2}); }
+ running=true; lastBannerSign=0;
+ var t0=performance.now(),pp=0,gp=0,boost=0,finished=false;
+ document.getElementById('d16i4-boost').onclick=function(){boost=Math.min(boost+0.055,0.22);};
+ say('Go! Tap BOOST to surge.');
+ function frame(now){
+  var t=(now-t0)/1000;
+  boost*=0.94;
+  var prate=(0.90+boost)/RACE, grate=(PAR/ghost.t)/RACE;
+  pp=Math.min(pp+prate/60,1); gp=Math.min(gp+grate/60,1);
+  draw(pp,gp);
+  var diff=(pp-gp)*PAR, sign=diff>0.05?1:(diff<-0.05?-1:0);
+  if(sign!==0&&sign!==lastBannerSign){
+    if(sign>0) showBanner("🏁 You're ahead by "+Math.abs(diff).toFixed(1)+"s");
+    else showBanner('👻 Ghost ahead by '+Math.abs(diff).toFixed(1)+'s — chase it down!');
+    lastBannerSign=sign;
+  }
+  if((pp>=1||gp>=1)&&!finished){
+    finished=true; running=false;
+    var est=Math.round((t*(PAR/RACE))*10)/10;
+    if(pp>=gp){ showBanner('🏆 You took the Spotlight!'); var prev=+localStorage.getItem('d16_kartrush_spotlight_best')||0; if(!prev||est<prev){localStorage.setItem('d16_kartrush_spotlight_best',est);} say('You win! Spotlight time ≈ '+est+'s (best saved on this device). Make your ghost code above and share it.'); }
+    else { showBanner('👻 Ghost takes it this time'); say('Ghost wins. Try a different boost rhythm — early boosts build a gap the banner loves.'); }
+    return;
+  }
+  if(t>40){running=false;say('Run timed out — tap Start to go again.');return;}
+  raf=requestAnimationFrame(frame);
+ }
+ raf=requestAnimationFrame(frame);
+});
+})();
+</script>
+<!-- /DEC16 kartrush #4 -->
+<!-- DEC16 kartrush #30 Build-Test Kart Rig Lab -->
+<style id="d16-style-kartrush-30">
+.d16i30-wrap{max-width:560px;margin:18px auto;padding:16px;background:#141a2e;color:#eef1ff;border:1px solid #2c3a5e;border-radius:14px;font-family:inherit;box-sizing:border-box;width:100%}
+.d16i30-wrap *{box-sizing:border-box}
+.d16i30-wrap h2{margin:0 0 6px;font-size:1.15rem}
+.d16i30-wrap p{margin:6px 0;font-size:.92rem;line-height:1.45}
+.d16i30-row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.d16i30-wrap select,.d16i30-wrap input[type=text]{flex:1 1 160px;min-height:48px;padding:10px;border-radius:10px;border:1px solid #3a4a75;background:#0d1222;color:#eef1ff;font-size:1rem;width:100%}
+.d16i30-btn{min-height:48px;padding:10px 16px;border:none;border-radius:10px;background:#ffd166;color:#231a04;font-weight:800;font-size:1rem;cursor:pointer}
+.d16i30-btn.alt{background:#2c3a5e;color:#eef1ff}
+.d16i30-canvas{width:100%;height:150px;display:block;background:linear-gradient(#87b5e5 0 60%,#6b543a 60% 100%);border-radius:10px}
+.d16i30-status{font-size:.92rem;color:#dfe6ff;min-height:1.3em;line-height:1.45}
+.d16i30-meter{height:14px;background:#0d1222;border-radius:99px;overflow:hidden;margin:4px 0 10px}
+.d16i30-meter i{display:block;height:100%;background:linear-gradient(90deg,#ef476f,#ffd166,#37d67a);width:0%}
+</style>
+<section class="d16i30-wrap" aria-label="Kart Rig Lab">
+<h2>🔧 Kart Rig Lab — Build it, test it, watch it wobble</h2>
+<p>Pick a wheel and gear combo, run it up the 10-second test hill, and watch whether it grips or wobbles — before you trust it in a Spotlight run. Share your rig by code. This lab is a functional test only; it never touches your saves or Gold.</p>
+<div class="d16i30-row">
+<select id="d16i30-wheels" aria-label="Wheels">
+<option value="grip">Grip Wheels — sticky, steady</option>
+<option value="allterrain">All-Terrain Wheels — balanced</option>
+<option value="slick">Slick Wheels — fast, slippery</option>
+</select>
+<select id="d16i30-gear" aria-label="Gear">
+<option value="torque">Torque Gear — hill muscle</option>
+<option value="balanced">Balanced Gear — a bit of both</option>
+<option value="speed">Speed Gear — top end, weak climb</option>
+</select>
+</div>
+<canvas class="d16i30-canvas" id="d16i30-cv" width="520" height="150"></canvas>
+<p class="d16i30-status">Grip meter</p>
+<div class="d16i30-meter"><i id="d16i30-gripbar"></i></div>
+<div class="d16i30-row">
+<button type="button" class="d16i30-btn" id="d16i30-test">▶ Run 10-Second Test Hill</button>
+</div>
+<p class="d16i30-status" id="d16i30-result">No test run yet. Build a rig and send it up the hill.</p>
+<div class="d16i30-row">
+<button type="button" class="d16i30-btn alt" id="d16i30-share">Share this rig by code</button>
+<input type="text" id="d16i30-code" readonly placeholder="Rig code appears here" aria-label="Rig code">
+</div>
+<div class="d16i30-row">
+<input type="text" id="d16i30-importcode" placeholder="Paste a rig code (KRR-…)" aria-label="Import rig code">
+<button type="button" class="d16i30-btn alt" id="d16i30-import">Import rig</button>
+</div>
+</section>
+<script id="d16-script-kartrush-30">
+(function(){
+var W={grip:{g:95,label:'Grip'},allterrain:{g:70,label:'All-Terrain'},slick:{g:38,label:'Slick'}};
+var G={torque:{p:92,label:'Torque'},balanced:{p:68,label:'Balanced'},speed:{p:40,label:'Speed'}};
+var cv=document.getElementById('d16i30-cv'),ctx=cv.getContext('2d');
+var result=document.getElementById('d16i30-result'),gripbar=document.getElementById('d16i30-gripbar');
+var testing=false;
+function combo(){return{w:document.getElementById('d16i30-wheels').value,g:document.getElementById('d16i30-gear').value};}
+function drawHill(prog,wobble,tsec){
+ ctx.clearRect(0,0,cv.width,cv.height);
+ ctx.fillStyle='#6b543a';ctx.beginPath();ctx.moveTo(0,150);ctx.lineTo(cv.width,58);ctx.lineTo(cv.width,150);ctx.closePath();ctx.fill();
+ ctx.strokeStyle='#ffd166';ctx.setLineDash([8,8]);ctx.beginPath();ctx.moveTo(0,148);ctx.lineTo(cv.width,56);ctx.stroke();ctx.setLineDash([]);
+ var x=20+prog*(cv.width-60), y=140-prog*82+Math.sin(performance.now()/60)*wobble;
+ ctx.save();ctx.translate(x,y);ctx.rotate(-0.18+Math.sin(performance.now()/50)*wobble*0.02);
+ ctx.fillStyle='#ef476f';ctx.beginPath();ctx.roundRect(-16,-10,32,18,5);ctx.fill();
+ ctx.fillStyle='#111';ctx.beginPath();ctx.arc(-9,9,5,0,7);ctx.arc(10,9,5,0,7);ctx.fill();ctx.restore();
+ ctx.fillStyle='#fff';ctx.font='bold 14px sans-serif';ctx.fillText('Test: '+tsec.toFixed(1)+'s / 10s',12,22);
+}
+drawHill(0,0,0);
+document.getElementById('d16i30-test').addEventListener('click',function(){
+ if(testing) return; testing=true;
+ var c=combo(),grip=W[c.w].g,power=G[c.g].p;
+ var score=(grip*0.55+power*0.45);
+ var wobbleAmp=Math.max(0,(70-grip))/14;
+ var t0=performance.now();
+ result.textContent='Testing… watch the kart on the hill.';
+ function frame(now){
+  var el=(now-t0)/1000, simT=el*2.5; /* ~4 real seconds shows the full 10s test */
+  var prog=Math.min(simT/10,1)*(0.55+score/230);
+  prog=Math.min(prog,1);
+  gripbar.style.width=Math.max(8,Math.min(100,grip+Math.sin(simT*3)*8))+'%';
+  drawHill(prog,wobbleAmp*(prog<1?1:0),Math.min(simT,10));
+  if(simT<10){requestAnimationFrame(frame);return;}
+  testing=false;
+  var verdict, secs=(10.8-score/22).toFixed(1);
+  if(score>=78) verdict='✅ Grips like a champ — hill time ≈ '+secs+'s. This rig is Spotlight-ready.';
+  else if(score>=55) verdict='😐 Holds, with a wobble near the top — hill time ≈ '+secs+'s. Try grippier wheels or the Torque gear.';
+  else verdict='😅 Wobble city! It slid and shook its way up — hill time ≈ '+secs+'s. Slicks + Speed gear is a rough hill combo; swap one piece and retest.';
+  result.textContent=verdict+' (Grip '+grip+' · Climb power '+power+')';
+  gripbar.style.width=grip+'%';
+  try{localStorage.setItem('d16_kartrush_riglab_last',JSON.stringify({w:c.w,g:c.g,score:Math.round(score)}));}catch(e){}
+ }
+ requestAnimationFrame(frame);
+});
+document.getElementById('d16i30-share').addEventListener('click',function(){
+ var c=combo(),out=document.getElementById('d16i30-code');
+ out.value='KRR-'+btoa(c.w+':'+c.g); out.select();
+ result.textContent='Rig code ready — copy it and share. It carries only the wheel and gear names.';
+});
+document.getElementById('d16i30-import').addEventListener('click',function(){
+ var v=document.getElementById('d16i30-importcode').value.trim();
+ try{ if(v.indexOf('KRR-')!==0) throw 0; var p=atob(v.slice(4)).split(':'); if(!W[p[0]]||!G[p[1]]) throw 0;
+  document.getElementById('d16i30-wheels').value=p[0]; document.getElementById('d16i30-gear').value=p[1];
+  result.textContent='Rig imported: '+W[p[0]].label+' wheels + '+G[p[1]].label+' gear. Run the test hill to see how it does.';
+ }catch(e){ result.textContent='That rig code did not read — check it and try again.'; }
+});
+})();
+</script>
+<!-- /DEC16 kartrush #30 -->
 </body>
 </html>
