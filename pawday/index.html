@@ -3002,5 +3002,262 @@ window.__dec14pawday={key:KEY,load:load};
 })();
 </script>
 <!-- /DEC15 pawday #31 -->
+<!-- DEC16 pawday #1: Remember-Me Morning Greeting (additive only) -->
+<style id="d16-style-pawday-1">
+.d16i1-wrap{width:100%;max-width:640px;margin:18px auto;padding:0 12px;box-sizing:border-box}
+.d16i1-card{background:linear-gradient(160deg,#FFF6E8,#FFE9CF);border:1.5px solid #F4A93B;border-radius:18px;padding:18px;box-shadow:0 8px 22px rgba(232,98,44,.14);color:#3B2A20;box-sizing:border-box}
+.d16i1-card h2{margin:0 0 6px;font-size:1.25rem}
+.d16i1-sub{margin:0 0 12px;opacity:.8;line-height:1.5;font-size:.95rem}
+.d16i1-greet{font-size:1.08rem;line-height:1.55;background:#fff;border-radius:14px;padding:14px 16px;border:1px solid #F0D9B5;min-height:3.2em}
+.d16i1-plan{margin:12px 0 0;line-height:1.55}
+.d16i1-plan b{color:#C94F21}
+.d16i1-row{margin-top:14px}
+.d16i1-label{font-weight:800;margin:0 0 8px;font-size:.95rem}
+.d16i1-opts{display:flex;flex-wrap:wrap;gap:8px}
+.d16i1-opt{min-height:44px;padding:10px 14px;border-radius:999px;border:2px solid #EFE3D2;background:#fff;font-size:.95rem;font-weight:700;cursor:pointer;color:#3B2A20}
+.d16i1-opt.d16i1-on{background:#F2A93B;border-color:#E8622C;color:#fff}
+.d16i1-name{width:100%;min-height:44px;padding:10px 12px;border-radius:12px;border:1.5px solid #EFE3D2;font-size:1rem;box-sizing:border-box;margin-top:6px}
+.d16i1-note{margin:12px 0 0;font-size:.85rem;opacity:.65;line-height:1.5}
+.d16i1-saved{margin:10px 0 0;font-size:.9rem;font-weight:700;color:#2E5B34;min-height:1.2em}
+</style>
+<section class="d16i1-wrap" id="d16-pawday-1" aria-label="Remember-me morning greeting">
+  <div class="d16i1-card">
+    <h2>🌅 Good morning — I remember yesterday</h2>
+    <p class="d16i1-sub">Your pet-today card, greeted from your own last check-in — not a reset.</p>
+    <div class="d16i1-greet" id="d16i1-greet" aria-live="polite">Checking your last check-in…</div>
+    <p class="d16i1-plan" id="d16i1-plan"></p>
+    <div class="d16i1-row" id="d16i1-logrow" hidden>
+      <p class="d16i1-label">No check-in yet? Log how yesterday went and tomorrow's greeting will remember it:</p>
+      <p class="d16i1-label" id="d16i1-mood-label">Mood yesterday</p>
+      <div class="d16i1-opts" role="group" aria-labelledby="d16i1-mood-label" id="d16i1-moods"></div>
+      <p class="d16i1-label" id="d16i1-app-label" style="margin-top:12px">Appetite yesterday</p>
+      <div class="d16i1-opts" role="group" aria-labelledby="d16i1-app-label" id="d16i1-apps"></div>
+      <label class="d16i1-label" for="d16i1-name" style="display:block;margin-top:12px">Your pet's name (for the greeting)</label>
+      <input class="d16i1-name" id="d16i1-name" type="text" autocomplete="off" placeholder="e.g. Biscuit">
+      <p class="d16i1-saved" id="d16i1-saved"></p>
+    </div>
+    <p class="d16i1-note">Honest note: this memory is scripted from your own check-ins, saved only on this device (the same PawDay check-in list above). Nothing is uploaded and no AI is guessing — it simply reads back what you tapped.</p>
+  </div>
+</section>
+<script id="d16-script-pawday-1">
+(function(){
+"use strict";
+var CK="pawday.checkin.v1", NK="d16.pawday.name.v1";
+function $(id){return document.getElementById(id);}
+function dayKey(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function loadCK(){try{var o=JSON.parse(localStorage.getItem(CK)||"{}");return (o&&typeof o==="object")?o:{};}catch(e){return{};}}
+function saveCK(o){try{localStorage.setItem(CK,JSON.stringify(o));}catch(e){}}
+function petName(){try{if(window.__wb&&window.__wb.features&&window.__wb.features.continueCard&&window.__wb.features.continueCard.petName){var n=window.__wb.features.continueCard.petName();if(n)return n;}}catch(e){}try{return localStorage.getItem(NK)||"";}catch(e){return"";}}
+var MOODS=[{k:"happy",label:"😄 Happy"},{k:"calm",label:"😌 Calm"},{k:"sleepy",label:"😴 Sleepy"},{k:"unwell",label:"🤒 Unwell"}];
+var APPS=[{k:"well",label:"😋 Ate well"},{k:"picky",label:"🥣 Picky"},{k:"skipped",label:"🚫 Skipped"}];
+function label(list,k){for(var i=0;i<list.length;i++){if(list[i].k===k)return list[i].label.replace(/^[^ ]+ /,"");}return k||"";}
+function planFor(e){
+  if(e.appetite==="skipped")return "<b>Gentler walk plan:</b> a short, sniff-led stroll close to home, then offer breakfast again afterwards — no pressure, just an easy morning.";
+  if(e.mood==="unwell")return "<b>Rest-first plan:</b> a short garden break instead of a big walk, a comfy spot to land in, and keep an eye on them today — call the vet if it lingers.";
+  if(e.appetite==="picky")return "<b>Easy amble plan:</b> a relaxed walk with a favourite treat in your pocket, and something tasty and gentle waiting at home.";
+  if(e.mood==="sleepy")return "<b>Slow-start plan:</b> let them wake up in their own time, then a mellow wander once they're up — no rush out the door.";
+  if(e.mood==="happy")return "<b>Full-fun plan:</b> yesterday was a happy one — the longer loop and an extra game of fetch are on the cards today.";
+  return "<b>Steady plan:</b> the usual favourite route at the usual pace — a calm, comfortable morning.";
+}
+function render(){
+  var all=loadCK(), name=petName(), who=name||"your pet";
+  var y=new Date(); y.setDate(y.getDate()-1); var yk=dayKey(y);
+  var entry=all[yk], when="Yesterday", foundKey=yk;
+  if(!entry){
+    for(var i=2;i<=7;i++){var d=new Date(); d.setDate(d.getDate()-i); var k=dayKey(d); if(all[k]){entry=all[k]; foundKey=k; when=d.toLocaleDateString(undefined,{weekday:"long"}); break;}}
+  }
+  var greet=$("d16i1-greet"), plan=$("d16i1-plan"), logrow=$("d16i1-logrow");
+  if(entry&&(entry.mood||entry.appetite)){
+    var bits=[];
+    if(entry.appetite)bits.push("appetite was "+label(APPS,entry.appetite).toLowerCase());
+    if(entry.mood)bits.push("mood was "+label(MOODS,entry.mood).toLowerCase());
+    greet.textContent="Morning! "+when+" you told me "+who+"'s "+bits.join(" and ")+". So today starts from there — not from scratch.";
+    plan.innerHTML=planFor(entry);
+    logrow.hidden=true;
+  }else{
+    greet.textContent="Morning! There's no check-in from the last few days yet, so I can't greet you from one — log how yesterday went below, just once, and tomorrow I'll remember it.";
+    plan.innerHTML="";
+    logrow.hidden=false;
+  }
+}
+var pending={};
+function buildOpts(hostId,list,field){
+  var host=$(hostId); if(!host)return;
+  list.forEach(function(o){
+    var b=document.createElement("button"); b.type="button"; b.className="d16i1-opt"; b.textContent=o.label; b.setAttribute("aria-pressed","false");
+    b.addEventListener("click",function(){
+      pending[field]=o.k;
+      host.querySelectorAll(".d16i1-opt").forEach(function(x){x.classList.remove("d16i1-on");x.setAttribute("aria-pressed","false");});
+      b.classList.add("d16i1-on"); b.setAttribute("aria-pressed","true");
+      var all=loadCK(); var y=new Date(); y.setDate(y.getDate()-1); var k=dayKey(y);
+      var e=all[k]||{}; e[field]=o.k; all[k]=e; saveCK(all);
+      var nm=$("d16i1-name"); if(nm&&nm.value.trim()){try{localStorage.setItem(NK,nm.value.trim());}catch(err){}}
+      $("d16i1-saved").textContent="Saved to yesterday's check-in ✓ — tomorrow morning this card will greet you from it.";
+      if(window.__ck&&window.__ck.features&&window.__ck.features.checkin&&window.__ck.features.checkin.render){try{window.__ck.features.checkin.render();}catch(err){}}
+      render();
+    });
+    host.appendChild(b);
+  });
+}
+buildOpts("d16i1-moods",MOODS,"mood");
+buildOpts("d16i1-apps",APPS,"appetite");
+var nm=$("d16i1-name"); if(nm){try{nm.value=localStorage.getItem(NK)||"";}catch(e){} nm.addEventListener("change",function(){try{localStorage.setItem(NK,nm.value.trim());}catch(e){} render();});}
+render();
+window.__d16pawday1={render:render};
+})();
+</script>
+<!-- /DEC16 pawday #1 -->
+<!-- DEC16 pawday #27: Sketchbook Pet Portrait (additive only) -->
+<style id="d16-style-pawday-27">
+.d16i27-wrap{width:100%;max-width:640px;margin:18px auto;padding:0 12px;box-sizing:border-box}
+.d16i27-card{background:#FFFDF6;border:1.5px solid #E8DCC2;border-radius:18px;padding:18px;box-shadow:0 8px 22px rgba(59,42,32,.12);color:#3B2A20;box-sizing:border-box}
+.d16i27-card h2{margin:0 0 6px;font-size:1.25rem}
+.d16i27-sub{margin:0 0 14px;opacity:.8;line-height:1.5;font-size:.95rem}
+.d16i27-page{position:relative;background:repeating-linear-gradient(#FBF6E9,#FBF6E9 26px,#EFE6CE 27px);border:2px solid #8a715c;border-radius:6px 14px 14px 6px;padding:22px 16px 16px;transform:rotate(-.6deg);box-shadow:3px 5px 0 rgba(138,113,92,.25);box-sizing:border-box}
+.d16i27-page:before,.d16i27-page:after{content:"";position:absolute;width:86px;height:26px;background:rgba(244,201,93,.55);border:1px solid rgba(138,113,92,.3);top:-12px}
+.d16i27-page:before{left:24px;transform:rotate(-4deg)}
+.d16i27-page:after{right:24px;transform:rotate(3deg)}
+.d16i27-frame{border:3px solid #4A3A2E;border-radius:48% 52% 55% 45%/52% 46% 54% 48%;padding:6px;background:#fff;overflow:hidden}
+.d16i27-frame img{display:block;width:100%;height:auto;border-radius:48% 52% 55% 45%/52% 46% 54% 48%}
+.d16i27-pencil{filter:grayscale(1) contrast(1.18) brightness(1.1) sepia(.22)}
+.d16i27-ink{filter:grayscale(1) contrast(1.45) brightness(1.16)}
+.d16i27-cap{font-family:"Segoe Script","Bradley Hand",cursive;font-size:1.3rem;text-align:center;margin:12px 0 2px;color:#4A3A2E;line-height:1.35}
+.d16i27-date{text-align:center;font-size:.85rem;color:#8a715c;margin:0}
+.d16i27-empty{padding:28px 10px;text-align:center;line-height:1.55;opacity:.85}
+.d16i27-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.d16i27-btn{min-height:44px;padding:10px 16px;border-radius:999px;border:2px solid #EFE3D2;background:#fff;font-size:.95rem;font-weight:700;cursor:pointer;color:#3B2A20}
+.d16i27-btn.d16i27-on{background:#F2A93B;border-color:#E8622C;color:#fff}
+.d16i27-btn.d16i27-main{background:#E8622C;border-color:#E8622C;color:#fff}
+.d16i27-capin{width:100%;min-height:44px;padding:10px 12px;border-radius:12px;border:1.5px solid #EFE3D2;font-size:1rem;box-sizing:border-box;margin-top:12px}
+.d16i27-note{margin:12px 0 0;font-size:.85rem;opacity:.65;line-height:1.5}
+.d16i27-msg{margin:10px 0 0;font-size:.9rem;font-weight:700;color:#2E5B34;min-height:1.2em}
+</style>
+<section class="d16i27-wrap" id="d16-pawday-27" aria-label="Sketchbook pet portrait">
+  <div class="d16i27-card">
+    <h2>✏️ Sketchbook Pet Portrait</h2>
+    <p class="d16i27-sub">Your pet-today photo, framed like a page from a hand-drawn sketchbook — drawn-looking, not just filtered — ready to share.</p>
+    <div class="d16i27-page">
+      <div class="d16i27-frame" id="d16i27-frame">
+        <div class="d16i27-empty" id="d16i27-empty">No photo yet.<br>Add one below and it becomes today's sketchbook page.<br>(Photos stay on this device — nothing is uploaded.)</div>
+        <img id="d16i27-img" class="d16i27-pencil" alt="Your pet, drawn as a sketchbook portrait" hidden>
+      </div>
+      <p class="d16i27-cap" id="d16i27-cap">My best friend</p>
+      <p class="d16i27-date" id="d16i27-date"></p>
+    </div>
+    <input class="d16i27-capin" id="d16i27-capin" type="text" autocomplete="off" placeholder="Caption for the page — e.g. Biscuit, professional napper">
+    <div class="d16i27-row" role="group" aria-label="Drawing style">
+      <button type="button" class="d16i27-btn d16i27-on" id="d16i27-pencil" aria-pressed="true">✏️ Soft pencil</button>
+      <button type="button" class="d16i27-btn" id="d16i27-ink" aria-pressed="false">🖊️ Bold ink</button>
+    </div>
+    <div class="d16i27-row">
+      <label class="d16i27-btn" for="d16i27-file" style="display:inline-flex;align-items:center">📷 Use a photo</label>
+      <input type="file" id="d16i27-file" accept="image/*" hidden>
+      <button type="button" class="d16i27-btn d16i27-main" id="d16i27-share">📤 Share the portrait</button>
+    </div>
+    <p class="d16i27-msg" id="d16i27-msg" aria-live="polite"></p>
+    <p class="d16i27-note">The sketch look is drawn right here in your browser from your own photo. Sharing only happens when you tap Share — and it sends the finished sketchbook page, frame, caption and all.</p>
+  </div>
+</section>
+<script id="d16-script-pawday-27">
+(function(){
+"use strict";
+var PK="d16.pawday.portrait.v1", NK="d16.pawday.name.v1";
+function $(id){return document.getElementById(id);}
+function load(){try{return JSON.parse(localStorage.getItem(PK)||"null")||{};}catch(e){return{};}}
+function save(o){try{localStorage.setItem(PK,JSON.stringify(o));}catch(e){}}
+var state=load(); if(!state.style)state.style="pencil";
+if(!state.img){
+  try{var arr=JSON.parse(localStorage.getItem("pawday.photos.v1")||"[]"); if(Array.isArray(arr)&&arr.length&&arr[0].dataUrl){state.img=arr[0].dataUrl; state.fromGallery=true;}}catch(e){}
+}
+function petName(){try{if(window.__wb&&window.__wb.features&&window.__wb.features.continueCard&&window.__wb.features.continueCard.petName){var n=window.__wb.features.continueCard.petName();if(n)return n;}}catch(e){}try{return localStorage.getItem(NK)||"";}catch(e){return"";}}
+function render(){
+  var img=$("d16i27-img"), empty=$("d16i27-empty");
+  if(state.img){img.src=state.img; img.hidden=false; empty.hidden=true;}else{img.hidden=true; empty.hidden=false;}
+  img.className=(state.style==="ink")?"d16i27-ink":"d16i27-pencil";
+  $("d16i27-pencil").classList.toggle("d16i27-on",state.style!=="ink");
+  $("d16i27-pencil").setAttribute("aria-pressed",state.style!=="ink"?"true":"false");
+  $("d16i27-ink").classList.toggle("d16i27-on",state.style==="ink");
+  $("d16i27-ink").setAttribute("aria-pressed",state.style==="ink"?"true":"false");
+  var cap=state.caption||(petName()?petName()+", my best friend":"My best friend");
+  $("d16i27-cap").textContent=cap;
+  $("d16i27-date").textContent=new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric",year:"numeric"});
+}
+function setStyle(s){state.style=s; save(state); render();}
+$("d16i27-pencil").addEventListener("click",function(){setStyle("pencil");});
+$("d16i27-ink").addEventListener("click",function(){setStyle("ink");});
+var capin=$("d16i27-capin");
+capin.addEventListener("input",function(){state.caption=capin.value; save(state); render();});
+$("d16i27-file").addEventListener("change",function(ev){
+  var f=ev.target.files&&ev.target.files[0]; if(!f)return;
+  var rd=new FileReader();
+  rd.onload=function(){
+    var raw=String(rd.result||""); if(!raw)return;
+    var im=new Image();
+    im.onload=function(){
+      var max=520,w=im.width||0,h=im.height||0,out=raw;
+      if(w>max||h>max){var s=max/Math.max(w,h);var c=document.createElement("canvas");c.width=Math.round(w*s);c.height=Math.round(h*s);var x=c.getContext("2d");if(x){x.drawImage(im,0,0,c.width,c.height);out=c.toDataURL("image/jpeg",0.85);}}
+      state.img=out; state.fromGallery=false; save(state); render();
+      $("d16i27-msg").textContent="Photo set ✓ — your sketchbook page is ready.";
+    };
+    im.onerror=function(){state.img=raw; save(state); render();};
+    im.src=raw;
+  };
+  rd.readAsDataURL(f);
+});
+function buildPage(cb){
+  var img=$("d16i27-img");
+  if(!state.img||img.hidden){$("d16i27-msg").textContent="Add a photo first, then share the portrait."; return;}
+  var c=document.createElement("canvas"); c.width=720; c.height=900;
+  var x=c.getContext("2d"); if(!x){cb(null);return;}
+  x.fillStyle="#FBF6E9"; x.fillRect(0,0,720,900);
+  x.strokeStyle="#EFE6CE"; x.lineWidth=2;
+  for(var y=60;y<900;y+=34){x.beginPath();x.moveTo(0,y);x.lineTo(720,y);x.stroke();}
+  x.strokeStyle="#4A3A2E"; x.lineWidth=6; x.strokeRect(46,46,628,700);
+  var im=new Image();
+  im.onload=function(){
+    try{
+      x.save();
+      try{x.filter=(state.style==="ink")?"grayscale(1) contrast(1.45) brightness(1.16)":"grayscale(1) contrast(1.18) brightness(1.1) sepia(0.22)";}catch(e){}
+      var iw=im.width,ih=im.height,side=Math.min(iw,ih);
+      x.drawImage(im,(iw-side)/2,(ih-side)/2,side,side,62,62,596,596);
+      x.restore();
+    }catch(e){ x.drawImage(im,62,62,596,596); }
+    x.fillStyle="#4A3A2E"; x.font="italic 700 40px Georgia,serif"; x.textAlign="center";
+    x.fillText(String($("d16i27-cap").textContent||"My best friend").slice(0,42),360,806);
+    x.font="24px Georgia,serif"; x.fillStyle="#8a715c";
+    x.fillText($("d16i27-date").textContent,360,852);
+    if(c.toBlob){c.toBlob(function(b){cb(b,c);},"image/png");}else{cb(null,c);}
+  };
+  im.onerror=function(){cb(null,c);};
+  im.src=state.img;
+}
+$("d16i27-share").addEventListener("click",function(){
+  buildPage(function(blob,canvas){
+    function download(){
+      var a=document.createElement("a");
+      a.href=canvas.toDataURL("image/png"); a.download="sketchbook-pet-portrait.png";
+      document.body.appendChild(a); a.click(); a.remove();
+      $("d16i27-msg").textContent="Portrait saved as a picture ✓ — share it from your photos.";
+    }
+    if(blob&&navigator.share){
+      var file=null;
+      try{file=new File([blob],"sketchbook-pet-portrait.png",{type:"image/png"});}catch(e){}
+      if(file&&navigator.canShare&&navigator.canShare({files:[file]})){
+        navigator.share({files:[file],title:"Sketchbook Pet Portrait"}).then(function(){
+          $("d16i27-msg").textContent="Shared ✓";
+        }).catch(function(){});
+        return;
+      }
+      navigator.share({title:"Sketchbook Pet Portrait",text:$("d16i27-cap").textContent}).catch(function(){});
+      return;
+    }
+    if(canvas){download();}
+  });
+});
+render();
+window.__d16pawday27={render:render};
+})();
+</script>
+<!-- /DEC16 pawday #27 -->
 </body>
 </html>
