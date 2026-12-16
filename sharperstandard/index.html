@@ -1815,5 +1815,112 @@ paint();renderList();
 })();
 </script>
 <!-- /DEC15 sharperstandard #27 -->
+
+<style id="d16-style-sharperstandard-15">
+.d16i15-wrap{max-width:640px;margin:24px auto;padding:20px 16px;background:#fdfbf7;border:2px solid #a1887f;border-radius:16px;font-family:inherit;color:#333;box-sizing:border-box;width:100%}
+.d16i15-wrap *{box-sizing:border-box}
+.d16i15-wrap h2{margin:0 0 6px;font-size:1.35rem}
+.d16i15-sub{margin:0 0 12px;color:#666}
+.d16i15-palette{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.d16i15-piece{min-height:48px;padding:10px 14px;border-radius:10px;border:2px solid #6d4c41;background:#efebe9;font-size:1rem;cursor:pointer}
+.d16i15-piece.d16i15-sel{background:#ffe082;border-color:#f9a825;font-weight:700}
+.d16i15-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:100%}
+.d16i15-cell{min-height:64px;border:2px dashed #bcaaa4;border-radius:10px;background:#fff;display:flex;align-items:center;justify-content:center;text-align:center;font-size:.85rem;padding:4px;cursor:pointer;position:relative}
+.d16i15-cell.d16i15-fixed{background:#e3f2fd;border-style:solid;cursor:default;font-weight:700}
+.d16i15-cell.d16i15-filled{background:#d7ccc8;border-style:solid;font-weight:700}
+.d16i15-cell.d16i15-path{background:#fff9c4}
+.d16i15-cell.d16i15-clash{background:#ffcdd2;border-color:#c62828}
+.d16i15-cell .d16i15-dot{position:absolute;inset:auto;width:22px;height:22px;border-radius:50%;background:#f9a825;border:2px solid #e65100;top:4px;right:4px;display:none}
+.d16i15-cell.d16i15-here .d16i15-dot{display:block}
+.d16i15-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.d16i15-btn{min-height:48px;padding:10px 18px;border-radius:10px;border:0;background:#6d4c41;color:#fff;font-weight:700;font-size:1rem;cursor:pointer}
+.d16i15-btn.d16i15-ghost{background:#eee;color:#333}
+.d16i15-msg{margin-top:12px;min-height:24px;line-height:1.5;white-space:pre-line}
+</style>
+<section class="d16i15-wrap" aria-label="Build-Test a Room by Living a Day in It">
+<h2>🛏️ Build-Test a Room: Live a Morning in It</h2>
+<p class="d16i15-sub">Place the furniture, then run the morning routine — bed to door, desk for coffee planning — and see what clashes before you commit to the layout. Tap a piece, then tap a square.</p>
+<div class="d16i15-palette" id="d16i15-palette"></div>
+<div class="d16i15-grid" id="d16i15-grid" aria-label="Room grid"></div>
+<div class="d16i15-actions">
+<button type="button" class="d16i15-btn" id="d16i15-run">☀️ Run the morning routine</button>
+<button type="button" class="d16i15-btn d16i15-ghost" id="d16i15-clear">Clear room</button>
+</div>
+<p class="d16i15-msg" id="d16i15-msg" role="status">The door (bottom left) and window (top right) stay put. Everything else is yours to move.</p>
+</section>
+<script id="d16-script-sharperstandard-15">
+(function(){
+var PIECES=[{id:'bed',t:'🛏️ Bed'},{id:'desk',t:'🖥️ Desk'},{id:'dresser',t:'🗄️ Dresser'},{id:'lamp',t:'💡 Lamp'}];
+var DOOR=8,WIN=3,COLS=4,ROWS=3;
+var placed={},sel=null,running=false;
+var pal=document.getElementById('d16i15-palette'),grid=document.getElementById('d16i15-grid'),msg=document.getElementById('d16i15-msg');
+function say(t){msg.textContent=t;}
+function pieceAt(cell){for(var k in placed){if(placed[k]===cell)return k;}return null;}
+function render(path,clash){
+ pal.innerHTML='';
+ PIECES.forEach(function(p){
+  var b=document.createElement('button');b.type='button';b.className='d16i15-piece'+(sel===p.id?' d16i15-sel':'');b.textContent=p.t+(placed[p.id]!=null?' ✓':'');
+  b.addEventListener('click',function(){sel=(sel===p.id?null:p.id);render();});
+  pal.appendChild(b);
+ });
+ grid.innerHTML='';
+ for(var i=0;i<COLS*ROWS;i++){
+  (function(i){
+  var c=document.createElement('div');c.className='d16i15-cell';c.setAttribute('role','button');c.setAttribute('tabindex','0');
+  var dot=document.createElement('span');dot.className='d16i15-dot';c.appendChild(dot);
+  var label=document.createElement('span');
+  if(i===DOOR){c.classList.add('d16i15-fixed');label.textContent='🚪 Door';}
+  else if(i===WIN){c.classList.add('d16i15-fixed');label.textContent='🪟 Window';}
+  else{var pid=pieceAt(i);if(pid){c.classList.add('d16i15-filled');label.textContent=PIECES.filter(function(x){return x.id===pid;})[0].t;}}
+  if(path&&path.indexOf(i)>=0)c.classList.add('d16i15-path');
+  if(clash&&clash.indexOf(i)>=0)c.classList.add('d16i15-clash');
+  c.appendChild(label);
+  c.addEventListener('click',function(){
+   if(running||i===DOOR||i===WIN)return;
+   var pid=pieceAt(i);
+   if(pid&&!sel){delete placed[pid];render();say('Piece picked back up. Tap a piece above, then a square to place it.');return;}
+   if(!sel){say('Tap a furniture piece above first, then tap a square.');return;}
+   if(pid){say('That square is taken. Clear it first by tapping it with nothing selected.');return;}
+   placed[sel]=i;sel=null;render();say('Placed. Keep arranging, or run the morning routine.');
+  });
+  grid.appendChild(c);
+  })(i);
+ }
+}
+function neighbours(i){var r=Math.floor(i/COLS),c=i%COLS,out=[];if(r>0)out.push(i-COLS);if(r<ROWS-1)out.push(i+COLS);if(c>0)out.push(i-1);if(c<COLS-1)out.push(i+1);return out;}
+function bfs(from,to){
+ var blocked={};for(var k in placed){if(k!=='bed')blocked[placed[k]]=true;}
+ var prev={},q=[from],seen={};seen[from]=true;
+ while(q.length){var cur=q.shift();if(cur===to)break;neighbours(cur).forEach(function(n){if(!seen[n]&&!blocked[n]){seen[n]=true;prev[n]=cur;q.push(n);}});}
+ if(!seen[to])return null;
+ var path=[to];while(path[0]!==from)path.unshift(prev[path[0]]);return path;
+}
+function adjacent(a,b){return neighbours(a).indexOf(b)>=0||Math.abs(Math.floor(a/COLS)-Math.floor(b/COLS))+Math.abs(a%COLS-b%COLS)===1;}
+document.getElementById('d16i15-clear').addEventListener('click',function(){if(running)return;placed={};sel=null;render();say('Room cleared. Start placing again.');});
+document.getElementById('d16i15-run').addEventListener('click',function(){
+ if(running)return;
+ if(placed.bed==null||placed.desk==null||placed.dresser==null||placed.lamp==null){say('Place all four pieces first — bed, desk, dresser and lamp — then live the morning.');return;}
+ running=true;
+ var flags=[],clashCells=[];
+ if(adjacent(placed.dresser,DOOR)){flags.push('🚪 Clash: the dresser crowds the door — you would squeeze past it half-asleep.');clashCells.push(placed.dresser,DOOR);}
+ if(!adjacent(placed.lamp,placed.desk)){flags.push('💡 Clash: the lamp is not next to the desk — your morning planning spot sits in dim light.');clashCells.push(placed.lamp,placed.desk);}
+ var path=bfs(placed.bed,DOOR);
+ if(!path){flags.push('🚶 Clash: no clear walking path from the bed to the door — the routine walker got stuck. Move a piece and try again.');clashCells.push(placed.bed);}
+ render(null,clashCells);
+ if(!path){running=false;say(flags.join('\n'));return;}
+ var i=0;var cells=grid.children;
+ function tick(){
+  for(var j=0;j<cells.length;j++)cells[j].classList.remove('d16i15-here');
+  if(i<path.length){cells[path[i]].classList.add('d16i15-here');cells[path[i]].classList.add('d16i15-path');i++;setTimeout(tick,420);return;}
+  running=false;
+  if(flags.length){say('☀️ The morning walk finished, with notes:\n'+flags.join('\n')+'\nNudge the flagged pieces and run it again — that is the test working.');}
+  else{say('☀️ A smooth morning! Clear path from bed to door, the dresser leaves the door free, and the lamp sits right by the desk. This layout earns its keep.');}
+ }
+ tick();
+});
+render();
+})();
+</script>
+
 </body>
 </html>

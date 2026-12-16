@@ -2051,5 +2051,90 @@ window.__d14ClearNotes={key:KEY,state:function(){return S;},daysAway:daysAway,sh
 })();
 </script>
 <!-- /DEC15 clearnotes #11 -->
+
+<style id="d16-style-clearnotes-11">
+.d16i11-wrap{max-width:640px;margin:24px auto;padding:20px 16px;background:#f7fbff;border:2px solid #64b5f6;border-radius:16px;font-family:inherit;color:#263238;box-sizing:border-box;width:100%}
+.d16i11-wrap *{box-sizing:border-box}
+.d16i11-wrap h2{margin:0 0 6px;font-size:1.35rem}
+.d16i11-sub{margin:0 0 12px;color:#546e7a}
+.d16i11-wrap label{display:block;font-weight:700;margin:10px 0 4px}
+.d16i11-wrap input[type="text"],.d16i11-wrap input[type="date"],.d16i11-wrap select{width:100%;min-height:48px;padding:10px;border:2px solid #90caf9;border-radius:10px;font-size:1rem;background:#fff}
+.d16i11-range{width:100%;height:48px;accent-color:#1976d2}
+.d16i11-track{position:relative;height:10px;background:#bbdefb;border-radius:5px;margin:26px 4px 8px}
+.d16i11-marker{position:absolute;top:-9px;width:28px;height:28px;border-radius:50%;background:#fff;border:3px solid #1976d2;display:flex;align-items:center;justify-content:center;font-size:.8rem;transform:translateX(-50%)}
+.d16i11-card{background:#fff;border:2px solid #1976d2;border-radius:12px;padding:14px;margin-top:14px;min-height:64px;line-height:1.5}
+.d16i11-btn{min-height:48px;padding:10px 18px;border-radius:10px;border:0;background:#1976d2;color:#fff;font-weight:700;font-size:1rem;cursor:pointer;margin-top:12px;width:100%}
+.d16i11-msg{margin-top:10px;color:#37474f;min-height:22px}
+</style>
+<section class="d16i11-wrap" aria-label="Timeline Scrub for a Promise">
+<h2>⏪ Timeline Scrub for a Promise</h2>
+<p class="d16i11-sub">Scrub a promise like a short video: when it was made, when it was nudged, and when it is due.</p>
+<label for="d16i11-sel">Promise</label>
+<select id="d16i11-sel"></select>
+<div class="d16i11-track" id="d16i11-track"></div>
+<input type="range" class="d16i11-range" id="d16i11-range" min="0" max="100" value="0" aria-label="Scrub the promise timeline">
+<div class="d16i11-card" id="d16i11-card">Pick a promise and drag the scrubber.</div>
+<h3 style="margin:18px 0 0">Add a promise</h3>
+<label for="d16i11-text">Promise</label>
+<input type="text" id="d16i11-text" placeholder="e.g. Send the signed form to Alex">
+<label for="d16i11-made">Made on</label>
+<input type="date" id="d16i11-made">
+<label for="d16i11-nudge">Nudge on</label>
+<input type="date" id="d16i11-nudge">
+<label for="d16i11-due">Due on</label>
+<input type="date" id="d16i11-due">
+<button type="button" class="d16i11-btn" id="d16i11-add">Add this promise</button>
+<p class="d16i11-msg" id="d16i11-msg" role="status"></p>
+</section>
+<script id="d16-script-clearnotes-11">
+(function(){
+var KEY='clearnotes.d16i11.promises';
+var seed=[{text:'Example: Send the signed form to Alex',made:'2026-12-10',nudge:'2026-12-14',due:'2026-12-20'}];
+var list;try{list=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){list=null;}
+if(!Array.isArray(list)||!list.length)list=seed.slice();
+var sel=document.getElementById('d16i11-sel'),range=document.getElementById('d16i11-range'),card=document.getElementById('d16i11-card'),track=document.getElementById('d16i11-track'),msg=document.getElementById('d16i11-msg');
+function save(){try{localStorage.setItem(KEY,JSON.stringify(list));}catch(e){}}
+function fmt(d){return d||'—';}
+function renderSel(){
+ sel.innerHTML='';
+ list.forEach(function(p,i){var o=document.createElement('option');o.value=i;o.textContent=p.text;sel.appendChild(o);});
+ draw();
+}
+function points(p){
+ var t0=new Date(p.made+'T12:00:00').getTime(),t2=new Date(p.due+'T12:00:00').getTime();
+ if(isNaN(t0)||isNaN(t2)||t2<=t0)return null;
+ var t1=new Date(p.nudge+'T12:00:00').getTime();if(isNaN(t1))t1=t0+(t2-t0)/2;
+ return [{k:'made',icon:'🤝',label:'Made',date:p.made,at:0,text:'The promise was made on '+fmt(p.made)+': “'+p.text+'”'},
+ {k:'nudge',icon:'👋',label:'Nudged',date:p.nudge,at:Math.max(0,Math.min(100,(t1-t0)/(t2-t0)*100)),text:'Nudged on '+fmt(p.nudge)+' — a friendly check-in kept it alive.'},
+ {k:'due',icon:'🎯',label:'Due',date:p.due,at:100,text:'Due on '+fmt(p.due)+'. This is the moment the promise lands.'}];
+}
+function draw(){
+ var p=list[+sel.value||0];if(!p){card.textContent='No promises yet — add one below.';track.innerHTML='';return;}
+ var pts=points(p);track.innerHTML='';
+ if(!pts){card.textContent='This promise needs a made date before its due date to scrub. Edit the dates by adding it again.';return;}
+ pts.forEach(function(pt){var m=document.createElement('div');m.className='d16i11-marker';m.style.left=pt.at+'%';m.textContent=pt.icon;m.title=pt.label+' '+pt.date;track.appendChild(m);});
+ update();
+}
+function update(){
+ var p=list[+sel.value||0];if(!p)return;var pts=points(p);if(!pts)return;
+ var v=+range.value,best=pts[0];
+ pts.forEach(function(pt){if(Math.abs(pt.at-v)<=Math.abs(best.at-v))best=pt;});
+ card.innerHTML='<strong>'+best.icon+' '+best.label+' — '+best.date+'</strong><br>'+best.text+'<br><span style="color:#546e7a">Scrubber at '+v+'% of the way from made to due.</span>';
+}
+range.addEventListener('input',update);
+sel.addEventListener('change',function(){range.value=0;draw();});
+document.getElementById('d16i11-add').addEventListener('click',function(){
+ var t=document.getElementById('d16i11-text').value.trim(),m=document.getElementById('d16i11-made').value,n=document.getElementById('d16i11-nudge').value,d=document.getElementById('d16i11-due').value;
+ if(!t||!m||!d){msg.textContent='A promise needs its words, a made date, and a due date. The nudge date is optional.';return;}
+ if(d<=m){msg.textContent='The due date should come after the made date.';return;}
+ list.push({text:t,made:m,nudge:n||m,due:d});save();
+ sel.innerHTML='';renderSel();sel.value=list.length-1;range.value=0;draw();
+ document.getElementById('d16i11-text').value='';
+ msg.textContent='Promise added. Scrub its timeline above.';
+});
+save();renderSel();
+})();
+</script>
+
 </body>
 </html>
