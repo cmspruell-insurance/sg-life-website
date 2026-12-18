@@ -5472,5 +5472,92 @@ render();
 })();
 </script>
 <!-- /DEC17 gardenstones #20 -->
+
+
+<!-- DEC18 gardenstones #3 #29 -->
+<style>
+.gs18-wrap{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#231a04;max-width:680px;margin:18px auto;padding:0 12px;box-sizing:border-box}
+.gs18-wrap *{box-sizing:border-box}
+.gs18-card{background:#fffdf4;border:2px solid #386641;border-radius:16px;padding:16px;margin:0 0 16px}
+.gs18-card h2{font-size:22px;margin:0 0 8px;color:#386641}
+.gs18-card p{font-size:16px;line-height:1.45;margin:0 0 12px}
+.gs18-pots{display:flex;flex-wrap:wrap;gap:10px}
+.gs18-pot{min-width:56px;min-height:56px;flex:1 1 100px;padding:10px;border:2px solid #386641;border-radius:12px;background:#fff;cursor:pointer;font-size:16px}
+.gs18-pot.gs18-sel{outline:4px solid #ffd166}
+.gs18-seed{display:block;border-radius:999px;padding:6px 8px;margin:4px 0;font-size:15px;text-align:center;color:#231a04}
+.gs18-btn{min-height:48px;padding:12px 18px;border-radius:12px;border:2px solid #386641;background:#ffd166;color:#231a04;font-size:16px;cursor:pointer;font-weight:700}
+.gs18-chain{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.gs18-link{flex:1 1 140px;min-height:48px;padding:12px;border-radius:12px;border:2px dashed #386641;background:#fff;font-size:16px;text-align:center}
+.gs18-link.gs18-on{background:#8fce7a;border-style:solid}
+.gs18-step{min-height:48px;width:100%;margin:6px 0;padding:12px;border-radius:12px;border:2px solid #386641;background:#fff;font-size:16px;cursor:pointer;text-align:left}
+.gs18-step.gs18-done{background:#dff3d8}
+</style>
+<div class="gs18-wrap">
+<section data-daily-20261218="3" class="gs18-card" aria-label="Pour and Sort Bed">
+<h2>🌱 Pour-and-Sort Bed</h2>
+<p>Mixed seeds are sitting in the pots. Tap a pot, then tap another pot to pour the top seeds over. Keep going until each pot holds just one colour. No timer, no fail — just a cozy sort.</p>
+<div class="gs18-pots" id="gs18Pots"></div>
+<p id="gs18Msg" role="status">Pick a pot to start pouring.</p>
+<button type="button" class="gs18-btn" id="gs18Reset">Shuffle the bed again</button>
+</section>
+<section data-daily-20261218="29" class="gs18-card" aria-label="Connected Garden Chain">
+<h2>🔗 Today's Garden Chain</h2>
+<p>Tend, water, then visit — three gentle steps, one chain. Finishing each step fills the next link. Miss a step? That's okay. Come back when you can — there's grace here, and no fail, ever.</p>
+<div class="gs18-chain"><div class="gs18-link" id="gs18Link0">1 · Tend</div><div class="gs18-link" id="gs18Link1">2 · Water</div><div class="gs18-link" id="gs18Link2">3 · Visit</div></div>
+<button type="button" class="gs18-step" data-gs18-step="0">🌿 Tend the bed</button>
+<button type="button" class="gs18-step" data-gs18-step="1">💧 Water the pots</button>
+<button type="button" class="gs18-step" data-gs18-step="2">🦋 Visit the garden</button>
+<p id="gs18ChainMsg" role="status"></p>
+</section>
+</div>
+<script>
+(function(){
+"use strict";
+var COLS=[{n:"Rose",c:"#ffb3c6"},{n:"Sun",c:"#ffd166"},{n:"Leaf",c:"#8fce7a"},{n:"Sky",c:"#a8dadc"}];
+function startPots(){return [[0,1,2,0],[1,2,3,1],[2,3,0,2],[3,0,1,3],[]];}
+var pots=startPots(); var picked=-1;
+var potsEl=document.getElementById("gs18Pots"); var msgEl=document.getElementById("gs18Msg");
+function renderPots(){
+ potsEl.innerHTML="";
+ pots.forEach(function(pot,idx){
+  var b=document.createElement("button"); b.type="button"; b.className="gs18-pot"+(picked===idx?" gs18-sel":"");
+  b.setAttribute("aria-label","Pot "+(idx+1)+(pot.length?(", top "+COLS[pot[pot.length-1]].n):", empty"));
+  var h=document.createElement("span"); h.textContent="Pot "+(idx+1); b.appendChild(h);
+  for(var i=pot.length-1;i>=0;i--){var s=document.createElement("span"); s.className="gs18-seed"; s.style.background=COLS[pot[i]].c; s.textContent=COLS[pot[i]].n; b.appendChild(s);}
+  if(!pot.length){var e=document.createElement("span"); e.className="gs18-seed"; e.textContent="empty"; b.appendChild(e);}
+  b.addEventListener("click",function(){tapPot(idx);});
+  potsEl.appendChild(b);
+ });
+ var done=pots.every(function(pot){return pot.length===0||pot.every(function(v){return v===pot[0];});});
+ if(done&&pots.some(function(p){return p.length;})){msgEl.textContent="All sorted — every pot holds one colour. Lovely work.";}
+}
+function tapPot(idx){
+ if(picked===-1){ if(!pots[idx].length){msgEl.textContent="That pot is empty — pick one with seeds.";return;} picked=idx; renderPots(); msgEl.textContent="Now tap where to pour."; return; }
+ if(picked===idx){picked=-1; renderPots(); return;}
+ var src=pots[picked], dst=pots[idx];
+ if(dst.length>=4){msgEl.textContent="That pot is full — try another."; picked=-1; renderPots(); return;}
+ if(dst.length&&dst[dst.length-1]!==src[src.length-1]){msgEl.textContent="Seeds pour onto the same colour — try a matching or empty pot."; picked=-1; renderPots(); return;}
+ var top=src[src.length-1], count=0; for(var i=src.length-1;i>=0&&src[i]===top;i--){count++;}
+ var move=Math.min(count,4-dst.length);
+ for(var j=0;j<move;j++){dst.push(src.pop());}
+ picked=-1; renderPots(); if(msgEl.textContent.indexOf("All sorted")!==0){msgEl.textContent="Poured. Keep sorting, one pot at a time.";}
+}
+document.getElementById("gs18Reset").addEventListener("click",function(){pots=startPots();picked=-1;renderPots();msgEl.textContent="Fresh bed ready. Pick a pot to start pouring.";});
+renderPots();
+var KEY="gardenstones.daily20261218.chain.v1";
+var today=new Date().toISOString().slice(0,10);
+var chain={date:today,steps:[false,false,false]};
+try{var raw=localStorage.getItem(KEY); if(raw){var parsed=JSON.parse(raw); if(parsed&&parsed.date===today&&Array.isArray(parsed.steps)){chain=parsed;}}}catch(e){}
+function renderChain(){
+ chain.steps.forEach(function(on,i){var el=document.getElementById("gs18Link"+i); if(el){el.className="gs18-link"+(on?" gs18-on":"");}});
+ document.querySelectorAll("[data-gs18-step]").forEach(function(btn){var i=Number(btn.getAttribute("data-gs18-step")); btn.className="gs18-step"+(chain.steps[i]?" gs18-done":""); btn.textContent=(chain.steps[i]?"✓ ":"")+["🌿 Tend the bed","💧 Water the pots","🦋 Visit the garden"][i];});
+ var n=chain.steps.filter(Boolean).length;
+ document.getElementById("gs18ChainMsg").textContent=n===3?"Chain complete for today — the whole garden got a visit.":(n===0?"No links filled yet today. Start with any gentle step.":"Link "+n+" filled — the next link is glowing and ready when you are. Grace if you stop here.");
+}
+document.querySelectorAll("[data-gs18-step]").forEach(function(btn){btn.addEventListener("click",function(){var i=Number(btn.getAttribute("data-gs18-step")); chain.steps[i]=true; chain.date=today; try{localStorage.setItem(KEY,JSON.stringify(chain));}catch(e){} renderChain();});});
+renderChain();
+})();
+</script>
+
 </body>
 </html>
