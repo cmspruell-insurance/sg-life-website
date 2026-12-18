@@ -5792,5 +5792,83 @@ document.getElementById('d16i30-import').addEventListener('click',function(){
 })();
 </script>
 <!-- /DEC17 kartrush #23 -->
+
+
+<!-- DEC18 kartrush #4 #30 -->
+<style>
+.kr18-wrap{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#231a04;max-width:680px;margin:18px auto;padding:0 12px;box-sizing:border-box}
+.kr18-wrap *{box-sizing:border-box}
+.kr18-card{background:#fffdf4;border:2px solid #222;border-radius:16px;padding:16px;margin:0 0 16px}
+.kr18-card h2{font-size:22px;margin:0 0 8px}
+.kr18-card p{font-size:16px;line-height:1.45;margin:0 0 12px}
+.kr18-btn{min-height:48px;padding:12px 20px;border-radius:12px;border:2px solid #222;background:#ffd166;color:#231a04;font-size:17px;cursor:pointer;font-weight:800}
+.kr18-flare{margin-top:12px;padding:14px;border-radius:12px;font-size:16px;background:#eee;text-align:center}
+.kr18-chain{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.kr18-link{flex:1 1 140px;min-height:48px;padding:12px;border-radius:12px;border:2px dashed #222;background:#fff;font-size:16px;text-align:center}
+.kr18-link.kr18-on{background:#7df9ff;border-style:solid}
+.kr18-canvas{display:block;width:100%;max-width:420px;height:auto;margin:0 auto;background:#1b1b2f;border-radius:12px}
+</style>
+<div class="kr18-wrap">
+<section data-daily-20261218="4" class="kr18-card" aria-label="Pachinko Peg Launch">
+<h2>🎯 Pachinko Peg Launch</h2>
+<p>One drop to start today's spotlight. Hit Drop and watch the orb bounce through the pegs. Pegs it touches light up and set your launch flare — pure spectacle, just for show.</p>
+<canvas id="kr18Board" class="kr18-canvas" width="360" height="280" aria-label="Peg board"></canvas>
+<div style="text-align:center;margin-top:12px"><button type="button" class="kr18-btn" id="kr18Drop">Drop the orb</button></div>
+<div class="kr18-flare" id="kr18Flare">Your flare is waiting for its first bounce.</div>
+</section>
+<section data-daily-20261218="30" class="kr18-card" aria-label="Connected Spotlight Chain">
+<h2>🔗 This Week's Spotlight Chain</h2>
+<p>Each Daily Spotlight finish fills a link: a lap, a postcard, then a peek at the next track. Fill all three and the chain card is complete.</p>
+<div class="kr18-chain"><div class="kr18-link" id="kr18Link0">1 · Lap</div><div class="kr18-link" id="kr18Link1">2 · Postcard</div><div class="kr18-link" id="kr18Link2">3 · Next track preview</div></div>
+<button type="button" class="kr18-btn" id="kr18Finish">Finish today's spotlight</button>
+<p id="kr18ChainMsg" role="status"></p>
+<div class="kr18-flare" id="kr18Card" style="display:none">🏁 Chain card complete — lap, postcard and preview, all linked. Nice week!</div>
+</section>
+</div>
+<script>
+(function(){
+"use strict";
+var cv=document.getElementById("kr18Board"); var ctx=cv.getContext("2d");
+var pegs=[]; var rows=6, colsN=7;
+for(var r=0;r<rows;r++){for(var c=0;c<colsN;c++){pegs.push({x:36+c*48+(r%2?24:0),y:48+r*34,hit:false});}}
+var orb=null; var rafId=null;
+function draw(){
+ ctx.clearRect(0,0,cv.width,cv.height);
+ pegs.forEach(function(p){ctx.beginPath();ctx.arc(p.x,p.y,7,0,Math.PI*2);ctx.fillStyle=p.hit?"#ffd166":"#7df9ff";ctx.fill();ctx.strokeStyle="#fff";ctx.stroke();});
+ if(orb){ctx.beginPath();ctx.arc(orb.x,orb.y,11,0,Math.PI*2);ctx.fillStyle="#ef476f";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.stroke();}
+}
+function step(){
+ if(!orb){return;}
+ orb.vy+=0.22; orb.x+=orb.vx; orb.y+=orb.vy;
+ pegs.forEach(function(p){var dx=orb.x-p.x,dy=orb.y-p.y;var d=Math.sqrt(dx*dx+dy*dy); if(d<18){p.hit=true; orb.vy=-Math.abs(orb.vy)*0.45; orb.vx+=(dx>0?1:-1)*(0.6+Math.random()*0.8); orb.y=p.y-19;}});
+ if(orb.x<14){orb.x=14;orb.vx=Math.abs(orb.vx);} if(orb.x>cv.width-14){orb.x=cv.width-14;orb.vx=-Math.abs(orb.vx);}
+ draw();
+ if(orb.y<cv.height-16){rafId=requestAnimationFrame(step);}else{
+   var hits=pegs.filter(function(p){return p.hit;}).length;
+   var names=["Soft glow","Bright flare","Blazing flare"]; var pick=hits>14?2:(hits>7?1:0);
+   var fl=document.getElementById("kr18Flare"); fl.textContent="Launch flare: "+names[pick]+" — "+hits+" pegs lit. Off you go!";
+   fl.style.background=pick===2?"#ffd166":(pick===1?"#ffe9a8":"#dff6ff"); fl.style.boxShadow="0 0 18px #ffd166";
+   orb=null;
+ }
+}
+document.getElementById("kr18Drop").addEventListener("click",function(){
+ pegs.forEach(function(p){p.hit=false;}); if(rafId){cancelAnimationFrame(rafId);}
+ orb={x:cv.width/2+(Math.random()*30-15),y:16,vx:(Math.random()*1.6-0.8),vy:1}; draw(); rafId=requestAnimationFrame(step);
+});
+draw();
+var KEY="kartrush.daily20261218.chain.v1";
+function weekKey(){var d=new Date(); var day=(d.getDay()+6)%7; d.setDate(d.getDate()-day); return d.toISOString().slice(0,10);}
+var wk=weekKey(); var state={week:wk,filled:0};
+try{var raw=localStorage.getItem(KEY); if(raw){var parsed=JSON.parse(raw); if(parsed&&parsed.week===wk){state=parsed;}}}catch(e){}
+function renderChain(){
+ for(var i=0;i<3;i++){var el=document.getElementById("kr18Link"+i); if(el){el.className="kr18-link"+(i<state.filled?" kr18-on":"");}}
+ document.getElementById("kr18ChainMsg").textContent=state.filled>=3?"All three links filled this week.":("Links filled: "+state.filled+" of 3. Finish today's spotlight to fill the next one.");
+ document.getElementById("kr18Card").style.display=state.filled>=3?"block":"none";
+}
+document.getElementById("kr18Finish").addEventListener("click",function(){ if(state.filled<3){state.filled++;} state.week=wk; try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){} renderChain();});
+renderChain();
+})();
+</script>
+
 </body>
 </html>
