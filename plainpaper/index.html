@@ -1727,5 +1727,84 @@ window.__dec14plainpaper={key:KEY,state:function(){return st;}};
 })();
 </script>
 <!-- /DEC17 plainpaper #9 -->
+
+<section data-daily-20261218="10" id="ppt10-section" aria-label="Pour-and-Sort Digest Tubes">
+<style>
+.ppt10-wrap{max-width:720px;margin:24px auto;padding:22px;background:#fff;color:#1E2A44;border:2px solid #1E2A44;border-radius:18px;font-family:'Nunito',system-ui,-apple-system,'Segoe UI',sans-serif;font-size:16px;line-height:1.5;box-sizing:border-box}
+.ppt10-wrap *{box-sizing:border-box}.ppt10-wrap h2{margin:0 0 6px;font-size:24px;color:#1E2A44}
+.ppt10-tubes{display:flex;flex-wrap:wrap;gap:12px}.ppt10-tube{flex:1 1 120px;max-width:100%;border:3px solid #54617C;border-top:0;border-radius:0 0 16px 16px;padding:10px;background:#F4F6FA;cursor:pointer;min-height:56px;text-align:left;font-size:16px}
+.ppt10-tube[aria-pressed="true"]{border-color:#E9A13B;background:#FFF3D6}.ppt10-tube.ppt10-done{border-color:#2E7D32;background:#E6F4E6;cursor:default}
+.ppt10-item{display:block;border-radius:10px;padding:8px 10px;margin:6px 0;color:#fff;font-size:16px;line-height:1.35}
+.ppt10-bank{background:#1E2A44}.ppt10-school{background:#B07E1E}.ppt10-clinic{background:#2E7D32}
+.ppt10-empty{display:block;padding:8px;font-size:16px;opacity:.7}
+.ppt10-btn{min-height:48px;padding:12px 18px;font-size:16px;font-weight:700;border-radius:12px;border:0;background:#1E2A44;color:#fff;cursor:pointer;margin-top:12px;width:100%}
+.ppt10-status{font-size:16px;font-weight:700;margin-top:12px}
+</style>
+<div class="ppt10-wrap">
+<h2>Pour-and-sort: digest tubes</h2>
+<p>Digest summaries sit mixed in tubes, grouped by sender. Tap a tube, then tap a destination to pour. Only the top sender pours, and only if there is room. Fill a tube with one sender and it ties off as <b>caught up</b>. No timer — take your time.</p>
+<div class="ppt10-tubes" id="ppt10-tubes"></div>
+<p class="ppt10-status" id="ppt10-status" aria-live="polite"></p>
+<button type="button" class="ppt10-btn" id="ppt10-reset">Shuffle and start again</button>
+</div>
+<script>
+(function(){
+"use strict";
+var KEY="plainpaper.tubes.v1",CAP=4;
+var DATA={
+ bank:[["Bank","Statement is ready"],["Bank","Card payment posted"],["Bank","New sign-in noted"],["Bank","Rate update inside"]],
+ school:[["School","Pickup time changed"],["School","Field trip form due"],["School","Lunch menu posted"],["School","Report cards out"]],
+ clinic:[["Clinic","Visit summary ready"],["Clinic","Lab result posted"],["Clinic","Appointment reminder"],["Clinic","Refill approved"]]
+};
+var START=[["bank","school","bank","clinic"],["school","clinic","school","bank"],["clinic","bank","clinic","school"],[],[]];
+var state=null,selected=-1,moves=0;
+function clone(a){return a.map(function(x){return x.slice();});}
+function load(){try{var s=JSON.parse(localStorage.getItem(KEY)||"null");if(s&&Array.isArray(s.tubes)&&s.tubes.length===5){state=s.tubes;moves=s.moves||0;return;}}catch(e){}state=clone(START);moves=0;}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({tubes:state,moves:moves}));}catch(e){}}
+function isDone(t){return t.length===CAP&&t.every(function(x){return x===t[0];});}
+function topRun(t){if(!t.length)return 0;var v=t[t.length-1],n=0;for(var i=t.length-1;i>=0&&t[i]===v;i--)n++;return n;}
+function pour(from,to){
+ if(from===to)return "That is the same tube — tap a different destination.";
+ var src=state[from],dst=state[to];
+ if(!src.length)return "That tube is empty — nothing to pour.";
+ if(isDone(src))return "That tube is already caught up and tied off.";
+ if(isDone(dst))return "That tube is already caught up and tied off.";
+ var v=src[src.length-1];
+ if(dst.length&&dst[dst.length-1]!==v)return "The top of the destination is a different sender — pours only land on the same sender, or an empty tube.";
+ var space=CAP-dst.length;if(space<=0)return "That tube is full — no room to pour.";
+ var n=Math.min(topRun(src),space);
+ for(var i=0;i<n;i++)dst.push(src.pop());
+ moves++;return "Poured "+n+" "+DATA[v][0][0]+" summar"+(n===1?"y":"ies")+".";
+}
+function render(msg){
+ var box=document.getElementById("ppt10-tubes");
+ var seenAll={};
+ box.innerHTML=state.map(function(t,idx){
+   var done=isDone(t);
+   var seen=seenAll;
+   var items=t.slice().reverse().map(function(v){
+     var pool=DATA[v];var n=seen[v]||0;seen[v]=n+1;
+     var label=pool[n%pool.length][1];
+     return '<span class="ppt10-item ppt10-'+v+'"><b>'+pool[0][0]+'</b> — '+label+'</span>';
+   }).join("");
+   return '<button type="button" class="ppt10-tube'+(done?" ppt10-done":"")+'" data-tube="'+idx+'" aria-pressed="'+(selected===idx)+'" '+(done?"disabled":"")+'><b>Tube '+(idx+1)+(done?" — caught up &#10003;":"")+'</b>'+(items||'<span class="ppt10-empty">Empty tube</span>')+'</button>';
+ }).join("");
+ var doneCount=state.filter(isDone).length;
+ var st=document.getElementById("ppt10-status");
+ st.textContent=(msg?msg+" ":"")+"Moves: "+moves+". Tubes caught up: "+doneCount+" of 3."+(doneCount===3?" All caught up — every sender is together. Nice sorting!":"");
+ box.querySelectorAll("[data-tube]").forEach(function(btn){
+   btn.addEventListener("click",function(){
+     var idx=parseInt(btn.getAttribute("data-tube"),10);
+     if(selected===-1){selected=idx;render("Tube "+(idx+1)+" picked up — now tap a destination tube.");}
+     else{var m=pour(selected,idx);selected=-1;save();render(m);}
+   });
+ });
+}
+document.getElementById("ppt10-reset").addEventListener("click",function(){state=clone(START);moves=0;selected=-1;save();render("Shuffled back to the start.");});
+load();render("");
+})();
+</script>
+</section>
+
 </body>
 </html>
