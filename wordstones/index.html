@@ -4249,5 +4249,224 @@ document.getElementById("ws18Reveal").addEventListener("click",function(){showDe
 })();
 </script>
 
+
+<style>
+.spanwrap{max-width:560px;margin:18px auto;padding:16px;border-radius:16px;background:rgba(127,127,127,.12);font-family:inherit}
+.spanwrap h2{margin:4px 0}
+.spangrid{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;max-width:440px;margin:10px auto;transition:all .3s}
+.spancell{aspect-ratio:1;border-radius:8px;border:1px solid rgba(127,127,127,.4);font-size:clamp(14px,4.5vw,20px);font-weight:700;cursor:pointer;background:rgba(255,255,255,.85);color:#222;transition:transform .3s,background .3s}
+.spancell.sel{background:#7ec8f7}
+.spancell.foundcell{background:#9fe6a0}
+.spancell.gold{background:#ffd83d!important;color:#5b4300;box-shadow:0 0 8px #ffd83d}
+.spancell.hintcell{outline:3px solid #ff8c42;outline-offset:-3px}
+.spangrid.split .spancell.above{transform:translateY(-3px)}
+.spangrid.split .spancell.below{transform:translateY(3px)}
+.spanbtn{padding:12px 18px;border-radius:10px;font-size:16px;font-weight:700;cursor:pointer;margin:4px}
+.spanquote{font-size:18px;line-height:1.6;margin:8px 0}
+</style>
+
+<section class="spanwrap" id="spwsWrap">
+<h2>🌻 Spangram Word of the Day</h2>
+<p>Today's board hides one long span-word that names the theme and stretches edge to edge. Find it and it turns gold and splits the board, showing how the smaller theme words connect. Any three extra valid words (4+ letters) earn a hint.</p>
+<p><strong>Theme:</strong> <span id="spwsTheme"></span> · No timer, no losing — play at your own pace.</p>
+<button type="button" class="spanbtn" id="spwsStart">▶ Play</button>
+<div id="spwsPlay" style="display:none">
+
+<div class="spangrid" id="spwsBoard"></div>
+<p id="spwsWord" style="font-weight:700;min-height:1.2em"></p>
+<p>
+<button type="button" class="spanbtn" id="spwsSubmit">✓ Submit word</button>
+<button type="button" class="spanbtn" id="spwsClear">↩ Clear</button>
+<button type="button" class="spanbtn" id="spwsHint">💡 Use Hint</button>
+</p>
+<p id="spwsStatus" role="status"></p>
+<p id="spwsFound"></p>
+<p id="spwsHintInfo"></p>
+</div>
+</section>
+<script>
+(function(){
+"use strict";
+var CFG = {"prefix": "spws", "api": "WS_SPAN", "cadence": "daily", "mode": "daily", "sets": [{"theme": "Things in a garden", "span": "SUNFLOWERS", "words": ["WATER", "SEEDS", "BLOOM", "PETAL", "VINES"]}, {"theme": "A day at the seaside", "span": "OCEANBREEZE", "words": ["WAVES", "SHELL", "TIDES", "CORAL", "PEARL"]}, {"theme": "On the mountain trail", "span": "MOUNTAINHIKE", "words": ["RIDGE", "TRAIL", "SUMMIT", "CREEK", "STONE"]}, {"theme": "Quiet time reading", "span": "BOOKSHELF", "words": ["NOVEL", "PAGES", "STORY", "POEMS", "CHAPTER"]}, {"theme": "Wild weather", "span": "THUNDERSTORM", "words": ["CLOUD", "WINDY", "PUDDLE", "STORMY", "HAIL"]}, {"theme": "From the bakery", "span": "FRESHBAKED", "words": ["BREAD", "MUFFIN", "SCONE", "TARTS", "HONEY"]}, {"theme": "Under the night sky", "span": "STARGAZING", "words": ["COMET", "ORBIT", "LUNAR", "METEOR", "VENUS"]}], "extraWords": ["STAR", "MOON", "LEAF", "WIND", "FIRE", "SNOW", "RAIN", "GOLD", "ROCK", "WAVE", "FERN", "DUSK", "DAWN", "MIST", "PINE", "LAKE", "HILL", "VALE", "DUNE", "REEF", "STONE", "LIGHT", "HEART", "BRAVE", "PLANT", "RIVER", "CLOUD", "TRAIL", "BLOOM", "SEEDS", "WATER", "SHELL", "TIDES", "CORAL", "PEARL", "NOVEL", "PAGES", "STORY", "POEMS", "COMET", "ORBIT", "LUNAR", "VENUS", "BREAD", "OVEN", "FROST", "EMBER", "SMOKE", "SONGS", "TENTS", "STARS"]};
+var P = CFG.prefix;
+function hashStr(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+function rng(seed){var a=seed>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+var now=new Date();
+var dayNum=Math.floor(Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())/86400000);
+var period = CFG.cadence==="weekly" ? Math.floor(dayNum/7) : dayNum;
+var pick = CFG.sets[period % CFG.sets.length];
+var R = rng(hashStr(P+":"+period+":"+pick.span));
+var ROWS=8, COLS=8, N=ROWS*COLS;
+var grid=new Array(N).fill(null), place={}; // word -> [indices]
+function idx(r,c){return r*COLS+c;}
+function rc(i){return [Math.floor(i/COLS), i%COLS];}
+function neighbours(i){var p=rc(i),out=[];for(var dr=-1;dr<=1;dr++)for(var dc=-1;dc<=1;dc++){if(!dr&&!dc)continue;var r=p[0]+dr,c=p[1]+dc;if(r>=0&&r<ROWS&&c>=0&&c<COLS)out.push(idx(r,c));}return out;}
+function placeSpan(){
+  var L=pick.span.length, rights=COLS-1, verts=L-1-rights;
+  if(verts<0) return false;
+  var down = R()<0.5, startRow;
+  if(verts===0) startRow=Math.floor(R()*ROWS);
+  else if(down) startRow=Math.floor(R()*(ROWS-verts));
+  else startRow=verts+Math.floor(R()*(ROWS-verts));
+  var moves=[]; for(var i=0;i<rights;i++)moves.push("R"); for(var j=0;j<verts;j++)moves.push(down?"D":"U");
+  // shuffle moves but keep it simple random
+  for(var k=moves.length-1;k>0;k--){var m=Math.floor(R()*(k+1));var t=moves[k];moves[k]=moves[m];moves[m]=t;}
+  var r=startRow,c=0,cells=[idx(r,c)];
+  for(var s=0;s<moves.length;s++){if(moves[s]==="R")c++;else if(moves[s]==="D")r++;else r--; if(r<0||r>=ROWS||c>=COLS)return false; cells.push(idx(r,c));}
+  if(c!==COLS-1) return false;
+  for(var q=0;q<cells.length;q++){grid[cells[q]]=pick.span[q];}
+  place[pick.span]=cells; return true;
+}
+function tryWalk(word, region){
+  for(var attempt=0;attempt<300;attempt++){
+    var starts=[]; for(var i=0;i<N;i++){if(grid[i]===null && (!region || region(rc(i)[0])))starts.push(i);}
+    if(!starts.length)return null;
+    var start=starts[Math.floor(R()*starts.length)], path=[start], used={}; used[start]=1;
+    while(path.length<word.length){
+      var opts=neighbours(path[path.length-1]).filter(function(x){return grid[x]===null&&!used[x]&&(!region||region(rc(x)[0]));});
+      if(!opts.length)break;
+      var nx=opts[Math.floor(R()*opts.length)]; path.push(nx); used[nx]=1;
+    }
+    if(path.length===word.length)return path;
+  }
+  return null;
+}
+function build(){
+  var extrasPool=["STAR","MOON","LEAF","WIND","FIRE","SNOW","RAIN","GOLD","ROCK","WAVE","FERN","DUSK","DAWN","MIST","PINE","LAKE","HILL","VALE","DUNE","REEF"];
+  var targetWords = CFG.mode==="chamber" ? pick.top.concat(pick.bottom) : pick.words;
+  for(var trial=0;trial<600;trial++){
+    grid=new Array(N).fill(null); place={};
+    if(!placeSpan())continue;
+    var ok=true, placedExtras=[];
+    var words=targetWords.slice();
+    for(var w=0;w<words.length;w++){
+      var region=null;
+      if(CFG.mode==="chamber"){ var isTop = pick.top.indexOf(words[w])>=0; region = isTop ? (function(rr){return rr<4;}) : (function(rr){return rr>=4;}); }
+      var pth=tryWalk(words[w], region);
+      if(!pth){ok=false;break;}
+      for(var a=0;a<pth.length;a++)grid[pth[a]]=words[w][a];
+      place[words[w]]=pth;
+    }
+    if(!ok)continue;
+    // place up to 3 hidden extra words so the hint economy is always earnable
+    var pool=extrasPool.slice();
+    for(var e=0;e<pool.length&&placedExtras.length<3;e++){
+      var ew=pool[Math.floor(R()*pool.length)];
+      if(place[ew])continue;
+      var ep=tryWalk(ew,null);
+      if(ep){for(var b=0;b<ep.length;b++)grid[ep[b]]=ew[b]; place[ew]=ep; placedExtras.push(ew);}
+    }
+    if(placedExtras.length<2)continue;
+    var letters="ETAOINSHRDLUCMFWYPVBGKQJXZ";
+    for(var f=0;f<N;f++)if(grid[f]===null)grid[f]=letters[Math.floor(R()*letters.length)];
+    return {extras:placedExtras, targets:targetWords};
+  }
+  return null;
+}
+var built=build();
+var state={found:{}, extrasFound:{}, extraCount:0, hints:0, spanFound:false, sel:[]};
+var boardEl=document.getElementById(P+"Board"), statusEl=document.getElementById(P+"Status"),
+    wordEl=document.getElementById(P+"Word"), foundEl=document.getElementById(P+"Found"),
+    hintEl=document.getElementById(P+"HintInfo"), quoteEl=document.getElementById(P+"Quote"),
+    halvesEl=document.getElementById(P+"Halves"), themeEl=document.getElementById(P+"Theme");
+if(themeEl)themeEl.textContent=pick.theme;
+function cellSide(i){
+  // side relative to span cell in same column
+  var col=rc(i)[1], spanRow=null;
+  for(var s=0;s<place[pick.span].length;s++){var cell=place[pick.span][s]; if(rc(cell)[1]===col)spanRow=rc(cell)[0];}
+  if(spanRow===null)return "";
+  var row=rc(i)[0]; return row<spanRow?"above":(row>spanRow?"below":"onspan");
+}
+function render(){
+  boardEl.innerHTML="";
+  for(var i=0;i<N;i++){
+    (function(i){
+      var b=document.createElement("button"); b.type="button"; b.className="spancell "+cellSide(i); b.textContent=grid[i]; b.dataset.i=i;
+      if(state.sel.indexOf(i)>=0)b.classList.add("sel");
+      for(var w in place){ if(place[w].indexOf(i)>=0 && (state.found[w]||(w===pick.span&&state.spanFound))){ b.classList.add(w===pick.span?"gold":"foundcell"); } }
+      if(state.hintCell===i)b.classList.add("hintcell");
+      b.addEventListener("click",function(){tap(i);});
+      boardEl.appendChild(b);
+    })(i);
+  }
+  if(state.spanFound)boardEl.classList.add("split"); else boardEl.classList.remove("split");
+  wordEl.textContent=state.sel.map(function(i){return grid[i];}).join("")||"Tap letters to trace a word";
+  var foundList=Object.keys(state.found);
+  foundEl.textContent = foundList.length? ("Found: "+foundList.join(", ")) : "No theme words found yet — trace letters on the board.";
+  hintEl.textContent="Extra words: "+(state.extraCount%3)+"/3 toward a hint · Hints ready: "+state.hints+" · Extra words found: "+state.extraCount;
+  if(quoteEl && CFG.mode==="quote"){
+    quoteEl.innerHTML=pick.quoteParts.map(function(part){
+      if(typeof part==="string")return part;
+      return state.found[part.w] ? "<b>"+part.w.toLowerCase()+"</b>" : "_____";
+    }).join("");
+  }
+  if(halvesEl && CFG.mode==="chamber"){
+    function half(words,name){var done=words.filter(function(w){return state.found[w];});return name+": "+done.length+"/"+words.length+(done.length===words.length?" ✓ complete":"")+(state.spanFound?"":" (opens when the span-link splits the chamber)");}
+    halvesEl.textContent=half(pick.top,"Upper link area")+" · "+half(pick.bottom,"Lower link area");
+  }
+}
+function tap(i){
+  var pos=state.sel.indexOf(i);
+  if(pos>=0){ if(pos===state.sel.length-1)state.sel.pop(); else state.sel=state.sel.slice(0,pos); render(); return; }
+  if(state.sel.length){
+    var last=state.sel[state.sel.length-1];
+    if(neighbours(last).indexOf(i)<0){ statusEl.textContent="Letters must touch — trace neighbouring letters."; return; }
+  }
+  state.sel.push(i); render();
+}
+function clearSel(){state.sel=[];render();}
+function submit(){
+  var word=state.sel.map(function(i){return grid[i];}).join("");
+  if(word.length<4){statusEl.textContent="Words need at least 4 letters.";return;}
+  if(word===pick.span && !state.spanFound){
+    state.spanFound=true; state.found[word]=1;
+    statusEl.textContent = CFG.mode==="chamber" ? "Span-link found! The chamber splits into two smaller link areas — finish each half." : "Span-word found! It names the theme — see how the board splits and the theme words connect.";
+    clearSel(); render(); return;
+  }
+  if(place[word] && built.targets.indexOf(word)>=0 && !state.found[word]){
+    state.found[word]=1; statusEl.textContent="Theme word found: "+word+"!"; clearSel(); render(); checkWin(); return;
+  }
+  if(place[word] && built.targets.indexOf(word)<0 && !state.extrasFound[word]){
+    state.extrasFound[word]=1; state.extraCount++;
+    if(state.extraCount%3===0){state.hints++; statusEl.textContent="Extra word "+word+" — that's 3, you earned a hint! Tap Use Hint.";}
+    else statusEl.textContent="Valid extra word: "+word+" ("+(state.extraCount%3)+"/3 toward a hint).";
+    clearSel(); render(); return;
+  }
+  if(CFG.extraWords.indexOf(word)>=0 && !state.extrasFound[word]){
+    state.extrasFound[word]=1; state.extraCount++;
+    if(state.extraCount%3===0){state.hints++; statusEl.textContent="Extra word "+word+" — hint earned!";}
+    else statusEl.textContent="Valid extra word: "+word+".";
+    clearSel(); render(); return;
+  }
+  statusEl.textContent = state.found[word] ? "Already found: "+word : ("Not a theme or valid word here: "+word);
+  clearSel(); render();
+}
+function checkWin(){
+  var all=built.targets.every(function(w){return state.found[w];});
+  if(all)statusEl.textContent = state.spanFound ? "Board complete — every theme word and the span-word found. Come back for the next one!" : "All theme words found! The span-word still hides edge to edge…";
+}
+function useHint(){
+  if(state.hints<=0){statusEl.textContent="No hints yet — find 3 valid extra words (4+ letters) to earn one.";return;}
+  var un=built.targets.filter(function(w){return !state.found[w];});
+  if(!un.length){statusEl.textContent="No theme words left to hint.";return;}
+  state.hints--; state.hintCell=place[un[0]][0];
+  statusEl.textContent="Hint: a theme word starts on the glowing letter.";
+  render();
+}
+document.getElementById(P+"Start").addEventListener("click",function(){
+  document.getElementById(P+"Play").style.display="block"; render();
+  try{document.getElementById(P+"Play").scrollIntoView({block:"nearest"});}catch(e){}
+});
+document.getElementById(P+"Submit").addEventListener("click",submit);
+document.getElementById(P+"Clear").addEventListener("click",clearSel);
+document.getElementById(P+"Hint").addEventListener("click",useHint);
+window[CFG.api]={state:state, place:place, built:built, pick:pick, grid:grid,
+  pathFor:function(w){return place[w]?place[w].slice():null;},
+  extras:function(){return built?built.extras.slice():[];},
+  targets:function(){return built?built.targets.slice():[];},
+  submit:submit, useHint:useHint, render:render};
+render();
+})();
+</script>
 </body>
 </html>
