@@ -7479,5 +7479,92 @@ nc22Render();
 </script>
 </section>
 
+<!-- DEC20 ninjaclash #20: Skip the Bout, Bank the Read. Skip today's Daily
+     Trial bout and bank a Tag: tomorrow's opponent intro card includes ONE
+     EXTRA TELL. Fighting the bout pays the normal trial reward instead —
+     never both. FENCE honoured: the save (ninjaclash-save-v1) and the Daily
+     Trial store (ninjaclash.ba.v1) are READ ONLY here; tags live in a
+     separate localStorage key (ninjaclash.readtag.v1) and the save
+     structure is never modified. Marker: DEC20-READ-TAG -->
+<style>
+#ncSkipBoutBtn{margin-top:8px}
+.nc-skip-note{font-size:.85rem;opacity:.85;margin-top:6px}
+</style>
+<script>
+(function(){ try{
+  var KEY='ninjaclash.readtag.v1', SAVE_KEY='ninjaclash-save-v1', BA_KEY='ninjaclash.ba.v1';
+  var TELLS=[
+    'opens with their signature move more often than pride admits — bait the first exchange.',
+    'guards high after a dash; a low strike in the second beat lands clean.',
+    'always retreats to the same side after a blocked hit — cut that side off.',
+    'telegraphs the heavy swing with a half-step back; sidestep, then punish.',
+    'gets greedy after landing two hits — the third is rushed and open.',
+    'hates being cornered and burns their escape early; pressure the corner late.'
+  ];
+  function dk(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  function today(){ return dk(new Date()); }
+  function tomorrow(){ var d=new Date(); d.setDate(d.getDate()+1); return dk(d); }
+  function hashStr(s){ var h=0; for(var i=0;i<s.length;i++) h=((h*31)+s.charCodeAt(i))>>>0; return h; }
+  function tellFor(day){ return TELLS[hashStr('ninjaclash-readtag:'+day)%TELLS.length]; }
+  function load(){ try{ var v=JSON.parse(localStorage.getItem(KEY)||'null'); return (v&&typeof v==='object')?v:null; }catch(e){ return null; } }
+  function store(v){ try{ if(v) localStorage.setItem(KEY, JSON.stringify(v)); else localStorage.removeItem(KEY); }catch(e){} }
+  function foughtToday(){ try{ var b=JSON.parse(localStorage.getItem(BA_KEY)||'{}')||{}; return b.lastCompleteDay===today(); }catch(e){ return false; } }
+  function bank(){
+    if(foughtToday()) return null; /* fighting pays the normal trial reward instead — never both */
+    var t={ skippedDay:today(), forDay:tomorrow(), tell:tellFor(tomorrow()), fired:false };
+    store(t);
+    var card=document.getElementById('baIntroCard'); if(card) card.hidden=true;
+    renderMenuNote(); return t;
+  }
+  function ensureMenuBtn(){
+    var daily=document.getElementById('baDailyTrialBtn'); if(!daily||!daily.parentNode) return;
+    if(document.getElementById('ncSkipBoutBtn')) return;
+    var b=document.createElement('button'); b.type='button'; b.className='bigbtn ghost ba-daily-btn'; b.id='ncSkipBoutBtn';
+    b.innerHTML='\u23ED\uFE0F SKIP TODAY\u2019S BOUT \u2014 bank the Read<span>Skip the Daily Trial and tomorrow\u2019s opponent intro card carries one extra tell. Fighting pays the normal trial reward instead \u2014 never both.</span>';
+    b.addEventListener('click', function(){ if(bank()) renderMenuNote(); });
+    daily.parentNode.insertBefore(b, daily.nextSibling);
+    var n=document.createElement('div'); n.className='nc-skip-note'; n.id='ncSkipNote'; b.parentNode.insertBefore(n, b.nextSibling);
+    renderMenuNote();
+  }
+  var lastNote=null;
+  function renderMenuNote(){
+    var n=document.getElementById('ncSkipNote'); if(!n) return;
+    var t=load(), td=today(), b=document.getElementById('ncSkipBoutBtn');
+    var msg='', hide=false;
+    if(t && t.skippedDay===td){ msg='👁️ Read banked for tomorrow ('+t.forDay+'): one extra tell on the intro card.'; hide=true; }
+    else if(foughtToday()){ msg='🌅 Today\u2019s bout is fought — the normal trial reward is yours. No Read banked.'; hide=true; }
+    if(msg!==lastNote){ lastNote=msg; n.textContent=msg; }
+    if(b && b.hidden!==hide) b.hidden=hide;
+  }
+  function ensureCardBtn(){
+    var card=document.getElementById('baIntroCard'); if(!card||card.hidden) return;
+    var sheet=card.querySelector('.ba-intro-sheet'); if(!sheet) return;
+    if(document.getElementById('ncSkipBoutBtnCard')) return;
+    var b=document.createElement('button'); b.type='button'; b.className='bigbtn ghost ba-intro-btn'; b.id='ncSkipBoutBtnCard';
+    b.textContent='\u23ED\uFE0F Skip this bout — bank the Read for tomorrow';
+    b.addEventListener('click', function(){ bank(); });
+    sheet.appendChild(b);
+  }
+  function applyToCard(){
+    var card=document.getElementById('baIntroCard'); if(!card||card.hidden) return false;
+    var sheet=card.querySelector('.ba-intro-sheet'); if(!sheet) return false;
+    var t=load(); if(!t||t.forDay!==today()) return false;
+    if(t.fired) return false;
+    if(sheet.querySelector('.nc-extra-tell')) { t.fired=true; store(t); return true; }
+    var d=document.createElement('div'); d.className='ba-intro-watch nc-extra-tell';
+    d.innerHTML='👁️ <b>Banked Read — extra tell:</b> tomorrow\u2019s opponent '+t.tell;
+    var watch=sheet.querySelector('.ba-intro-watch'); if(watch&&watch.nextSibling) sheet.insertBefore(d, watch.nextSibling); else sheet.appendChild(d);
+    t.fired=true; store(t); /* consumed the moment it is shown */
+    return true;
+  }
+  function tick(){ ensureMenuBtn(); ensureCardBtn(); applyToCard(); }
+  tick();
+  var mo=new MutationObserver(tick);
+  mo.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});
+  setInterval(tick, 1200);
+  window.__readTag={ key:KEY, load:load, bank:bank, tellFor:tellFor, applyToCard:applyToCard, today:today, tomorrow:tomorrow };
+}catch(e){} })();
+</script>
+
 </body>
 </html>

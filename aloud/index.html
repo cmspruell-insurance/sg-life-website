@@ -7461,5 +7461,148 @@ render();})();
 </script>
 </section>
 
+<!-- cd20-2026-12-20: Aloud #5 Chaptered Morning Story (additive, cd20- namespaced) -->
+<style id="cd20-style-aloud">
+#cd20Aloud{max-width:680px;margin:28px auto;padding:0 16px}
+#cd20Aloud .cd20-card{background:rgba(127,127,127,.07);border:1.5px solid rgba(127,127,127,.28);border-radius:18px;padding:22px}
+#cd20Aloud h2{margin:0 0 6px;font-size:1.3rem}
+#cd20Aloud .cd20-sub{margin:0 0 12px;opacity:.8}
+.cd20-strip{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 16px}
+.cd20-strip button,.cd20-chip{border:1.5px solid rgba(127,127,127,.4);background:transparent;color:inherit;border-radius:999px;padding:9px 14px;font:inherit;font-weight:700;cursor:pointer;min-height:44px}
+.cd20-strip button.cd20-on{background:#e9a13b;color:#221a08;border-color:#e9a13b}
+.cd20-chapter{margin:0 0 18px;scroll-margin-top:16px}
+.cd20-chapter h3{margin:0 0 6px;font-size:1.08rem}
+.cd20-chapter p{margin:0 0 8px;line-height:1.6}
+.cd20-mentions{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 10px}
+.cd20-chip{min-height:36px;padding:5px 12px;font-size:.85rem}
+.cd20-blurb{display:none;background:rgba(233,161,59,.12);border:1px solid rgba(233,161,59,.45);border-radius:12px;padding:10px 12px;margin:0 0 10px;line-height:1.5}
+.cd20-blurb.cd20-open{display:block}
+#cd20Aloud.cd20-bedtime .cd20-card{background:#232038;color:#efeaff;border-color:rgba(139,124,246,.5)}
+#cd20Aloud.cd20-bedtime .cd20-blurb{background:rgba(139,124,246,.16);border-color:rgba(139,124,246,.5)}
+.cd20-modebtn{border:1.5px solid rgba(127,127,127,.4);background:transparent;color:inherit;border-radius:999px;padding:9px 16px;font:inherit;font-weight:700;cursor:pointer;min-height:44px}
+</style>
+<section id="cd20Aloud" aria-label="Chaptered morning story">
+  <div class="cd20-card">
+    <h2>🌅 Chaptered Morning Story</h2>
+    <p class="cd20-sub">The morning story, split into named chapters. Tap a chapter to jump straight there — and tap a name chip whenever a friend or place shows up, to see its little card. The same chapters are here at bedtime, so a favourite part is easy to find again.</p>
+    <button type="button" class="cd20-modebtn" id="cd20BedtimeBtn" aria-pressed="false">🌙 Bedtime view: Off</button>
+    <button type="button" class="cd20-modebtn" id="cd20BookBtn" hidden>📖 Chapter the book I have open instead</button>
+    <div class="cd20-strip" id="cd20Strip" role="navigation" aria-label="Story chapters"></div>
+    <div id="cd20Chapters"></div>
+  </div>
+</section>
+<script id="cd20-script-aloud">
+(function(){
+"use strict";
+var CAST={
+ "Milo":{emoji:"🦊",blurb:"Milo is a fox kit with one white-tipped ear. He is brave before breakfast and sleepy right after it."},
+ "Wren":{emoji:"🐦",blurb:"Wren is a small brown bird who knows every rooftop in the Hollow and sings the sun up each morning."},
+ "Bramble Hollow":{emoji:"🌿",blurb:"Bramble Hollow is the cozy valley where Milo and Wren live — blackberry hedges, one round pond, and a hill made for watching the sky."},
+ "the Sun Clock":{emoji:"🕰️",blurb:"The Sun Clock is the old stone dial on Watch Hill. When its shadow touches the carved star, the whole Hollow knows the day has truly begun."},
+ "Watch Hill":{emoji:"⛰️",blurb:"Watch Hill is the tall grassy hill above Bramble Hollow — the best seat in the valley for sunrises."},
+ "Pond":{emoji:"💧",blurb:"The round pond at the heart of Bramble Hollow, where the frogs hold their morning meeting."}
+};
+var STORY=[
+ {name:"1 · First Light",paras:[
+   "The sky over Bramble Hollow was still the colour of sleep when Milo opened one eye. His white-tipped ear twitched. Somewhere above the blackberry hedges, Wren was warming up her sunrise song, one note at a time.",
+   "Milo crept out of the den and shook the dew from his tail. Today was the day he would climb Watch Hill all by himself and watch the Sun Clock wake up."]},
+ {name:"2 · The Climb",paras:[
+   "The path up Watch Hill was steep and slippy with morning wet. Milo climbed past the round Pond, where the frogs were holding their meeting, and waved a paw. “Big day!” croaked the oldest frog. “Mind the shadow!”",
+   "Halfway up, Wren landed on a fence post beside him. “You are early,” she said. “The Sun Clock has not even yawned yet.” Milo grinned. “Then we shall be there when it does.”"]},
+ {name:"3 · The Shadow Touches the Star",paras:[
+   "At the top of Watch Hill, the Sun Clock stood quiet and grey. Milo and Wren waited, and waited, and held their breath the way you do at the very best part of a story.",
+   "Then a thin line of gold crept over the stone. The shadow slid — slowly, slowly — until it touched the carved star. Bramble Hollow lit up all at once, and Wren sang the whole sunrise song from the beginning, as loud as a small bird can."]},
+ {name:"4 · Breakfast in the Hollow",paras:[
+   "Down in Bramble Hollow, doors were opening and kettles were singing. Milo trotted home through the bright grass, proud as anything, with Wren riding on the tip of his tail.",
+   "“Tomorrow,” said Milo, “we climb again.” And from the Pond came a great croak of agreement."]}
+];
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;");}
+function castFromText(text){
+  var found={}, names=Object.keys(CAST);
+  names.forEach(function(n){ if(text.indexOf(n)>=0) found[n]=CAST[n]; });
+  // recurring capitalised names not in the cast list get a gentle generic card
+  var m=text.match(/\b[A-Z][a-z]{2,}\b/g)||[];
+  var counts={}; m.forEach(function(w){counts[w]=(counts[w]||0)+1;});
+  Object.keys(counts).forEach(function(w){
+    if(counts[w]>=3 && !found[w] && !/^(The|And|But|One|His|Her|She|Then|When|Chapter)$/.test(w))
+      found[w]={emoji:"✨",blurb:w+" — a name that keeps turning up in this story. Part of the morning's cast."};
+  });
+  return found;
+}
+function chaptersFromBook(){
+  var S=window.S;
+  if(!S||!S.sents||!S.sents.length) return null;
+  var texts=S.sents.map(function(s){return (s&&s.text)||"";}).filter(Boolean);
+  if(texts.length<8) return null;
+  var per=Math.ceil(texts.length/4), names=["1 · The Beginning","2 · Off We Go","3 · The Middle","4 · The Ending"], out=[];
+  for(var i=0;i<texts.length;i+=per){
+    var group=texts.slice(i,i+per), paras=[], buf="";
+    group.forEach(function(t){ buf+=(buf?" ":"")+t; if(buf.length>340){paras.push(buf);buf="";} });
+    if(buf) paras.push(buf);
+    out.push({name:names[Math.min(out.length,3)],paras:paras});
+  }
+  return out.length?out:null;
+}
+var strip=document.getElementById("cd20Strip"), host=document.getElementById("cd20Chapters");
+function render(chapters,cast){
+  strip.innerHTML=""; host.innerHTML="";
+  chapters.forEach(function(ch,ci){
+    var b=document.createElement("button");
+    b.type="button"; b.textContent=ch.name; b.setAttribute("data-cd20-chapter-btn",ci);
+    b.addEventListener("click",function(){
+      var target=host.querySelector('[data-cd20-chapter="'+ci+'"]');
+      strip.querySelectorAll("button").forEach(function(x){x.classList.remove("cd20-on");});
+      b.classList.add("cd20-on");
+      if(target){ try{target.scrollIntoView({behavior:"smooth",block:"start"});}catch(e){ try{target.scrollIntoView();}catch(e2){} } }
+    });
+    strip.appendChild(b);
+    var sec=document.createElement("div");
+    sec.className="cd20-chapter"; sec.setAttribute("data-cd20-chapter",ci);
+    var h="<h3>"+esc(ch.name)+"</h3>";
+    ch.paras.forEach(function(p){
+      h+="<p>"+esc(p)+"</p>";
+      var hits=Object.keys(cast).filter(function(n){return p.indexOf(n)>=0;});
+      if(hits.length){
+        h+='<div class="cd20-mentions">'+hits.map(function(n){
+          return '<button type="button" class="cd20-chip" data-cd20-mention="'+esc(n)+'" aria-expanded="false">'+cast[n].emoji+" "+esc(n)+"</button>";
+        }).join("")+"</div>";
+        hits.forEach(function(n){
+          h+='<div class="cd20-blurb" data-cd20-blurb="'+esc(n)+'"><b>'+cast[n].emoji+" "+esc(n)+".</b> "+esc(cast[n].blurb)+"</div>";
+        });
+      }
+    });
+    sec.innerHTML=h; host.appendChild(sec);
+  });
+  host.querySelectorAll("[data-cd20-mention]").forEach(function(chip){
+    chip.addEventListener("click",function(){
+      var name=chip.getAttribute("data-cd20-mention");
+      var blurb=chip.closest(".cd20-chapter").querySelector('[data-cd20-blurb="'+name+'"]');
+      if(!blurb) return;
+      var open=blurb.classList.toggle("cd20-open");
+      chip.setAttribute("aria-expanded",open?"true":"false");
+    });
+  });
+}
+render(STORY,CAST);
+var bookBtn=document.getElementById("cd20BookBtn");
+function checkBook(){
+  var ch=chaptersFromBook();
+  if(ch){ bookBtn.hidden=false; bookBtn.onclick=function(){
+    var allText=ch.map(function(c){return c.paras.join(" ");}).join(" ");
+    var cast=castFromText(allText); Object.keys(CAST).forEach(function(k){ if(allText.indexOf(k)>=0) cast[k]=CAST[k]; });
+    render(ch,cast); bookBtn.hidden=true;
+  };}
+}
+checkBook(); setTimeout(checkBook,2500);
+var sec=document.getElementById("cd20Aloud"), bBtn=document.getElementById("cd20BedtimeBtn");
+bBtn.addEventListener("click",function(){
+  var on=sec.classList.toggle("cd20-bedtime");
+  bBtn.textContent=on?"🌙 Bedtime view: On":"🌙 Bedtime view: Off";
+  bBtn.setAttribute("aria-pressed",on?"true":"false");
+});
+window.cd20Aloud={chapters:function(){return host.querySelectorAll("[data-cd20-chapter]").length;},stripButtons:function(){return strip.querySelectorAll("button").length;}};
+})();
+</script>
+
 </body>
 </html>

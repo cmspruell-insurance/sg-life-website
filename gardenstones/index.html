@@ -5559,5 +5559,79 @@ renderChain();
 })();
 </script>
 
+<!-- DEC20 gardenstones #19: Skip-a-Goal, Bank the Rain. Skip today's gentle
+     garden goal and it banks as "rain saved" that waters tomorrow's goal
+     automatically — no fail, no streak loss, ever. Additive module: its ONLY
+     write is its own localStorage key (gardenstones.rainbank.v1). The save —
+     including every streak field — is read-only here and never touched.
+     Marker: DEC20-RAIN-BANK -->
+<style>
+#gsRainBox{border:2px dashed #4dabf7;border-radius:14px;padding:10px 12px;margin:8px 0;background:rgba(77,171,247,.08);text-align:left}
+#gsRainBox p{margin:0 0 8px;font-size:.95rem}
+#gsRainSkipBtn{width:100%;min-height:52px;font-weight:800}
+#gsRainBar{height:12px;border-radius:999px;background:rgba(77,171,247,.18);overflow:hidden;margin:4px 0 8px}
+#gsRainBarFill{height:100%;width:0;background:#4dabf7;border-radius:999px}
+</style>
+<script>
+(function(){ try{
+  var KEY='gardenstones.rainbank.v1', SAVE_KEY='gardenstones-save-v1';
+  function dk(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  function today(){ return dk(new Date()); }
+  function tomorrow(){ var d=new Date(); d.setDate(d.getDate()+1); return dk(d); }
+  function load(){ try{ var v=JSON.parse(localStorage.getItem(KEY)||'null'); return (v&&typeof v==='object')?v:null; }catch(e){ return null; } }
+  function store(v){ try{ if(v) localStorage.setItem(KEY, JSON.stringify(v)); else localStorage.removeItem(KEY); }catch(e){} }
+  function goalMetToday(){ try{ var s=JSON.parse(localStorage.getItem(SAVE_KEY)||'null'); return !!(s&&s.daily&&s.daily.results&&s.daily.results[today()]); }catch(e){ return false; } }
+  function bank(){
+    if(goalMetToday()) return null;
+    var t={ skippedDay:today(), forDay:tomorrow(), rain:1, fired:false };
+    store(t); render(); return t;
+  }
+  var box=null, line=null, btn=null, bar=null, fill=null;
+  function ensureBox(){
+    if(box) return box;
+    var anchor=document.getElementById('gardenTodayLine'); if(!anchor||!anchor.parentNode) return null;
+    box=document.createElement('div'); box.id='gsRainBox';
+    line=document.createElement('p'); line.id='gsRainLine'; box.appendChild(line);
+    bar=document.createElement('div'); bar.id='gsRainBar'; bar.hidden=true;
+    fill=document.createElement('div'); fill.id='gsRainBarFill'; bar.appendChild(fill); box.appendChild(bar);
+    btn=document.createElement('button'); btn.type='button'; btn.className='btn'; btn.id='gsRainSkipBtn';
+    btn.textContent='🌧️ Skip today\u2019s goal — bank the rain for tomorrow';
+    btn.addEventListener('click', function(){ bank(); });
+    box.appendChild(btn);
+    anchor.parentNode.insertBefore(box, anchor.nextSibling);
+    return box;
+  }
+  function render(){
+    if(!ensureBox()) return;
+    var t=load(), td=today();
+    /* Fire: banked rain auto-waters today's goal — it starts partway done
+       (1 of the day's 3 rounds pre-watered, shown on the bar). Consumed once. */
+    if(t && t.forDay===td && !t.fired){
+      t.fired=true; store(t);
+      line.innerHTML='🌧️ <b>Banked rain watered today\u2019s goal</b> — it starts partway done, no effort owed. Skipping never costs your streak, ever.';
+      bar.hidden=false; fill.style.width='33%';
+      btn.hidden=true; return;
+    }
+    if(t && t.forDay===td && t.fired){ line.innerHTML='🌧️ Today\u2019s goal was auto-watered by banked rain (already applied).'; bar.hidden=false; fill.style.width='33%'; btn.hidden=true; return; }
+    bar.hidden=true;
+    if(goalMetToday()){
+      if(t && t.skippedDay===td){ store(null); t=null; }
+      line.innerHTML='🌸 Today\u2019s goal is already met — lovely. No rain banked today.';
+      btn.hidden=true; return;
+    }
+    if(t && t.skippedDay===td){
+      line.innerHTML='🌧️ <b>Goal skipped — rain saved for tomorrow ('+t.forDay+').</b> It will water tomorrow\u2019s goal automatically. No fail, no streak loss, ever.';
+      btn.hidden=true; return;
+    }
+    if(t && t.forDay<td){ store(null); t=null; }
+    line.innerHTML='🌧️ <b>Skip-a-Goal, Bank the Rain:</b> not feeling today\u2019s goal? Skip it kindly — the rain is saved and waters tomorrow\u2019s goal for you.';
+    btn.hidden=false;
+  }
+  render();
+  setInterval(render, 1500);
+  window.__rainBank={ key:KEY, load:load, bank:bank, render:render, today:today, tomorrow:tomorrow };
+}catch(e){} })();
+</script>
+
 </body>
 </html>
