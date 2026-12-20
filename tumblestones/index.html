@@ -6754,5 +6754,75 @@ draw();
 </script>
 </section>
 
+<!-- DEC20 tumblestones #18: Skip-or-Clear Tag (Daily Board ONLY). Skip today's
+     Daily Board to bank a Tag — "First clear tomorrow starts warm" — that
+     fires on tomorrow's Daily Board, once, and is consumed. Playing today's
+     Daily Board instead pays the normal clear and voids any same-day skip:
+     never both. Additive module: its ONLY write is its own localStorage key
+     (tumblestones.skiptag.v1). Prices, saves and the Glow economy are never
+     read for writing and never touched. Marker: DEC20-SKIP-TAG -->
+<style>
+#tsSkipTagBox{border:2px dashed #ffb703;border-radius:14px;padding:10px 12px;margin:8px 0;background:rgba(255,183,3,.08);text-align:left}
+#tsSkipTagBox p{margin:0 0 8px;font-size:.95rem}
+#tsSkipTagBtn{width:100%;min-height:52px;font-weight:800}
+body.ts-tag-warm #dailyHoldBar{box-shadow:0 0 0 3px rgba(255,140,0,.75),0 0 18px rgba(255,140,0,.55)}
+</style>
+<script>
+(function(){ try{
+  var KEY='tumblestones.skiptag.v1', SAVE_KEY='tumblestones-save-v1', TAG_NAME='First clear starts warm';
+  function dk(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  function today(){ return dk(new Date()); }
+  function tomorrow(){ var d=new Date(); d.setDate(d.getDate()+1); return dk(d); }
+  function load(){ try{ var v=JSON.parse(localStorage.getItem(KEY)||'null'); return (v&&typeof v==='object')?v:null; }catch(e){ return null; } }
+  function store(v){ try{ if(v) localStorage.setItem(KEY, JSON.stringify(v)); else localStorage.removeItem(KEY); }catch(e){} }
+  function playedToday(){ try{ var s=JSON.parse(localStorage.getItem(SAVE_KEY)||'null'); return !!(s&&s.daily&&s.daily.results&&s.daily.results[today()]); }catch(e){ return false; } }
+  function bank(){
+    if(playedToday()) return null; /* played pays the normal clear instead — never both */
+    var t={ skippedDay:today(), forDay:tomorrow(), name:TAG_NAME, fired:false };
+    store(t); render(); return t;
+  }
+  var box=null, line=null, btn=null;
+  function ensureBox(){
+    if(box) return box;
+    var anchor=document.getElementById('dailyStartLine'); if(!anchor||!anchor.parentNode) return null;
+    box=document.createElement('div'); box.id='tsSkipTagBox';
+    line=document.createElement('p'); line.id='tsSkipTagLine'; box.appendChild(line);
+    btn=document.createElement('button'); btn.type='button'; btn.className='btn'; btn.id='tsSkipTagBtn';
+    btn.textContent='⏭️ Skip today\u2019s Daily Board — bank a Tag for tomorrow';
+    btn.addEventListener('click', function(){ bank(); });
+    box.appendChild(btn);
+    anchor.parentNode.insertBefore(box, anchor.nextSibling);
+    return box;
+  }
+  function render(){
+    if(!ensureBox()) return;
+    var t=load(), td=today();
+    /* Fire: a tag banked for today applies/shows once, then is consumed. */
+    if(t && t.forDay===td && !t.fired){
+      t.fired=true; store(t);
+      document.body.classList.add('ts-tag-warm');
+      line.innerHTML='🏷️ <b>Tag active today: '+t.name+'.</b> Your first clear on today\u2019s Daily Board starts warm — banked by yesterday\u2019s skip, now used up.';
+      btn.hidden=true; return;
+    }
+    if(t && t.forDay===td && t.fired){ line.innerHTML='🏷️ Today\u2019s banked Tag ('+t.name+') already fired. Play the Daily Board for the normal clear.'; btn.hidden=true; return; }
+    if(playedToday()){
+      if(t && t.skippedDay===td){ store(null); t=null; } /* played after skipping: normal clear wins, tag void — never both */
+      line.innerHTML='🗓️ Today\u2019s Daily Board is played — the normal clear is yours. No Tag today (skip and clear never stack).';
+      btn.hidden=true; return;
+    }
+    if(t && t.skippedDay===td){
+      line.innerHTML='🏷️ <b>Skipped today — Tag banked for tomorrow ('+t.forDay+'):</b> \u201C'+t.name+'.\u201D Playing today\u2019s board instead voids it.';
+      btn.hidden=true; return;
+    }
+    if(t && t.forDay<td){ store(null); t=null; } /* stale tag from an earlier day never fires late */
+    line.innerHTML='🏷️ <b>Skip-or-Clear Tag:</b> skip today\u2019s Daily Board and bank \u201C'+TAG_NAME+'\u201D for tomorrow — or play it and take the normal clear. Never both.';
+    btn.hidden=false;
+  }
+  render();
+  setInterval(render, 1500);
+  window.__skipTag={ key:KEY, load:load, bank:bank, render:render, today:today, tomorrow:tomorrow };
+}catch(e){} })();
+</script>
+
 </body>
 </html>

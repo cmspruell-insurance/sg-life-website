@@ -5870,5 +5870,89 @@ renderChain();
 })();
 </script>
 
+<!-- DEC20 kartrush #22: Skip the Spotlight, Bank the Postcard Slot. Skip
+     today's Daily Spotlight and bank a Tag: the NEXT race finish earns an
+     extra postcard frame choice. Racing pays the normal medal chase
+     instead — never both. FENCE honoured: cosmetic only — saves and the
+     Bolts economy are never touched; the tag lives in its own localStorage
+     key (kartrush.postcardtag.v1). Marker: DEC20-POSTCARD-TAG -->
+<style>
+#krSkipSpotBtn{margin-top:6px}
+#krPostcardTagOffer{border:2px dashed #ffb703;border-radius:12px;padding:10px 12px;margin:10px 0;background:rgba(255,183,3,.08)}
+#krPostcardTagOffer .kr-frame-btn{margin:4px 6px 4px 0;min-height:44px}
+#krPostcardTagPreview{border-radius:10px;padding:14px 10px;margin-top:8px;text-align:center;font-weight:700}
+</style>
+<script>
+(function(){ try{
+  var KEY='kartrush.postcardtag.v1', SAVE_KEY='kartrush-save-v1';
+  var FRAMES=[
+    { id:'classic', name:'Classic White', css:'border:6px solid #f8f9fa;outline:1px solid rgba(0,0,0,.3);background:#fff;color:#222' },
+    { id:'sunset',  name:'Sunset Gold',   css:'border:6px solid #ffb703;outline:2px solid #fb8500;background:linear-gradient(160deg,#fff3d6,#ffe8a3);color:#5a3800' },
+    { id:'stamp',   name:'Stamp Edge',    css:'border:6px dashed #4361ee;outline:3px double #4361ee;background:#eef2ff;color:#1d2a6b' }
+  ];
+  function dk(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  function today(){ return dk(new Date()); }
+  function tomorrow(){ var d=new Date(); d.setDate(d.getDate()+1); return dk(d); }
+  function load(){ try{ var v=JSON.parse(localStorage.getItem(KEY)||'null'); return (v&&typeof v==='object')?v:null; }catch(e){ return null; } }
+  function store(v){ try{ if(v) localStorage.setItem(KEY, JSON.stringify(v)); else localStorage.removeItem(KEY); }catch(e){} }
+  function racedToday(){ try{ var s=JSON.parse(localStorage.getItem(SAVE_KEY)||'null'); return !!(s&&s.meta&&s.meta.dailySpot&&s.meta.dailySpot.doneDay===today()); }catch(e){ return false; } }
+  function bank(){
+    if(racedToday()) return null; /* racing pays the normal medal chase instead — never both */
+    var t={ skippedDay:today(), forDay:tomorrow(), fired:false, frame:null };
+    store(t); renderMenu(); return t;
+  }
+  var menuNote=null;
+  function renderMenu(){
+    var btn=document.getElementById('dailySpotBtn'); if(!btn||!btn.parentNode) return;
+    var skip=document.getElementById('krSkipSpotBtn');
+    if(!skip){
+      skip=document.createElement('button'); skip.type='button'; skip.className='btn'; skip.id='krSkipSpotBtn';
+      skip.textContent='⏭️ Skip today\u2019s Spotlight — bank a Postcard Slot';
+      skip.addEventListener('click', function(){ bank(); });
+      btn.parentNode.insertBefore(skip, btn.nextSibling);
+      menuNote=document.createElement('p'); menuNote.id='krSkipSpotNote'; menuNote.style.cssText='text-align:left;font-size:13.5px';
+      skip.parentNode.insertBefore(menuNote, skip.nextSibling);
+    }
+    var t=load(), td=today(), msg, hide;
+    if(t && t.skippedDay===td){ msg='🏷️ <b>Postcard Slot banked for tomorrow ('+t.forDay+'):</b> your next finish earns an extra postcard frame choice.'; hide=true; }
+    else if(racedToday()){
+      if(t && t.skippedDay===td){ store(null); t=null; }
+      msg='☀️ Today\u2019s Spotlight is raced — the medal chase is yours. No Postcard Slot banked.';
+      hide=true;
+    }
+    else { msg='🏷️ <b>Skip-or-Race:</b> skip today\u2019s Spotlight to bank a Postcard Slot (an extra frame choice at your next finish) — or race it for the normal medal chase. Never both.'; hide=false; }
+    if(msg!==renderMenu._last){ renderMenu._last=msg; menuNote.innerHTML=msg; }
+    if(skip.hidden!==hide) skip.hidden=hide;
+  }
+  function offer(){
+    var ov=document.getElementById('resultOverlay'), card=document.getElementById('resultCard');
+    if(!ov||ov.hidden||!card) return false;
+    var t=load(); if(!t||t.fired||t.forDay>today()) return false; /* fires at the next finish on/after its day */
+    if(card.querySelector('#krPostcardTagOffer')) return true;
+    var div=document.createElement('div'); div.id='krPostcardTagOffer';
+    div.innerHTML='<p style="margin:0 0 6px">🏷️ <b>Banked Postcard Slot:</b> this finish earns an <b>extra postcard frame choice</b> — pick one:</p>';
+    var prev=document.createElement('div'); prev.id='krPostcardTagPreview'; prev.textContent='🖼️ Your postcard — pick a frame above';
+    FRAMES.forEach(function(f){
+      var b=document.createElement('button'); b.type='button'; b.className='btn kr-frame-btn'; b.setAttribute('data-frame', f.id); b.textContent=f.name;
+      b.addEventListener('click', function(){
+        var cur=load(); if(!cur) return;
+        cur.frame=f.id; cur.fired=true; store(cur); /* consumed on choice */
+        prev.setAttribute('style', f.css); prev.textContent='🖼️ Your postcard — framed: '+f.name+' (banked Tag used)';
+        div.querySelectorAll('.kr-frame-btn').forEach(function(x){ x.disabled=true; });
+      });
+      div.appendChild(b);
+    });
+    div.appendChild(prev);
+    card.insertBefore(div, card.firstChild);
+    return true;
+  }
+  renderMenu();
+  var ovEl=document.getElementById('resultOverlay');
+  if(ovEl){ var mo=new MutationObserver(function(){ offer(); }); mo.observe(ovEl,{attributes:true,attributeFilter:['hidden']}); }
+  setInterval(function(){ renderMenu(); offer(); }, 1200);
+  window.__postcardTag={ key:KEY, load:load, bank:bank, offer:offer, frames:FRAMES, today:today, tomorrow:tomorrow };
+}catch(e){} })();
+</script>
+
 </body>
 </html>
