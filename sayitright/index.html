@@ -1595,6 +1595,9 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
 <p>Pick a situation, choose the reply that fits, and dispatch it to your ready-to-send box — ready to paste wherever you message.</p>
 <div id="d13-chips"></div>
 <div id="d13-candidates"></div>
+<p id="d13-standing" role="status" style="font-weight:700"></p>
+<p><label>Reason for skipping a draft (banked as a Tag): <input id="d13-skip-reason" type="text" placeholder="e.g. You chose direct here — noted for work messages" style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid #ccc"></label></p>
+<div id="d13-tags"><h4>Your standing notes (banked Tags)</h4><div id="d13-taglist"></div></div>
 <h4>Ready to send</h4><div class="d13-ready" id="d13-ready">Nothing dispatched yet.</div>
 <p><button type="button" id="d13-copy">Copy</button> <span id="d13-copied"></span></p>
 <h4>Benched drafts</h4><div id="d13-benched"></div>
@@ -1613,11 +1616,19 @@ function load(){try{return JSON.parse(localStorage.getItem(KEY))||null;}catch(e)
 var S=load();if(!S||typeof S!=="object")S={situation:"Running late",ready:"",readyLabel:"",benched:[]};
 if(!Array.isArray(S.benched))S.benched=[];
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+var TAGKEY="sayitright.skiptag.v1";
+function loadTags(){try{var t=JSON.parse(localStorage.getItem(TAGKEY)||"[]");return Array.isArray(t)?t:[];}catch(e){return[];}}
+function saveTags(t){try{localStorage.setItem(TAGKEY,JSON.stringify(t));}catch(e){}}
+function escTag(s){return String(s).replace(/</g,"&lt;");}
+function renderStanding(){var tags=loadTags();var st=document.getElementById("d13-standing");if(st){st.textContent=tags.length?("Your standing notes \u2014 latest Tag applied to this draft: "+tags[tags.length-1].reason+" (skipped the "+tags[tags.length-1].label+" draft for \u201C"+tags[tags.length-1].situation+"\u201D). The next draft is written with that note in mind."):"Your standing notes: none yet \u2014 skip a draft below and bank its reason as a Tag.";}
+ var tl=document.getElementById("d13-taglist");if(tl){tl.innerHTML=tags.length?tags.map(function(t){return "<p class=\"d13-card\">\uD83C\uDFF7\uFE0F "+escTag(t.reason)+" <span>("+escTag(t.situation)+" \u00B7 skipped "+escTag(t.label)+")</span></p>";}).join(""):"<p>No banked Tags yet.</p>";}}
+function skipDraft(label){var inp=document.getElementById("d13-skip-reason");var reason=(inp&&inp.value.trim())||"You chose direct here \u2014 noted for work messages";var tags=loadTags();tags.push({reason:reason,situation:S.situation,label:label,text:T[S.situation][label],date:new Date().toISOString().slice(0,10)});saveTags(tags);if(inp)inp.value="";render();return tags[tags.length-1];}
 function render(){
+ renderStanding();
  var chips=document.getElementById("d13-chips");chips.innerHTML="";
  Object.keys(T).forEach(function(k){var b=document.createElement("button");b.type="button";b.className="d13-chip";b.textContent=k;b.setAttribute("data-sit",k);if(k===S.situation)b.style.fontWeight="900";chips.appendChild(b);});
  var box=document.getElementById("d13-candidates");box.innerHTML="";
- ["Warm","Clear","Brief"].forEach(function(label){var d=document.createElement("div");d.className="d13-card";d.innerHTML="<strong>"+label+"</strong><p>"+T[S.situation][label]+"</p>";var btn=document.createElement("button");btn.type="button";btn.textContent="Send this one";btn.setAttribute("data-send",label);d.appendChild(btn);box.appendChild(d);});
+ ["Warm","Clear","Brief"].forEach(function(label){var d=document.createElement("div");d.className="d13-card";d.innerHTML="<strong>"+label+"</strong><p>"+T[S.situation][label]+"</p>";var btn=document.createElement("button");btn.type="button";btn.textContent="Send this one";btn.setAttribute("data-send",label);d.appendChild(btn);var sk=document.createElement("button");sk.type="button";sk.textContent="Skip this draft \u2014 bank a Tag";sk.setAttribute("data-skip",label);d.appendChild(sk);box.appendChild(d);});
  document.getElementById("d13-ready").textContent=S.ready?S.ready:"Nothing dispatched yet.";
  var bb=document.getElementById("d13-benched");bb.innerHTML=S.benched.length?"":"<p>No benched drafts yet.</p>";
  S.benched.forEach(function(d,i){var div=document.createElement("div");div.className="d13-card";div.innerHTML="<strong>"+d.label+" · "+d.situation+"</strong><p>"+d.text+"</p>";var r=document.createElement("button");r.type="button";r.textContent="Restore to Ready";r.setAttribute("data-restore",i);var del=document.createElement("button");del.type="button";del.textContent="Delete";del.setAttribute("data-del",i);div.appendChild(r);div.appendChild(del);bb.appendChild(div);});
@@ -1625,12 +1636,13 @@ function render(){
 }
 document.getElementById("d13-sir").addEventListener("click",function(e){
  if(e.target.hasAttribute("data-sit")){S.situation=e.target.getAttribute("data-sit");render();return;}
- if(e.target.hasAttribute("data-send")){var label=e.target.getAttribute("data-send");var chosen=T[S.situation][label];["Warm","Clear","Brief"].forEach(function(l){if(l!==label)S.benched.unshift({label:l,situation:S.situation,text:T[S.situation][l]});});S.benched=S.benched.slice(0,6);S.ready=chosen;S.readyLabel=label;render();return;}
+ if(e.target.hasAttribute("data-skip")){skipDraft(e.target.getAttribute("data-skip"));return;}
+  if(e.target.hasAttribute("data-send")){var label=e.target.getAttribute("data-send");var chosen=T[S.situation][label];["Warm","Clear","Brief"].forEach(function(l){if(l!==label)S.benched.unshift({label:l,situation:S.situation,text:T[S.situation][l]});});S.benched=S.benched.slice(0,6);S.ready=chosen;S.readyLabel=label;render();return;}
  if(e.target.hasAttribute("data-restore")){var i=+e.target.getAttribute("data-restore");S.ready=S.benched[i].text;S.readyLabel=S.benched[i].label;S.benched.splice(i,1);render();return;}
  if(e.target.hasAttribute("data-del")){S.benched.splice(+e.target.getAttribute("data-del"),1);render();return;}
 });
 document.getElementById("d13-copy").addEventListener("click",function(){var t=S.ready;if(!t)return;function done(){document.getElementById("d13-copied").textContent="Copied — ready to paste wherever you message.";}try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done,done);}else done();}catch(err){done();}});
-render();window.__d13SayIt={key:KEY,state:function(){return S;}};
+render();window.__d13SayIt={key:KEY,state:function(){return S;},tags:loadTags,skipDraft:skipDraft,tagKey:TAGKEY};
 })();
 </script>
 <!-- /DEC13 sayitright -->

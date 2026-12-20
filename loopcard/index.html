@@ -1980,5 +1980,85 @@ try{var s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&lines[s.winner]){p
 </script>
 </section>
 
+
+<section id="lcgh-guest" style="max-width:640px;margin:24px auto;padding:20px;border:2px solid #8883;border-radius:16px;font-family:inherit">
+ <h2 style="margin-top:0">Invite a helper — 30-Day Guest Helper Code</h2>
+ <p>Making a card with a little help? Generate a code that lets ONE guest help assemble ONE card occasion for 30 days. No account, no permanent access — the code expires on its own, and you can revoke it anytime.</p>
+ <div style="display:flex;flex-direction:column;gap:10px">
+  <label>Occasion this helper can help with <input id="lcgh-scope" type="text" placeholder="e.g. Mom's birthday card" style="width:100%;padding:12px;font-size:16px;box-sizing:border-box"></label>
+  <button id="lcgh-gen" type="button" style="padding:14px;font-size:17px;font-weight:700;border-radius:12px;cursor:pointer">Invite a helper — generate code</button>
+  <p id="lcgh-codeout" role="status" style="font-size:18px;font-weight:700"></p>
+  <div id="lcgh-codelist"></div>
+  <hr>
+  <label>Have a guest code? Enter it here <input id="lcgh-redeem" type="text" maxlength="6" placeholder="6-character code" style="width:100%;padding:12px;font-size:16px;text-transform:uppercase;box-sizing:border-box"></label>
+  <button id="lcgh-redeem-btn" type="button" style="padding:14px;font-size:17px;font-weight:700;border-radius:12px;cursor:pointer">Enter helper code</button>
+  <p id="lcgh-status" role="status"></p>
+  <div id="lcgh-panel" hidden>
+   <h3 id="lcgh-panel-title"></h3>
+   <label>Add an item for this occasion (a photo idea, a line for the card, a detail) <input id="lcgh-item" type="text" style="width:100%;padding:12px;font-size:16px;box-sizing:border-box"></label>
+   <button id="lcgh-add" type="button" style="padding:12px;font-size:16px;font-weight:700;border-radius:12px;cursor:pointer;margin-top:8px">Add item</button>
+   <ul id="lcgh-items"></ul>
+  </div>
+ </div>
+</section>
+<script id="lcgh-guest-script">
+(function(){
+ var P='lcgh', CKEY='lcGuestCodes.v1', IKEY='lcGuestItems.v1';
+ var $=function(id){return document.getElementById(P+'-'+id);};
+ function load(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d;}catch(e){return d;}}
+ function save(k,v){localStorage.setItem(k,JSON.stringify(v));}
+ function mkCode(){var A='ABCDEFGHJKMNPQRSTUVWXYZ23456789',s='';for(var i=0;i<6;i++)s+=A[Math.floor(Math.random()*A.length)];return s;}
+ function find(code){var list=load(CKEY,[]);for(var i=0;i<list.length;i++)if(list[i].code===code)return list[i];return null;}
+ function renderCodes(){
+   var list=load(CKEY,[]),el=$('codelist');el.innerHTML='';
+   list.forEach(function(r){
+     var row=document.createElement('div');
+     var state=r.revoked?'revoked':(Date.now()>r.expires?'expired':'active until '+new Date(r.expires).toLocaleDateString());
+     row.textContent=r.code+' — '+'occasion'+': '+r.scope+' ('+state+') ';
+     if(!r.revoked){var b=document.createElement('button');b.type='button';b.textContent='Revoke';b.setAttribute('data-revoke',r.code);
+       b.addEventListener('click',function(){var l=load(CKEY,[]);l.forEach(function(x){if(x.code===r.code)x.revoked=true;});save(CKEY,l);renderCodes();$('status').textContent='Code '+r.code+' revoked.';});
+       row.appendChild(b);}
+     el.appendChild(row);
+   });
+ }
+ var activeScope=null;
+ function renderItems(){
+   var ul=$('items');ul.innerHTML='';if(!activeScope)return;
+   var all=load(IKEY,{}),items=all[activeScope]||[];
+   items.forEach(function(txt,i){
+     var li=document.createElement('li');li.textContent=txt+' ';
+     var eb=document.createElement('button');eb.type='button';eb.textContent='Edit';
+     eb.addEventListener('click',function(){var nv=window.prompt('Edit:',txt);if(nv!==null&&nv.trim()){var a=load(IKEY,{});a[activeScope][i]=nv.trim();save(IKEY,a);renderItems();}});
+     var db=document.createElement('button');db.type='button';db.textContent='Remove';
+     db.addEventListener('click',function(){var a=load(IKEY,{});a[activeScope].splice(i,1);save(IKEY,a);renderItems();});
+     li.appendChild(eb);li.appendChild(db);ul.appendChild(li);
+   });
+ }
+ $('gen').addEventListener('click',function(){
+   var scope=($('scope').value||'').trim()||'My card occasion';
+   var code=mkCode(),now=Date.now();
+   var list=load(CKEY,[]);list.push({code:code,scope:scope,created:now,expires:now+30*24*60*60*1000,revoked:false});save(CKEY,list);
+   $('codeout').textContent='Guest code: '+code+' — expires '+new Date(now+30*24*60*60*1000).toLocaleDateString()+' (30 days). Share it with your one helper.';
+   renderCodes();
+ });
+ $('redeem-btn').addEventListener('click',function(){
+   var code=($('redeem').value||'').trim().toUpperCase();
+   var r=find(code);
+   if(!r){$('status').textContent='That code was not found. Check the code and try again.';$('panel').hidden=true;activeScope=null;return;}
+   if(r.revoked){$('status').textContent='That code has been revoked and no longer works.';$('panel').hidden=true;activeScope=null;return;}
+   if(Date.now()>r.expires){$('status').textContent='That code has expired — guest codes last 30 days. Ask for a fresh code.';$('panel').hidden=true;activeScope=null;return;}
+   activeScope=r.scope;
+   $('panel-title').textContent='Helper access — occasion: '+r.scope;
+   $('status').textContent='Welcome! You have guest access to '+'occasion'+' "'+r.scope+'" until '+new Date(r.expires).toLocaleDateString()+'.';
+   $('panel').hidden=false;renderItems();
+ });
+ $('add').addEventListener('click',function(){
+   if(!activeScope)return;var v=($('item').value||'').trim();if(!v)return;
+   var a=load(IKEY,{});(a[activeScope]=a[activeScope]||[]).push(v);save(IKEY,a);$('item').value='';renderItems();
+ });
+ renderCodes();
+})();
+</script>
+
 </body>
 </html>
