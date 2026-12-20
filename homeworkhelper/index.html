@@ -2583,5 +2583,97 @@ render();
 </script>
 </section>
 
+<!-- cd20-2026-12-20: Homework Helper #2 Auto-Chapters for a Worked Example (additive, cd20- namespaced) -->
+<style id="cd20-style-homeworkhelper">
+.cd20-hh-strip{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.cd20-hh-strip button{border:1.5px solid rgba(127,127,127,.4);background:transparent;color:inherit;border-radius:999px;padding:8px 13px;font:inherit;font-size:.85rem;font-weight:700;cursor:pointer;min-height:40px}
+.cd20-hh-strip button.cd20-on{background:#38b6e8;color:#08222e;border-color:#38b6e8}
+.cd20-hh-chapter{scroll-margin-top:14px;margin:0 0 10px}
+.cd20-hh-chapter>h4{margin:8px 0 4px;font-size:.92rem;letter-spacing:.02em}
+.cd20-hh-formula{background:rgba(56,182,232,.12);border:1.5px solid rgba(56,182,232,.5);border-radius:12px;padding:10px 12px;margin:8px 0;line-height:1.5}
+.cd20-hh-formula b{display:block;margin-bottom:2px}
+</style>
+<script id="cd20-script-homeworkhelper">
+(function(){
+"use strict";
+var NAMES=["Set up","First step","The turn","Check"];
+var FORMULAS=[
+ {re:/denominator|common denominator/i,icon:"🧩",title:"Formula card · Fractions",body:"To add fractions, first make the denominators the same (a common denominator), then add the tops only. The bottom stays put."},
+ {re:/\barea\b/i,icon:"▦",title:"Formula card · Area",body:"Area of a rectangle = length × width. Answer comes out in square units (cm², m²…)."},
+ {re:/perimeter/i,icon:"🚶",title:"Formula card · Perimeter",body:"Perimeter = add up every side, all the way around. For a rectangle: 2 × (length + width)."},
+ {re:/volume/i,icon:"🧊",title:"Formula card · Volume",body:"Volume of a box = length × width × height. Answer comes out in cubic units (cm³, m³…)."},
+ {re:/percent|%/i,icon:"💯",title:"Formula card · Percent",body:"Percent = part ÷ whole × 100. And x% of a number = x ÷ 100 × the number."},
+ {re:/average|\bmean\b/i,icon:"⚖️",title:"Formula card · Mean (average)",body:"Mean = add all the numbers, then divide by how many numbers there are."},
+ {re:/circumference/i,icon:"⭕",title:"Formula card · Circumference",body:"Circumference of a circle = 2 × π × radius (about 3.14 × the diameter)."},
+ {re:/pythagor|hypotenuse/i,icon:"📐",title:"Formula card · Pythagoras",body:"a² + b² = c² — the two short sides squared and added give the long side (hypotenuse) squared."},
+ {re:/square root|√/i,icon:"√",title:"Formula card · Square root",body:"The square root of a number is the value that, multiplied by itself, gives the number back. √36 = 6 because 6 × 6 = 36."},
+ {re:/exponent|power of|squared|cubed/i,icon:"⬆️",title:"Formula card · Exponents",body:"An exponent says how many times to multiply the number by itself: 3² = 3 × 3 = 9, 2³ = 2 × 2 × 2 = 8."},
+ {re:/solve for|equation|both sides/i,icon:"⚖️",title:"Formula card · Equations",body:"Whatever you do to one side of an equation, do the same to the other side — keep it balanced until the letter stands alone."},
+ {re:/\bslope\b/i,icon:"📈",title:"Formula card · Slope",body:"Slope = rise ÷ run — how much y changes divided by how much x changes between two points."}
+];
+function chapterNames(n){
+  if(n>=4) return NAMES.slice();
+  var out=NAMES.slice(0,Math.max(0,n-1)); if(n>0) out.push("Check"); return out;
+}
+function enhance(card){
+  if(!card||card.getAttribute("data-cd20-chapters")) return;
+  var list=card.querySelector("ol.steps,ul.steps");
+  if(!list) return;
+  var items=Array.prototype.slice.call(list.querySelectorAll(":scope > li"));
+  if(items.length<2) return;
+  card.setAttribute("data-cd20-chapters","1");
+  var groups=Math.min(4,items.length), per=Math.ceil(items.length/groups);
+  var chunks=[]; for(var i=0;i<items.length;i+=per) chunks.push(items.slice(i,i+per));
+  var names=chapterNames(chunks.length);
+  var strip=document.createElement("div");
+  strip.className="cd20-hh-strip"; strip.setAttribute("data-cd20-strip","");
+  var sections=[];
+  chunks.forEach(function(chunk,ci){
+    var sec=document.createElement("div");
+    sec.className="cd20-hh-chapter"; sec.setAttribute("data-cd20-chapter",names[ci]);
+    var h=document.createElement("h4"); h.textContent="▸ "+names[ci]; sec.appendChild(h);
+    var ol=document.createElement("ol"); ol.className="steps";
+    var used={};
+    chunk.forEach(function(li){
+      ol.appendChild(li);
+      var txt=li.textContent||"";
+      FORMULAS.forEach(function(f,fi){
+        if(!used[fi]&&f.re.test(txt)){
+          used[fi]=1;
+          var fc=document.createElement("div");
+          fc.className="cd20-hh-formula"; fc.setAttribute("data-cd20-formula",f.title);
+          fc.innerHTML="<b>"+f.icon+" "+f.title+"</b>"+f.body;
+          ol.appendChild(fc);
+        }
+      });
+    });
+    sec.appendChild(ol); sections.push(sec);
+    var b=document.createElement("button");
+    b.type="button"; b.textContent=names[ci]; b.setAttribute("data-cd20-jump",names[ci]);
+    b.addEventListener("click",function(){
+      strip.querySelectorAll("button").forEach(function(x){x.classList.remove("cd20-on");});
+      b.classList.add("cd20-on");
+      try{sec.scrollIntoView({behavior:"smooth",block:"start"});}catch(e){try{sec.scrollIntoView();}catch(e2){}}
+    });
+    strip.appendChild(b);
+  });
+  list.parentNode.insertBefore(strip,list);
+  sections.forEach(function(sec){ list.parentNode.insertBefore(sec,list); });
+  list.remove();
+}
+function scan(root){ (root||document).querySelectorAll(".prob-card, .worked").forEach(enhance); }
+scan(document);
+var obs=new MutationObserver(function(muts){
+  muts.forEach(function(m){ Array.prototype.forEach.call(m.addedNodes||[],function(n){
+    if(n.nodeType!==1) return;
+    if(n.matches&&n.matches(".prob-card,.worked")) enhance(n);
+    if(n.querySelectorAll) scan(n);
+  });});
+});
+obs.observe(document.body,{childList:true,subtree:true});
+window.cd20HH={enhance:enhance,scan:scan};
+})();
+</script>
+
 </body>
 </html>

@@ -3386,5 +3386,86 @@ render();
 </script>
 </section>
 
+<!-- cd20-2026-12-20: PawDay #6 Guest-Skin Pet Card + #27 Chaptered Pet Day (additive, cd20- namespaced) -->
+<style id="cd20-style-pawday">
+#bvDailyCard.cd20-guest-blooms{border:3px solid #e58bb1;border-radius:22px;box-shadow:0 0 0 6px #fdeef5,0 0 0 9px #a8d08d,0 0 26px rgba(229,139,177,.45);background-image:radial-gradient(circle at 8% 6%,rgba(244,169,59,.35) 0 10px,transparent 11px),radial-gradient(circle at 94% 10%,rgba(229,139,177,.4) 0 12px,transparent 13px),radial-gradient(circle at 6% 94%,rgba(168,208,141,.45) 0 12px,transparent 13px),radial-gradient(circle at 95% 92%,rgba(244,169,59,.35) 0 10px,transparent 11px)}
+.cd20-pd-bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:12px 0 4px}
+.cd20-pd-bar button{border:1.5px solid rgba(127,127,127,.4);background:transparent;color:inherit;border-radius:999px;padding:9px 14px;font:inherit;font-size:.88rem;font-weight:700;cursor:pointer;min-height:44px}
+.cd20-pd-bar button.cd20-on{background:#e8622c;color:#fff;border-color:#e8622c}
+.cd20-pd-skin-note{text-align:center;font-size:.85rem;opacity:.85;margin:6px 0 0}
+.cd20-pd-chapter{scroll-margin-top:14px;margin-top:14px}
+.cd20-pd-chapter>h4{margin:0 0 8px;font-size:1rem;text-align:left}
+.cd20-pd-weather{background:rgba(56,182,232,.1);border:1.5px solid rgba(56,182,232,.45);border-radius:14px;padding:12px 14px;line-height:1.55}
+</style>
+<script id="cd20-script-pawday">
+(function(){
+"use strict";
+var KEY="pawday.cd20.guestSkin.v1";
+function $(id){return document.getElementById(id);}
+function build(){
+  var card=$("bvDailyCard"); if(!card||card.getAttribute("data-cd20-done")) return false;
+  card.setAttribute("data-cd20-done","1");
+  /* ---------- #27 Chaptered Pet Day: Morning / Walk / Evening ---------- */
+  var kids=Array.prototype.slice.call(card.children);
+  var doorway=card.querySelector("#bvDoorway");
+  var titleH=null; kids.forEach(function(k){ if(!titleH&&/^H[23]$/.test(k.tagName)) titleH=k; });
+  var constellation=card.querySelector("#bvConstellationDaily");
+  var constNote=null;
+  if(constellation){ var sib=constellation.nextElementSibling; if(sib&&sib.tagName==="P") constNote=sib; }
+  function chapter(name,emoji){
+    var s=document.createElement("section");
+    s.className="cd20-pd-chapter"; s.setAttribute("data-cd20-chapter",name);
+    s.innerHTML="<h4>"+emoji+" "+name+"</h4>"; return s;
+  }
+  var morning=chapter("Morning","🌅"), walk=chapter("Walk","🐾"), evening=chapter("Evening","🌙");
+  if(doorway) morning.appendChild(doorway);
+  if(titleH) morning.appendChild(titleH);
+  var weather=document.createElement("div");
+  weather.className="cd20-pd-weather"; weather.setAttribute("data-cd20-weather","");
+  var hour=new Date().getHours();
+  var tip=hour<11?"A cool, gentle start — lovely walking weather for paws.":(hour<17?"Midday can be warm on the pavement — the five-second palm test keeps paws safe.":"A calm, cooling evening — a golden-hour stroll suits most pets.");
+  weather.innerHTML="<b>🌤️ Walk-weather card</b><br>"+tip+"<br><span style='opacity:.75'>PawDay doesn't peek at your location, so this is a seasonal guide, not a live forecast.</span>";
+  walk.appendChild(weather);
+  if(constellation) evening.appendChild(constellation);
+  if(constNote) evening.appendChild(constNote);
+  kids.forEach(function(k){ if(k.parentNode===card && k!==morning&&k!==walk&&k!==evening) evening.appendChild(k); });
+  /* jump strip */
+  var strip=document.createElement("div");
+  strip.className="cd20-pd-bar"; strip.setAttribute("data-cd20-strip","");
+  [["Morning",morning],["Walk",walk],["Evening",evening]].forEach(function(pair){
+    var b=document.createElement("button");
+    b.type="button"; b.textContent=pair[0]; b.setAttribute("data-cd20-jump",pair[0]);
+    b.addEventListener("click",function(){
+      strip.querySelectorAll("button[data-cd20-jump]").forEach(function(x){x.classList.remove("cd20-on");});
+      b.classList.add("cd20-on");
+      try{pair[1].scrollIntoView({behavior:"smooth",block:"start"});}catch(e){try{pair[1].scrollIntoView();}catch(e2){}}
+    });
+    strip.appendChild(b);
+  });
+  card.appendChild(strip); card.appendChild(morning); card.appendChild(walk); card.appendChild(evening);
+  /* ---------- #6 Guest-Skin Pet Card: Garden Stones blooms frame ---------- */
+  var bar=document.createElement("div"); bar.className="cd20-pd-bar";
+  var skinBtn=document.createElement("button");
+  skinBtn.type="button"; skinBtn.id="cd20GuestSkinBtn";
+  var note=document.createElement("p"); note.className="cd20-pd-skin-note"; note.id="cd20GuestSkinNote";
+  function apply(on){
+    card.classList.toggle("cd20-guest-blooms",on);
+    card.setAttribute("data-cd20-guest-skin",on?"gardenstones-blooms":"none");
+    skinBtn.textContent=on?"🌸 Guest skin: Garden Stones blooms — On":"🌸 Try this week's free guest skin";
+    skinBtn.setAttribute("aria-pressed",on?"true":"false");
+    note.textContent=on?"This week's free guest skin — Garden Stones blooms. Frame only: your pet's photo and check-ins are unchanged.":"";
+    try{localStorage.setItem(KEY,on?"1":"0");}catch(e){}
+  }
+  var start=false; try{start=localStorage.getItem(KEY)==="1";}catch(e){}
+  skinBtn.addEventListener("click",function(){ apply(!card.classList.contains("cd20-guest-blooms")); });
+  bar.appendChild(skinBtn); card.appendChild(bar); card.appendChild(note);
+  apply(start);
+  window.cd20PawDay={card:card,chapters:function(){return card.querySelectorAll("[data-cd20-chapter]").length;},skinOn:function(){return card.classList.contains("cd20-guest-blooms");}};
+  return true;
+}
+if(!build()){ var t=setInterval(function(){ if(build()) clearInterval(t); },400); setTimeout(function(){clearInterval(t);},8000); }
+})();
+</script>
+
 </body>
 </html>

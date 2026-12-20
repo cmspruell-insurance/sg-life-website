@@ -2240,5 +2240,67 @@ if(found>0){note.textContent='Built from ClearNotes data saved on this device ('
 </script>
 </section>
 
+
+<!-- 2026-12-20 clearnotes #12: Tag a Parked Promise (additive) -->
+<style>
+.cnpk{max-width:720px;margin:24px auto;padding:18px;background:#FFFDF8;border:1px solid #EAE1D0;border-radius:22px;color:#26324B;font-family:'Nunito',system-ui,sans-serif}
+.cnpk h2{font-size:22px;margin:0 0 6px;color:#1E2A44}.cnpk p{font-size:16px;line-height:1.55}
+.cnpk-card{border:1px solid #EAE1D0;border-radius:14px;padding:12px;margin:12px 0;background:#FAF6EF}
+.cnpk-tag{display:block;margin-top:8px;padding:10px;border-radius:10px;background:#E2F2E9;font-size:15px;line-height:1.5}
+.cnpk-btn{min-height:44px;padding:10px 14px;margin:4px 4px 4px 0;font-size:16px;border-radius:999px;border:1px solid #1E2A44;background:#1E2A44;color:#fff;cursor:pointer}
+.cnpk input{font:inherit;padding:9px 12px;border-radius:10px;border:1.5px solid #C9B98A;min-height:44px}
+</style>
+<section class="cnpk" id="cnpkSection" aria-label="Parked promises with tags">
+<h2>🏷️ Park a promise, bank its Tag</h2>
+<p>Parking a promise from the morning digest banks a Tag naming <b>when it resurfaces</b> and <b>what is attached</b> — the source note, the person, and the next step. When the resurface date arrives, the promise comes back into the digest with its Tag showing.</p>
+<p><label>Resurface on: <input type="date" id="cnpkDate"></label></p>
+<div id="cnpkResurfaced"></div>
+<h3 style="margin:14px 0 4px">In today&rsquo;s digest — park one</h3>
+<div id="cnpkList"></div>
+<h3 style="margin:14px 0 4px">Parked, with their Tags</h3>
+<div id="cnpkParked"></div>
+<p id="cnpkStatus" role="status"></p>
+</section>
+<script>
+(function(){
+"use strict";
+var KEY='clearnotes.parkedtag.v1';
+var PROMISES=[
+ {id:'pk1',text:'Approve the homepage draft',note:'Tuesday team meeting digest',person:'You',next:'Open the draft and approve it or leave one comment'},
+ {id:'pk2',text:'Send the photo picks to the printer',note:'Tuesday team meeting digest',person:'Maria',next:'Pick the final photos and send them by Friday'},
+ {id:'pk3',text:'Move the launch checklist to the new date',note:'Tuesday team meeting digest',person:'Devon',next:'Copy the checklist onto the new launch date'}
+];
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function dayKey(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function todayKey(){return dayKey(new Date());}
+function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(v)?v:[];}catch(e){return[];}}
+function save(a){try{localStorage.setItem(KEY,JSON.stringify(a));}catch(e){}}
+function tagText(t){return 'Resurfaces '+t.resurface+' \u00B7 From: '+t.note+' \u00B7 Person: '+t.person+' \u00B7 Next step: '+t.next;}
+function park(id){
+ var p=null;PROMISES.forEach(function(x){if(x.id===id)p=x;});if(!p)return null;
+ var inp=document.getElementById('cnpkDate');var when=(inp&&inp.value)||'';if(!when){var d=new Date();d.setDate(d.getDate()+1);when=dayKey(d);}
+ var parked=load();for(var i=0;i<parked.length;i++){if(parked[i].id===id){render();return parked[i].tag;}}
+ var tag={id:p.id,text:p.text,resurface:when,note:p.note,person:p.person,next:p.next,parkedOn:todayKey()};
+ parked.push(tag);save(parked);render();
+ var st=document.getElementById('cnpkStatus');if(st)st.textContent='Parked \u2014 Tag banked: '+tagText(tag);
+ return tag;
+}
+function render(){
+ var parked=load();var byId={};parked.forEach(function(t){byId[t.id]=t;});
+ var due=parked.filter(function(t){return t.resurface<=todayKey();});
+ var waiting=parked.filter(function(t){return t.resurface>todayKey();});
+ var res=document.getElementById('cnpkResurfaced');
+ if(res){res.innerHTML=due.length?('<h3 style="margin:14px 0 4px">Resurfaced in today&rsquo;s digest</h3>'+due.map(function(t){return '<div class="cnpk-card" data-cnpk-resurfaced><b>'+esc(t.text)+'</b><span class="cnpk-tag">\uD83C\uDFF7\uFE0F Tag: '+esc(tagText(t))+'</span></div>';}).join('')):'';}
+ var list=document.getElementById('cnpkList');
+ if(list){list.innerHTML=PROMISES.filter(function(p){return !byId[p.id];}).map(function(p){return '<div class="cnpk-card"><b>'+esc(p.text)+'</b><p style="margin:6px 0">From: '+esc(p.note)+' \u00B7 Person: '+esc(p.person)+' \u00B7 Next step: '+esc(p.next)+'</p><button type="button" class="cnpk-btn" data-cnpk-park="'+p.id+'">Park this promise \u2014 bank its Tag</button></div>';}).join('')||'<p>Every digest promise is parked or resurfaced below.</p>';
+ list.querySelectorAll('[data-cnpk-park]').forEach(function(b){b.addEventListener('click',function(){park(b.getAttribute('data-cnpk-park'));});});}
+ var pk=document.getElementById('cnpkParked');
+ if(pk){pk.innerHTML=waiting.length?waiting.map(function(t){return '<div class="cnpk-card" data-cnpk-parked><b>'+esc(t.text)+'</b><span class="cnpk-tag">\uD83C\uDFF7\uFE0F Tag: '+esc(tagText(t))+'</span></div>';}).join(''):'<p>Nothing parked right now.</p>';}
+}
+var inp=document.getElementById('cnpkDate');if(inp&&!inp.value){var d=new Date();d.setDate(d.getDate()+1);inp.value=dayKey(d);}
+render();
+window.__cnPark={key:KEY,park:park,render:render,parked:load,tagText:tagText};
+})();
+</script>
 </body>
 </html>
