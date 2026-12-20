@@ -5032,5 +5032,83 @@ aa26Draw();
 </script>
 </section>
 
+<!-- DEC20 apexape #25: Skip-a-Climb Tag. Skip today's Daily Climb and bank
+     a Tag: tomorrow's climb card shows ONE EXTRA ROUTE MARKER at the start.
+     Climbing pays the normal progress instead — never both. FENCE honoured:
+     cosmetic planning only — the save (apexape-save-v1) is READ ONLY here;
+     the tag lives in a separate localStorage key (apexape.climbtag.v1).
+     Marker: DEC20-CLIMB-TAG -->
+<style>
+#aaSkipClimbBtn{margin-top:8px}
+#aaTagMarker{position:absolute;top:64px;left:50%;transform:translateX(-50%);z-index:40;background:rgba(20,16,4,.92);color:#ffd98a;border:2px solid #ffd98a;border-radius:12px;padding:10px 14px;font-weight:700;font-size:.95rem;max-width:92%;text-align:center;pointer-events:none}
+#aaSkipNote{font-size:.9rem;margin-top:8px}
+</style>
+<script>
+(function(){ try{
+  var KEY='apexape.climbtag.v1', SAVE_KEY='apexape-save-v1';
+  function dk(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  function today(){ return dk(new Date()); }
+  function tomorrow(){ var d=new Date(); d.setDate(d.getDate()+1); return dk(d); }
+  function load(){ try{ var v=JSON.parse(localStorage.getItem(KEY)||'null'); return (v&&typeof v==='object')?v:null; }catch(e){ return null; } }
+  function store(v){ try{ if(v) localStorage.setItem(KEY, JSON.stringify(v)); else localStorage.removeItem(KEY); }catch(e){} }
+  function climbedToday(){ try{ var s=JSON.parse(localStorage.getItem(SAVE_KEY)||'null'); return !!(s&&s.daily&&(s.daily.lastDone===today()||s.daily.last===today())); }catch(e){ return false; } }
+  function bank(){
+    if(climbedToday()) return null; /* climbing pays the normal progress instead — never both */
+    var t={ skippedDay:today(), forDay:tomorrow(), fired:false };
+    store(t); render(); return t;
+  }
+  var note=null, btn=null, lastNote=null;
+  function setNote(h){ if(h!==lastNote){ lastNote=h; if(note) note.innerHTML=h; } }
+  function render(){
+    var dailyBtn=document.getElementById('dailyBtn'); if(!dailyBtn||!dailyBtn.parentNode) return;
+    if(!btn){
+      btn=document.createElement('button'); btn.type='button'; btn.className='btn'; btn.id='aaSkipClimbBtn';
+      btn.textContent='⏭️ Skip today\u2019s climb — bank a Tag';
+      btn.addEventListener('click', function(){ bank(); });
+      dailyBtn.parentNode.insertBefore(btn, dailyBtn.nextSibling);
+      note=document.createElement('p'); note.className='sub'; note.id='aaSkipNote';
+      btn.parentNode.insertBefore(note, btn.nextSibling);
+    }
+    var t=load(), td=today(), line=document.getElementById('dailyLine');
+    if(t && t.forDay===td && !t.fired){
+      if(line && !line.querySelector('.aa-tag-note')) line.innerHTML+=' <span class="aa-tag-note">🧭 <b>Banked Tag active:</b> one extra route marker at the start of today\u2019s climb.</span>';
+      setNote('🧭 <b>Banked Tag active today:</b> an extra route marker shows at the start of the Daily Climb.');
+      btn.hidden=true; return;
+    }
+    if(t && t.forDay===td && t.fired){ setNote('🧭 Today\u2019s banked Tag already showed its extra route marker.'); btn.hidden=true; return; }
+    if(climbedToday()){
+      if(t && t.skippedDay===td){ store(null); t=null; }
+      setNote('☀️ Today\u2019s Daily Climb is underway or done — normal progress is yours. No Tag banked.');
+      btn.hidden=true; return;
+    }
+    if(t && t.skippedDay===td){
+      setNote('🏷️ <b>Skipped today — Tag banked for tomorrow ('+t.forDay+'):</b> tomorrow\u2019s climb card shows one extra route marker at the start.');
+      btn.hidden=true; return;
+    }
+    if(t && t.forDay<td){ store(null); t=null; }
+    setNote('🏷️ <b>Skip-a-Climb Tag:</b> skip today\u2019s Daily Climb and tomorrow\u2019s climb card shows one extra route marker — or climb for the normal progress. Never both.');
+    btn.hidden=false;
+  }
+  function check(){
+    render();
+    var t=load(); if(!t||t.forDay!==today()||t.fired) return false;
+    var inDaily=false; try{ inDaily=!!window.dailyMode; }catch(e){}
+    if(!inDaily) return false;
+    var stage=document.getElementById('stage'); if(!stage) return false;
+    if(!document.getElementById('aaTagMarker')){
+      var m=document.createElement('div'); m.id='aaTagMarker';
+      m.textContent='🧭 EXTRA ROUTE MARKER (banked Tag): from the start girder, take the first ladder up, then cross right — the gold-ringed dead branch caps a ladder that runs all the way up.';
+      stage.appendChild(m);
+      setTimeout(function(){ if(m.parentNode) m.parentNode.removeChild(m); }, 8000);
+    }
+    t.fired=true; store(t); /* consumed the moment the marker shows */
+    return true;
+  }
+  render();
+  setInterval(check, 1000);
+  window.__climbTag={ key:KEY, load:load, bank:bank, render:render, check:check, today:today, tomorrow:tomorrow };
+}catch(e){} })();
+</script>
+
 </body>
 </html>
