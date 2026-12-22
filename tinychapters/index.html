@@ -2694,5 +2694,57 @@ render();
 })();
 </script>
 
+<!-- d22a-2026-12-22: Tiny Chapters #7 Daylist Chapter Title. Additive, namespaced, localStorage only. -->
+<style id="d22a-style-tinychapters">
+.d22a-tc{max-width:520px;margin:22px auto;padding:0 14px;box-sizing:border-box}
+.d22a-tc *{box-sizing:border-box}
+.d22a-tc-card{background:rgba(127,127,127,.06);border:1.5px solid rgba(127,127,127,.3);border-radius:18px;padding:18px;margin:0 0 16px}
+.d22a-tc-card h3{margin:0 0 6px;font-size:1.12rem}
+.d22a-tc-sub{margin:0 0 12px;font-size:.92rem;opacity:.78;line-height:1.5}
+.d22a-tc-title{font-size:1.4rem;font-weight:800;line-height:1.3;margin:6px 0 4px}
+.d22a-tc-meta{font-size:.88rem;opacity:.75;margin:0 0 12px}
+.d22a-tc-btn{font:inherit;font-weight:700;font-size:.95rem;border:2px solid rgba(127,127,127,.45);background:rgba(127,127,127,.08);color:inherit;border-radius:14px;padding:10px 14px;cursor:pointer;min-height:48px}
+.d22a-tc-btn:active{transform:scale(.98)}
+.d22a-tc input[type=text]{font:inherit;width:100%;padding:11px 12px;border-radius:12px;border:1.5px solid rgba(127,127,127,.4);background:transparent;color:inherit;min-height:48px;margin:0 0 10px}
+.d22a-tc-kept{margin:12px 0 0;font-size:.92rem;font-weight:700;min-height:1.2em}
+</style>
+<section class="d22a-tc" id="d22a-tc" aria-label="Tiny Chapters daylist chapter title">
+  <div class="d22a-tc-card" id="d22a-tc-card">
+    <h3>📖 Today's chapter title — it changes through the day</h3>
+    <p class="d22a-tc-sub" id="d22a-tc-source">Reading this week's captures…</p>
+    <p class="d22a-tc-title" id="d22a-tc-title">…</p>
+    <p class="d22a-tc-meta" id="d22a-tc-meta"></p>
+    <label for="d22a-tc-capture" style="font-weight:800;font-size:.95rem;display:block;margin:0 0 6px">Add a capture for this hour</label>
+    <input type="text" id="d22a-tc-capture" placeholder="One line is plenty — it can name the chapter" autocomplete="off">
+    <button type="button" class="d22a-tc-btn" id="d22a-tc-add">Add capture</button>
+    <button type="button" class="d22a-tc-btn" id="d22a-tc-keep">📌 Keep this title as today's chapter title</button>
+    <p class="d22a-tc-kept" id="d22a-tc-kept" role="status"></p>
+  </div>
+</section>
+<script id="d22a-script-tinychapters">
+(function(){
+"use strict";
+var KEY="tinychapters.daylist.v1", EKEY="tinychapters.entries.v1";
+function $(id){return document.getElementById(id);}
+function dayKey(d){d=d||new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&typeof o==="object")return o;}}catch(e){}return{captures:[],kept:{}};}
+function save(o){try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
+function slotFor(h){if(h<12)return"morning";if(h<18)return"school-run";return"bedtime";}
+function slotLabel(s){return s==="morning"?"morning":(s==="school-run"?"school-run":"bedtime");}
+function nextFlip(h){if(h<12)return"12:00 PM";if(h<18)return"6:00 PM";return"tomorrow morning";}
+var DEFAULTS={morning:"The Morning of Small Firsts","school-run":"The Great School-Run Adventure",bedtime:"The Sleepy-Time Chapter"};
+function titleCase(s){return s.replace(/\w\S*/g,function(w){return w.charAt(0).toUpperCase()+w.slice(1);});}
+function captureTitle(text){var t=String(text||"").trim().replace(/[.!?]+$/,"");if(!t)return null;if(t.length>52)t=t.slice(0,49)+"…";return "The Chapter of "+titleCase(t);}
+function titleFor(hour){hour=(typeof hour==="number")?hour:new Date().getHours();var slot=slotFor(hour);var st=load();var caps=(st.captures||[]).filter(function(c){return slotFor(c.hour)===slot;});var fromCapture=null;if(caps.length)fromCapture=captureTitle(caps[caps.length-1].text);if(fromCapture)return{slot:slot,title:fromCapture,fromCapture:true,next:nextFlip(hour)};try{var lines=JSON.parse(localStorage.getItem(EKEY)||"[]");if(Array.isArray(lines)&&lines.length){var lt=captureTitle(lines[lines.length-1]);if(lt)return{slot:slot,title:lt,fromCapture:true,savedLine:true,next:nextFlip(hour)};}}catch(e){}return{slot:slot,title:DEFAULTS[slot],fromCapture:false,next:nextFlip(hour)};}
+function render(hour){hour=(typeof hour==="number")?hour:new Date().getHours();var st=load();var kept=(st.kept||{})[dayKey()];var t=titleFor(hour);if(kept){$("d22a-tc-title").textContent=kept.title;$("d22a-tc-meta").textContent="Kept as today's real chapter title (was the "+kept.slot+" version) — it will not flip again today.";$("d22a-tc-source").textContent="You kept this version before it flipped. Tomorrow the title starts moving again.";}else{$("d22a-tc-title").textContent=t.title;$("d22a-tc-meta").textContent="The "+slotLabel(t.slot)+" version · next flip at "+t.next;$("d22a-tc-source").textContent=t.fromCapture?"Named from a capture logged at this hour — the morning prompt and the bedtime look-back honestly wear different names.":"Default title for this hour (labelled default) — add a capture at this hour and the title starts coming from your own lines.";}$("d22a-tc-kept").textContent=kept?("📌 Kept: “"+kept.title+"”"):"";return kept?{slot:kept.slot,title:kept.title,kept:true}:t;}
+function addCapture(text,hour){text=String(text||"").trim();if(!text)return null;hour=(typeof hour==="number")?hour:new Date().getHours();var st=load();st.captures=st.captures||[];st.captures.push({date:dayKey(),hour:hour,text:text,at:new Date().toISOString()});save(st);return render(hour);}
+function keepTitle(hour){hour=(typeof hour==="number")?hour:new Date().getHours();var t=titleFor(hour);var st=load();st.kept=st.kept||{};st.kept[dayKey()]={slot:t.slot,title:t.title,at:new Date().toISOString()};save(st);return render(hour);}
+$("d22a-tc-add").addEventListener("click",function(){var v=$("d22a-tc-capture").value;if(addCapture(v))$("d22a-tc-capture").value="";});
+$("d22a-tc-keep").addEventListener("click",function(){keepTitle();});
+render();
+window.__d22a_tinychapters={product:"tinychapters",slotFor:slotFor,titleFor:titleFor,render:render,addCapture:addCapture,keepTitle:keepTitle,state:function(){return load();}};
+})();
+</script>
+
 </body>
 </html>

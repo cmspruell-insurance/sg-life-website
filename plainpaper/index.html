@@ -1862,5 +1862,96 @@ render();
 window.__ppChapters={render:render,chapters:function(){return chapters().map(function(c){return c.name;});},entries:function(){return ENTRIES.length;}};
 })();
 </script>
+
+<!-- 2026-12-22 plainpaper #9: Daylist Digest Title (additive) -->
+<style>
+.ppdl{max-width:720px;margin:24px auto;padding:18px;background:#FFFDF8;border:1px solid #E4E9F2;border-radius:22px;color:#26324B;font-family:Georgia,serif}
+.ppdl h2{font-size:22px;margin:0 0 6px;color:#1E2A44;font-family:Georgia,serif}
+.ppdl p{font-size:16px;line-height:1.55;font-family:system-ui,sans-serif}
+.ppdl-headline{font-size:24px;line-height:1.35;color:#1E2A44;background:#FFF8EC;border:1px solid #EAE1D0;border-radius:14px;padding:14px;margin:12px 0}
+.ppdl-flip{font-family:system-ui,sans-serif;font-size:15px;color:#54617C}
+.ppdl-btn{min-height:44px;padding:10px 14px;margin:4px 4px 4px 0;font-size:15px;font-family:system-ui,sans-serif;border-radius:999px;border:1px solid #1E2A44;background:#fff;color:#1E2A44;cursor:pointer}
+.ppdl-btn[aria-pressed="true"]{background:#1E2A44;color:#fff}
+</style>
+<section class="ppdl" id="ppdlSection" aria-label="Daylist digest title">
+<h2>🗞️ Your mail-day digest, titled by the hour</h2>
+<p>Like a playlist that retitles itself through the day, this digest headline is rewritten for the hour you open it — <b>morning: what arrived, afternoon: what moved, evening: what&rsquo;s left</b> — and it is built <b>only from the subject lines of the senders you watch</b>, already on this page. Nothing new is tracked.</p>
+<div class="ppdl-headline" id="ppdlHeadline" role="status"></div>
+<p class="ppdl-flip" id="ppdlFlip"></p>
+<p style="font-family:system-ui,sans-serif;font-size:15px">Preview another hour:
+<button type="button" class="ppdl-btn" data-ppdl-phase="morning">Morning</button>
+<button type="button" class="ppdl-btn" data-ppdl-phase="afternoon">Afternoon</button>
+<button type="button" class="ppdl-btn" data-ppdl-phase="evening">Evening</button>
+<button type="button" class="ppdl-btn" data-ppdl-phase="now">Back to now</button></p>
+</section>
+<script>
+(function(){
+"use strict";
+var FALLBACK=[
+ {sender:'Desert Valley Medical',subject:'ER facility bill — $412.60'},
+ {sender:'Desert Valley Medical',subject:'Doctor’s bill — $186.00'},
+ {sender:'Desert Valley Medical',subject:'Follow-up statement — $598.60 total'},
+ {sender:'Bank',subject:'Statement is ready'},
+ {sender:'Bank',subject:'Card payment posted'},
+ {sender:'Clinic',subject:'Visit summary ready'}
+];
+function subjects(){
+ var out=[],seen={};
+ function push(s){s=(s||'').trim();if(s&&!seen[s]){seen[s]=1;out.push(s);}}
+ document.querySelectorAll('.ppch-entry b').forEach(function(b){push(b.textContent);});
+ document.querySelectorAll('.ba-item .ba-what').forEach(function(b){push(b.textContent);});
+ document.querySelectorAll('.bv-env .bv-subject').forEach(function(b){push(b.textContent);});
+ if(!out.length){FALLBACK.forEach(function(e){push(e.subject);});}
+ return out;
+}
+function phaseFor(d){
+ var h=d.getHours();
+ if(h>=5&&h<12)return 'morning';
+ if(h>=12&&h<17)return 'afternoon';
+ return 'evening';
+}
+function nextFlip(d){
+ var p=phaseFor(d),n=new Date(d.getTime());
+ if(p==='morning'){n.setHours(12,0,0,0);}
+ else if(p==='afternoon'){n.setHours(17,0,0,0);}
+ else if(d.getHours()>=17){n.setDate(n.getDate()+1);n.setHours(5,0,0,0);}
+ else{n.setHours(5,0,0,0);}
+ return n;
+}
+function fmtTime(d){
+ var h=d.getHours(),m=d.getMinutes(),ap=h>=12?'PM':'AM';h=h%12;if(h===0)h=12;
+ return h+':'+String(m).padStart(2,'0')+' '+ap;
+}
+var LABEL={morning:'What arrived',afternoon:'What moved',evening:'What’s left'};
+var preview=null;
+function render(){
+ var now=new Date();
+ var phase=preview||phaseFor(now);
+ var subs=subjects();
+ var head=document.getElementById('ppdlHeadline');
+ var flip=document.getElementById('ppdlFlip');
+ if(head){head.textContent=LABEL[phase]+' — '+subs.slice(0,3).join(' · ');}
+ if(flip){
+   if(preview){flip.textContent='Previewing the '+phase+' title. Right now it is the '+phaseFor(now)+' title.';}
+   else{var nf=nextFlip(now);var sameDay=nf.toDateString()===now.toDateString();flip.textContent='Next flip: '+(sameDay?'today':'tomorrow')+' at '+fmtTime(nf)+', when the title becomes “'+LABEL[phaseFor(nf)]+'.”';}
+ }
+ document.querySelectorAll('[data-ppdl-phase]').forEach(function(b){
+   var v=b.getAttribute('data-ppdl-phase');
+   b.setAttribute('aria-pressed',String((preview===v)||(!preview&&v==='now')));
+ });
+ return phase;
+}
+document.querySelectorAll('[data-ppdl-phase]').forEach(function(b){
+ b.addEventListener('click',function(){
+   var v=b.getAttribute('data-ppdl-phase');
+   preview=(v==='now')?null:v;
+   render();
+ });
+});
+render();
+window.__ppDaylist={phaseFor:phaseFor,nextFlip:nextFlip,subjects:subjects,render:render,setPhase:function(p){preview=p;return render();},label:LABEL};
+})();
+</script>
+
 </body>
 </html>

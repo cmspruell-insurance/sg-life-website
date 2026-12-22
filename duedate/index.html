@@ -2539,5 +2539,65 @@ render();
 </script>
 </section>
 
+<!-- d22a-2026-12-22: DueDate #8 Deadline Career Reputation + #29 Tag-In Deadline Swap. Additive, namespaced, cosmetic reputation only, localStorage only. -->
+<style id="d22a-style-duedate">
+.d22a-dd{max-width:520px;margin:22px auto;padding:0 14px;box-sizing:border-box}
+.d22a-dd *{box-sizing:border-box}
+.d22a-dd-card{background:rgba(127,127,127,.06);border:1.5px solid rgba(127,127,127,.3);border-radius:18px;padding:18px;margin:0 0 16px}
+.d22a-dd-card h3{margin:0 0 6px;font-size:1.12rem}
+.d22a-dd-sub{margin:0 0 12px;font-size:.92rem;opacity:.78;line-height:1.5}
+.d22a-dd-career{font-size:.98rem;line-height:1.6;margin:0 0 6px}
+.d22a-dd-row{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;border-top:1px solid rgba(127,127,127,.25);padding:12px 0}
+.d22a-dd-row:first-of-type{border-top:none}
+.d22a-dd-row b{display:block;font-size:1rem}
+.d22a-dd-row span{font-size:.9rem;opacity:.78;line-height:1.45;display:block}
+.d22a-dd-btn{font:inherit;font-weight:700;font-size:.92rem;border:2px solid rgba(127,127,127,.45);background:rgba(127,127,127,.08);color:inherit;border-radius:14px;padding:9px 14px;cursor:pointer;min-height:44px;white-space:nowrap}
+.d22a-dd-btn:active{transform:scale(.98)}
+.d22a-dd-btn[disabled]{opacity:.55;cursor:default}
+.d22a-dd-spot{background:rgba(242,169,59,.14);border:1.5px solid rgba(242,169,59,.6);border-radius:14px;padding:14px;margin-top:14px}
+.d22a-dd-spot h4{margin:0 0 6px;font-size:1rem}
+.d22a-dd-spot ul,.d22a-dd-tag ul{margin:6px 0 0;padding-left:20px;font-size:.93rem;line-height:1.55}
+.d22a-dd-tag{background:rgba(127,191,138,.13);border:1.5px solid rgba(127,191,138,.55);border-radius:14px;padding:14px;margin-top:12px}
+.d22a-dd-tag b{display:block;margin-bottom:2px}
+.d22a-dd-tag span{font-size:.9rem;opacity:.8}
+.d22a-dd-status{margin:12px 0 0;font-size:.92rem;font-weight:700;min-height:1.2em}
+</style>
+<section class="d22a-dd" id="d22a-dd" aria-label="DueDate morning brief career line and tag-in swaps">
+  <div class="d22a-dd-card" id="d22a-dd-card">
+    <h3>☀️ Morning brief — your deadline career</h3>
+    <p class="d22a-dd-sub">Finishing a deadline builds a quiet reputation by kind — forms, bills, family dates. It is cosmetic only: a standing you can see, never a score shared with anyone. Finish one and its follow-up tags itself in, checklist and context attached — no re-entry.</p>
+    <p class="d22a-dd-career" id="d22a-dd-career">Reading your routes…</p>
+    <div id="d22a-dd-list"></div>
+    <div id="d22a-dd-spot-host"></div>
+    <div id="d22a-dd-tags"></div>
+    <p class="d22a-dd-status" id="d22a-dd-status" role="status"></p>
+  </div>
+</section>
+<script id="d22a-script-duedate">
+(function(){
+"use strict";
+var KEY="duedate.career.v1", WL="duedate.demo.watchlist.v1";
+function $(id){return document.getElementById(id);}
+function dayKey(d){d=d||new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&typeof o==="object")return o;}}catch(e){}return{done:[],tagged:[]};}
+function save(o){try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
+function esc(s){return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;");}
+var KINDS={forms:{label:"Forms",checklist:["Find the current document","Gather the ID it asks for","Complete and submit it","Save the confirmation"]},bills:{label:"Bills",checklist:["Check the amount due","Confirm the payment method","Pay or schedule it","Save the receipt"]},family:{label:"Family dates",checklist:["Pick the card or gift","Write the note","Send it a few days early","Plan the call"]}};
+function kindFor(item,cat){var t=((item||"")+" "+(cat||"")).toLowerCase();if(/birthday|anniversary|family|school|recital/.test(t))return"family";if(/subscription|bill|rent|mortgage|utility|electric|payment|loan/.test(t))return"bills";return"forms";}
+var SAMPLE=[
+ {item:"Passport renewal (sample)",kind:"forms",dueIn:21,followUp:"Book the passport photo appointment",context:"Tagged in from the passport renewal — photo rules: no glasses, white background."},
+ {item:"Electric bill (sample)",kind:"bills",dueIn:4,followUp:"Check the meter reading against the bill",context:"Tagged in from the electric bill — last month's reading is on the fridge note."},
+ {item:"Mum's birthday (sample)",kind:"family",dueIn:9,followUp:"Plan the birthday call time",context:"Tagged in from Mum's birthday — she is free after 6 PM her time."}];
+function deadlines(){var out=[];try{var r=localStorage.getItem(WL);if(r){var a=JSON.parse(r);if(Array.isArray(a))a.forEach(function(it){if(it&&it.item)out.push({item:it.item,kind:kindFor(it.item,it.category),dateStr:it.dateStr||"",followUp:"File the confirmation for "+it.item,context:"Tagged in from "+it.item+" — the confirmation belongs with the original paperwork, no re-entry needed."});});}}catch(e){}if(!out.length){SAMPLE.forEach(function(s){out.push({item:s.item,kind:s.kind,dateStr:"due in "+s.dueIn+" days (sample)",followUp:s.followUp,context:s.context,sample:true});});}return out;}
+function tier(n){if(n>=5)return"Route legend";if(n>=3)return"Trusted hand";if(n>=1)return"Steady finisher";return"New route";}
+function counts(st){var c={forms:0,bills:0,family:0};(st.done||[]).forEach(function(d){if(c[d.kind]!==undefined)c[d.kind]++;});return c;}
+function streakKind(st){var c=counts(st);var best=null,bn=1;Object.keys(c).forEach(function(k){if(c[k]>bn){bn=c[k];best=k;}});return best?{kind:best,count:bn}:null;}
+function render(){var st=load();var c=counts(st);$("d22a-dd-career").innerHTML="🏅 <b>Career line:</b> "+"Forms route — "+c.forms+" done ("+tier(c.forms)+") · Bills route — "+c.bills+" done ("+tier(c.bills)+") · Family dates route — "+c.family+" done ("+tier(c.family)+").";var list=$("d22a-dd-list");list.innerHTML="";var doneKeys={};(st.done||[]).forEach(function(d){doneKeys[d.item]=1;});deadlines().forEach(function(dl){var row=document.createElement("div");row.className="d22a-dd-row";var left=document.createElement("div");var b=document.createElement("b");b.textContent=dl.item;var s=document.createElement("span");s.textContent=(KINDS[dl.kind].label)+(dl.dateStr?" · "+dl.dateStr:"")+(dl.sample?" · sample deadline":"");left.appendChild(b);left.appendChild(s);var btn=document.createElement("button");btn.type="button";btn.className="d22a-dd-btn";if(doneKeys[dl.item]){btn.textContent="✓ Done";btn.disabled=true;}else{btn.textContent="Mark done";btn.setAttribute("data-d22a-item",dl.item);btn.addEventListener("click",function(){complete(dl.item);});}row.appendChild(left);row.appendChild(btn);list.appendChild(row);});var spot=streakKind(st);var host=$("d22a-dd-spot-host");host.innerHTML="";if(spot){var next=deadlines().filter(function(d){return d.kind===spot.kind&&!doneKeys[d.item];})[0];if(next){var div=document.createElement("div");div.className="d22a-dd-spot";div.innerHTML="<h4>⭐ Strong "+KINDS[spot.kind].label.toLowerCase()+" streak ("+spot.count+" done) — next on that route: "+esc(next.item)+"</h4><span>Its checklist, already attached:</span><ul>"+KINDS[spot.kind].checklist.map(function(x){return "<li>"+esc(x)+"</li>";}).join("")+"</ul>";host.appendChild(div);}}var tags=$("d22a-dd-tags");tags.innerHTML="";(st.tagged||[]).slice().reverse().forEach(function(t){var div=document.createElement("div");div.className="d22a-dd-tag";div.innerHTML="<b>🔁 Tagged in: "+esc(t.task)+"</b><span>"+esc(t.context)+"</span><ul>"+t.checklist.map(function(x){return "<li>"+esc(x)+"</li>";}).join("")+"</ul>";tags.appendChild(div);});return st;}
+function complete(itemName){var dl=deadlines().filter(function(d){return d.item===itemName;})[0];if(!dl)return null;var st=load();st.done=st.done||[];st.tagged=Array.isArray(st.tagged)?st.tagged:[];if(st.done.some(function(d){return d.item===itemName;})){render();return null;}st.done.push({item:dl.item,kind:dl.kind,date:dayKey()});var tag={fromItem:dl.item,task:dl.followUp,checklist:KINDS[dl.kind].checklist.slice(),context:dl.context,date:dayKey()};st.tagged.push(tag);save(st);render();$("d22a-dd-status").textContent="✓ "+dl.item+" done — "+KINDS[dl.kind].label+" reputation up. Tagged in instantly: "+dl.followUp+", checklist attached, no re-entry.";return tag;}
+render();
+window.__d22a_duedate={product:"duedate",deadlines:deadlines,complete:complete,counts:function(){return counts(load());},streakKind:function(){return streakKind(load());},state:function(){return load();},render:render};
+})();
+</script>
+
 </body>
 </html>
