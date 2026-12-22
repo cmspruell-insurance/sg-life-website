@@ -2272,5 +2272,119 @@ render();})();
 })();
 </script>
 
+
+<!-- 2026-12-22 kincircle #12: Family Routes Logbook, opt-in, words only, NO location (additive) -->
+<style>
+.kcrl{max-width:720px;margin:24px auto;padding:18px;background:#FFFDF8;border:1px solid #DCE5DC;border-radius:22px;color:#26382F;font-family:system-ui,sans-serif}
+.kcrl h2{font-size:22px;margin:0 0 6px;color:#22392C}.kcrl p{font-size:16px;line-height:1.55}
+.kcrl-card{border:1px solid #DCE5DC;border-radius:14px;padding:12px;margin:12px 0;background:#F6F9F4}
+.kcrl-rep{display:block;margin-top:8px;padding:12px;border-radius:12px;background:#E7F0E4;font-size:16px;line-height:1.5;font-weight:700;color:#22392C}
+.kcrl-btn{min-height:44px;padding:10px 14px;margin:4px 4px 4px 0;font-size:16px;border-radius:999px;border:1px solid #22392C;background:#22392C;color:#fff;cursor:pointer}
+.kcrl-btn2{background:#fff;color:#22392C}
+.kcrl input[type="text"],.kcrl select{font:inherit;padding:9px 12px;border-radius:10px;border:1.5px solid #A9BFA4;min-height:44px;max-width:100%}
+.kcrl label{font-size:16px}
+.kcrl-switch{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;min-height:44px}
+.kcrl-switch input{width:26px;height:26px}
+</style>
+<section class="kcrl" id="kcrlSection" aria-label="Family routes logbook, opt-in">
+<h2>🧭 Family Routes Logbook — opt-in, words only</h2>
+<p>Like a pilot&rsquo;s career logbook, but for the routes a family runs together: the school run, the Sunday call, the porch visit. Kept routes build a small reputation line that surfaces with the evening digest.</p>
+<p><b>This logbook is OFF until you turn it on.</b> It is words only: <b>no location is ever stored or shown — not a place, not an address, not a pin</b>. Nothing here uses GPS or tracking of any kind. Entries live only on this device, and you can erase them all at any time.</p>
+<label class="kcrl-switch"><input type="checkbox" id="kcrlOptIn"> Turn on the Family Routes Logbook</label>
+<div id="kcrlBody" hidden>
+<p><label>Route: <select id="kcrlRoute" aria-label="Route name">
+<option>School run</option>
+<option>Sunday call</option>
+<option>Porch visit</option>
+<option>Grocery run together</option>
+<option>Walk together</option>
+<option>Game night</option>
+<option>Other — my own words</option>
+</select></label></p>
+<p><label>If “Other”, name it in words: <input type="text" id="kcrlCustom" placeholder="e.g. Library trip" maxlength="60"></label></p>
+<p><label>Who was on this route? <input type="text" id="kcrlWith" placeholder="e.g. Mom and Sam" maxlength="60"></label></p>
+<p><label><input type="checkbox" id="kcrlKept" checked style="width:22px;height:22px;vertical-align:middle"> We kept this route</label></p>
+<p><button type="button" class="kcrl-btn" id="kcrlAdd">Log this route</button>
+<button type="button" class="kcrl-btn kcrl-btn2" id="kcrlErase">Turn off and erase the logbook</button></p>
+<span class="kcrl-rep" id="kcrlRep" role="status"></span>
+<div id="kcrlDigestLine" style="margin-top:10px;font-size:15px;color:#43554E"></div>
+<div id="kcrlList"></div>
+</div>
+<p id="kcrlOffNote">The logbook is off. Nothing is logged, and nothing is stored, until you turn it on above.</p>
+<p id="kcrlStatus" role="status"></p>
+</section>
+<script>
+(function(){
+"use strict";
+var KEY='kincircle.routeslog.v1';
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function dayKey(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&typeof v==='object'&&Array.isArray(v.entries))return v;}catch(e){}return{optIn:false,entries:[]};}
+function save(o){try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
+function keptCount(o){return o.entries.filter(function(e){return e.kept;}).length;}
+function reputation(o){
+ var n=keptCount(o);
+ if(n===0)return 'Reputation: the logbook is open — the first kept route starts this family\u2019s story.';
+ if(n<5)return 'Reputation: '+n+' route'+(n===1?'':'s')+' kept together — a family that shows up.';
+ if(n<10)return 'Reputation: '+n+' routes kept together — a family with a real track record.';
+ return 'Reputation: '+n+' routes kept together — routes are just what this family does.';
+}
+function add(route,withWhom,kept){
+ var o=load();if(!o.optIn)return null;
+ route=(route||'').trim();if(!route)return null;
+ var e={route:route,withWhom:(withWhom||'').trim(),kept:!!kept,date:dayKey(new Date())};
+ o.entries.push(e);save(o);render();
+ return e;
+}
+function render(){
+ var o=load();
+ var toggle=document.getElementById('kcrlOptIn');
+ var body=document.getElementById('kcrlBody');
+ var off=document.getElementById('kcrlOffNote');
+ if(toggle)toggle.checked=!!o.optIn;
+ if(body)body.hidden=!o.optIn;
+ if(off)off.hidden=!!o.optIn;
+ if(!o.optIn)return;
+ var rep=document.getElementById('kcrlRep');if(rep)rep.textContent=reputation(o);
+ var dl=document.getElementById('kcrlDigestLine');
+ if(dl)dl.textContent='For tonight\u2019s evening digest: '+reputation(o).replace(/^Reputation: /,'');
+ var list=document.getElementById('kcrlList');
+ if(list){
+  list.innerHTML=o.entries.length?o.entries.slice().reverse().map(function(e){
+   return '<div class="kcrl-card" data-kcrl-entry><b>'+esc(e.route)+'</b><p style="margin:6px 0">'+esc(e.date)+(e.withWhom?' · with '+esc(e.withWhom):'')+' · '+(e.kept?'✅ Kept':'Logged — not kept this time')+'</p></div>';
+  }).join(''):'<p>No routes logged yet. The first one starts the logbook.</p>';
+ }
+}
+var toggle=document.getElementById('kcrlOptIn');
+if(toggle){toggle.addEventListener('change',function(){
+ var o=load();o.optIn=!!toggle.checked;save(o);
+ var st=document.getElementById('kcrlStatus');
+ if(st)st.textContent=toggle.checked?'Logbook on. Words only — no location is stored or shown, ever.':'Logbook off. Entries stay saved on this device only, hidden, until you turn it back on — or erase them.';
+ render();
+});}
+var addBtn=document.getElementById('kcrlAdd');
+if(addBtn){addBtn.addEventListener('click',function(){
+ var sel=document.getElementById('kcrlRoute');
+ var custom=(document.getElementById('kcrlCustom').value||'').trim();
+ var route=(sel&&sel.value==='Other — my own words')?custom:(sel?sel.value:'');
+ var withWhom=document.getElementById('kcrlWith').value||'';
+ var kept=document.getElementById('kcrlKept').checked;
+ var st=document.getElementById('kcrlStatus');
+ if(!route){if(st)st.textContent='Give the route a name in words first.';return;}
+ var e=add(route,withWhom,kept);
+ if(e&&st)st.textContent='Logged: '+e.route+' — '+(e.kept?'kept.':'logged, not kept this time.');
+});}
+var eraseBtn=document.getElementById('kcrlErase');
+if(eraseBtn){eraseBtn.addEventListener('click',function(){
+ try{localStorage.removeItem(KEY);}catch(e){}
+ var st=document.getElementById('kcrlStatus');
+ if(st)st.textContent='Logbook erased and turned off. Nothing remains stored on this device.';
+ render();
+});}
+render();
+window.__kcRoutes={key:KEY,add:add,entries:function(){return load().entries;},optedIn:function(){return !!load().optIn;},reputation:reputation,erase:function(){try{localStorage.removeItem(KEY);}catch(e){}render();},render:render};
+})();
+</script>
+
 </body>
 </html>

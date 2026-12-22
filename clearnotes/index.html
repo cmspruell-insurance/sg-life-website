@@ -2302,5 +2302,82 @@ render();
 window.__cnPark={key:KEY,park:park,render:render,parked:load,tagText:tagText};
 })();
 </script>
+
+<!-- 2026-12-22 clearnotes #11: Tag-In Promise Holder (additive) -->
+<style>
+.cnti{max-width:720px;margin:24px auto;padding:18px;background:#FFFDF8;border:1px solid #EAE1D0;border-radius:22px;color:#26324B;font-family:'Nunito',system-ui,sans-serif}
+.cnti h2{font-size:22px;margin:0 0 6px;color:#1E2A44}.cnti p{font-size:16px;line-height:1.55}
+.cnti-card{border:1px solid #EAE1D0;border-radius:14px;padding:12px;margin:12px 0;background:#FAF6EF}
+.cnti-ctx{display:block;margin-top:8px;padding:10px;border-radius:10px;background:#EEF2F8;font-size:15px;line-height:1.5}
+.cnti-hist{display:block;margin-top:8px;padding:10px;border-radius:10px;background:#E2F2E9;font-size:15px;line-height:1.6}
+.cnti-btn{min-height:44px;padding:10px 14px;margin:4px 4px 4px 0;font-size:16px;border-radius:999px;border:1px solid #1E2A44;background:#1E2A44;color:#fff;cursor:pointer}
+.cnti select{font:inherit;padding:9px 12px;border-radius:10px;border:1.5px solid #C9B98A;min-height:44px}
+.cnti-holder{font-weight:800;color:#1E2A44}
+</style>
+<section class="cnti" id="cntiSection" aria-label="Tag in a second promise holder">
+<h2>🤝 Tag in a second holder — the promise keeps its history</h2>
+<p>A promise does not always stay with the person who made it. Tag a promise <b>mid-flight</b> to a second holder and they take over the follow-up — but the <b>original context and the source note stay attached and visible</b>, and every handover is written into the promise&rsquo;s history below. Nobody starts the promise over, and nobody has to guess where it came from.</p>
+<div id="cntiList"></div>
+<p id="cntiStatus" role="status"></p>
+</section>
+<script>
+(function(){
+"use strict";
+var KEY='clearnotes.tagin.v1';
+var PROMISES=[
+ {id:'pk1',text:'Approve the homepage draft',note:'Tuesday team meeting digest',person:'You',next:'Open the draft and approve it or leave one comment'},
+ {id:'pk2',text:'Send the photo picks to the printer',note:'Tuesday team meeting digest',person:'Maria',next:'Pick the final photos and send them by Friday'},
+ {id:'pk3',text:'Move the launch checklist to the new date',note:'Tuesday team meeting digest',person:'Devon',next:'Copy the checklist onto the new launch date'}
+];
+var HOLDERS=['You','Maria','Devon','Priya','Sam'];
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function dayKey(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&typeof v==='object')return v;}catch(e){}return{};}
+function save(o){try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
+function stateFor(p){
+ var st=load()[p.id];
+ if(st&&st.holder)return st;
+ return {holder:p.person,history:[{from:null,to:p.person,when:'start',note:'Original holder — promised in: '+p.note}]};
+}
+function tagIn(id,to){
+ var p=null;PROMISES.forEach(function(x){if(x.id===id)p=x;});if(!p||!to)return null;
+ var all=load();var cur=stateFor(p);
+ if(cur.holder===to){render();return cur;}
+ var entry={from:cur.holder,to:to,when:dayKey(new Date()),note:'Tagged in mid-flight — original context and source note carried over'};
+ var next={holder:to,history:cur.history.concat([entry])};
+ all[id]=next;save(all);render();
+ var st=document.getElementById('cntiStatus');
+ if(st)st.textContent='Tagged in: '+to+' now holds “'+p.text+'”, with the full history attached.';
+ return next;
+}
+function render(){
+ var list=document.getElementById('cntiList');if(!list)return;
+ list.innerHTML=PROMISES.map(function(p){
+  var st=stateFor(p);
+  var hist=st.history.map(function(h){
+    return h.from?('🔁 '+esc(h.when)+' — '+esc(h.from)+' tagged in '+esc(h.to)+'. '+esc(h.note))
+                 :('📌 '+esc(h.note));
+  }).join('<br>');
+  var opts=HOLDERS.filter(function(h){return h!==st.holder;}).map(function(h){return '<option value="'+esc(h)+'">'+esc(h)+'</option>';}).join('');
+  return '<div class="cnti-card" data-cnti-card="'+p.id+'"><b>'+esc(p.text)+'</b>'
+   +'<span class="cnti-ctx">Original context — From: '+esc(p.note)+' · Promised by: '+esc(p.person)+' · Next step: '+esc(p.next)+'</span>'
+   +'<p style="margin:8px 0">Current holder: <span class="cnti-holder" data-cnti-holder="'+p.id+'">'+esc(st.holder)+'</span></p>'
+   +'<span class="cnti-hist" data-cnti-history="'+p.id+'">'+hist+'</span>'
+   +'<p style="margin:10px 0 0"><label>Tag in: <select data-cnti-select="'+p.id+'" aria-label="Choose the new holder for '+esc(p.text)+'">'+opts+'</select></label> '
+   +'<button type="button" class="cnti-btn" data-cnti-tagin="'+p.id+'">Tag in this holder</button></p></div>';
+ }).join('');
+ list.querySelectorAll('[data-cnti-tagin]').forEach(function(b){
+  b.addEventListener('click',function(){
+   var id=b.getAttribute('data-cnti-tagin');
+   var sel=list.querySelector('[data-cnti-select="'+id+'"]');
+   tagIn(id,sel?sel.value:null);
+  });
+ });
+}
+render();
+window.__cnTagIn={key:KEY,promises:PROMISES,holders:HOLDERS,tagIn:tagIn,state:function(){var o={};PROMISES.forEach(function(p){o[p.id]=stateFor(p);});return o;},render:render};
+})();
+</script>
+
 </body>
 </html>
