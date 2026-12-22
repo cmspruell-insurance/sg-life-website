@@ -2488,5 +2488,100 @@ window.cd20Spangram={span:dream.span,words:dream.words.slice(),found:function(){
 })();
 </script>
 
+<!-- d22a-2026-12-22: DreamPost #5 Describe Dream Figure in Words + #28 Evening Daylist Flip. Additive, namespaced, words-only local presets, no network. -->
+<style id="d22a-style-dreampost">
+.d22a-dp{max-width:520px;margin:22px auto;padding:0 14px;box-sizing:border-box}
+.d22a-dp *{box-sizing:border-box}
+.d22a-dp-card{background:rgba(127,127,127,.06);border:1.5px solid rgba(127,127,127,.3);border-radius:18px;padding:18px;margin:0 0 16px}
+.d22a-dp-card h3{margin:0 0 6px;font-size:1.12rem}
+.d22a-dp-sub{margin:0 0 12px;font-size:.92rem;opacity:.78;line-height:1.5}
+.d22a-dp label{font-weight:800;font-size:.95rem;display:block;margin:12px 0 6px}
+.d22a-dp input[type=text]{font:inherit;width:100%;padding:11px 12px;border-radius:12px;border:1.5px solid rgba(127,127,127,.4);background:transparent;color:inherit;min-height:48px}
+.d22a-dp-chips{display:flex;gap:8px;flex-wrap:wrap}
+.d22a-dp-chip{font:inherit;font-weight:700;font-size:.92rem;border:2px solid rgba(127,127,127,.35);background:transparent;color:inherit;border-radius:999px;padding:9px 14px;cursor:pointer;min-height:44px}
+.d22a-dp-chip.d22a-on{border-color:#7A5FD0;background:rgba(122,95,208,.15)}
+.d22a-dp-btn{font:inherit;font-weight:700;font-size:.95rem;border:2px solid rgba(127,127,127,.45);background:rgba(127,127,127,.08);color:inherit;border-radius:14px;padding:10px 14px;cursor:pointer;min-height:48px;margin-top:14px}
+.d22a-dp-btn:active{transform:scale(.98)}
+.d22a-dp-portrait{border-radius:16px;padding:18px;margin-top:14px;color:#fff;min-height:150px;display:flex;flex-direction:column;justify-content:flex-end}
+.d22a-dp-portrait svg{display:block;margin:0 auto 10px}
+.d22a-dp-portrait p{margin:2px 0;font-size:.93rem;line-height:1.5}
+.d22a-dp-saved{margin:12px 0 0;font-size:.92rem;font-weight:700;min-height:1.2em}
+.d22a-dp-figs{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.d22a-dp-side{display:flex;gap:10px;flex-wrap:wrap}
+.d22a-dp-half{flex:1 1 200px;border:1.5px solid rgba(127,127,127,.3);border-radius:14px;padding:12px}
+.d22a-dp-half h4{margin:0 0 6px;font-size:.95rem}
+.d22a-dp-half p{margin:0;font-size:.95rem;line-height:1.5}
+.d22a-dp-tag{font-size:.78rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;opacity:.7}
+</style>
+<section class="d22a-dp" id="d22a-dp" aria-label="DreamPost dream figure portrait and evening flip">
+  <div class="d22a-dp-card" id="d22a-dp-figure-card">
+    <h3>🌙 Describe the dream figure in words — get its look</h3>
+    <p class="d22a-dp-sub">Words only, from DreamPost's own preset library — no photo upload, no voice, no cloud AI, nothing leaves this device. Pick a word in each row and the figure's portrait style (silhouette, palette, light) is saved under its name, so it looks like itself every morning.</p>
+    <label for="d22a-dp-name">Figure's name (as it recurs in your dreams)</label>
+    <input type="text" id="d22a-dp-name" placeholder="e.g. The Gardener" autocomplete="off">
+    <div id="d22a-dp-groups"></div>
+    <button type="button" class="d22a-dp-btn" id="d22a-dp-build">✨ Assemble this figure's portrait style</button>
+    <div id="d22a-dp-portrait-host"></div>
+    <p class="d22a-dp-saved" id="d22a-dp-saved" role="status"></p>
+    <div class="d22a-dp-figs" id="d22a-dp-figs"></div>
+  </div>
+  <div class="d22a-dp-card" id="d22a-dp-flip-card">
+    <h3>🌆 Evening flip — the dream, reconsidered by the day</h3>
+    <p class="d22a-dp-sub" id="d22a-dp-flip-source">Reading your latest decoded dream…</p>
+    <label for="d22a-dp-moment">Log one moment from today</label>
+    <input type="text" id="d22a-dp-moment" placeholder="e.g. A stranger held the door and smiled like she knew me" autocomplete="off">
+    <button type="button" class="d22a-dp-btn" id="d22a-dp-moment-btn">Log this moment</button>
+    <div class="d22a-dp-side" style="margin-top:14px">
+      <div class="d22a-dp-half"><span class="d22a-dp-tag">Morning title</span><h4 id="d22a-dp-morning">…</h4><p id="d22a-dp-morning-note"></p><button type="button" class="d22a-dp-btn" id="d22a-dp-keep-morning">📌 Keep the morning title</button></div>
+      <div class="d22a-dp-half"><span class="d22a-dp-tag">Evening title · flips at dusk (6 PM)</span><h4 id="d22a-dp-evening">…</h4><p id="d22a-dp-evening-note"></p></div>
+    </div>
+    <p class="d22a-dp-saved" id="d22a-dp-kept" role="status"></p>
+  </div>
+</section>
+<script id="d22a-script-dreampost">
+(function(){
+"use strict";
+var FKEY="dreampost.figures.v1", MKEY="dreampost.moments.v1", KKEY="dreampost.daylist.v1", EKEY="dreampost.entries.v1";
+function $(id){return document.getElementById(id);}
+function dayKey(d){d=d||new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function loadObj(k){try{var r=localStorage.getItem(k);if(r){var o=JSON.parse(r);if(o&&typeof o==="object")return o;}}catch(e){}return{};}
+function loadArr(k){var o=loadObj(k);return Array.isArray(o)?o:[];}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+function esc(s){return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;");}
+/* ---- #5 words -> preset portrait style ---- */
+var GROUPS=[
+ {k:"build",label:"Build",words:["tall","small","shadowy","glowing"]},
+ {k:"temper",label:"Temperament",words:["kind","stern","playful","quiet"]},
+ {k:"place",label:"Always found…",words:["doorway","garden","staircase","shore"]},
+ {k:"light",label:"Light",words:["dawn","moonlight","candlelight","stormlight"]}];
+var SILH={tall:"a tall, still silhouette, head nearly touching the top of the frame",small:"a small silhouette, easy to miss until you look twice",shadowy:"a soft-edged silhouette that never quite sharpens",glowing:"a silhouette rimmed in its own faint light"};
+var PLACE={doorway:"standing in an open doorway",garden:"among tall garden stems",staircase:"halfway up a staircase, paused",shore:"at the water's edge on a quiet shore"};
+var PALETTES={kind:["#F2C894","#B7794C","#5C4636"],stern:["#3E4A5C","#7C8DA6","#1E2733"],playful:["#F2A93B","#E8622C","#7FBF8A"],quiet:["#8FA8D8","#C9D4EC","#46536E"]};
+var PALNAMES={kind:"warm amber and walnut",stern:"slate and cold steel blue",playful:"marigold, ember orange and leaf green",quiet:"pale moon blue and deep dusk"};
+var LIGHTS={dawn:"first light, low and golden",moonlight:"cool moonlight from above",candlelight:"one warm candle-glow from the side",stormlight:"grey-green storm light, everything held still"};
+var picks={};
+function styleFor(p){var pal=PALETTES[p.temper]||PALETTES.quiet;return{silhouette:(SILH[p.build]||SILH.shadowy)+", "+(PLACE[p.place]||PLACE.doorway),palette:pal,paletteName:PALNAMES[p.temper]||PALNAMES.quiet,light:LIGHTS[p.light]||LIGHTS.moonlight,words:p};}
+function renderGroups(){var host=$("d22a-dp-groups");host.innerHTML="";GROUPS.forEach(function(g){var lab=document.createElement("label");lab.textContent=g.label;host.appendChild(lab);var row=document.createElement("div");row.className="d22a-dp-chips";g.words.forEach(function(w){var b=document.createElement("button");b.type="button";b.className="d22a-dp-chip"+(picks[g.k]===w?" d22a-on":"");b.textContent=w;b.setAttribute("data-d22a-group",g.k);b.setAttribute("data-d22a-word",w);b.addEventListener("click",function(){picks[g.k]=w;renderGroups();});row.appendChild(b);});host.appendChild(row);});}
+function portraitHTML(name,st){var g="linear-gradient(160deg,"+st.palette[1]+","+st.palette[2]+")";var svg='<svg width="72" height="96" viewBox="0 0 72 96" aria-hidden="true"><path d="M14 96 L14 30 Q36 2 58 30 L58 96 Z" fill="none" stroke="'+st.palette[0]+'" stroke-width="3"/><ellipse cx="36" cy="42" rx="9" ry="11" fill="#14100C"/><path d="M24 96 L26 58 Q36 50 46 58 L48 96 Z" fill="#14100C"/></svg>';return '<div class="d22a-dp-portrait" style="background:'+g+'">'+svg+'<p><b>'+esc(name)+'</b></p><p>'+esc(st.silhouette)+'.</p><p>Palette: '+esc(st.paletteName)+' · Light: '+esc(st.light)+'.</p></div>';}
+function buildFigure(){var name=($("d22a-dp-name").value||"").trim();var msg=$("d22a-dp-saved");if(!name){msg.textContent="Give the figure a name first — that is how DreamPost keeps its look consistent.";return null;}var missing=GROUPS.filter(function(g){return !picks[g.k];});if(missing.length){msg.textContent="Pick one word for "+missing[0].label.toLowerCase()+" — four rows, four words, that is the whole description.";return null;}var st=styleFor({build:picks.build,temper:picks.temper,place:picks.place,light:picks.light});var all=loadObj(FKEY);all[name]={words:st.words,style:st,updated:new Date().toISOString()};save(FKEY,all);$("d22a-dp-portrait-host").innerHTML=portraitHTML(name,st);msg.textContent="Saved on this device — "+name+" will wear this same silhouette, palette and light whenever it appears.";renderFigList();return{name:name,style:st};}
+function renderFigList(){var all=loadObj(FKEY);var host=$("d22a-dp-figs");host.innerHTML="";Object.keys(all).forEach(function(name){var b=document.createElement("button");b.type="button";b.className="d22a-dp-chip";b.textContent=name;b.addEventListener("click",function(){var rec=all[name];picks={build:rec.words.build,temper:rec.words.temper,place:rec.words.place,light:rec.words.light};$("d22a-dp-name").value=name;renderGroups();$("d22a-dp-portrait-host").innerHTML=portraitHTML(name,rec.style);$("d22a-dp-saved").textContent=name+"'s saved portrait style — the same one, every time.";});host.appendChild(b);});}
+/* ---- #28 evening flip ---- */
+var SAMPLE_DREAM={line:"A tall figure stood in a doorway holding a lantern",text:"I was walking by the water and a kind figure in a doorway waved me in from the rain.",sample:true};
+function latestDream(){var a=loadArr(EKEY);if(a.length){var e=a[a.length-1];return{line:e.line||"",text:e.text||"",sample:false};}return SAMPLE_DREAM;}
+function wordsOf(s){return String(s||"").toLowerCase().replace(/[^a-z\s]/g," ").split(/\s+/).filter(function(w){return w.length>3;});}
+function morningTitle(d){var src=(d.line||d.text||"").trim();if(!src)return "The Untitled Dream";var w=src.split(/\s+/).slice(0,5).join(" ");return "“"+w+"…”";}
+function bestMoment(d){var ms=loadArr(MKEY).filter(function(m){return m.date===dayKey();});if(!ms.length)return null;var dw={};wordsOf((d.line||"")+" "+(d.text||"")).forEach(function(w){dw[w]=1;});var best=null,bs=-1;ms.forEach(function(m){var s=0;wordsOf(m.text).forEach(function(w){if(dw[w])s++;});if(s>bs){bs=s;best=m;}});return{moment:best,overlap:bs};}
+function eveningTitle(d){var b=bestMoment(d);if(!b)return null;var t=b.moment.text.trim();if(t.length>64)t=t.slice(0,61)+"…";return{title:"The Dream, Reconsidered: "+t,overlap:b.overlap};}
+function renderFlip(hour){hour=(typeof hour==="number")?hour:new Date().getHours();var d=latestDream();$("d22a-dp-flip-source").textContent=d.sample?"Using the built-in sample dream (labelled sample data) until you save a decoded dream.":"From your latest saved dream on this device.";$("d22a-dp-morning").textContent=morningTitle(d);var ev=eveningTitle(d);if(hour>=18){$("d22a-dp-evening").textContent=ev?ev.title:"Still waiting for a moment from today";$("d22a-dp-evening-note").textContent=ev?("Dusk flip is live — this moment echoed the dream in "+ev.overlap+" word"+(ev.overlap===1?"":"s")+"."):"Log a moment from today above and the evening title flips to meet the dream.";}else{$("d22a-dp-evening").textContent=ev?ev.title:"Arrives at dusk";$("d22a-dp-evening-note").textContent=ev?"Ready early — it takes over at 6 PM.":"Log a moment from today and this side fills in, then takes over at 6 PM.";}$("d22a-dp-morning-note").textContent=hour>=18?"This morning's title — kept side by side with the evening one.":"This is the title the dream wakes up with.";var kept=loadObj(KKEY);$("d22a-dp-kept").textContent=(kept[dayKey()]&&kept[dayKey()].morning)?("📌 Morning title kept for today: "+kept[dayKey()].morning):"";return{morning:morningTitle(d),evening:ev?ev.title:null};}
+function logMoment(text){text=String(text||"").trim();if(!text)return null;var ms=loadArr(MKEY);ms.push({date:dayKey(),text:text,at:new Date().toISOString()});save(MKEY,ms.slice(-40));return renderFlip();}
+function keepMorning(){var d=latestDream();var o=loadObj(KKEY);o[dayKey()]={morning:morningTitle(d),at:new Date().toISOString()};save(KKEY,o);return renderFlip();}
+$("d22a-dp-build").addEventListener("click",buildFigure);
+$("d22a-dp-moment-btn").addEventListener("click",function(){var v=$("d22a-dp-moment").value;if(logMoment(v))$("d22a-dp-moment").value="";});
+$("d22a-dp-keep-morning").addEventListener("click",keepMorning);
+renderGroups();renderFigList();renderFlip();
+window.__d22a_dreampost={product:"dreampost",pick:function(g,w){picks[g]=w;renderGroups();},buildFigure:buildFigure,styleFor:styleFor,figures:function(){return loadObj(FKEY);},logMoment:logMoment,keepMorning:keepMorning,renderFlip:renderFlip,morningTitle:morningTitle,eveningTitle:function(){return eveningTitle(latestDream());},moments:function(){return loadArr(MKEY);}};
+})();
+</script>
+
 </body>
 </html>

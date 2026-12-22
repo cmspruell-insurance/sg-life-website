@@ -6760,5 +6760,58 @@ window.__cf4={sky:sky};
 })();</script>
 <!-- /CF4 -->
 
+<!-- SP-CAREER22: Pilot Career Logbook + Tag-In Wingman Switch -->
+<style>
+#spcareer22{max-width:680px;margin:16px auto;padding:16px;border:2px solid #ffb703;border-radius:14px;background:#082f49;color:#fff;font-family:inherit;box-sizing:border-box}
+#spcareer22 h2,#spcareer22 h3{color:#ffe66d}#spcareer22 select,#spcareer22 button,#spcareer22 input{font-size:1rem;padding:10px;border-radius:10px;margin:4px 4px 4px 0;max-width:100%}
+#spcareer22 button{background:#fb8500;color:#fff;border:0;cursor:pointer}#spcareer22 button:disabled{opacity:.45;cursor:not-allowed}
+#spcareer22 .sp-route{padding:8px;border:1px solid #7bf1ff;border-radius:10px;margin:6px 0}#spcareer22 .sp-locked{opacity:.55}
+</style>
+<section id="spcareer22" aria-label="Pilot Career Logbook and Wingman Switch">
+<h2>✈️ Pilot Career Logbook</h2>
+<p>Daily Sorties log into a career: each sortie records its route and job (cargo or escort), your reputation grows from jobs completed well, and finishing a route opens the next route on the map. Points and difficulty unchanged — this logbook is cosmetic only.</p>
+<div id="spcareer-map" aria-label="Route map"></div>
+<p id="spcareer-rep" aria-live="polite"></p>
+<label>Route <select id="spcareer-route"></select></label>
+<label>Result <select id="spcareer-result"><option value="well">Completed well</option><option value="done">Completed</option></select></label>
+<button type="button" id="spcareer-log">Log today's sortie</button>
+<ul id="spcareer-entries"></ul>
+<h3>Tag-In Wingman Switch (once per Daily Sortie)</h3>
+<p>Once per Daily Sortie, tag in your wingman mid-flight: damage and escort progress stay exactly as earned, the wingman's fresh ability takes over the next wave, your pilot rests on the bench and returns for the following wave. Points unchanged.</p>
+<p id="spwing-status" aria-live="polite"></p>
+<button type="button" id="spwing-fly">Fly a wave</button>
+<button type="button" id="spwing-tag" disabled>Tag in Wingman Sora</button>
+<button type="button" id="spcareer-reset">Reset career logbook</button>
+</section>
+<script>(function(){try{
+var KEY='spCareer22';
+var ROUTES=[{id:'harbor',name:'Harbor Run',job:'cargo'},{id:'canyon',name:'Canyon Escort',job:'escort'},{id:'island',name:'Island Loop',job:'cargo'},{id:'summit',name:'Summit Relay',job:'escort'}];
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||null}catch(e){return null}}
+function save(s){try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}}
+var s=load()||{entries:[],unlocked:1,well:0,wing:{wave:1,damage:0,escort:0,tagUsed:false,active:'pilot',resting:false}};
+var $=function(id){return document.getElementById(id)};
+function rep(){if(s.well>=4)return 'Reputation: Sky Legend — jobs completed well: '+s.well;if(s.well>=2)return 'Reputation: Respected Pilot — jobs completed well: '+s.well;if(s.well>=1)return 'Reputation: Trusted Pilot — jobs completed well: '+s.well;return 'Reputation: Rookie Pilot — complete a job well to grow your reputation.';}
+function render(){
+ var map=$('spcareer-map');map.innerHTML='';ROUTES.forEach(function(r,i){var d=document.createElement('div');d.className='sp-route'+(i<s.unlocked?'':' sp-locked');d.textContent=(i<s.unlocked?'🗺️ ':'🔒 ')+r.name+' — job: '+r.job+(i<s.unlocked?' (open)':' (locked — finish the route before it to open)');map.appendChild(d);});
+ var sel=$('spcareer-route');sel.innerHTML='';ROUTES.slice(0,s.unlocked).forEach(function(r){var o=document.createElement('option');o.value=r.id;o.textContent=r.name+' ('+r.job+')';sel.appendChild(o);});
+ $('spcareer-rep').textContent=rep();
+ var ul=$('spcareer-entries');ul.innerHTML='';s.entries.forEach(function(e){var li=document.createElement('li');li.textContent=e.routeName+' — '+e.job+' — '+(e.result==='well'?'completed well':'completed')+' — '+e.date;ul.appendChild(li);});
+ var w=s.wing;$('spwing-status').textContent='Wave '+w.wave+' — flying: '+(w.active==='wingman'?'Wingman Sora (fresh ability: Shield Burst)':'You (pilot)')+' — damage: '+w.damage+'% — escort progress: '+w.escort+'%'+(w.tagUsed?' — wingman tag already used this sortie.':'')+(w.resting?' — pilot is resting on the bench this wave.':'');
+ $('spwing-tag').disabled=w.tagUsed||w.active!=='pilot';
+ save(s);
+}
+function logSortie(){var sel=$('spcareer-route');var r=ROUTES.filter(function(x){return x.id===sel.value})[0];if(!r)return;var res=$('spcareer-result').value;s.entries.push({route:r.id,routeName:r.name,job:r.job,result:res,date:new Date().toISOString().slice(0,10)});if(res==='well')s.well++;var idx=ROUTES.indexOf(r);if(idx+2>s.unlocked&&idx+1<ROUTES.length)s.unlocked=idx+2;render();}
+function fly(){var w=s.wing;w.damage=Math.min(90,w.damage+15);w.escort=Math.min(100,w.escort+25);if(w.active==='wingman'){w.active='pilot';w.resting=false;}w.wave++;render();}
+function tagWingman(){var w=s.wing;if(w.tagUsed)return;w.tagUsed=true;w.active='wingman';w.resting=true;render();}
+function reset(){s={entries:[],unlocked:1,well:0,wing:{wave:1,damage:0,escort:0,tagUsed:false,active:'pilot',resting:false}};render();}
+$('spcareer-log').addEventListener('click',logSortie);
+$('spwing-fly').addEventListener('click',fly);
+$('spwing-tag').addEventListener('click',tagWingman);
+$('spcareer-reset').addEventListener('click',reset);
+render();
+window.__spcareer={key:KEY,state:function(){return s},logSortie:logSortie,fly:fly,tagWingman:tagWingman,reset:reset,routes:ROUTES};
+}catch(e){}})();</script>
+<!-- /SP-CAREER22 -->
+
 </body>
 </html>
