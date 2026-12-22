@@ -6824,5 +6824,108 @@ body.ts-tag-warm #dailyHoldBar{box-shadow:0 0 0 3px rgba(255,140,0,.75),0 0 18px
 }catch(e){} })();
 </script>
 
+<!-- Cluster E #17 (2026-12-22): Tumble Stones Tag-In Stone Partner — Daily Board only, additive self-contained panel. Main game untouched. -->
+<section id="tsTag22" aria-label="Tag-In Stone Partner, Daily Board" style="max-width:720px;margin:18px auto;padding:16px;border-radius:14px;background:var(--panel,#16233a);color:var(--ink,#e8eef7);border:1px solid var(--cell,#1d2c47);box-sizing:border-box">
+<style>
+#tsTag22 .tsTagGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}
+#tsTag22 button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--cell,#1d2c47);background:var(--cell,#1d2c47);color:var(--ink,#e8eef7);padding:12px 8px;min-height:52px}
+#tsTag22 button:disabled{opacity:.45;cursor:default}
+#tsTag22 .tsTagCell{font-size:22px;line-height:1.1}
+#tsTag22 .tsTagCell small{display:block;font-size:11px;color:var(--muted,#93a5bd)}
+#tsTag22 .tsTagCell.cleared{visibility:hidden}
+#tsTag22 .tsTagMain{background:var(--accent,#f4b942);color:var(--on-accent,#1a1405);font-weight:700;width:100%}
+#tsTag22 .tsTagMuted{color:var(--muted,#93a5bd);font-size:14px}
+#tsTag22 h2{margin:0 0 4px;font-size:20px}
+@media (max-width:480px){#tsTag22 .tsTagGrid{grid-template-columns:repeat(3,1fr)}}
+</style>
+<h2>Tag-In Stone Partner — Daily Board</h2>
+<p class="tsTagMuted">Daily Board only. Clear a setup with one stone type, then tag in the bench stone while the setup's multiplier window is still open — the incoming stone finishes the clear at that multiplier. Nothing here touches prices, saves, or Glow.</p>
+<p>On the bench: <strong id="tsTagBench">—</strong></p>
+<p id="tsTagStatus" role="status">Pick a connected group of two or more matching stones to clear your setup.</p>
+<p>Multiplier window: <strong id="tsTagMult">closed</strong> &nbsp;·&nbsp; Daily tag-in score: <strong id="tsTagScore">0</strong> &nbsp;·&nbsp; Tag-ins today: <strong id="tsTagCount">0</strong></p>
+<div class="tsTagGrid" id="tsTagGrid" role="group" aria-label="Daily Board stones"></div>
+<button type="button" class="tsTagMain" id="tsTagIn" disabled>Tag in the bench stone</button>
+<button type="button" id="tsTagNext" style="width:100%;margin-top:8px" disabled>Deal the next setup</button>
+</section>
+<script>
+(function(){
+"use strict";
+var NS='tsTag22';
+var TYPES=[{id:'ruby',label:'Ruby',mark:'◆'},{id:'sapphire',label:'Sapphire',mark:'●'},{id:'amber',label:'Amber',mark:'▲'},{id:'jade',label:'Jade',mark:'■'}];
+function todayKey(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function seedFrom(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+function rng(seed){var a=seed>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function load(){try{var s=JSON.parse(localStorage.getItem(NS)||'null');if(s&&s.date===todayKey())return s;}catch(e){}return{date:todayKey(),score:0,tagIns:0,rounds:0};}
+var saved=load();
+var rand=rng(seedFrom(todayKey()+':'+saved.rounds));
+var board=[],bench=null,phase='setup',setupType=null,multiplier=0,clearedSetup=0;
+function deal(){
+  rand=rng(seedFrom(todayKey()+':'+saved.rounds+':deal'));
+  board=[];for(var i=0;i<12;i++){board.push({type:TYPES[Math.floor(rand()*TYPES.length)].id,cleared:false});}
+  // guarantee at least one group of 2+ and at least one bench-type stone after a setup
+  board[1].type=board[0].type;
+  bench=TYPES[Math.floor(rand()*TYPES.length)];
+  if(board.filter(function(c){return c.type===bench.id;}).length<2){board[10].type=bench.id;board[11].type=bench.id;}
+  phase='setup';setupType=null;multiplier=0;clearedSetup=0;
+  render();
+}
+function groupAt(idx){
+  if(board[idx].cleared)return[];
+  var t=board[idx].type,seen={},stack=[idx],out=[];
+  while(stack.length){var i=stack.pop();if(seen[i]||board[i].cleared||board[i].type!==t)continue;seen[i]=1;out.push(i);
+    var r=Math.floor(i/4),c=i%4;
+    if(r>0)stack.push(i-4);if(r<2)stack.push(i+4);if(c>0)stack.push(i-1);if(c<3)stack.push(i+1);}
+  return out;
+}
+function typeOf(id){for(var i=0;i<TYPES.length;i++)if(TYPES[i].id===id)return TYPES[i];return TYPES[0];}
+var grid=document.getElementById('tsTagGrid'),benchEl=document.getElementById('tsTagBench'),statusEl=document.getElementById('tsTagStatus'),
+    multEl=document.getElementById('tsTagMult'),scoreEl=document.getElementById('tsTagScore'),countEl=document.getElementById('tsTagCount'),
+    tagBtn=document.getElementById('tsTagIn'),nextBtn=document.getElementById('tsTagNext');
+function persist(){saved.date=todayKey();try{localStorage.setItem(NS,JSON.stringify(saved));}catch(e){}}
+function render(){
+  benchEl.textContent=typeOf(bench.id).mark+' '+bench.label;
+  scoreEl.textContent=saved.score;countEl.textContent=saved.tagIns;
+  multEl.textContent=phase==='tagin'?('open — ×'+multiplier):'closed';
+  tagBtn.disabled=phase!=='tagin';nextBtn.disabled=phase!=='done';
+  grid.innerHTML='';
+  board.forEach(function(cell,i){
+    var b=document.createElement('button');b.type='button';b.className='tsTagCell'+(cell.cleared?' cleared':'');
+    b.dataset.idx=i;b.dataset.type=cell.type;b.disabled=cell.cleared||phase!=='setup';
+    b.innerHTML=typeOf(cell.type).mark+'<small>'+typeOf(cell.type).label+'</small>';
+    b.addEventListener('click',function(){doSetup(i);});
+    grid.appendChild(b);
+  });
+}
+function doSetup(i){
+  if(phase!=='setup')return;
+  var g=groupAt(i);
+  if(g.length<2){statusEl.textContent='That stone stands alone — a setup needs a connected group of two or more matching stones.';return;}
+  g.forEach(function(j){board[j].cleared=true;});
+  setupType=board[i].type;clearedSetup=g.length;
+  multiplier=g.length>=4?3:2;
+  phase='tagin';
+  statusEl.textContent='Setup cleared with '+typeOf(setupType).label+' ('+g.length+' stones). The ×'+multiplier+' window is open — tag in the '+bench.label+' to finish the clear.';
+  render();
+}
+tagBtn.addEventListener('click',function(){
+  if(phase!=='tagin')return;
+  var targets=[];board.forEach(function(c,i){if(!c.cleared&&c.type===bench.id)targets.push(i);});
+  var note='';
+  if(!targets.length){ // bench type already gone: bench stone finishes the largest remaining group instead
+    var best=[];board.forEach(function(c,i){if(!c.cleared){var g=groupAt(i);if(g.length>best.length)best=g;}});
+    targets=best;note=' No '+bench.label+' stones were left, so the bench stone finished the largest remaining group instead.';
+  }
+  targets.forEach(function(j){board[j].cleared=true;});
+  var pts=targets.length*10*multiplier;
+  saved.score+=pts;saved.tagIns+=1;phase='done';persist();
+  statusEl.textContent=bench.label+' tagged in and finished the clear: '+targets.length+' stones × '+multiplier+' = +'+pts+' points.'+note;
+  render();
+});
+nextBtn.addEventListener('click',function(){if(phase!=='done')return;saved.rounds+=1;persist();deal();statusEl.textContent='Fresh setup on the Daily Board. Pick a connected group of two or more matching stones.';});
+deal();
+window.__tsTag={version:1,state:function(){return{phase:phase,board:board.map(function(c){return{type:c.type,cleared:c.cleared};}),bench:bench.id,setupType:setupType,multiplier:multiplier,score:saved.score,tagIns:saved.tagIns};}};
+})();
+</script>
+
 </body>
 </html>

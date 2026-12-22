@@ -6485,5 +6485,127 @@ window[CFG.api]={state:state, place:place, built:built, pick:pick, grid:grid,
 render();
 })();
 </script>
+<!-- Cluster E #18 (2026-12-22): Wonder Stones Puzzles First, Then the Chamber — additive self-contained panel. Main game untouched. -->
+<section id="wsChamber22" aria-label="Weekly Chamber: puzzles first, then the Keeper" style="max-width:720px;margin:18px auto;padding:16px;border-radius:14px;background:var(--panel,#1e1836);color:var(--ink,#ece7f7);border:1px solid var(--cell,#2c2450);box-sizing:border-box">
+<style>
+#wsChamber22 button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--cell,#2c2450);background:var(--cell,#2c2450);color:var(--ink,#ece7f7);padding:12px 10px;min-height:52px}
+#wsChamber22 button:disabled{opacity:.45;cursor:default}
+#wsChamber22 button.done{outline:2px solid var(--ok,#37d67a)}
+#wsChamber22 .wsChRow{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+#wsChamber22 .wsChMuted{color:var(--muted,#a99bc7);font-size:14px}
+#wsChamber22 h2{margin:0 0 4px;font-size:20px}
+#wsChamber22 .wsChAnchor{outline:2px dashed var(--accent,#f4b942)}
+</style>
+<h2>The Weekly Chamber — Puzzles First</h2>
+<p class="wsChMuted">This week's chamber has one new rule: <strong>a link starts on the glowing Anchor stone, then follows stones of the Anchor's colour in rising size.</strong> Three short puzzles teach the rule first. Then the chamber itself is a friendly mini-match against Keeper Maelis — her link speed is set by how your puzzles went. No timers, nothing to lose.</p>
+<p id="wsChStatus" role="status">Puzzle 1 of 3: tap the Anchor first, then its colour in rising size.</p>
+<div class="wsChRow" id="wsChPuzzle" role="group" aria-label="Link puzzle stones"></div>
+<div id="wsChMatchWrap" hidden>
+<p>Keeper Maelis link speed: <strong id="wsChPace">—</strong> &nbsp;·&nbsp; Your links: <strong id="wsChMine">0</strong> &nbsp;·&nbsp; Keeper's links: <strong id="wsChHers">0</strong></p>
+<p id="wsChMatchStatus" role="status">Build the chamber chain: Anchor first, then rising sizes.</p>
+<div class="wsChRow" id="wsChMatch" role="group" aria-label="Chamber chain stones"></div>
+</div>
+</section>
+<script>
+(function(){
+"use strict";
+var NS='wsChamber22';
+function weekKey(){var d=new Date();var onejan=new Date(d.getFullYear(),0,1);var wk=Math.ceil((((d-onejan)/86400000)+onejan.getDay()+1)/7);return d.getFullYear()+'-W'+wk;}
+function load(){try{var s=JSON.parse(localStorage.getItem(NS)||'null');if(s&&s.week===weekKey())return s;}catch(e){}return{week:weekKey(),puzzle:0,mistakes:0,puzzlesDone:false,matchLinks:0,keeperLinks:0,matchDone:false};}
+var saved=load();
+var COLOURS=[{id:'violet',label:'Violet'},{id:'teal',label:'Teal'},{id:'rose',label:'Rose'}];
+var PUZZLES=[
+ {anchor:'violet',stones:[{c:'violet',s:2},{c:'teal',s:1},{c:'violet',s:1,anchor:true},{c:'violet',s:3},{c:'rose',s:2}]},
+ {anchor:'teal',stones:[{c:'rose',s:3},{c:'teal',s:2},{c:'teal',s:1,anchor:true},{c:'violet',s:1},{c:'teal',s:3}]},
+ {anchor:'rose',stones:[{c:'rose',s:2},{c:'violet',s:3},{c:'rose',s:3},{c:'rose',s:1,anchor:true},{c:'teal',s:2}]}
+];
+var MATCH=[{c:'violet',s:1,anchor:true},{c:'teal',s:2},{c:'violet',s:3},{c:'rose',s:1},{c:'violet',s:2},{c:'teal',s:3},{c:'violet',s:4},{c:'rose',s:2}];
+// Correct match order: anchor first, then violet stones in rising size (the chamber chain follows the rule).
+var MATCH_SEQ=[0,4,2,6];
+var puzzleProgress=0; // index within current puzzle's correct sequence
+var statusEl=document.getElementById('wsChStatus'),pzEl=document.getElementById('wsChPuzzle'),
+    wrapEl=document.getElementById('wsChMatchWrap'),matchEl=document.getElementById('wsChMatch'),
+    paceEl=document.getElementById('wsChPace'),mineEl=document.getElementById('wsChMine'),hersEl=document.getElementById('wsChHers'),
+    mStatusEl=document.getElementById('wsChMatchStatus');
+function persist(){try{localStorage.setItem(NS,JSON.stringify(saved));}catch(e){}}
+function label(id){for(var i=0;i<COLOURS.length;i++)if(COLOURS[i].id===id)return COLOURS[i].label;return id;}
+function correctOrder(p){
+  var stones=p.stones.map(function(st,i){return{st:st,i:i};});
+  var anchor=stones.filter(function(x){return x.st.anchor;})[0];
+  var rest=stones.filter(function(x){return !x.st.anchor&&x.st.c===p.anchor;}).sort(function(a,b){return a.st.s-b.st.s;});
+  return [anchor.i].concat(rest.map(function(x){return x.i;}));
+}
+function paceInfo(){
+  if(saved.mistakes===0)return{id:'gentle',every:3,text:'Gentle — your puzzles were clean, so Maelis links once every three of your links.'};
+  if(saved.mistakes<=2)return{id:'steady',every:2,text:'Steady — Maelis links once every two of your links.'};
+  return{id:'brisk',every:1,text:'Brisk — a wobbly puzzle run, so Maelis links with every one of yours. Still friendly.'};
+}
+function renderPuzzle(){
+  pzEl.innerHTML='';
+  if(saved.puzzlesDone){statusEl.textContent='All three puzzles done ('+saved.mistakes+' wobble'+(saved.mistakes===1?'':'s')+'). The chamber is open below.';startMatch();return;}
+  var p=PUZZLES[saved.puzzle],order=correctOrder(p);
+  p.stones.forEach(function(st,i){
+    var b=document.createElement('button');b.type='button';
+    b.dataset.idx=i;b.dataset.color=st.c;b.dataset.size=st.s;if(st.anchor)b.dataset.anchor='1';
+    if(st.anchor)b.className='wsChAnchor';
+    if(order.indexOf(i)>-1&&order.indexOf(i)<puzzleProgress){b.classList.add('done');b.disabled=true;}
+    b.textContent=(st.anchor?'✦ ':'')+label(st.c)+' · size '+st.s;
+    b.addEventListener('click',function(){
+      if(i===order[puzzleProgress]){
+        puzzleProgress++;
+        if(puzzleProgress>=order.length){
+          saved.puzzle+=1;puzzleProgress=0;
+          if(saved.puzzle>=PUZZLES.length){saved.puzzlesDone=true;}
+          persist();renderPuzzle();
+          if(!saved.puzzlesDone)statusEl.textContent='Puzzle '+(saved.puzzle+1)+' of 3: Anchor first, then its colour in rising size.';
+        } else {statusEl.textContent='Linked. Keep rising in '+label(p.anchor)+'.';renderPuzzle();}
+      } else {
+        saved.mistakes+=1;persist();
+        statusEl.textContent='Not that one — the rule is Anchor first, then '+label(p.anchor)+' in rising size. Wobbles so far: '+saved.mistakes+'.';
+      }
+    });
+    pzEl.appendChild(b);
+  });
+}
+var matchProgress=saved.matchLinks||0;
+function startMatch(){
+  wrapEl.hidden=false;
+  var pace=paceInfo();paceEl.textContent=pace.text;
+  mineEl.textContent=saved.matchLinks;hersEl.textContent=saved.keeperLinks;
+  matchEl.innerHTML='';
+  MATCH.forEach(function(st,i){
+    var b=document.createElement('button');b.type='button';
+    b.dataset.idx=i;b.dataset.seq=MATCH_SEQ.indexOf(i);
+    if(st.anchor)b.className='wsChAnchor';
+    if(MATCH_SEQ.indexOf(i)>-1&&MATCH_SEQ.indexOf(i)<matchProgress){b.classList.add('done');b.disabled=true;}
+    if(saved.matchDone)b.disabled=true;
+    b.textContent=(st.anchor?'✦ ':'')+label(st.c)+' · size '+st.s;
+    b.addEventListener('click',function(){
+      if(saved.matchDone)return;
+      if(MATCH_SEQ[matchProgress]===i){
+        matchProgress++;saved.matchLinks=matchProgress;
+        var pc=paceInfo();
+        if(matchProgress%pc.every===0&&matchProgress<MATCH_SEQ.length)saved.keeperLinks+=1;
+        persist();
+        mineEl.textContent=saved.matchLinks;hersEl.textContent=saved.keeperLinks;
+        if(matchProgress>=MATCH_SEQ.length){
+          saved.matchDone=true;persist();
+          startMatch();
+          mStatusEl.textContent='Chain complete — the chamber opens. Keeper Maelis applauds: "Taught first, tested fair." Your links: '+saved.matchLinks+', hers: '+saved.keeperLinks+'.';
+        } else {startMatch();mStatusEl.textContent='Linked '+matchProgress+' of '+MATCH_SEQ.length+'. Next: the next rising Violet stone.';}
+      } else {
+        mStatusEl.textContent='The chain wants the Anchor first, then Violet in rising size — no penalty, try the next stone.';
+      }
+    });
+    matchEl.appendChild(b);
+  });
+  if(saved.matchDone)mStatusEl.textContent='Chain complete — the chamber is open, and Keeper Maelis applauds. Come back next week for a new rule.';
+}
+renderPuzzle();
+if(saved.puzzlesDone)startMatch();
+window.__wsChamber={version:1,state:function(){return{puzzle:saved.puzzle,mistakes:saved.mistakes,puzzlesDone:saved.puzzlesDone,matchLinks:saved.matchLinks,keeperLinks:saved.keeperLinks,matchDone:saved.matchDone,pace:paceInfo().id,matchSeq:MATCH_SEQ.slice()};}};
+})();
+</script>
+
 </body>
 </html>

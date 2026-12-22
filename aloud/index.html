@@ -7604,5 +7604,104 @@ window.cd20Aloud={chapters:function(){return host.querySelectorAll("[data-cd20-c
 })();
 </script>
 
+<!-- ALDT: Aloud Daylist Story Title (title changes with hour + shelf chosen at that hour before; favourite saveable to shelf) -->
+<style>
+.aldt{max-width:680px;margin:28px auto;padding:20px;border:1px solid var(--line,#CBE7F5);border-radius:20px;background:var(--paper,#FFFDF8);color:var(--ink,#274156);box-sizing:border-box}
+.aldt *{box-sizing:border-box}
+.aldt h2{margin:0 0 6px;font-size:1.3rem}
+.aldt p{margin:0 0 10px;line-height:1.45}
+.aldt .aldt-phase{font-size:.85rem;letter-spacing:.1em;text-transform:uppercase;color:var(--brown,#1D6FB8);font-weight:700}
+.aldt .aldt-title{font-size:1.55rem;font-weight:800;line-height:1.25;margin:12px 0 6px}
+.aldt .aldt-next{font-size:.92rem;opacity:.85}
+.aldt .aldt-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.aldt .aldt-btn{border:0;border-radius:12px;padding:12px 16px;font:inherit;font-weight:700;cursor:pointer;min-height:44px;background:var(--brown,#1D6FB8);color:#fff}
+.aldt .aldt-btn.alt{background:var(--amber,#FFB703);color:var(--ink,#274156)}
+.aldt select{font:inherit;padding:10px;border:1px solid var(--line,#CBE7F5);border-radius:10px;min-height:44px;background:#fff;color:var(--ink,#274156)}
+.aldt .aldt-status{margin-top:10px;font-weight:700}
+.aldt .aldt-favs{margin:12px 0 0;padding-left:20px;line-height:1.5}
+@media(max-width:520px){.aldt{margin:18px 10px;padding:16px}.aldt .aldt-btn{flex:1 1 46%}}
+</style>
+<section class="aldt" id="aldt" aria-label="Today's story daylist title">
+  <h2>Today&rsquo;s story, named for the hour</h2>
+  <p>The story title changes with the hour — a bouncy morning title, a sleepy bedtime title — and follows the shelf your child actually chose at that hour before. Save a favourite version to the shelf before it flips.</p>
+  <div class="aldt-phase" id="aldt-phase"></div>
+  <div class="aldt-title" id="aldt-title"></div>
+  <div class="aldt-next" id="aldt-next"></div>
+  <div class="aldt-row">
+    <label for="aldt-shelf" style="align-self:center;font-weight:700">Shelf for this hour:</label>
+    <select id="aldt-shelf">
+      <option>Animal Tales</option>
+      <option>Big Adventures</option>
+      <option>Gentle Tales</option>
+      <option>Silly Stories</option>
+      <option>Sea &amp; Sky</option>
+    </select>
+  </div>
+  <div class="aldt-row">
+    <button type="button" class="aldt-btn" id="aldt-save">Save this version to the shelf</button>
+  </div>
+  <div class="aldt-status" id="aldt-status" role="status"></div>
+  <strong id="aldt-favhead" hidden>Favourites on the shelf</strong>
+  <ul class="aldt-favs" id="aldt-favs"></ul>
+</section>
+<script>
+(function(){
+"use strict";
+var KEY='aloud.daylist.v1';
+var DEFAULT_SHELF={morning:'Animal Tales',afternoon:'Big Adventures',bedtime:'Gentle Tales'};
+function load(){try{return JSON.parse(localStorage.getItem(KEY)||'null')||{};}catch(e){return{};}}
+function store(d){try{localStorage.setItem(KEY,JSON.stringify(d));}catch(e){}}
+function phaseFor(h){return (h>=5&&h<11)?'morning':((h>=11&&h<17)?'afternoon':'bedtime');}
+function nextFlip(h){var p=phaseFor(h);return p==='morning'?'11:00 AM':(p==='afternoon'?'5:00 PM':'5:00 AM');}
+function shelfFor(phase,history){return (history&&history[phase])||DEFAULT_SHELF[phase];}
+function titleFor(h,history){
+  if(!history)history=load().history;
+  var phase=phaseFor(h),shelf=shelfFor(phase,history);
+  if(phase==='morning')return 'The Bouncy '+shelf+' Morning Story';
+  if(phase==='afternoon')return 'The Wide-Awake '+shelf+' Afternoon Story';
+  return 'The Sleepy '+shelf+' Bedtime Story';
+}
+function renderFavs(d){
+  var favs=d.favourites||[],ul=document.getElementById('aldt-favs');
+  document.getElementById('aldt-favhead').hidden=!favs.length;
+  ul.innerHTML='';
+  favs.forEach(function(f){var li=document.createElement('li');li.textContent=f.title+' — saved from the '+f.phase+' ('+f.date+')';ul.appendChild(li);});
+}
+function render(hourOverride){
+  var h=(typeof hourOverride==='number')?hourOverride:new Date().getHours();
+  var d=load(),phase=phaseFor(h),shelf=shelfFor(phase,d.history);
+  var sel=document.getElementById('aldt-shelf');
+  for(var i=0;i<sel.options.length;i++){if(sel.options[i].text===shelf||sel.options[i].value===shelf){sel.selectedIndex=i;break;}}
+  var title=titleFor(h,d.history);
+  document.getElementById('aldt-phase').textContent=phase==='morning'?'Morning story':(phase==='afternoon'?'Afternoon story':'Bedtime story');
+  document.getElementById('aldt-title').textContent=title;
+  document.getElementById('aldt-next').textContent='From the '+shelf+' shelf — the shelf chosen at this hour before. Next flip: '+nextFlip(h)+'. All on this device only.';
+  renderFavs(d);
+  return {phase:phase,shelf:shelf,title:title};
+}
+document.getElementById('aldt-shelf').addEventListener('change',function(){
+  var h=new Date().getHours(),phase=phaseFor(h),d=load();
+  d.history=d.history||{};d.history[phase]=this.value;store(d);render();
+  document.getElementById('aldt-status').textContent='Noted — the '+phase+' title now follows the '+this.value+' shelf.';
+});
+document.getElementById('aldt-save').addEventListener('click',function(){
+  var h=new Date().getHours(),d=load(),phase=phaseFor(h);
+  d.favourites=d.favourites||{};
+  var favs=Array.isArray(d.favourites)?d.favourites:[];
+  var title=titleFor(h,d.history);
+  if(!favs.some(function(f){return f.title===title&&f.phase===phase;})){
+    favs.push({title:title,phase:phase,shelf:shelfFor(phase,d.history),date:new Date().toISOString().slice(0,10)});
+  }
+  d.favourites=favs;store(d);render();
+  document.getElementById('aldt-status').textContent='Saved to the shelf — this version stays even after the title flips.';
+});
+var cur=render();
+window.__aldt={phaseFor:phaseFor,titleFor:titleFor,render:render,current:function(){return cur;},load:load,defaults:DEFAULT_SHELF,
+ setShelf:function(phase,shelf){var d=load();d.history=d.history||{};d.history[phase]=shelf;store(d);return render();},
+ favourites:function(){return (load().favourites||[]).slice();}};
+})();
+</script>
+<!-- /ALDT -->
+
 </body>
 </html>
