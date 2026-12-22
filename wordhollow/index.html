@@ -4800,6 +4800,165 @@ window[CFG.api]={state:state, place:place, built:built, pick:pick, grid:grid,
 render();
 })();
 </script>
+<!-- Cluster E #20 + #31 (2026-12-22): Word Hollow Quote Career Map + Daylist Quote Title — additive self-contained panels, cosmetic only. Main game untouched. -->
+<section id="whRoutes22" aria-label="Quote Career Map" style="max-width:720px;margin:18px auto;padding:16px;border-radius:14px;background:var(--panel,#fff8ec);color:var(--ink,#3d2b1f);border:1px solid var(--cell,#e8d3ae);box-sizing:border-box">
+<style>
+#whRoutes22 button,#whDaylist22 button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--cell,#e8d3ae);background:var(--cell,#e8d3ae);color:var(--ink,#3d2b1f);padding:12px 10px;min-height:52px}
+#whRoutes22 button:disabled,#whDaylist22 button:disabled{opacity:.45;cursor:default}
+#whRoutes22 .whRRow,#whDaylist22 .whDRow{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+#whRoutes22 .whRRow button,#whDaylist22 .whDRow button{flex:1 1 140px}
+#whRoutes22 .whRMuted,#whDaylist22 .whDMuted{color:var(--muted,#7d5f49);font-size:14px}
+#whRoutes22 h2,#whDaylist22 h2{margin:0 0 4px;font-size:20px}
+#whRoutes22 .whRRoute{border:1px solid var(--cell,#e8d3ae);border-radius:10px;padding:10px;margin:8px 0}
+#whRoutes22 .whRRoute.locked{opacity:.55}
+#whDaylist22 .whDCard{border:2px solid var(--accent,#d9941e);border-radius:12px;padding:14px;margin:10px 0;background:var(--panel,#fff8ec)}
+#whDaylist22 .whDChip{flex:0 1 auto!important;padding:8px 10px;min-height:44px}
+#whDaylist22 .whDChip.found{outline:2px solid var(--ok,#3f9e4d)}
+</style>
+<h2>Quote Career Map</h2>
+<p class="whRMuted">Finished quote sets become legs of a journey. Complete an author's set — fill each quote's missing word — and the next route opens: a contemporary voice, a theme set, then a harder set. Routes finished without a wobble earn a clean-route line on your reputation. Cosmetic map only — nothing here touches the main game.</p>
+<p>Reputation: <strong id="whRRep">No routes finished yet — the map is yours to open.</strong></p>
+<div id="whRRoutes"></div>
+<p id="whRStatus" role="status">Start with Route 1.</p>
+</section>
+<script>
+(function(){
+"use strict";
+var NS='whRoutes22';
+var ROUTES=[
+ {name:'Route 1 · Maya Angelou',kind:'Opening author set',quotes:[
+   {text:'Still I’ll _____.',missing:'rise',options:['rise','rest','wait']},
+   {text:'There is no greater agony than bearing an untold _____ inside you.',missing:'story',options:['story','storm','secret']},
+   {text:'Nothing will work unless you _____.',missing:'do',options:['do','dream','delay']}]},
+ {name:'Route 2 · Mary Oliver',kind:'A contemporary voice',quotes:[
+   {text:'Attention is the beginning of _____.',missing:'devotion',options:['devotion','doubt','departure']},
+   {text:'Instructions for living a life: pay attention, be astonished, _____ it.',missing:'tell',options:['tell','hide','sell']},
+   {text:'Someone I loved once gave me a box full of _____.',missing:'darkness',options:['darkness','ribbons','letters']}]},
+ {name:'Route 3 · On Hope',kind:'A theme set',quotes:[
+   {text:'Hope is the thing with _____ that perches in the soul.',missing:'feathers',options:['feathers','ribbons','lanterns']},
+   {text:'In the middle of winter, I found there was within me an invincible _____.',missing:'summer',options:['summer','harbour','silence']},
+   {text:'Even the darkest night will end and the sun will _____.',missing:'rise',options:['rise','wait','hide']}]},
+ {name:'Route 4 · The Harder Shelf',kind:'A harder set',quotes:[
+   {text:'The wound is the place where the _____ enters you.',missing:'light',options:['light','wind','silence']},
+   {text:'We are what we repeatedly do. _____ , then, is not an act but a habit.',missing:'excellence',options:['excellence','fortune','patience']},
+   {text:'It is never too late to be what you might have _____.',missing:'been',options:['been','seen','known']}]}
+];
+function load(){try{var s=JSON.parse(localStorage.getItem(NS)||'null');if(s&&s.finished)return s;}catch(e){}return{finished:[],answered:{},wobbles:{},clean:[]};}
+var saved=load();
+function persist(){try{localStorage.setItem(NS,JSON.stringify(saved));}catch(e){}}
+var routesEl=document.getElementById('whRRoutes'),repEl=document.getElementById('whRRep'),statusEl=document.getElementById('whRStatus');
+function routeDone(r){return saved.finished.indexOf(r)>-1;}
+function routeOpen(r){return r===0||routeDone(r-1);}
+function answeredCount(r){var n=0;ROUTES[r].quotes.forEach(function(q,i){if(saved.answered[r+':'+i])n++;});return n;}
+function render(){
+  repEl.textContent=saved.finished.length?('Routes finished: '+saved.finished.length+' of '+ROUTES.length+'. Clean routes: '+(saved.clean.length?saved.clean.map(function(r){return ROUTES[r].name.split('·')[1].trim();}).join(', '):'none yet')+'.'):'No routes finished yet — the map is yours to open.';
+  routesEl.innerHTML='';
+  ROUTES.forEach(function(route,r){
+    var div=document.createElement('div');div.className='whRRoute'+(routeOpen(r)?'':' locked');div.dataset.route=r;
+    var head=document.createElement('p');
+    head.innerHTML='<strong>'+route.name+'</strong> — '+route.kind+' · '+(routeDone(r)?'finished ✓':routeOpen(r)?(answeredCount(r)+' of '+route.quotes.length+' quotes'):'locked — finish the route before this one');
+    div.appendChild(head);
+    if(routeOpen(r)&&!routeDone(r)){
+      route.quotes.forEach(function(q,qi){
+        if(saved.answered[r+':'+qi])return;
+        var p=document.createElement('p');p.textContent='“'+q.text+'”';div.appendChild(p);
+        var row=document.createElement('div');row.className='whRRow';
+        q.options.forEach(function(opt){
+          var b=document.createElement('button');b.type='button';b.textContent=opt;b.dataset.correct=opt===q.missing?'1':'0';b.dataset.route=r;b.dataset.quote=qi;
+          b.addEventListener('click',function(){
+            if(opt===q.missing){
+              saved.answered[r+':'+qi]=true;
+              if(answeredCount(r)>=route.quotes.length){
+                saved.finished.push(r);
+                if(!saved.wobbles[r])saved.clean.push(r);
+                statusEl.textContent=route.name+' finished'+(saved.wobbles[r]?'':' — clean route, noted on your reputation')+'. '+(r+1<ROUTES.length?ROUTES[r+1].name+' is now open.':'That is the whole map — every route walked.');
+              } else statusEl.textContent='Right word. '+answeredCount(r)+' of '+route.quotes.length+' quotes on '+route.name+'.';
+            } else {saved.wobbles[r]=(saved.wobbles[r]||0)+1;statusEl.textContent='Not that word — no harm done, but this route will not count as clean. Try another.';}
+            persist();render();
+          });
+          row.appendChild(b);
+        });
+        div.appendChild(row);
+      });
+    }
+    routesEl.appendChild(div);
+  });
+}
+render();
+window.__whRoutes={version:1,state:function(){return{finished:saved.finished.slice(),clean:saved.clean.slice(),wobbles:Object.assign({},saved.wobbles),open:[0,1,2,3].map(routeOpen)};}};
+})();
+</script>
+<section id="whDaylist22" aria-label="Daylist Quote Title" style="max-width:720px;margin:18px auto;padding:16px;border-radius:14px;background:var(--panel,#fff8ec);color:var(--ink,#3d2b1f);border:1px solid var(--cell,#e8d3ae);box-sizing:border-box">
+<h2 id="whDTitle">Daily Set</h2>
+<p class="whDMuted">The Daily Set's title flips at midday. The morning title frames the quote's theme; the evening title is drawn from the words you actually found. Keep either version on the finished quote card — your pick is saved.</p>
+<p>Now showing: <strong id="whDPhase">—</strong> &nbsp;·&nbsp; Next flip: <strong id="whDNext">midday (12:00)</strong></p>
+<div class="whDRow">
+<button type="button" id="whDPrevMorning">Preview the morning title</button>
+<button type="button" id="whDPrevEvening">Preview the evening title</button>
+</div>
+<p><strong>Find the key words in today's quote</strong> — tap them as you spot them:</p>
+<p id="whDQuote" style="font-size:18px"></p>
+<div class="whDRow" id="whDChips" role="group" aria-label="Quote words"></div>
+<p id="whDStatus" role="status">Words found: 0 of 3.</p>
+<button type="button" id="whDKeep" style="width:100%">Keep this title on the finished quote card</button>
+<div class="whDCard" id="whDCard">
+<p style="margin:0 0 6px"><strong id="whDCardTitle">Daily Set</strong></p>
+<p id="whDCardQuote" style="margin:0"></p>
+<p class="whDMuted" id="whDCardNote">No title kept yet — finish the set and keep the version you like.</p>
+</div>
+</section>
+<script>
+(function(){
+"use strict";
+var NS='whDaylist22';
+var SET={quote:'Hope is the thing with feathers that perches in the soul and sings the tune without the words.',theme:'quiet hope that keeps singing',targets:['feathers','soul','sings']};
+function todayKey(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function load(){try{var s=JSON.parse(localStorage.getItem(NS)||'null');if(s&&s.date===todayKey())return s;}catch(e){}return{date:todayKey(),found:[],keptVersion:null,keptTitle:null};}
+var saved=load();
+function persist(){try{localStorage.setItem(NS,JSON.stringify(saved));}catch(e){}}
+function realPhase(){return new Date().getHours()<12?'morning':'evening';}
+var preview=null;
+function phase(){return preview||realPhase();}
+function titleFor(ph){
+  if(ph==='morning')return 'Morning set · '+SET.theme;
+  if(saved.found.length)return 'Evening set · after finding '+saved.found.map(function(w){return '“'+w+'”';}).join(', ');
+  return 'Evening set · '+SET.theme+', revisited';
+}
+var $=function(id){return document.getElementById(id);};
+function render(){
+  var ph=phase();
+  $('whDTitle').textContent=titleFor(ph);
+  $('whDPhase').textContent=ph+(preview?' (preview)':'')+' — the real title is in its '+realPhase()+' version right now';
+  $('whDNext').textContent=realPhase()==='morning'?'midday (12:00) today':'midnight — a new Daily Set';
+  $('whDQuote').textContent='“'+SET.quote+'” — Emily Dickinson';
+  $('whDStatus').textContent='Words found: '+saved.found.length+' of '+SET.targets.length+(saved.found.length>=SET.targets.length?' — the set is worked; keep whichever title you like.':'');
+  var chips=$('whDChips');chips.innerHTML='';
+  SET.quote.replace(/[.,]/g,'').split(' ').forEach(function(w){
+    var lw=w.toLowerCase();
+    var b=document.createElement('button');b.type='button';b.className='whDChip';b.textContent=w;
+    b.dataset.word=lw;b.dataset.target=SET.targets.indexOf(lw)>-1?'1':'0';
+    if(saved.found.indexOf(lw)>-1)b.classList.add('found');
+    b.addEventListener('click',function(){
+      if(SET.targets.indexOf(lw)>-1&&saved.found.indexOf(lw)===-1){saved.found.push(lw);persist();}
+      render();
+    });
+    chips.appendChild(b);
+  });
+  if(saved.keptTitle){$('whDCardTitle').textContent=saved.keptTitle;$('whDCardNote').textContent='Kept version: '+saved.keptVersion+'. You can change it any time before the day ends.';}
+  $('whDCardQuote').textContent='“'+SET.quote+'”';
+}
+$('whDPrevMorning').addEventListener('click',function(){preview='morning';render();});
+$('whDPrevEvening').addEventListener('click',function(){preview='evening';render();});
+$('whDKeep').addEventListener('click',function(){
+  saved.keptVersion=phase();saved.keptTitle=titleFor(phase());persist();render();
+  $('whDStatus').textContent='Kept the '+saved.keptVersion+' title on the finished quote card: “'+saved.keptTitle+'”';
+});
+render();
+window.__whDaylist={version:1,state:function(){return{phase:phase(),realPhase:realPhase(),title:titleForSafe(),found:saved.found.slice(),keptVersion:saved.keptVersion,keptTitle:saved.keptTitle};}};
+function titleForSafe(){return titleFor(phase());}
+})();
+</script>
+
 </body>
 
 </html>
