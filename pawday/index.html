@@ -3467,5 +3467,82 @@ if(!build()){ var t=setInterval(function(){ if(build()) clearInterval(t); },400)
 })();
 </script>
 
+<!-- d22a-2026-12-22: PawDay #1 Daylist Pet Title + #27 Pet Puzzles Then Coach Walk. Additive, namespaced, localStorage only. -->
+<style id="d22a-style-pawday">
+.d22a-pd{max-width:520px;margin:22px auto;padding:0 14px;box-sizing:border-box}
+.d22a-pd *{box-sizing:border-box}
+.d22a-pd-card{background:rgba(127,127,127,.06);border:1.5px solid rgba(127,127,127,.3);border-radius:18px;padding:18px;margin:0 0 16px}
+.d22a-pd-card h3{margin:0 0 6px;font-size:1.12rem}
+.d22a-pd-sub{margin:0 0 12px;font-size:.92rem;opacity:.78;line-height:1.5}
+.d22a-pd-title{font-size:1.45rem;font-weight:800;line-height:1.25;margin:6px 0 4px}
+.d22a-pd-meta{font-size:.88rem;opacity:.75;margin:0 0 12px}
+.d22a-pd-btn{font:inherit;font-weight:700;font-size:.95rem;border:2px solid rgba(127,127,127,.45);background:rgba(127,127,127,.08);color:inherit;border-radius:14px;padding:10px 14px;cursor:pointer;min-height:48px}
+.d22a-pd-btn:active{transform:scale(.98)}
+.d22a-pd-kept{margin:12px 0 0;font-size:.92rem;font-weight:700;min-height:1.2em}
+.d22a-pd-opts{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.d22a-pd-opt{flex:1 1 100px;font:inherit;font-weight:700;font-size:.93rem;border:2px solid rgba(127,127,127,.35);background:transparent;color:inherit;border-radius:14px;padding:10px 6px;cursor:pointer;min-height:48px}
+.d22a-pd-opt.d22a-on{border-color:#E8622C;background:rgba(232,98,44,.12)}
+.d22a-pd-q{font-weight:800;margin:14px 0 8px;font-size:.98rem}
+.d22a-pd-note{font-size:.88rem;opacity:.75;line-height:1.5;margin:8px 0 0}
+.d22a-pd-coach{background:rgba(127,191,138,.14);border:1.5px solid rgba(127,191,138,.55);border-radius:14px;padding:14px;margin-top:14px}
+.d22a-pd-coach b{display:block;margin-bottom:4px}
+</style>
+<section class="d22a-pd" id="d22a-pd" aria-label="PawDay daylist title and pet puzzles">
+  <div class="d22a-pd-card" id="d22a-pd-title-card">
+    <h3>🌅 Today's pet title — it changes through the day</h3>
+    <p class="d22a-pd-sub" id="d22a-pd-source">Reading your check-ins…</p>
+    <p class="d22a-pd-title" id="d22a-pd-title">…</p>
+    <p class="d22a-pd-meta" id="d22a-pd-meta"></p>
+    <button type="button" class="d22a-pd-btn" id="d22a-pd-keep">📌 Keep this version</button>
+    <p class="d22a-pd-kept" id="d22a-pd-kept" role="status"></p>
+  </div>
+  <div class="d22a-pd-card" id="d22a-pd-puzzle-card">
+    <h3>🧩 Two quick puzzles, then Coach Maple's walk pick</h3>
+    <p class="d22a-pd-sub" id="d22a-pd-puzzle-source">Built from your pet's own week of check-ins.</p>
+    <p class="d22a-pd-q" id="d22a-pd-q1"></p>
+    <div class="d22a-pd-opts" id="d22a-pd-q1-opts" role="group" aria-label="Guess the mood"></div>
+    <p class="d22a-pd-q" id="d22a-pd-q2"></p>
+    <div class="d22a-pd-opts" id="d22a-pd-q2-opts" role="group" aria-label="Match the toy to the activity"></div>
+    <p class="d22a-pd-note" id="d22a-pd-puzzle-status" role="status"></p>
+    <div class="d22a-pd-coach" id="d22a-pd-coach" hidden></div>
+  </div>
+</section>
+<script id="d22a-script-pawday">
+(function(){
+"use strict";
+var TKEY="pawday.daylist.v1", CKEY="pawday.checkin.v1";
+function $(id){return document.getElementById(id);}
+function dayKey(d){d=d||new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function load(k){try{var r=localStorage.getItem(k);if(r){var o=JSON.parse(r);if(o&&typeof o==="object")return o;}}catch(e){}return{};}
+function save(k,o){try{localStorage.setItem(k,JSON.stringify(o));}catch(e){}}
+function petName(){try{if(window.__wb&&window.__wb.features&&window.__wb.features.continueCard&&window.__wb.features.continueCard.petName){var n=window.__wb.features.continueCard.petName();if(n)return n;}}catch(e){}return "Your pet";}
+function slotFor(h){if(h<12)return"morning";if(h<17)return"afternoon";return"evening";}
+function nextFlip(h){if(h<12)return"12:00 PM";if(h<17)return"5:00 PM";return"tomorrow morning";}
+var TITLES={
+ morning:{happy:"Chief Sunshine Officer",calm:"Slow-Morning Companion",sleepy:"Professional Nap Scout",unwell:"Gentle Day Guardian",none:"Breakfast Optimist"},
+ afternoon:{happy:"Midday Zoomie Captain",calm:"Shade-and-Snack Connoisseur",sleepy:"Afternoon Doze Artist",unwell:"Easy-Does-It Companion",none:"Midday Meanderer"},
+ evening:{happy:"Sunset Tail-Wagger",calm:"Cosy Corner Curator",sleepy:"Early-to-Bed Dreamer",unwell:"Blanket Fort Keeper",none:"Evening Wind-Down Pal"}};
+var MOODL={happy:"Happy",calm:"Calm",sleepy:"Sleepy",unwell:"Unwell"};
+var APPL={well:"ate well",picky:"was picky",skipped:"skipped a meal"};
+function weekEntries(){var all=load(CKEY);var out=[];for(var i=6;i>=0;i--){var d=new Date();d.setDate(d.getDate()-i);var e=all[dayKey(d)];if(e&&(e.mood||e.appetite))out.push({date:dayKey(d),daysAgo:i,mood:e.mood||"",appetite:e.appetite||""});}return out;}
+function dominantMood(entries){var c={},best="",bn=0;entries.forEach(function(e){if(e.mood){c[e.mood]=(c[e.mood]||0)+1;if(c[e.mood]>bn){bn=c[e.mood];best=e.mood;}}});return best;}
+function titleFor(hour){var slot=slotFor(hour);var entries=weekEntries();var today=entries.filter(function(e){return e.daysAgo===0;})[0];var mood=(today&&today.mood)||dominantMood(entries)||"none";var name=petName();return{slot:slot,title:name+", "+(TITLES[slot][mood]||TITLES[slot].none),mood:mood,fromData:entries.length>0,next:nextFlip(hour)};}
+function renderTitle(hour){hour=(typeof hour==="number")?hour:new Date().getHours();var t=titleFor(hour);$("d22a-pd-title").textContent=t.title;$("d22a-pd-meta").textContent="The "+t.slot+" version · next flip at "+t.next;$("d22a-pd-source").textContent=t.fromData?"Built from your own check-ins this week — it honestly reads different at breakfast, midday and bedtime.":"Sample title — no check-ins logged yet. Check in above and this title starts coming from your pet's real week.";var st=load(TKEY);var kept=st.kept&&st.kept[dayKey()];$("d22a-pd-kept").textContent=kept?("📌 Kept for today: “"+kept.title+"” (the "+kept.slot+" version)"):"";return t;}
+function keepTitle(hour){var t=titleFor(typeof hour==="number"?hour:new Date().getHours());var st=load(TKEY);st.kept=st.kept||{};st.kept[dayKey()]={slot:t.slot,title:t.title,at:new Date().toISOString()};save(TKEY,st);renderTitle(typeof hour==="number"?hour:new Date().getHours());return st.kept[dayKey()];}
+/* ---- #27 puzzles ---- */
+var SAMPLE=[{date:"sample",daysAgo:2,mood:"calm",appetite:"well"},{date:"sample",daysAgo:1,mood:"happy",appetite:"well"}];
+var TOYS=[{toy:"🎾 Tennis ball",act:"Fetch"},{toy:"🪢 Rope toy",act:"Tug-of-war"},{toy:"🧩 Puzzle feeder",act:"Sniff games"},{toy:"🦮 Leash",act:"A walk"}];
+function puzzleData(){var entries=weekEntries();var sample=false;if(entries.length<2){entries=SAMPLE;sample=true;}var y=entries.filter(function(e){return e.daysAgo===1;})[0]||entries[entries.length-1];var seed=new Date().getDate();var pair=TOYS[seed%TOYS.length];var wrong=TOYS[(seed+1)%TOYS.length].act;var wrong2=TOYS[(seed+2)%TOYS.length].act;return{yesterday:y,pair:pair,options:[pair.act,wrong,wrong2].sort(),sample:sample};}
+function puzzleState(){var st=load(TKEY);return (st.puzzle&&st.puzzle[dayKey()])||{};}
+function setPuzzle(field,val){var st=load(TKEY);st.puzzle=st.puzzle||{};var p=st.puzzle[dayKey()]||{};p[field]=val;st.puzzle[dayKey()]=p;save(TKEY,st);return p;}
+function score(p,data){var s=0;if(p.moodGuess&&data&&p.moodGuess===data.yesterday.mood)s++;if(p.toyPick&&data&&p.toyPick===data.pair.act)s++;return s;}
+function coachFor(sc){var name=petName();if(sc>=2)return{name:"Coach Maple",energy:"bright",text:"Coach Maple says: bright energy today — "+name+" read like an open book. Take the longer loop, add one sniff-and-search stop, and finish with the favourite game."};if(sc===1)return{name:"Coach Maple",energy:"steady",text:"Coach Maple says: steady energy today — a normal route at an easy pace, one short play burst in the middle, home before anyone gets tired."};return{name:"Coach Maple",energy:"gentle",text:"Coach Maple says: gentle energy today — keep it short and shady, water first, and let "+name+" set the pace. A quiet sniff walk still counts."};}
+function renderPuzzles(){var data=puzzleData();var p=puzzleState();$("d22a-pd-puzzle-source").textContent=data.sample?"Using the built-in sample week (labelled sample data) until two real check-ins exist.":"Built from your pet's own week of check-ins.";$("d22a-pd-q1").textContent="Puzzle 1 — Yesterday, "+petName()+" "+(APPL[data.yesterday.appetite]||"had a normal day")+". What was yesterday's mood?";var o1=$("d22a-pd-q1-opts");o1.innerHTML="";Object.keys(MOODL).forEach(function(k){var b=document.createElement("button");b.type="button";b.className="d22a-pd-opt"+(p.moodGuess===k?" d22a-on":"");b.textContent=MOODL[k];b.setAttribute("data-d22a-mood",k);b.addEventListener("click",function(){setPuzzle("moodGuess",k);renderPuzzles();});o1.appendChild(b);});$("d22a-pd-q2").textContent="Puzzle 2 — Which activity goes with the "+data.pair.toy+"?";var o2=$("d22a-pd-q2-opts");o2.innerHTML="";data.options.forEach(function(a){var b=document.createElement("button");b.type="button";b.className="d22a-pd-opt"+(p.toyPick===a?" d22a-on":"");b.textContent=a;b.setAttribute("data-d22a-toy",a);b.addEventListener("click",function(){setPuzzle("toyPick",a);renderPuzzles();});o2.appendChild(b);});var done=(p.moodGuess?1:0)+(p.toyPick?1:0);var st=$("d22a-pd-puzzle-status");var coach=$("d22a-pd-coach");if(done<2){st.textContent="Answer both puzzles ("+done+"/2) and Coach Maple will pitch today's walk at the right energy.";coach.hidden=true;}else{var sc=score(p,data);var c=coachFor(sc);st.textContent="You read "+petName()+" "+sc+"/2 — yesterday's mood really was "+(MOODL[data.yesterday.mood]||data.yesterday.mood)+", and the "+data.pair.toy+" is for "+data.pair.act+".";coach.hidden=false;coach.innerHTML="";var b=document.createElement("b");b.textContent="🦮 "+c.name+" · "+c.energy+" energy";var tx=document.createElement("span");tx.textContent=c.text;coach.appendChild(b);coach.appendChild(tx);}return{data:data,state:p};}
+$("d22a-pd-keep").addEventListener("click",function(){keepTitle();});
+renderTitle();renderPuzzles();
+window.__d22a_pawday={product:"pawday",slotFor:slotFor,titleFor:titleFor,renderTitle:renderTitle,keepTitle:keepTitle,puzzleData:puzzleData,answer:function(field,val){if(field==="mood")setPuzzle("moodGuess",val);if(field==="toy")setPuzzle("toyPick",val);return renderPuzzles();},coachFor:coachFor,state:function(){return load(TKEY);}};
+})();
+</script>
+
 </body>
 </html>
