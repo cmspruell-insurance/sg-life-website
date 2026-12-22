@@ -3420,5 +3420,89 @@ window.__cf2={card:card,pickUnchanged:function(){return document.getElementById(
 })();</script>
 <!-- /CF2 -->
 
+<!-- OMDT: OffMenu Daylist Tonight Title (flips afternoon + evening, from own past picks, keep-this-version lock) -->
+<style>
+.omdt{max-width:680px;margin:28px auto;padding:20px;border:1px solid var(--line,#EAE0CC);border-radius:20px;background:var(--paper,#FFFDF8);color:var(--ink,#26302A);box-sizing:border-box}
+.omdt *{box-sizing:border-box}
+.omdt h2{margin:0 0 6px;font-size:1.3rem}
+.omdt p{margin:0 0 10px;line-height:1.45}
+.omdt .omdt-title{font-size:1.6rem;font-weight:800;line-height:1.2;margin:14px 0 6px;color:var(--pine,#1C2420)}
+.omdt .omdt-phase{font-size:.85rem;letter-spacing:.1em;text-transform:uppercase;color:var(--sage,#2E7D5B);font-weight:700}
+.omdt .omdt-next{font-size:.92rem;opacity:.85}
+.omdt .omdt-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.omdt .omdt-btn{border:0;border-radius:12px;padding:12px 16px;font:inherit;font-weight:700;cursor:pointer;min-height:44px;background:var(--sage,#2E7D5B);color:#fff}
+.omdt .omdt-btn.alt{background:var(--amber,#E9A13B);color:var(--ink,#26302A)}
+.omdt .omdt-status{margin-top:10px;font-weight:700}
+.omdt .omdt-kept{margin-top:8px;font-size:.95rem}
+@media(max-width:520px){.omdt{margin:18px 10px;padding:16px}.omdt .omdt-btn{flex:1 1 46%}}
+</style>
+<section class="omdt" id="omdt" aria-label="Tonight's Pick daylist title">
+  <h2>Tonight&rsquo;s Pick, named for the hour</h2>
+  <p>The title for tonight flips once in the afternoon and again in the evening, drawn from your own past picks at that hour — the afternoon plan and the evening plan are honestly different nights. Lock a version you love before it flips.</p>
+  <div class="omdt-phase" id="omdt-phase"></div>
+  <div class="omdt-title" id="omdt-title"></div>
+  <div class="omdt-next" id="omdt-next"></div>
+  <div class="omdt-row">
+    <button type="button" class="omdt-btn" id="omdt-lock">Keep this version</button>
+    <button type="button" class="omdt-btn alt" id="omdt-unlock" hidden>Unlock — let it flip again</button>
+  </div>
+  <div class="omdt-status" id="omdt-status" role="status"></div>
+  <div class="omdt-kept" id="omdt-kept"></div>
+</section>
+<script>
+(function(){
+"use strict";
+var KEY='offmenu.daylist.v1';
+var DEFAULT_HISTORY={
+ morning:['a slow coffee and the farmers market','the breakfast place with the long queue'],
+ afternoon:['tacos al pastor','hand-pulled noodles','the little Italian place'],
+ evening:['the little Italian place','late-night ramen','the French bistro']
+};
+function load(){try{return JSON.parse(localStorage.getItem(KEY)||'null')||{};}catch(e){return{};}}
+function store(d){try{localStorage.setItem(KEY,JSON.stringify(d));}catch(e){}}
+function phaseFor(h){return h<12?'morning':(h<17?'afternoon':'evening');}
+function nextFlip(h){return h<12?'12:00 PM':(h<17?'5:00 PM':'tomorrow at 12:00 PM');}
+function pickName(){
+  var el=document.querySelector('#tonight-card, #tonight .card, #tonight [class*=card]');
+  if(el){var t=(el.textContent||'').replace(/\s+/g,' ').trim();if(t&&t.length<80)return t;}
+  return '';
+}
+function titleFor(h,history){
+  if(!history)history=load().history;
+  var phase=phaseFor(h),hist=(history&&history[phase]&&history[phase].length)?history[phase]:DEFAULT_HISTORY[phase];
+  var pick=pickName();
+  var fav=hist[hist.length-1];
+  if(phase==='morning')return 'Tonight, still taking shape — last time it started with '+fav;
+  if(phase==='afternoon')return 'Easy '+fav+' energy — tonight is warming up';
+  return 'Worth dressing up for: '+fav+' after dark';
+}
+function todayStr(d){return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
+function render(hourOverride){
+  var now=new Date(),h=(typeof hourOverride==='number')?hourOverride:now.getHours();
+  var d=load(),phase=phaseFor(h);
+  var locked=d.lock&&d.lock.date===todayStr(now)&&d.lock.phase===phase?d.lock:null;
+  var title=locked?locked.title:titleFor(h,d.history);
+  document.getElementById('omdt-phase').textContent=phase==='morning'?'Morning — first look':(phase==='afternoon'?'Afternoon flip':'Evening flip');
+  document.getElementById('omdt-title').textContent=title;
+  document.getElementById('omdt-next').textContent=locked?('Kept by you — this version stays for the '+phase+'.'):('Next flip: '+nextFlip(h)+'. Drawn from your own past '+phase+' picks on this device only.');
+  document.getElementById('omdt-lock').hidden=!!locked;
+  document.getElementById('omdt-unlock').hidden=!locked;
+  document.getElementById('omdt-kept').textContent=d.lock?('Last kept version: \u201C'+d.lock.title+'\u201D ('+d.lock.phase+', '+d.lock.date+')'):'';
+  return {phase:phase,title:title,locked:!!locked};
+}
+document.getElementById('omdt-lock').addEventListener('click',function(){
+  var now=new Date(),h=now.getHours(),d=load();
+  d.lock={phase:phaseFor(h),title:titleFor(h,d.history),date:todayStr(now)};
+  store(d);render();document.getElementById('omdt-status').textContent='Kept. This title stays put until the next phase.';
+});
+document.getElementById('omdt-unlock').addEventListener('click',function(){
+  var d=load();delete d.lock;store(d);render();document.getElementById('omdt-status').textContent='Unlocked — the title will flip with the hour again.';
+});
+var cur=render();
+window.__omdt={phaseFor:phaseFor,titleFor:titleFor,render:render,current:function(){return cur;},load:load,defaults:DEFAULT_HISTORY};
+})();
+</script>
+<!-- /OMDT -->
+
 </body>
 </html>

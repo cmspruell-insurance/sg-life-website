@@ -2479,5 +2479,111 @@ render();})();
 })();
 </script>
 
+<!-- NMDW: NeverMiss Describe Occasion in Words -> Get Palette (sender-side only, words-only local) -->
+<style>
+.nmdw{max-width:680px;margin:28px auto;padding:20px;border:1px solid var(--line,#EBDFCE);border-radius:20px;background:var(--paper,#FFFDF8);color:var(--ink,#2E2138);box-sizing:border-box}
+.nmdw *{box-sizing:border-box}
+.nmdw h2{margin:0 0 6px;font-size:1.35rem}
+.nmdw p{margin:0 0 12px;line-height:1.45}
+.nmdw .nmdw-note{font-size:.9rem;opacity:.85}
+.nmdw label{font-weight:700;display:block;margin:10px 0 6px}
+.nmdw textarea{width:100%;min-height:64px;padding:12px;border:1px solid var(--line,#EBDFCE);border-radius:12px;font:inherit;background:#fff;color:var(--ink,#2E2138)}
+.nmdw .nmdw-chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.nmdw .nmdw-chip{border:1px solid var(--line,#EBDFCE);background:var(--gold-soft,#FBEED3);color:var(--ink,#2E2138);border-radius:999px;padding:8px 14px;font:inherit;cursor:pointer;min-height:40px}
+.nmdw .nmdw-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.nmdw .nmdw-btn{border:0;border-radius:12px;padding:12px 16px;font:inherit;font-weight:700;cursor:pointer;min-height:44px;background:var(--deep,#43235C);color:#fff}
+.nmdw .nmdw-btn.alt{background:var(--gold,#E9A23B);color:var(--ink,#2E2138)}
+.nmdw .nmdw-card{margin-top:16px;padding:22px;border-radius:14px;text-align:center;transition:all .2s}
+.nmdw .nmdw-card .nmdw-occ{font-size:.85rem;letter-spacing:.12em;text-transform:uppercase;opacity:.75}
+.nmdw .nmdw-card .nmdw-big{font-size:1.5rem;margin:8px 0}
+.nmdw .nmdw-meta{margin-top:12px;font-size:.95rem;line-height:1.5}
+.nmdw .nmdw-sw{display:inline-block;width:18px;height:18px;border-radius:50%;vertical-align:-3px;margin-right:6px;border:1px solid rgba(0,0,0,.15)}
+.nmdw .nmdw-status{margin-top:10px;font-weight:700}
+@media(max-width:520px){.nmdw{margin:18px 10px;padding:16px}.nmdw .nmdw-btn{flex:1 1 46%}}
+</style>
+<section class="nmdw" id="nmdw" aria-label="Describe the occasion in words, get a palette">
+  <h2>Describe the occasion in words — get the palette</h2>
+  <p>Type a few plain words about the moment, and NeverMiss builds a starting card draft for you — palette, type, and border — from its own preset library. Tweak anything after. It all happens on this device, in words only: no photo, no voice, nothing uploaded.</p>
+  <p class="nmdw-note">Sender-side only: only you see this draft. The person you send to just receives the finished card, as always — they are never marketed to.</p>
+  <label for="nmdw-words">Your words</label>
+  <textarea id="nmdw-words" placeholder="quiet, golden, for my sister" autocomplete="off"></textarea>
+  <div class="nmdw-chips" id="nmdw-chips" aria-label="Quick words"></div>
+  <div class="nmdw-row">
+    <button type="button" class="nmdw-btn" id="nmdw-build">Build my starting draft</button>
+  </div>
+  <div id="nmdw-out" hidden>
+    <div class="nmdw-card" id="nmdw-card">
+      <div class="nmdw-occ" id="nmdw-occ"></div>
+      <div class="nmdw-big" id="nmdw-big">For you</div>
+      <div id="nmdw-cardline">A card that starts personal, not blank.</div>
+    </div>
+    <div class="nmdw-meta" id="nmdw-meta"></div>
+    <div class="nmdw-row">
+      <button type="button" class="nmdw-btn alt" id="nmdw-tweak-pal">Another palette</button>
+      <button type="button" class="nmdw-btn alt" id="nmdw-tweak-type">Another type style</button>
+      <button type="button" class="nmdw-btn alt" id="nmdw-tweak-border">Another border</button>
+      <button type="button" class="nmdw-btn" id="nmdw-save">Save this draft</button>
+    </div>
+    <div class="nmdw-status" id="nmdw-status" role="status"></div>
+  </div>
+</section>
+<script>
+(function(){
+"use strict";
+var KEY='nevermiss.describe.v1';
+var PRESETS=[
+ {name:'Quiet Golden',keys:['quiet','golden','calm','gentle','soft','peaceful','warm'],bg:'#FBEED3',ink:'#2E2138',accent:'#E9A23B',type:'Calm Serif',typeCss:'Georgia,"Times New Roman",serif',border:'Thin double gold line',borderCss:'4px double #E9A23B'},
+ {name:'Sister Warmth',keys:['sister','sisters','love','thank','thanks','grateful','appreciate'],bg:'#FBE3E6',ink:'#2E2138',accent:'#D95D6A',type:'Warm Rounded',typeCss:'"Trebuchet MS",Verdana,sans-serif',border:'Soft rose frame',borderCss:'3px solid #D95D6A'},
+ {name:'Green Gratitude',keys:['thank','thanks','grateful','appreciate','kind','kindness','help'],bg:'#E1F0E6',ink:'#2E2138',accent:'#3E7C59',type:'Friendly Sans',typeCss:'Verdana,Geneva,sans-serif',border:'Leaf-green single line',borderCss:'3px solid #3E7C59'},
+ {name:'Joyful Confetti',keys:['birthday','party','joyful','happy','celebrate','celebration','fun'],bg:'#FFF3C4',ink:'#2E2138',accent:'#E9A23B',type:'Big Cheerful Display',typeCss:'"Arial Black",Arial,sans-serif',border:'Dashed party border',borderCss:'4px dashed #E9A23B'},
+ {name:'Playful Giggles',keys:['funny','silly','playful','kids','kid','joke','giggles'],bg:'#FDE7DF',ink:'#2E2138',accent:'#E4572E',type:'Bouncy Rounded',typeCss:'"Comic Sans MS","Trebuchet MS",sans-serif',border:'Dotted play border',borderCss:'4px dotted #E4572E'},
+ {name:'Bold Congrats',keys:['bold','big','congrats','congratulations','proud','promotion','won','win'],bg:'#43235C',ink:'#FFFDF8',accent:'#E9A23B',type:'Strong Statement',typeCss:'"Arial Black",Arial,sans-serif',border:'Heavy gold frame',borderCss:'6px solid #E9A23B'},
+ {name:'Cosy Hearth',keys:['cosy','cozy','home','winter','fireside','comfort','hug'],bg:'#F3E3CE',ink:'#2E2138',accent:'#B07A3F',type:'Cosy Serif',typeCss:'Georgia,serif',border:'Warm stitched border',borderCss:'3px dashed #B07A3F'},
+ {name:'New Baby Soft',keys:['baby','newborn','welcome','tiny','new','arrival'],bg:'#EAF4FB',ink:'#2E2138',accent:'#7FB3D5',type:'Tender Rounded',typeCss:'"Trebuchet MS",Verdana,sans-serif',border:'Pale blue soft frame',borderCss:'3px solid #7FB3D5'},
+ {name:'Quiet Sympathy',keys:['sorry','sympathy','loss','miss','thinking','condolence'],bg:'#EDF0EA',ink:'#2E2138',accent:'#7A8B74',type:'Quiet Serif',typeCss:'Georgia,serif',border:'Muted single line',borderCss:'2px solid #7A8B74'},
+ {name:'House Classic',keys:[],bg:'#FBF4EA',ink:'#2E2138',accent:'#43235C',type:'Classic Serif',typeCss:'Georgia,serif',border:'Classic plum frame',borderCss:'3px solid #43235C'}
+];
+var CHIPWORDS=['quiet','golden','for my sister','birthday','thank you','funny','cosy','congrats','new baby','thinking of you'];
+var state={words:'',preset:PRESETS.length-1,pal:0,type:0,border:0,matched:[]};
+function load(){try{return JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){return null;}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({words:state.words,preset:PRESETS[state.preset].name,palette:PRESETS[state.pal].name,type:PRESETS[state.type].type,border:PRESETS[state.border].border,savedAt:new Date().toISOString()}));}catch(e){}}
+function matchPreset(words){
+  var text=(' '+String(words||'').toLowerCase()+' '),best=PRESETS.length-1,bestScore=0,matched=[];
+  PRESETS.forEach(function(p,i){var s=0,hit=[];p.keys.forEach(function(k){if(text.indexOf(k)>-1){s++;hit.push(k);}});if(s>bestScore){bestScore=s;best=i;matched=hit;}});
+  return {idx:best,matched:matched};
+}
+function render(){
+  var pal=PRESETS[state.pal],typ=PRESETS[state.type],bor=PRESETS[state.border];
+  var card=document.getElementById('nmdw-card');
+  card.style.background=pal.bg;card.style.color=pal.ink;card.style.border=bor.borderCss;card.style.fontFamily=typ.typeCss;
+  document.getElementById('nmdw-occ').textContent=state.words?('Occasion: '+state.words):'Your occasion';
+  document.getElementById('nmdw-meta').innerHTML=
+    '<span class="nmdw-sw" style="background:'+pal.accent+'"></span><strong>Palette:</strong> '+pal.name+
+    ' &nbsp;·&nbsp; <strong>Type:</strong> '+typ.type+
+    ' &nbsp;·&nbsp; <strong>Border:</strong> '+bor.border+
+    (state.matched.length?('<br>Matched your words: '+state.matched.join(', ')):'<br>No preset words matched, so we started with the House Classic — tweak away.');
+  document.getElementById('nmdw-out').hidden=false;
+}
+function build(words){
+  state.words=String(words==null?document.getElementById('nmdw-words').value:words||'');
+  var m=matchPreset(state.words);
+  state.preset=m.idx;state.pal=m.idx;state.type=m.idx;state.border=m.idx;state.matched=m.matched;
+  render();return current();
+}
+function current(){return {words:state.words,preset:PRESETS[state.preset].name,palette:PRESETS[state.pal].name,type:PRESETS[state.type].type,border:PRESETS[state.border].border,matched:state.matched.slice()};}
+var chips=document.getElementById('nmdw-chips');
+CHIPWORDS.forEach(function(w){var b=document.createElement('button');b.type='button';b.className='nmdw-chip';b.textContent=w;b.addEventListener('click',function(){var t=document.getElementById('nmdw-words');t.value=t.value?(t.value.replace(/[\s,]+$/,'')+', '+w):w;});chips.appendChild(b);});
+document.getElementById('nmdw-build').addEventListener('click',function(){build();document.getElementById('nmdw-status').textContent='Draft built from your words. Tweak it, then save it.';});
+document.getElementById('nmdw-tweak-pal').addEventListener('click',function(){state.pal=(state.pal+1)%PRESETS.length;render();});
+document.getElementById('nmdw-tweak-type').addEventListener('click',function(){state.type=(state.type+1)%PRESETS.length;render();});
+document.getElementById('nmdw-tweak-border').addEventListener('click',function(){state.border=(state.border+1)%PRESETS.length;render();});
+document.getElementById('nmdw-save').addEventListener('click',function(){save();document.getElementById('nmdw-status').textContent='Draft saved on this device — palette, type, and border kept for next time.';});
+var prior=load();
+if(prior&&prior.words){document.getElementById('nmdw-words').value=prior.words;}
+window.__nmdw={build:build,current:current,presets:PRESETS,load:load};
+})();
+</script>
+<!-- /NMDW -->
+
 </body>
 </html>
