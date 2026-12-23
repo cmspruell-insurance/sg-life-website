@@ -6607,5 +6607,84 @@ window.__wsChamber={version:1,state:function(){return{puzzle:saved.puzzle,mistak
 })();
 </script>
 
+<!-- D23E-WONDER-MUSIC #20 Linger Music Link Board -->
+<style>
+.d23ewm{max-width:520px;margin:14px auto;padding:16px;border-radius:16px;background:linear-gradient(160deg,#ece9f7,#ddd6f0);color:#2f2a4a;font-family:inherit;box-shadow:0 2px 10px rgba(50,40,90,.18);box-sizing:border-box}
+.d23ewm *{box-sizing:border-box}
+.d23ewm h3{margin:0 0 6px;font-size:1.15rem}
+.d23ewm p{margin:6px 0;line-height:1.45}
+.d23ewm .d23ewm-layers{font-size:1.6rem;text-align:center;padding:8px 0;letter-spacing:.15em;min-height:44px}
+.d23ewm button{min-height:44px;min-width:44px;padding:10px 14px;border:0;border-radius:12px;background:#57489c;color:#fff;font-size:1rem;cursor:pointer;width:100%;margin-top:8px}
+.d23ewm button.d23ewm-alt{background:#fff;color:#453a80;border:2px solid #57489c}
+.d23ewm button[disabled]{opacity:.5;cursor:default}
+.d23ewm .d23ewm-note{font-size:.85rem;color:#5c5480}
+</style>
+<section class="d23ewm" id="d23ewm-card" aria-label="Linger music link board">
+  <h3>🎵 Linger Music</h3>
+  <p>The chamber's ambient tone loops while you study a link. Each link you complete adds one instrument — music that rewards lingering, never hurrying.</p>
+  <div class="d23ewm-layers" id="d23ewm-layers">🤫</div>
+  <p id="d23ewm-status" aria-live="polite">The chamber is quiet.</p>
+  <button id="d23ewm-toggle" type="button">Start the linger music</button>
+  <button id="d23ewm-link" type="button" class="d23ewm-alt">I completed a link — add an instrument</button>
+  <p class="d23ewm-note" id="d23ewm-note">Layers so far: 0 of 4. Stay as long as you like; the board is patient.</p>
+</section>
+<script>
+(function(){
+'use strict';
+var KEY='d23e_wonder_music_v1', MAXL=4;
+var NAMES=['Soft pad','Gentle pluck','Warm bass','High shimmer'];
+var ICONS=['🎹','🪕','🎻','✨'];
+function load(){try{var s=JSON.parse(localStorage.getItem(KEY));if(s&&typeof s==='object')return s;}catch(e){}return{links:0,lingers:0};}
+function save(s){try{localStorage.setItem(KEY,JSON.stringify(s));}catch(e){}}
+var s=load();
+var ctx=null,nodes=[],playing=false,audioOK=true,timer=null,step=0;
+try{var AC=window.AudioContext||window.webkitAudioContext;if(!AC)audioOK=false;}catch(e){audioOK=false;}
+function makeCtx(){if(!ctx){var AC=window.AudioContext||window.webkitAudioContext;ctx=new AC();}if(ctx.state==='suspended')ctx.resume();return ctx;}
+function tone(freq,type,gain,dur,when){
+  var t=ctx.currentTime+(when||0);var o=ctx.createOscillator(),g=ctx.createGain();
+  o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(0.0001,t);
+  g.gain.exponentialRampToValueAtTime(gain,t+0.08);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+dur+0.1);
+}
+var SCALE=[261.63,293.66,329.63,392.00,440.00,523.25];
+function tick(){
+  if(!playing)return;var L=s.links;
+  if(L>=1)tone(130.81,'sine',0.05,1.6,0); /* pad root */
+  if(L>=1)tone(196.00,'sine',0.03,1.6,0.4);
+  if(L>=2)tone(SCALE[step%SCALE.length],'triangle',0.06,0.5,0.2);
+  if(L>=3)tone(65.41,'sine',0.06,1.8,0);
+  if(L>=4)tone(SCALE[(step+2)%SCALE.length]*2,'sine',0.025,0.7,0.6);
+  step++;
+}
+function start(){
+  if(playing)return;
+  if(!audioOK){document.getElementById('d23ewm-status').textContent='Audio is not available in this browser — picture a soft hum that grows with every link. The board still keeps count.';return;}
+  try{makeCtx();}catch(e){audioOK=false;document.getElementById('d23ewm-status').textContent='Audio could not start here — the board still keeps count of your links.';return;}
+  playing=true;s.lingers++;save(s);
+  if(s.links<1)s.links=1; /* starting the music brings in the first layer, the pad */
+  save(s);tick();timer=setInterval(tick,1600);render();
+}
+function stop(){playing=false;if(timer){clearInterval(timer);timer=null;}render();}
+function render(){
+  var icons='';for(var i=0;i<s.links;i++)icons+=ICONS[i];
+  document.getElementById('d23ewm-layers').textContent=playing?(icons||'🎵'):'🤫';
+  document.getElementById('d23ewm-status').textContent=playing?('Lingering… '+s.links+' instrument'+(s.links===1?'':'s')+' playing: '+NAMES.slice(0,s.links).join(', ')+'.'):'The chamber is quiet.';
+  document.getElementById('d23ewm-note').textContent='Layers so far: '+s.links+' of '+MAXL+' (the pad arrives with the music; each completed link adds one more). Stay as long as you like; the board is patient.';
+  document.getElementById('d23ewm-toggle').textContent=playing?'Stop the music':'Start the linger music';
+  document.getElementById('d23ewm-link').disabled=s.links>=MAXL;
+}
+function addLink(){
+  if(s.links<MAXL)s.links++;
+  save(s);render();
+  return s.links;
+}
+document.getElementById('d23ewm-toggle').addEventListener('click',function(){playing?stop():start();});
+document.getElementById('d23ewm-link').addEventListener('click',addLink);
+render();
+window.__d23e_wonder_music={state:function(){return{playing:playing,layers:s.links,lingers:s.lingers,audioAvailable:audioOK,maxLayers:MAXL};},start:start,stop:stop,addLink:addLink};
+})();
+</script>
+<!-- /D23E-WONDER-MUSIC -->
+
 </body>
 </html>
