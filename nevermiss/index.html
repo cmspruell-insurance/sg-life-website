@@ -2585,5 +2585,80 @@ window.__nmdw={build:build,current:current,presets:PRESETS,load:load};
 </script>
 <!-- /NMDW -->
 
+<!-- D23D-NEVERMISS15: Sender-Side Paper Preview + Delivery Check (#15) -->
+<style>
+.d23n15{max-width:520px;margin:24px auto;padding:18px;border-radius:18px;background:#fdf8ee;color:#33291a;font-family:inherit;box-sizing:border-box;border:2px dashed #cbb27f}
+.d23n15 *{box-sizing:border-box}.d23n15 h2{font-size:22px;margin:0 0 6px}.d23n15 p,.d23n15 label{font-size:15px;line-height:1.5}
+.d23n15 input,.d23n15 textarea{width:100%;min-height:48px;font-size:16px;border-radius:10px;border:1px solid #cbb27f;padding:10px;margin:4px 0 10px;background:#fff}
+.d23n15 button{min-height:48px;padding:12px 16px;border-radius:12px;border:0;background:#8a5a2b;color:#fff;font-weight:700;font-size:16px;cursor:pointer;width:100%}
+.d23n15-card{background:#fffef9;border:1px solid #e0d0a4;padding:16px;margin:12px 0;transform:rotate(-1deg);box-shadow:2px 4px 0 rgba(160,130,70,.25);clip-path:polygon(0 2%,3% 0,97% 1%,100% 4%,99% 96%,96% 100%,3% 99%,0 95%)}
+.d23n15-card h3{margin:0 0 6px;font-size:18px}.d23n15-card p{white-space:pre-wrap}
+.d23n15-check{border-radius:10px;padding:12px;font-size:15px;margin:10px 0}
+.d23n15-ok{background:#e9f5e3;border:1px solid #9db894}.d23n15-warn{background:#fdeeda;border:1px solid #d9a05a}
+.d23n15-status{font-size:14px;color:#7a5a1e;min-height:20px}
+</style>
+<section class="d23n15" id="d23n15" aria-label="Sender-side paper preview and delivery check">
+<h2>✂️ Paper Preview + Delivery Check</h2>
+<p>Before you send, see your card as cut paper — and get a plain check of the address <strong>on your side only</strong>. The recipient is never contacted, checked, or marketed to. Nothing leaves this device.</p>
+<label for="d23n15-name">Recipient name (for the envelope, kept here only)</label>
+<input id="d23n15-name" type="text" autocomplete="off" placeholder="e.g. Grandma Rose">
+<label for="d23n15-street">Street address</label>
+<input id="d23n15-street" type="text" autocomplete="off" placeholder="e.g. 12 Maple Lane, Apt 4">
+<label for="d23n15-city">City</label>
+<input id="d23n15-city" type="text" autocomplete="off" placeholder="e.g. Las Vegas">
+<label for="d23n15-zip">ZIP / postcode</label>
+<input id="d23n15-zip" type="text" autocomplete="off" placeholder="e.g. 89107">
+<label for="d23n15-words">Words on the card</label>
+<textarea id="d23n15-words" rows="3">Thinking of you — this day matters to us.</textarea>
+<div class="d23n15-card" id="d23n15-preview"><h3 id="d23n15-pname">For: —</h3><p id="d23n15-pwords"></p><p id="d23n15-paddr"></p></div>
+<div class="d23n15-check d23n15-warn" id="d23n15-check">Fill in the address, then run the delivery check.</div>
+<button type="button" id="d23n15-run">Run delivery check</button>
+<p class="d23n15-status" id="d23n15-status" role="status"></p>
+</section>
+<script>
+(function(){
+var KEY='d23d_nevermiss_preview_v1';
+function load(){try{var d=JSON.parse(localStorage.getItem(KEY));if(d&&typeof d==='object')return d;}catch(e){}return{};}
+function store(d){try{localStorage.setItem(KEY,JSON.stringify(d));}catch(e){}}
+function val(id){return (document.getElementById(id).value||'').trim();}
+function check(){
+ var name=val('d23n15-name'),street=val('d23n15-street'),city=val('d23n15-city'),zip=val('d23n15-zip'),words=val('d23n15-words');
+ var issues=[];
+ if(!name)issues.push('recipient name is blank');
+ if(!street||street.length<4)issues.push('street address looks too short');
+ if(street&&!/^\d/.test(street)&&!/^P\.?O\.? Box/i.test(street))issues.push('street usually starts with a house number');
+ if(!city)issues.push('city is blank');
+ if(!/^\d{5}(-\d{4})?$/.test(zip))issues.push('ZIP needs a second look (5 digits, e.g. 89107)');
+ if(!words)issues.push('the card has no words yet');
+ return{ready:issues.length===0,issues:issues,draft:{name:name,street:street,city:city,zip:zip,words:words}};
+}
+function render(){
+ var d=load();
+ if(d.name)document.getElementById('d23n15-name').value=d.name;
+ if(d.street)document.getElementById('d23n15-street').value=d.street;
+ if(d.city)document.getElementById('d23n15-city').value=d.city;
+ if(d.zip)document.getElementById('d23n15-zip').value=d.zip;
+ if(d.words)document.getElementById('d23n15-words').value=d.words;
+ preview();
+}
+function preview(){
+ var name=val('d23n15-name'),street=val('d23n15-street'),city=val('d23n15-city'),zip=val('d23n15-zip');
+ document.getElementById('d23n15-pname').textContent='For: '+(name||'—');
+ document.getElementById('d23n15-pwords').textContent=val('d23n15-words');
+ document.getElementById('d23n15-paddr').textContent=[street,city,zip].filter(Boolean).join(', ');
+}
+['d23n15-name','d23n15-street','d23n15-city','d23n15-zip','d23n15-words'].forEach(function(id){document.getElementById(id).addEventListener('input',preview);});
+document.getElementById('d23n15-run').addEventListener('click',function(){
+ var r=check(),box=document.getElementById('d23n15-check');
+ store(r.draft);preview();
+ if(r.ready){box.className='d23n15-check d23n15-ok';box.textContent='✓ Ready to send — name, street, city and ZIP all pass a second look. Checked here only; the recipient was not contacted.';document.getElementById('d23n15-status').textContent='Draft saved on this device only.';}
+ else{box.className='d23n15-check d23n15-warn';box.textContent='Address needs a second look: '+r.issues.join('; ')+'.';document.getElementById('d23n15-status').textContent='Not ready yet — fix the items above. Nothing was sent anywhere.';}
+});
+render();
+window.__d23d_nevermiss={key:KEY,check:check,load:load,preview:preview};
+})();
+</script>
+<!-- /D23D-NEVERMISS15 -->
+
 </body>
 </html>
