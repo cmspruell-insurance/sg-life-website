@@ -2105,5 +2105,120 @@ window.__sirCoach={key:KEY,score:score,level:level,rehearse:rehearse,analyse:ana
 })();
 </script>
 
+<!-- DEC23 cluster C #12: Say It Right Listen-Only Rehearsal (additive, namespaced d23csr) -->
+<style>
+.d23csr{max-width:520px;margin:24px auto;padding:18px;background:#FFFDF9;border:1.5px solid #EADFD2;border-radius:22px;color:#3A2E35;font-family:system-ui,sans-serif;text-align:left;position:relative}
+.d23csr h2{font-size:1.3rem;margin:0 0 6px}
+.d23csr p{font-size:.95rem;line-height:1.5}
+.d23csr-draft{width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1.5px solid #D8CFC8;font:inherit;font-size:1rem;background:#fff;color:#3A2E35}
+.d23csr-row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.d23csr-btn{min-height:48px;padding:12px 18px;border-radius:999px;border:1.5px solid #8A5A6B;background:#fff;color:#6E3448;font:inherit;font-size:1rem;font-weight:700;cursor:pointer;flex:1}
+.d23csr-btn.d23csr-main{background:#6E3448;color:#FFF6F0;border-color:#6E3448}
+.d23csr-btn[aria-pressed="true"]{background:#6E3448;color:#FFF6F0}
+.d23csr-btn:disabled{opacity:.5}
+.d23csr-listen{display:none;text-align:center;padding:26px 10px}
+.d23csr-listen .d23csr-dot{width:16px;height:16px;border-radius:50%;background:#E4B95E;margin:0 auto 12px;box-shadow:0 0 18px #E4B95E}
+.d23csr.is-listening{background:#241D22;color:#EDE4E8}
+.d23csr.is-listening .d23csr-draft,.d23csr.is-listening .d23csr-main-ui{opacity:.12;pointer-events:none}
+.d23csr.is-listening .d23csr-listen{display:block}
+.d23csr-status{font-size:.92rem;min-height:1.3em;margin:10px 0 0}
+.d23csr-note{font-size:.85rem;color:#8A7680}
+.d23csr.is-listening .d23csr-note{color:#B9A6AE}
+</style>
+<section class="d23csr" id="d23csrSection" aria-label="Listen-only rehearsal">
+<h2>🌙 Listen-Only Rehearsal</h2>
+<div class="d23csr-main-ui">
+<p>Some tone problems you can only hear. This rehearsal reads your draft aloud while the words dim away — so you judge it purely by ear, the way the person receiving it will.</p>
+<label for="d23csrDraft" style="font-weight:700;font-size:.92rem">Your draft</label>
+<textarea class="d23csr-draft" id="d23csrDraft" rows="4" maxlength="600"></textarea>
+<div class="d23csr-row">
+<button type="button" class="d23csr-btn d23csr-main" id="d23csrStart">▶ Start listen-only rehearsal</button>
+</div>
+<p style="font-weight:700;font-size:.92rem;margin:8px 0 0">After listening — how did it sound?</p>
+<div class="d23csr-row" role="group" aria-label="How did it sound">
+<button type="button" class="d23csr-btn" data-d23csr-verdict="Sounded right">Sounded right</button>
+<button type="button" class="d23csr-btn" data-d23csr-verdict="Too sharp">Too sharp</button>
+<button type="button" class="d23csr-btn" data-d23csr-verdict="Too soft">Too soft</button>
+</div>
+</div>
+<div class="d23csr-listen" aria-live="polite">
+<div class="d23csr-dot"></div>
+<p style="font-size:1.1rem;margin:0 0 6px">Just listen.</p>
+<p style="margin:0 0 14px">The words are hidden on purpose — hear the tone, not the text.</p>
+<button type="button" class="d23csr-btn" id="d23csrStop" style="flex:none">⏹ End rehearsal</button>
+</div>
+<p class="d23csr-status" id="d23csrStatus" role="status"></p>
+<p class="d23csr-note">Your draft is read by your own device's voice and never leaves this device. Rehearsal count and your last verdict are saved on this device only.</p>
+</section>
+<script>
+(function(){
+"use strict";
+var KEY='sayitright.d23c.listen.v1';
+var SAMPLE='Sample draft: I need the report by Friday. I know this week has been a lot — thank you for staying on it. If Friday is impossible, tell me today so we can plan together.';
+function load(){try{var o=JSON.parse(localStorage.getItem(KEY)||'null');if(o&&typeof o==='object')return o;}catch(e){}return{count:0,verdict:'',lastAt:''};}
+function save(s){try{localStorage.setItem(KEY,JSON.stringify(s));}catch(e){}}
+var st=load();
+var listening=false,usedSpeech=false;
+function hasSpeech(){try{return typeof window.speechSynthesis!=='undefined'&&typeof window.speechSynthesis.speak==='function'&&typeof window.SpeechSynthesisUtterance==='function';}catch(e){return false;}}
+function draftText(){
+ var ta=document.getElementById('d23csrDraft');
+ var v=ta?ta.value.trim():'';
+ return v;
+}
+function status(msg){var el=document.getElementById('d23csrStatus');if(el)el.textContent=msg;}
+function render(){
+ var sec=document.getElementById('d23csrSection');
+ sec.classList.toggle('is-listening',listening);
+ document.querySelectorAll('[data-d23csr-verdict]').forEach(function(b){b.setAttribute('aria-pressed',String(b.getAttribute('data-d23csr-verdict')===st.verdict));});
+ if(!listening){
+  if(st.count>0){status('Rehearsals on this device: '+st.count+(st.verdict?'. Last verdict: “'+st.verdict+'.”':'.')+' Pick a verdict after each listen — it is how you will hear yourself improve.');}
+  else{status('No rehearsals yet. Write or paste a draft, then start — the screen dims and only the voice stays.');}
+ }
+}
+function start(){
+ var text=draftText();
+ if(!text){status('Write or paste a draft first — there is nothing to rehearse yet.');return false;}
+ listening=true;usedSpeech=false;render();
+ if(hasSpeech()){
+  try{
+   window.speechSynthesis.cancel();
+   var u=new window.SpeechSynthesisUtterance(text);
+   u.rate=0.95;
+   u.onend=function(){if(listening){stop(true);}};
+   u.onerror=function(){if(listening){stop(true);}};
+   window.speechSynthesis.speak(u);
+   usedSpeech=true;
+   status('Listening… the words are hidden. Hear it the way they will.');
+  }catch(e){usedSpeech=false;status('Your device could not speak this time. Read the draft aloud yourself, slowly — then end the rehearsal and pick a verdict.');}
+ }else{
+  status('Speech is not available on this device, so nothing can be read aloud here. Read the draft aloud yourself, slowly, with the words dimmed — then end the rehearsal and pick a verdict.');
+ }
+ return true;
+}
+function stop(fromSpeech){
+ if(!listening)return st.count;
+ listening=false;
+ if(!fromSpeech&&usedSpeech){try{window.speechSynthesis.cancel();}catch(e){}}
+ usedSpeech=false;
+ st.count=(st.count||0)+1;st.lastAt=new Date().toISOString();save(st);
+ render();
+ status('Rehearsal '+st.count+' done. How did it sound? Pick a verdict above — be honest, your ear just told you the truth.');
+ return st.count;
+}
+function setVerdict(v){st.verdict=v;save(st);render();return st.verdict;}
+document.getElementById('d23csrStart').addEventListener('click',start);
+document.getElementById('d23csrStop').addEventListener('click',function(){stop(false);});
+document.querySelectorAll('[data-d23csr-verdict]').forEach(function(b){b.addEventListener('click',function(){setVerdict(b.getAttribute('data-d23csr-verdict'));});});
+(function init(){
+ var ta=document.getElementById('d23csrDraft');
+ var src=document.getElementById('sirVoiceDraft');
+ if(src&&src.value&&src.value.trim()){ta.value=src.value;}
+ else{ta.value='';ta.placeholder=SAMPLE+' (placeholder sample — type your own draft to rehearse it.)';}
+ render();
+})();
+window.__d23c_sayitright={start:start,stop:function(){return stop(false);},setVerdict:setVerdict,hasSpeech:hasSpeech,listening:function(){return listening;},state:function(){return{count:st.count,verdict:st.verdict,lastAt:st.lastAt};},draft:draftText,setDraft:function(t){document.getElementById('d23csrDraft').value=t;return draftText();}};
+})();
+</script>
+
 </body>
 </html>

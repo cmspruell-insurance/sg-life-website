@@ -2386,5 +2386,77 @@ window.__kcRoutes={key:KEY,add:add,entries:function(){return load().entries;},op
 })();
 </script>
 
+<!-- D23D-KINCIRCLE14: Self-Confirmed Evening Digest (#14) -->
+<style>
+.d23k14{max-width:520px;margin:24px auto;padding:18px;border-radius:18px;background:#f4f8f2;color:#22331f;font-family:inherit;box-sizing:border-box;border:1px solid #cfe0c8}
+.d23k14 *{box-sizing:border-box}.d23k14 h2{font-size:22px;margin:0 0 6px}.d23k14 p{font-size:15px;line-height:1.5}
+.d23k14 button{min-height:48px;padding:12px 14px;border-radius:12px;border:0;background:#3e7a3a;color:#fff;font-weight:700;font-size:15px;cursor:pointer}
+.d23k14 button:disabled{opacity:.45;cursor:not-allowed}
+.d23k14 button.ghost{background:#fff;color:#22331f;border:2px solid #9db894}
+.d23k14 button.sel{background:#173d15;outline:3px solid #b7d6a8}
+.d23k14-row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.d23k14-row button{flex:1}
+.d23k14-member{font-weight:700;margin-top:12px}
+.d23k14 ul{padding-left:18px}.d23k14 li{margin:6px 0;font-size:15px}
+.d23k14-status{font-size:14px;color:#47663f;min-height:20px}
+.d23k14-note{background:#fff;border:1px solid #dbe8d4;border-radius:10px;padding:10px;font-size:14px}
+</style>
+<section class="d23k14" id="d23k14" aria-label="Self-confirmed evening digest">
+<h2>🌙 Self-Confirmed Evening Digest</h2>
+<p>Each evening line shows <strong>only what that person tapped to confirm themselves</strong> — “home”, “still out”, or “no update”. Words only. No location, ever, and nothing is guessed or inferred.</p>
+<p class="d23k14-note">This is <strong>off by default</strong>. Nothing is stored on this device until you turn it on and someone self-confirms. Turning it off and erasing clears everything stored here.</p>
+<div class="d23k14-row">
+<button type="button" id="d23k14-optin">Turn on evening digest</button>
+<button type="button" id="d23k14-erase" class="ghost">Erase everything</button>
+</div>
+<div id="d23k14-members"></div>
+<h3>Tonight's digest</h3>
+<ul id="d23k14-digest"><li>No self-confirmed lines yet tonight.</li></ul>
+<p class="d23k14-status" id="d23k14-status" role="status"></p>
+</section>
+<script>
+(function(){
+var KEY='d23d_kincircle_digest_v1';
+var MEMBERS=['You','Partner','Kids','Parents'];
+var CHOICES=[{id:'home',label:'🏠 Home'},{id:'still-out',label:'🚶 Still out'},{id:'no-update',label:'🤫 No update'}];
+function load(){try{var d=JSON.parse(localStorage.getItem(KEY));if(d&&typeof d==='object'&&d.optIn===true)return{optIn:true,entries:Array.isArray(d.entries)?d.entries:[]};}catch(e){}return{optIn:false,entries:[]};}
+function store(d){try{if(d&&d.optIn===true){localStorage.setItem(KEY,JSON.stringify({optIn:true,entries:d.entries||[]}));}else{localStorage.removeItem(KEY);}}catch(e){}}
+function today(){return new Date().toISOString().slice(0,10);}
+function confirm(member,status){
+ var d=load();if(!d.optIn)return null;
+ var entry={member:String(member),status:String(status),date:today(),at:new Date().toISOString()};
+ d.entries=d.entries.filter(function(e){return !(e.member===entry.member&&e.date===entry.date);});
+ d.entries.push(entry);store(d);render();return entry;
+}
+var membersEl=document.getElementById('d23k14-members'),digestEl=document.getElementById('d23k14-digest'),statusEl=document.getElementById('d23k14-status'),optBtn=document.getElementById('d23k14-optin');
+function render(){
+ var d=load();
+ optBtn.textContent=d.optIn?'Evening digest is ON — tap to turn off':'Turn on evening digest';
+ membersEl.innerHTML='';
+ MEMBERS.forEach(function(m){
+  var label=document.createElement('div');label.className='d23k14-member';label.textContent=m+' — self-confirm:';membersEl.appendChild(label);
+  var row=document.createElement('div');row.className='d23k14-row';
+  CHOICES.forEach(function(c){
+   var b=document.createElement('button');b.type='button';b.textContent=c.label;b.disabled=!d.optIn;
+   b.setAttribute('data-member',m);b.setAttribute('data-status',c.id);
+   var mine=d.entries.filter(function(e){return e.member===m&&e.date===today()&&e.status===c.id;});
+   if(mine.length)b.className='sel';
+   b.addEventListener('click',function(){confirm(m,c.id);statusEl.textContent=m+' self-confirmed: '+c.label.replace(/^[^ ]+ /,'')+'. Saved on this device only.';});
+   row.appendChild(b);
+  });
+  membersEl.appendChild(row);
+ });
+ var tonight=d.entries.filter(function(e){return e.date===today();});
+ if(!d.optIn){digestEl.innerHTML='<li>Digest is off — nothing is being stored.</li>';}
+ else if(!tonight.length){digestEl.innerHTML='<li>No self-confirmed lines yet tonight.</li>';}
+ else{digestEl.innerHTML=tonight.map(function(e){var lbl=(CHOICES.filter(function(c){return c.id===e.status;})[0]||{}).label||e.status;return '<li><strong>'+e.member+':</strong> '+lbl+' <span>('+(e.at||'').slice(11,16)+')</span></li>';}).join('');}
+}
+optBtn.addEventListener('click',function(){var d=load();if(d.optIn){store({optIn:false,entries:[]});statusEl.textContent='Turned off and erased. Nothing remains stored on this device.';}else{store({optIn:true,entries:[]});statusEl.textContent='Turned on. Lines will only appear when each person self-confirms.';}render();});
+document.getElementById('d23k14-erase').addEventListener('click',function(){store({optIn:false,entries:[]});statusEl.textContent='Erased and turned off. Nothing remains stored on this device.';render();});
+render();
+window.__d23d_kincircle={key:KEY,members:MEMBERS,choices:CHOICES,load:load,confirm:confirm,render:render};
+})();
+</script>
+<!-- /D23D-KINCIRCLE14 -->
+
 </body>
 </html>
