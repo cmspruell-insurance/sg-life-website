@@ -1953,5 +1953,93 @@ window.__ppDaylist={phaseFor:phaseFor,nextFlip:nextFlip,subjects:subjects,render
 })();
 </script>
 
+<!-- DEC23 cluster C #3: PlainPaper Two-Check Digest Mark (additive, namespaced d23cpp) -->
+<style>
+.d23cpp{max-width:520px;margin:24px auto;padding:18px;background:#FFFDF8;border:1.5px solid #EAE1D0;border-radius:22px;color:#1E2A44;font-family:system-ui,sans-serif;text-align:left}
+.d23cpp h2{font-family:Georgia,serif;font-size:1.3rem;margin:0 0 6px}
+.d23cpp p{font-size:.95rem;line-height:1.5}
+.d23cpp-item{border-top:1px dashed #D8CFC0;padding:12px 0}
+.d23cpp-item b{display:block;font-size:1rem}
+.d23cpp-mark{display:inline-block;margin-top:6px;padding:6px 12px;border-radius:999px;font-size:.88rem;font-weight:700;min-height:20px}
+.d23cpp-twice{background:#E3F2E4;color:#1E5C2E;border:1.5px solid #7FB069}
+.d23cpp-once{background:#FBF3DF;color:#7A5A12;border:1.5px solid #E4B95E}
+.d23cpp-why{font-size:.88rem;color:#54617C;margin-top:4px}
+.d23cpp-btn{min-height:48px;padding:12px 20px;border-radius:999px;border:none;background:#1E2A44;color:#fff;font:inherit;font-size:1rem;font-weight:700;cursor:pointer;width:100%;margin-top:8px}
+.d23cpp-status{font-size:.92rem;min-height:1.3em;margin:10px 0 0}
+.d23cpp-note{font-size:.85rem;color:#54617C}
+</style>
+<section class="d23cpp" id="d23cppSection" aria-label="Two-check digest marks">
+<h2>✓✓ Two-Check Digest Mark</h2>
+<p>A digest you can trust at a glance. Every item in today's mail-day digest gets a mark: <b>seen twice</b> when the thread and the sender's latest word agree, <b>seen once</b> when only the thread says so — so you know which lines to act on and which to double-check first.</p>
+<div id="d23cppList"></div>
+<button type="button" class="d23cpp-btn" id="d23cppRecheck">↻ Re-check now</button>
+<p class="d23cpp-status" id="d23cppStatus" role="status"></p>
+<p class="d23cpp-note">How the check works, plainly: an item counts as seen twice when its subject also shows up in the sender's other letters on this page, or when a dollar amount in it is confirmed inside another letter in the thread. Everything is read from this page, on this device — nothing is sent anywhere.</p>
+</section>
+<script>
+(function(){
+"use strict";
+var KEY='plainpaper.d23c.twocheck.v1';
+var FALLBACK=[
+ {when:'Nov 12',what:'ER facility bill — $412.60',detail:'The first breakdown: what the ER visit itself cost, with the note that the doctor\u2019s bill would come separately.',sample:true},
+ {when:'Nov 20',what:'Insurance explanation (EOB) — no amount due',detail:'Your insurer\u2019s half of the story. It matched the ER visit line by line, so nothing here needs paying.',sample:true},
+ {when:'Nov 26',what:'Doctor\u2019s bill — $186.00',detail:'The separate doctor\u2019s bill the first breakdown warned about. Same visit, same December 19 deadline.',sample:true},
+ {when:'Today',what:'Follow-up statement — $598.60 total',detail:'The newest letter pulls both bills together: $412.60 + $186.00 = $598.60, one deadline — December 19.',sample:true}
+];
+function load(){try{var o=JSON.parse(localStorage.getItem(KEY)||'null');if(o&&typeof o==='object')return o;}catch(e){}return{lastChecked:''};}
+function save(s){try{localStorage.setItem(KEY,JSON.stringify(s));}catch(e){}}
+var st=load();
+function norm(s){return String(s||'').toLowerCase().replace(/[^a-z0-9$.\s]/g,' ').replace(/\s+/g,' ').trim();}
+function amounts(s){var m=String(s||'').match(/\$\s?\d[\d,]*\.?\d*/g);return m?m.map(function(x){return x.replace(/[\s,]/g,'');}):[];}
+function digestItems(){
+ var out=[];
+ document.querySelectorAll('.ba-item').forEach(function(el){
+  var w=el.querySelector('.ba-what'),d=el.querySelector('.ba-detail'),when=el.querySelector('.ba-when');
+  if(w)out.push({when:when?when.textContent.replace('Newest','').trim():'',what:w.textContent.trim(),detail:d?d.textContent.trim():''});
+ });
+ return out.length?out:FALLBACK.slice();
+}
+function otherSubjects(){
+ var out=[];
+ document.querySelectorAll('.ppch-entry b').forEach(function(b){out.push(b.textContent.trim());});
+ document.querySelectorAll('.bv-env .bv-subject').forEach(function(b){out.push(b.textContent.trim());});
+ return out;
+}
+function compute(){
+ var items=digestItems(),others=otherSubjects().map(norm);
+ return items.map(function(it,i){
+  var sightings=1,why=['in the thread digest'];
+  var nw=norm(it.what);
+  var inOther=others.some(function(o){return o&&(o.indexOf(nw.slice(0,24))>=0||nw.indexOf(o.slice(0,24))>=0);});
+  if(inOther){sightings++;why.push('the sender\u2019s latest letter on this page matches it');}
+  var amts=amounts(it.what+' '+it.detail);
+  var confirmed=false;
+  items.forEach(function(o,j){if(j!==i){var ot=o.what+' '+o.detail;amts.forEach(function(a){if(ot.indexOf(a)>=0)confirmed=true;});}});
+  if(confirmed&&!inOther){sightings++;why.push('an amount in it is confirmed inside another letter in the thread');}
+  return{when:it.when,what:it.what,detail:it.detail,sample:!!it.sample,sightings:sightings,twice:sightings>=2,why:why.join(' + ')};
+ });
+}
+var last=[];
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function render(){
+ last=compute();
+ var list=document.getElementById('d23cppList');
+ list.innerHTML=last.map(function(it){
+  return '<div class="d23cpp-item"><b>'+esc(it.what)+'</b><span>'+esc(it.when)+(it.sample?' · sample item (shown because no digest is on the page yet)':'')+'</span><br>'
+  +'<span class="d23cpp-mark '+(it.twice?'d23cpp-twice':'d23cpp-once')+'">'+(it.twice?'✓✓ Seen twice':'✓ Seen once')+'</span>'
+  +'<div class="d23cpp-why">'+(it.twice?'Agrees two ways: ':'Only one sighting so far: ')+esc(it.why)+'.</div></div>';
+ }).join('');
+ var twice=last.filter(function(x){return x.twice;}).length;
+ var status=document.getElementById('d23cppStatus');
+ status.textContent=last.length+' digest item'+(last.length===1?'':'s')+': '+twice+' seen twice, '+(last.length-twice)+' seen once.'+(st.lastChecked?' Last checked '+st.lastChecked+'.':'');
+ return last;
+}
+function recheck(){st.lastChecked=new Date().toLocaleString();save(st);return render();}
+document.getElementById('d23cppRecheck').addEventListener('click',recheck);
+render();
+window.__d23c_plainpaper={compute:compute,render:render,recheck:recheck,items:function(){return last;},state:function(){return{lastChecked:st.lastChecked,count:last.length,twice:last.filter(function(x){return x.twice;}).length};}};
+})();
+</script>
+
 </body>
 </html>
