@@ -4959,6 +4959,101 @@ function titleForSafe(){return titleFor(phase());}
 })();
 </script>
 
+<!-- D23E-HOLLOW-LISTEN #22 Eyes-Closed Quote Listen -->
+<style>
+.d23ehl{max-width:520px;margin:14px auto;padding:16px;border-radius:16px;background:linear-gradient(160deg,#f2ecfb,#e2d9f2);color:#382a52;font-family:inherit;box-shadow:0 2px 10px rgba(60,40,100,.16);box-sizing:border-box;transition:background .6s}
+.d23ehl *{box-sizing:border-box}
+.d23ehl h3{margin:0 0 6px;font-size:1.15rem}
+.d23ehl p{margin:6px 0;line-height:1.45}
+.d23ehl .d23ehl-lantern{font-size:2.4rem;text-align:center;padding:10px 0;min-height:56px}
+.d23ehl .d23ehl-tiles{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:8px 0}
+.d23ehl .d23ehl-tile{background:#fff;border:2px solid #7a63b0;border-radius:10px;padding:10px 12px;min-height:44px;font-size:1rem;color:#382a52}
+.d23ehl button{min-height:44px;min-width:44px;padding:10px 18px;border:0;border-radius:12px;background:#5c4396;color:#fff;font-size:1rem;cursor:pointer;width:100%;margin-top:8px}
+.d23ehl button.d23ehl-alt{background:#fff;color:#4a3480;border:2px solid #5c4396}
+.d23ehl button[disabled]{opacity:.5;cursor:default}
+.d23ehl.listening{background:#241a3d;color:#e8e2f5}
+.d23ehl .d23ehl-note{font-size:.85rem;opacity:.85}
+</style>
+<section class="d23ehl" id="d23ehl-card" aria-label="Eyes-closed quote listen">
+  <h3>🌙 Eyes-Closed Listen</h3>
+  <p>Today's Daily Set quote, heard once with your eyes closed before any tiles appear — so rebuilding it feels like remembering, not sorting.</p>
+  <div class="d23ehl-lantern" id="d23ehl-lantern">🕯️</div>
+  <p id="d23ehl-status" aria-live="polite">The quote is waiting to be heard.</p>
+  <button id="d23ehl-listen" type="button">Close your eyes — listen once</button>
+  <button id="d23ehl-tiles-btn" type="button" class="d23ehl-alt" disabled>Show the tiles</button>
+  <div class="d23ehl-tiles" id="d23ehl-tiles"></div>
+  <p class="d23ehl-note">One listen, then the tiles. If your device cannot speak, the quote is read in a slow on-screen fade instead — same idea, by eye.</p>
+</section>
+<script>
+(function(){
+'use strict';
+var KEY='d23e_hollow_listen_v1';
+var QUOTES=[
+ 'The quiet garden grows in its own time.',
+ 'A kind word can carry a whole day.',
+ 'Stone by stone, the hollow fills with light.',
+ 'What the ear keeps, the heart rebuilds.',
+ 'Slow steps still arrive at the gate.',
+ 'Every letter rests until it is called.',
+ 'The river remembers every stone it touched.'
+];
+function dayIndex(){var d=new Date();return Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000);}
+var quote=QUOTES[dayIndex()%QUOTES.length];
+function dayStr(){var d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();}
+function load(){try{var s=JSON.parse(localStorage.getItem(KEY));if(s&&typeof s==='object')return s;}catch(e){}return{listenedDay:'',listens:0,tilesShown:0};}
+function save(s){try{localStorage.setItem(KEY,JSON.stringify(s));}catch(e){}}
+var s=load();
+var card=document.getElementById('d23ehl-card'),statusEl=document.getElementById('d23ehl-status'),lantern=document.getElementById('d23ehl-lantern'),tilesBtn=document.getElementById('d23ehl-tiles-btn'),tilesEl=document.getElementById('d23ehl-tiles');
+if(s.listenedDay===dayStr()){tilesBtn.disabled=false;statusEl.textContent='You already listened today — the tiles are ready when you are.';}
+function shuffledWords(){
+  var words=quote.replace(/[.]$/,'').split(' ');
+  var a=words.slice();
+  for(var i=a.length-1;i>0;i--){var j=(dayIndex()+i*7)%(i+1);var t=a[i];a[i]=a[j];a[j]=t;}
+  if(a.join(' ')===words.join(' ')&&a.length>1){var t2=a[0];a[0]=a[1];a[1]=t2;}
+  return a;
+}
+function finishListen(){
+  card.classList.remove('listening');lantern.textContent='🕯️';
+  s.listenedDay=dayStr();s.listens++;save(s);
+  tilesBtn.disabled=false;
+  statusEl.textContent='Heard once. Hold it in your ear a moment — then show the tiles and rebuild it from memory.';
+}
+function listen(){
+  card.classList.add('listening');lantern.textContent='·';statusEl.textContent='Eyes closed… just listen.';
+  var spoke=false;
+  try{
+    if(window.speechSynthesis&&window.SpeechSynthesisUtterance){
+      window.speechSynthesis.cancel();
+      var u=new window.SpeechSynthesisUtterance(quote);u.rate=0.92;
+      var done=false;u.onend=function(){if(!done){done=true;finishListen();}};
+      window.speechSynthesis.speak(u);spoke=true;
+      setTimeout(function(){if(!done){done=true;finishListen();}},Math.max(5000,quote.length*160));
+    }
+  }catch(e){spoke=false;}
+  if(!spoke){
+    /* graceful fallback: slow fade of the quote, word by word, still listen-paced */
+    var words=quote.split(' '),i=0;lantern.textContent='👂';
+    var iv=setInterval(function(){
+      if(i<words.length){statusEl.textContent='Word '+(i+1)+' of '+words.length+': '+words[i];i++;}
+      else{clearInterval(iv);finishListen();}
+    },700);
+  }
+}
+function showTiles(){
+  var words=shuffledWords();
+  tilesEl.innerHTML='';
+  words.forEach(function(w){var b=document.createElement('button');b.type='button';b.className='d23ehl-tile';b.textContent=w;b.addEventListener('click',function(){b.style.background=b.style.background?'':'#e6ddf7';});tilesEl.appendChild(b);});
+  s.tilesShown++;save(s);
+  statusEl.textContent='Tiles shown — tap them in the order your ear remembers.';
+  return words.length;
+}
+document.getElementById('d23ehl-listen').addEventListener('click',listen);
+tilesBtn.addEventListener('click',showTiles);
+window.__d23e_hollow_listen={state:function(){return{listenedToday:s.listenedDay===dayStr(),listens:s.listens,tilesShown:s.tilesShown,wordCount:quote.split(' ').length};},listen:listen,showTiles:showTiles};
+})();
+</script>
+<!-- /D23E-HOLLOW-LISTEN -->
+
 </body>
 
 </html>
