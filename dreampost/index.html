@@ -2583,5 +2583,99 @@ window.__d22a_dreampost={product:"dreampost",pick:function(g,w){picks[g]=w;rende
 })();
 </script>
 
+
+<style id="d23a-style-dreampost">
+.d23a-wrap{max-width:520px;margin:18px auto;padding:0 14px;font-family:inherit}
+.d23a-card{background:#fffdf8;border:2px solid #e8dcc8;border-radius:18px;padding:16px 14px;margin:0 0 14px;box-shadow:0 2px 10px rgba(80,60,20,.08);color:#33302a}
+.d23a-card h2{margin:0 0 6px;font-size:1.15rem}
+.d23a-sub{margin:0 0 10px;font-size:.92rem;opacity:.85;line-height:1.45}
+.d23a-btn{min-height:48px;min-width:48px;padding:12px 16px;border-radius:14px;border:2px solid #c9a86a;background:#fdf6e3;font:inherit;font-weight:700;cursor:pointer;margin:4px 4px 4px 0}
+.d23a-btn:active{transform:scale(.98)}
+.d23a-tag{display:inline-block;font-size:.72rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;background:#f3e5c3;border-radius:999px;padding:3px 9px;margin:0 0 8px}
+
+.d23a-clue{font-size:1.05rem;font-weight:700;background:#f7f1de;border-radius:12px;padding:12px;margin:10px 0}
+.d23a-shelf{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}
+.d23a-cut{width:96px;min-height:96px;border:2px dashed #8a7a52;border-radius:14px 4px 16px 6px;background:#fff8e6;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:8px;font-size:.8rem;font-weight:700;transform:rotate(-2deg)}
+.d23a-cut:nth-child(even){transform:rotate(2deg);background:#fdf1ec}
+.d23a-cut .d23a-shape{font-size:1.9rem}
+</style>
+<section class="d23a-wrap" id="d23a-dreampost" aria-label="DreamPost listen first and paper moon shelf">
+ <div class="d23a-card">
+  <span class="d23a-tag">New · Listen first, see second</span>
+  <h2>Start with how the dream sounded</h2>
+  <p class="d23a-sub">Before any image or text: a 10-second sound clue. Listen with your eyes closed, then reveal what it points to.</p>
+  <button type="button" class="d23a-btn" id="d23a-dp-listen">🔊 Listen first (10 seconds)</button>
+  <p class="d23a-sub" id="d23a-dp-status">The clue stays hidden until you have listened.</p>
+  <div class="d23a-clue" id="d23a-dp-clue" hidden></div>
+  <button type="button" class="d23a-btn" id="d23a-dp-reveal" hidden>See second — reveal the clue</button>
+ </div>
+ <div class="d23a-card">
+  <span class="d23a-tag">New · Paper Moon Shelf</span>
+  <h2>Your Moon Shelf</h2>
+  <p class="d23a-sub" id="d23a-dp-shelf-note"></p>
+  <div class="d23a-shelf" id="d23a-dp-shelf"></div>
+ </div>
+</section>
+<script id="d23a-script-dreampost">
+(function(){
+"use strict";
+var LKEY="d23a.dreampost.listen.v1";
+function load(k,d){try{var r=localStorage.getItem(k);if(r){var o=JSON.parse(r);if(o&&typeof o==="object")return o;}}catch(e){}return d;}
+function save(k,o){try{localStorage.setItem(k,JSON.stringify(o));}catch(e){}}
+function entries(){try{var a=JSON.parse(localStorage.getItem("dreampost.entries.v1")||"[]");return Array.isArray(a)?a:[];}catch(e){return[];}}
+var CLUES=[
+ {k:"rain",words:["rain","water","ocean","sea","river","flood","wave"],sound:"Rain, soft and steady",text:"Water in a dream is feeling, almost every time. Ask what the water was doing — rising, carrying, or calming."},
+ {k:"train",words:["train","road","journey","travel","station","bridge"],sound:"A distant train, passing slow",text:"A journey sound points to movement in your life — something leaving, arriving, or asking to be boarded."},
+ {k:"bells",words:["bell","church","school","wedding","ring"],sound:"Distant bells, three slow tolls",text:"Bells mark a moment that wants noticing — an announcement, a memory, or a door about to open."},
+ {k:"wind",words:[],sound:"Wind through an open window",text:"Wind is change you can hear before you can see it. Ask what felt unsettled — and what felt fresh."}];
+function pickClue(){
+ var es=entries();var txt=es.length?String((es[es.length-1].text||es[es.length-1].line||"")).toLowerCase():"";
+ for(var i=0;i<CLUES.length;i++){for(var j=0;j<CLUES[i].words.length;j++){if(txt&&txt.indexOf(CLUES[i].words[j])>=0)return{clue:CLUES[i],real:true};}}
+ return{clue:CLUES[CLUES.length-1],real:es.length>0};
+}
+var picked=pickClue(),listened=false,timer=null;
+function finishListen(){
+ listened=true;
+ var st=document.getElementById("d23a-dp-status");if(st)st.textContent="Listened. Now see what the sound points to.";
+ var rv=document.getElementById("d23a-dp-reveal");if(rv)rv.hidden=false;
+ save(LKEY,{clue:picked.clue.k,fromRealEntry:picked.real,at:new Date().toISOString()});
+}
+function reveal(){
+ if(!listened)return false;
+ var c=document.getElementById("d23a-dp-clue");if(!c)return false;
+ c.hidden=false;c.textContent="🔊 "+picked.clue.sound+" — "+picked.clue.text+(picked.real?" (Clue drawn from your latest saved dream.)":" (Sample clue — save a dream and your clue is drawn from it.)");
+ return true;
+}
+var lb=document.getElementById("d23a-dp-listen");
+if(lb)lb.addEventListener("click",function(){
+ var st=document.getElementById("d23a-dp-status");if(st)st.textContent="Listening… eyes closed. Sound clue: "+picked.clue.sound+".";
+ try{if(window.speechSynthesis){var u=new SpeechSynthesisUtterance(picked.clue.sound);u.rate=0.85;window.speechSynthesis.speak(u);}}catch(e){}
+ if(timer)clearTimeout(timer);
+ timer=setTimeout(finishListen,10000);
+});
+var rb=document.getElementById("d23a-dp-reveal");
+if(rb)rb.addEventListener("click",reveal);
+var SHAPES=[["water","🌊","Wave"],["flying","🕊️","Wing"],["falling","🍂","Leaf"],["teeth","🦷","Tooth"],["chased","👣","Footsteps"],["house","🏠","House"],["door","🚪","Door"],["mirror","🪞","Mirror"],["moon","🌙","Moon"]];
+function shapeFor(e){
+ var txt=String((e&&(e.text||e.line))||"").toLowerCase();
+ var map={water:0,flying:1,flew:1,falling:2,fell:2,teeth:3,tooth:3,chased:4,chase:4,house:5,home:5,door:6,mirror:7};
+ for(var k in map){if(txt.indexOf(k)>=0)return SHAPES[map[k]];}
+ return SHAPES[8];
+}
+function renderShelf(){
+ var shelf=document.getElementById("d23a-dp-shelf");if(!shelf)return 0;
+ var es=entries(),note=document.getElementById("d23a-dp-shelf-note");
+ shelf.innerHTML="";
+ var items;
+ if(es.length){items=es.slice(-12).map(function(e){var s=shapeFor(e);return{icon:s[0]==="x"?s[1]:s[1],label:s[2],when:e.date?String(e.date).slice(0,10):""};});if(note)note.textContent="Cut from your saved dreams on this device — one paper piece per dream, scissors edge and all.";}
+ else{items=[{icon:"🌙",label:"Moon (sample)",when:""},{icon:"🌊",label:"Wave (sample)",when:""},{icon:"🚪",label:"Door (sample)",when:""}];if(note)note.textContent="Sample shelf — save a dream in DreamPost and its cut-paper piece lands here.";}
+ items.forEach(function(it){var d=document.createElement("div");d.className="d23a-cut";d.innerHTML='<span class="d23a-shape"></span><span class="d23a-cut-label"></span>';d.querySelector(".d23a-shape").textContent=it.icon;d.querySelector(".d23a-cut-label").textContent=it.label+(it.when?" · "+it.when:"");shelf.appendChild(d);});
+ return items.length;
+}
+var shelfCount=renderShelf();
+window.__d23a_dreampost={finishListen:finishListen,reveal:reveal,listened:function(){return listened;},clue:function(){return picked.clue.k;},shelfCount:function(){return renderShelf();},state:function(){return{listen:load(LKEY,{}),entries:entries().length};}};
+})();
+</script>
+
 </body>
 </html>
