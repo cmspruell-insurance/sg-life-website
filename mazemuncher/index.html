@@ -5129,5 +5129,91 @@ window.__f22MazeTag={pellet:pellet,fruit:fruit,tag:tag,state:state};
 })();
 </script>
 <!-- /DEC24 mazemuncher #22 -->
+
+<!-- DEC26 mazemuncher #22 -->
+<style>
+.d26{font-family:inherit;max-width:680px;margin:24px auto;padding:18px;border:2px solid #7C5CFF55;border-radius:18px;background:linear-gradient(160deg,#7C5CFF10,#FF5C8A08)}
+.d26 h3{margin:0 0 6px;font-size:1.3rem}
+.d26 p{margin:0 0 10px;line-height:1.45}
+.d26 .row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.d26 button{min-height:48px;padding:10px 14px;border-radius:12px;border:2px solid #7C5CFF;background:#fff;color:#241f4d;font-size:16px;cursor:pointer;transition:transform .09s ease}
+.d26 button:active{transform:scale(.9)}
+.d26 button.done{background:#2e9e6b;border-color:#2e9e6b;color:#fff}
+.d26 button.hero{flex:1;font-size:1.1rem;padding:16px;background:linear-gradient(120deg,#FFB84D,#FF5C8A);border-color:#FF5C8A;color:#fff;font-weight:800}
+.d26 .status{font-weight:700;margin-top:10px;min-height:1.4em}
+.d26 .ribbon{height:14px;border-radius:99px;background:#0002;overflow:hidden;margin:10px 0}
+.d26 .ribbon i{display:block;height:100%;width:0;background:linear-gradient(90deg,#FFB84D,#FF5C8A,#7C5CFF);transition:width .35s cubic-bezier(.34,1.56,.64,1)}
+.d26 .settle{animation:d26s .45s cubic-bezier(.34,1.56,.64,1)}
+@keyframes d26s{0%{transform:scale(.85)}60%{transform:scale(1.06)}100%{transform:scale(1)}}
+.d26 .reset{background:#fff;border-color:#999;color:#333;min-height:44px}
+</style>
+<section class="d26" id="dec26-mazemuncher-22"><h3>👾 Mid-Chase Open — Daily Maze</h3><p>The Daily Maze opens mid-chase: already rolling, first fruit ahead, one ghost-arrow showing the turn. Your first swipe is the tutorial and the run is live before any start button exists. Scoring unchanged.</p><div class="row"><button type="button" class="hero" data-i="hero" data-hero="1">↪️ TAKE THE TURN — first swipe</button></div><div class="row"><button type="button" data-i="1">🍒 First fruit ahead</button><button type="button" data-i="2">👻 The chase is live</button></div><p class="status" role="status"></p></section>
+<script>
+(function(){
+  var root=document.getElementById("dec26-mazemuncher-22"); if(!root) return;
+  var KEY="dec26.mazemuncher.22.v1", KIND="open", DONE="\ud83d\udc7e Rolling from the first swipe \u2014 the run was live before a start button could even exist.";
+  var status=root.querySelector('.status');
+  function load(){ try{ return JSON.parse(localStorage.getItem(KEY))||null; }catch(e){ return null; } }
+  function save(d){ try{ localStorage.setItem(KEY, JSON.stringify(d)); }catch(e){} }
+  function say(t){ status.textContent=t; }
+  var btns=[].slice.call(root.querySelectorAll('button[data-i]'));
+  if(KIND==='ascend'){
+    var data=load()||{step:0,best:0,over:false};
+    var ribbon=root.querySelector('.ribbon i');
+    function render(){
+      var total=btns.length;
+      ribbon.style.width=(data.step/total*100)+'%';
+      btns.forEach(function(b){ var v=+b.getAttribute('data-v'); b.classList.toggle('done', v<=data.step); });
+      if(data.step>=total) say(DONE);
+      else if(data.over) say('Out of order — the run rests here. Best so far: step '+data.best+'. Tap Reset and go again in order.');
+      else say(data.step? 'Step '+data.step+' of '+total+' done. Next in order: '+(data.step+1)+'.' : 'Go in order — first things first, one step at a time.');
+    }
+    btns.forEach(function(b){ b.addEventListener('click',function(){
+      if(data.step>=btns.length||data.over) return;
+      var v=+b.getAttribute('data-v');
+      if(v===data.step+1){ data.step++; data.best=Math.max(data.best,data.step); b.classList.add('settle'); }
+      else data.over=true;
+      save(data); render();
+    }); });
+    var r=root.querySelector('.reset'); if(r) r.addEventListener('click',function(){ data={step:0,best:data.best,over:false}; save(data); render(); });
+    render();
+  }
+  if(KIND==='showcase'){
+    var data2=load()||{hit:[]};
+    function render2(){
+      btns.forEach(function(b){ b.classList.toggle('done', data2.hit.indexOf(b.getAttribute('data-i'))>=0); });
+      if(data2.hit.length>=btns.length) say(DONE);
+      else say(data2.hit.length? data2.hit.length+' of '+btns.length+' — keep going.' : 'Tap each one to see it work.');
+    }
+    btns.forEach(function(b){ b.addEventListener('click',function(){
+      var i=b.getAttribute('data-i'); b.classList.remove('settle'); void b.offsetWidth; b.classList.add('settle');
+      if(data2.hit.indexOf(i)<0){ data2.hit.push(i); save(data2); }
+      render2();
+    }); });
+    render2();
+  }
+  if(KIND==='open'){
+    var data3=load()||{hero:false,hit:[]};
+    var hero=root.querySelector('button[data-hero]');
+    var rest=btns.filter(function(b){ return !b.hasAttribute('data-hero'); });
+    function render3(){
+      hero.classList.toggle('done', data3.hero);
+      rest.forEach(function(b){ b.classList.toggle('done', data3.hit.indexOf(b.getAttribute('data-i'))>=0); });
+      if(data3.hero && data3.hit.length>=rest.length) say(DONE);
+      else if(!data3.hero) say('No menu. No start button. The first tap IS the tutorial — tap the big one.');
+      else say('First tap landed — that was the tutorial, the first move, and the first reward in one. Now the rest of the interface settles in.');
+    }
+    hero.addEventListener('click',function(){ if(!data3.hero){ data3.hero=true; hero.classList.add('settle'); save(data3);} render3(); });
+    rest.forEach(function(b){ b.addEventListener('click',function(){
+      if(!data3.hero){ say('The big one first — the first tap is the tutorial.'); return; }
+      var i=b.getAttribute('data-i'); b.classList.add('settle');
+      if(data3.hit.indexOf(i)<0){ data3.hit.push(i); save(data3); }
+      render3();
+    }); });
+    render3();
+  }
+})();
+</script>
+<!-- /DEC26 mazemuncher #22 -->
 </body>
 </html>
