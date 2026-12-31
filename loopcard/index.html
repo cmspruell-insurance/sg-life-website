@@ -2671,5 +2671,76 @@ h1,h2{text-wrap:balance}
 section[id],div[id],details[id]{scroll-margin-top:86px}
 @media (prefers-reduced-motion: no-preference){html{scroll-behavior:smooth}}
 </style>
+
+<!-- DEC31 loopcard #7 -->
+<section class="d31" id="dec31-loopcard-7">
+<style>
+.d31{border:2px solid #3949AB;border-radius:18px;padding:18px;margin:26px auto;max-width:640px;background:rgba(57,73,171,.06);font-family:inherit}
+.d31 h3{margin:0 0 6px;font-size:1.22rem}
+.d31 p{margin:0 0 10px;line-height:1.45}
+.d31 .row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.d31 button{border:2px solid #3949AB;background:#fff;color:#1a2050;border-radius:999px;padding:10px 16px;font:inherit;font-weight:700;cursor:pointer;min-height:44px}
+.d31 button.done{background:#3949AB;color:#fff}
+.d31 button:disabled{opacity:.45;cursor:default}
+.d31 .status{font-weight:700;margin-top:10px}
+.d31 .bar{height:16px;border:2px solid #3949AB;border-radius:999px;overflow:hidden;background:#fff}
+.d31 .bar i{display:block;height:100%;background:#3949AB;width:0}
+.d31 .grid{display:grid;gap:6px;margin:10px 0}
+.d31 .cell{border:2px solid #3949AB;border-radius:10px;min-height:48px;display:flex;align-items:center;justify-content:center;font-size:1.25rem;background:#fff;cursor:pointer;padding:4px;text-align:center}
+.d31 .cell.open{background:#e8eaf6;cursor:default}
+.d31 .cell.gone{visibility:hidden}
+.d31 input[type=text],.d31 textarea,.d31 select{font:inherit;padding:10px 12px;border:2px solid #3949AB;border-radius:10px;width:100%;box-sizing:border-box;background:#fff;color:#1a2050}
+.d31 .card{border:1.5px solid rgba(57,73,171,.5);border-radius:14px;padding:12px 14px;background:#fff;margin:8px 0}
+.d31 .big{font-size:1.15rem;line-height:1.55}
+.d31 .sky{font-size:1.7rem;letter-spacing:.3rem;text-align:center;padding:12px 0;min-height:2.2rem}
+.d31 .dots{display:flex;gap:6px;margin:8px 0}
+.d31 .dots span{width:16px;height:16px;border-radius:50%;border:2px solid #3949AB;background:#fff}
+.d31 .dots span.on{background:#3949AB}
+.d31 .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.d31 .scene{border-radius:14px;padding:14px;text-align:center;background:linear-gradient(180deg,#1a2050,#3949AB);color:#fff;overflow:hidden;position:relative}
+.d31 .scene .fly{position:absolute;top:38%;left:-12%;font-size:1.7rem;transition:left 2.6s linear}
+.d31 .count{font-size:2.2rem;font-weight:900;letter-spacing:.06em;text-align:center}
+.d31 ul.lst{list-style:none;margin:8px 0;padding:0}
+.d31 ul.lst li{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-top:1.5px dashed rgba(57,73,171,.4);padding:8px 0}
+.d31 ul.lst li:first-child{border-top:none}
+.d31 ul.lst .grow{flex:1;min-width:120px}
+body.fm-on section.d31{display:none!important}
+</style>
+<h3>🕛 Midnight Countdown Card</h3>
+<p>Build a New Year card whose opening screen is a live countdown to midnight in the recipient’s timezone — at 00:00 it bursts into your card. Honest note: the countdown runs when the card is opened; a web page cannot deliver itself at midnight — scheduled delivery belongs to the app version, and we will never pretend otherwise.</p>
+<div class="card"><p><strong>Recipient’s timezone</strong></p><select class="tz">
+<option value="-5">Eastern (ET)</option><option value="-6">Central (CT)</option><option value="-7">Mountain (MT)</option><option value="-8" selected>Pacific (PT)</option><option value="-10">Hawaii (HT)</option><option value="0">London (GMT)</option><option value="9">Tokyo (JST)</option></select>
+<p style="margin-top:10px"><strong>Your message</strong></p><input type="text" class="msg" placeholder="e.g. Happy New Year, Mia — this is your year.">
+<div class="row"><button type="button" class="build">Build the card</button><button type="button" class="peek">Peek at midnight 🎆</button></div></div>
+<div class="scene"><div class="count">--:--:--</div><p class="burst">until midnight, their time</p></div>
+<p class="status">Build the card to start the countdown.</p>
+<script>
+(function(){
+var KEY="dec31.loopcard.7.v1";
+var root=document.getElementById("dec31-loopcard-7");
+if(!root) return;
+function load(){ try{ return JSON.parse(localStorage.getItem(KEY))||{}; }catch(e){ return {}; } }
+function save(d){ try{ localStorage.setItem(KEY, JSON.stringify(d)); }catch(e){} }
+function say(t){ root.querySelector('.status').textContent=t; }
+function bump(prod,pts){ try{ var g=JSON.parse(localStorage.getItem("gt.score.v1"))||{total:0,by:{}}; g.by=g.by||{}; g.total=(g.total||0)+pts; g.by[prod]=(g.by[prod]||0)+pts; localStorage.setItem("gt.score.v1",JSON.stringify(g)); }catch(e){} }
+var d=load(); var timer=null;
+function target(){ var off=parseFloat(root.querySelector('.tz').value); var now=new Date(); var utc=now.getTime()+now.getTimezoneOffset()*60000; var t=new Date(utc+off*3600000); t.setHours(24,0,0,0); return t-(now.getTimezoneOffset()*60000)- ( - new Date().getTimezoneOffset()*60000 ); }
+function tick(){
+ var off=parseFloat(root.querySelector('.tz').value); var now=new Date();
+ var there=new Date(now.getTime()+(now.getTimezoneOffset()+off*60)*60000);
+ var mid=new Date(there); mid.setHours(24,0,0,0);
+ var ms=mid-there; if(ms<=0){ burst(); return; }
+ var h=Math.floor(ms/3600000), m=Math.floor(ms%3600000/60000), s=Math.floor(ms%60000/1000);
+ root.querySelector('.count').textContent=(h<10?'0':'')+h+':'+(m<10?'0':'')+m+':'+(s<10?'0':'')+s;
+}
+function burst(){ if(timer) clearInterval(timer); root.querySelector('.count').textContent='🎆 00:00 🎆'; root.querySelector('.burst').textContent=(d.msg||'Happy New Year!'); say('Midnight 🎆 — the card bursts open. Happy New Year!'); }
+root.querySelector('.build').addEventListener('click',function(){ d={msg:root.querySelector('.msg').value.trim()}; save(d); if(timer) clearInterval(timer); tick(); timer=setInterval(tick,1000); say('Countdown running — this is what the recipient sees when they open the card.'); });
+root.querySelector('.peek').addEventListener('click',function(){ d.msg=root.querySelector('.msg').value.trim(); burst(); });
+})();
+</script>
+</section>
+<!-- /DEC31 loopcard #7 -->
+
+<div style="height:58vh" aria-hidden="true"></div><!-- DEC31 spacer: end-of-page breathing room -->
 </body>
 </html>
