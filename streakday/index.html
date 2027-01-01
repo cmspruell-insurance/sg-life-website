@@ -222,6 +222,25 @@ html[data-theme="dark"] .digestcard{background:linear-gradient(150deg,#1D2B47,#1
 .nudgecard{background:var(--soft);border:2px dashed var(--ice)}
 .digestcard .stats-row{flex-wrap:wrap}
 .digestcard .stat{flex:1 1 40%}
+
+/* ---- v5: photo meal log ---- */
+.mealbar i{background:linear-gradient(90deg,#3FBF7F,#2FA36B)}
+.mealbtn{margin-top:16px;background:linear-gradient(90deg,#2FA36B,#3FBF7F);color:#fff;box-shadow:0 8px 20px rgba(47,163,107,.35)}
+#mealPreview{width:100%;max-height:220px;object-fit:cover;border-radius:16px;margin-top:14px}
+.foodrow{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;background:var(--soft);border:2px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:8px;font:inherit;font-weight:800;color:var(--navy);cursor:pointer;font-family:inherit}
+.foodrow b{color:var(--green);white-space:nowrap}
+.mealrow{display:flex;gap:12px;align-items:center;padding:12px 2px;border-top:1px solid var(--line);cursor:pointer}
+.mealrow img,.mealrow .mealnoimg{width:56px;height:56px;border-radius:14px;object-fit:cover;flex:0 0 auto}
+.mealrow .mealnoimg{display:grid;place-items:center;background:var(--soft);font-size:24px}
+.mealrow .meal-main{flex:1;min-width:0}
+.mealrow .meal-name{font-weight:900;color:var(--navy)}
+.mealrow .meal-sub{color:var(--muted);font-weight:700;font-size:.82rem}
+.mealrow .meal-kcal{font-weight:900;color:var(--green);white-space:nowrap}
+.mealmanual{display:flex;gap:8px;align-items:stretch}
+.mealmanual input{flex:1;min-width:0}
+.calbars{height:120px}
+.calbars .col{background:linear-gradient(180deg,#3FBF7F,#2FA36B);box-shadow:0 6px 14px rgba(47,163,107,.25)}
+#mealEditor{border-top:1px dashed var(--line);margin-top:10px;padding-top:4px}
 </style>
 </head>
 <body>
@@ -265,6 +284,49 @@ html[data-theme="dark"] .digestcard{background:linear-gradient(150deg,#1D2B47,#1
     <div class="chips" id="filterChips"></div>
     <div id="habitList"></div>
     <div class="empty" id="emptyState">No habits yet. Add your first one below — it takes ten seconds.</div>
+  </section>
+
+  <section class="card" id="mealCard">
+    <div class="today-head"><h3>🍽️ Meals today</h3><button class="minibtn" id="mealGoalBtn">🎯 2000 kcal goal</button></div>
+    <p class="sub">Snap a photo of your food, pick what it was, and StreakDay keeps the day's calorie count. Calories are typical estimates for each food — and the photo never leaves this device.</p>
+    <div class="progress-line"><span id="mealTotal">0 kcal</span><span class="pct" id="mealLeft"></span></div>
+    <div class="bar mealbar"><i id="mealFill"></i></div>
+    <button class="addbtn mealbtn" id="mealSnapBtn">📷 Snap a meal</button>
+    <button class="minibtn" id="mealNoPhotoBtn" style="margin-top:10px">Log without a photo</button>
+    <input type="file" id="mealPhoto" accept="image/*" capture="environment" style="display:none">
+    <div id="mealForm" style="display:none">
+      <img id="mealPreview" alt="Your meal photo" style="display:none">
+      <label class="flabel" for="mealSearch">What was it?</label>
+      <input class="textin" id="mealSearch" type="text" maxlength="40" placeholder="Search foods — e.g. burger, salad, eggs" autocomplete="off">
+      <label class="flabel">Portion</label>
+      <div class="daypick" id="portionPick">
+        <button data-p="0.5">½</button><button data-p="1" class="sel">1</button><button data-p="1.5">1½</button><button data-p="2">2</button>
+      </div>
+      <div id="foodResults"></div>
+      <label class="flabel" for="mealKcal">…or type the calories yourself</label>
+      <div class="mealmanual">
+        <input class="textin" id="mealKcal" type="number" inputmode="numeric" min="1" max="5000" placeholder="kcal">
+        <button class="minibtn primary" id="mealManualBtn">Add meal</button>
+      </div>
+      <button class="minibtn danger" id="mealCancelBtn" style="margin-top:10px">Cancel</button>
+    </div>
+    <div id="mealList" style="margin-top:10px"></div>
+    <div id="mealEditor" style="display:none">
+      <label class="flabel" for="mealEditName">Edit meal</label>
+      <input class="textin" id="mealEditName" type="text" maxlength="40">
+      <label class="flabel" for="mealEditKcal">Calories (typical estimate)</label>
+      <input class="textin" id="mealEditKcal" type="number" inputmode="numeric" min="1" max="5000">
+      <div class="minirow">
+        <button class="minibtn primary" id="mealEditSave">Save changes</button>
+        <button class="minibtn" id="mealEditPhoto">Remove photo</button>
+        <button class="minibtn danger" id="mealEditDelete">Delete meal</button>
+        <button class="minibtn" id="mealEditCancel">Cancel</button>
+      </div>
+    </div>
+    <p class="sub" id="mealHabitNote" style="display:none;margin-top:12px"></p>
+    <h3 style="margin-top:24px">Calories this week</h3>
+    <p class="sub">Each bar is a day, filled to your calorie goal — free, like the meal log itself.</p>
+    <div class="bars calbars" id="calBars"></div>
   </section>
 
   <section class="card procard" id="proCard">
@@ -458,6 +520,9 @@ html[data-theme="dark"] .digestcard{background:linear-gradient(150deg,#1D2B47,#1
   if (state.digestDismissedWeek === undefined) state.digestDismissedWeek = null;
   if (state.lastExportAt === undefined) state.lastExportAt = null;
   if (state.nudgeDismissedWeek === undefined) state.nudgeDismissedWeek = null;
+  // v5 meal log state (additive fields only — the habit data shape is unchanged)
+  if (!state.meals) state.meals = {};
+  if (!state.calGoal) state.calGoal = 2000;
   function isPro(f){ return !!(state.pro && state.pro.unlocked) || !!(state.gf && state.gf[f]); }
   function upsell(what){
     toast('🔒 ' + what + ' is a Pro feature — $19.99 once unlocks it forever.');
@@ -553,6 +618,234 @@ html[data-theme="dark"] .digestcard{background:linear-gradient(150deg,#1D2B47,#1
       setTimeout(function(el){ el.remove(); }, 2100, s);
     }
   }
+
+  // ---------- v5: photo meal log (free — photo + food list + daily total + week chart) ----------
+  var FOODS = [
+    ['Scrambled eggs (2)',180],['Fried egg',90],['Boiled egg',78],['Oatmeal bowl',300],
+    ['Pancakes with syrup (2)',520],['Waffles (2)',400],['French toast',350],['Bacon (3 strips)',130],
+    ['Sausage links (2)',170],['Hash browns',210],['Toast with butter & jam',190],['Bagel with cream cheese',360],
+    ['English muffin',160],['Greek yogurt cup',150],['Cereal with milk',280],['Granola bar',190],
+    ['Fruit smoothie',250],['Orange juice (glass)',110],
+    ['Grilled chicken breast',280],['Chicken sandwich',420],['Cheeseburger',550],['Hamburger',450],
+    ['Burrito',600],['Soft tacos (2)',420],['Pizza slice — cheese',285],['Pizza slice — pepperoni',320],
+    ['Spaghetti with marinara',420],['Mac & cheese',490],['Caesar salad',350],['Garden salad',150],
+    ['Grilled salmon',380],['Steak (8 oz)',450],['Pork chop',290],['Meatloaf',350],
+    ['Fried chicken piece',320],['Chicken wings (6)',430],['Hot dog',290],['Sub sandwich (6 in)',380],
+    ['BLT sandwich',400],['Grilled cheese',440],['Tomato soup (bowl)',180],['Chicken noodle soup (bowl)',150],
+    ['French fries (medium)',365],['Rice bowl',250],['Mashed potatoes',240],['Corn on the cob',90],
+    ['Apple',95],['Banana',105],['Orange',62],['Grapes (1 cup)',104],
+    ['Avocado (whole)',240],['Cheese stick',80],['Crackers & cheese',220],['Potato chips (small bag)',160],
+    ['Popcorn (3 cups)',90],['Trail mix (¼ cup)',170],['Protein bar',210],['Cola (can)',140],
+    ['Coffee with milk & sugar',60],['Latte (12 oz)',150],['Beer (12 oz)',150],['Wine (glass)',125],
+    ['Milk (glass)',150],['Chocolate chip cookie',160],['Donut',260],['Ice cream (1 scoop)',210],
+    ['Chocolate bar',230],['Slice of cake',350]
+  ];
+  var mealPhoto = null, mealEditId = null, mealEditorFor = null, mealPortion = 1;
+  function mealsInit(){ if (!state.meals) state.meals = {}; if (!state.calGoal) state.calGoal = 2000; }
+  function mealDay(ds){ mealsInit(); return state.meals[ds] || []; }
+  function mealTotal(ds){ return mealDay(ds).reduce(function(a, m){ return a + (m.kcal || 0); }, 0); }
+  function trySaveState(){ try { localStorage.setItem(KEY2, JSON.stringify(state)); return true; } catch(e){ return false; } }
+  function pruneMealPhotos(keepDays){
+    if (!state.meals) return;
+    var cutoff = addDays(todayStr(), -keepDays);
+    Object.keys(state.meals).forEach(function(ds){ if (ds < cutoff) state.meals[ds].forEach(function(m){ m.img = null; }); });
+  }
+  function capMealPhotos(max){
+    if (!state.meals) return;
+    var all = [];
+    Object.keys(state.meals).sort().forEach(function(ds){ state.meals[ds].forEach(function(m){ if (m.img) all.push(m); }); });
+    while (all.length > max) { var m = all.shift(); m.img = null; }
+  }
+  function findMealHabit(){ return state.habits.filter(function(h){ return h.name === 'Tracked my food'; })[0] || null; }
+  function findMeal(id){ var l = mealDay(todayStr()); for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; }
+  function mealCheckin(){
+    var t = todayStr(), h = findMealHabit();
+    if (h && h.archived) h.archived = false;
+    if (!h) {
+      var activeN = state.habits.filter(function(x){ return !x.archived; }).length;
+      if (!state.pro.unlocked && activeN >= state.freeCap) return 'cap';
+      h = blankHabit({ name: 'Tracked my food', icon: '🥗', color: 1, cat: 'Health' });
+      state.habits.push(h);
+    }
+    var e = entry(h, t);
+    if (!isDone(h, t)) { h.days[t] = { n: h.goal, note: (e && e.note) || '', frz: !!(e && e.frz) }; settle(h); }
+    return 'ok';
+  }
+  function finishMealAdd(notice){
+    mealPhoto = null;
+    var pv = document.getElementById('mealPreview'); pv.style.display = 'none'; pv.removeAttribute('src');
+    document.getElementById('mealForm').style.display = 'none';
+    document.getElementById('mealSearch').value = ''; document.getElementById('mealKcal').value = '';
+    var chk = mealCheckin();
+    save(); render();
+    if (notice) toast(notice);
+    else toast(chk === 'cap' ? '🍽️ Meal logged. (Habit list full — "Tracked my food" was not added.)' : '🍽️ Meal logged — "Tracked my food" checked in for today.');
+  }
+  function addMeal(name, kcal){
+    mealsInit();
+    var t = todayStr();
+    if (!state.meals[t]) state.meals[t] = [];
+    var m = { id: uid(), name: name, kcal: kcal, ts: Date.now(), img: mealPhoto };
+    state.meals[t].push(m);
+    pruneMealPhotos(30); capMealPhotos(60);
+    var notice = null;
+    if (!trySaveState()) {
+      if (m.img) {
+        m.img = null;
+        if (trySaveState()) notice = '📷 Storage is tight — meal saved without the photo.';
+      }
+      if (!notice) {
+        pruneMealPhotos(7); capMealPhotos(25);
+        if (trySaveState()) notice = '📷 Older meal photos were cleared to make room — meal saved.';
+        else notice = 'Storage is full on this device — the meal shows for now, but may not survive a reload. Export a backup and clear old photos.';
+      }
+    }
+    finishMealAdd(notice);
+  }
+  function renderFoodResults(){
+    var q = document.getElementById('mealSearch').value.trim().toLowerCase();
+    var box = document.getElementById('foodResults'); box.innerHTML = '';
+    var hits = FOODS.filter(function(f){ return !q || f[0].toLowerCase().indexOf(q) >= 0; }).slice(0, 8);
+    if (!hits.length) { box.appendChild(el('p', 'sub', 'No match in the list — type the calories below instead.')); return; }
+    hits.forEach(function(f){
+      var b = el('button', 'foodrow');
+      b.appendChild(el('span', '', f[0]));
+      b.appendChild(el('b', '', Math.round(f[1] * mealPortion) + ' kcal'));
+      b.addEventListener('click', function(){ addMeal(f[0], Math.round(f[1] * mealPortion)); });
+      box.appendChild(b);
+    });
+  }
+  function mealRow(m){
+    var row = el('div', 'mealrow');
+    if (m.img) { var im = document.createElement('img'); im.src = m.img; im.alt = 'Meal photo'; row.appendChild(im); }
+    else row.appendChild(el('div', 'mealnoimg', '🍽️'));
+    var main = el('div', 'meal-main');
+    main.appendChild(el('div', 'meal-name', m.name));
+    main.appendChild(el('div', 'meal-sub', new Date(m.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ' · tap to edit'));
+    row.appendChild(main);
+    row.appendChild(el('div', 'meal-kcal', m.kcal + ' kcal'));
+    row.addEventListener('click', function(){ mealEditId = m.id; renderMeals(); });
+    return row;
+  }
+  function renderMealEditor(){
+    var ed = document.getElementById('mealEditor'); if (!ed) return;
+    var m = mealEditId ? findMeal(mealEditId) : null;
+    if (!m) { ed.style.display = 'none'; mealEditId = null; mealEditorFor = null; return; }
+    ed.style.display = 'block';
+    if (mealEditorFor !== m.id) {
+      mealEditorFor = m.id;
+      document.getElementById('mealEditName').value = m.name;
+      document.getElementById('mealEditKcal').value = m.kcal;
+    }
+    document.getElementById('mealEditPhoto').style.display = m.img ? '' : 'none';
+  }
+  function renderCalBars(){
+    var box = document.getElementById('calBars'); if (!box) return;
+    box.innerHTML = '';
+    var t = todayStr(), goal = state.calGoal || 2000, letters = ['S','M','T','W','T','F','S'];
+    for (var i = 6; i >= 0; i--) {
+      var ds = addDays(t, -i), tot = mealTotal(ds);
+      var col = el('div', 'barcol');
+      col.appendChild(el('b', '', tot ? String(tot) : ''));
+      var bar = el('div', 'col'); bar.style.height = Math.max(4, Math.round(Math.min(1, tot / goal) * 78)) + 'px';
+      if (tot > goal) bar.style.background = 'linear-gradient(180deg,#E2604D,#C0453E)';
+      col.appendChild(bar);
+      col.appendChild(el('span', '', ds === t ? 'Today' : letters[dowOf(ds)]));
+      box.appendChild(col);
+    }
+  }
+  function renderMeals(){
+    mealsInit();
+    var t = todayStr(), list = mealDay(t), total = mealTotal(t), goal = state.calGoal || 2000;
+    document.getElementById('mealGoalBtn').textContent = '🎯 ' + goal + ' kcal goal';
+    document.getElementById('mealTotal').textContent = total + ' kcal today';
+    var pct = Math.min(100, Math.round(total / goal * 100));
+    var fill = document.getElementById('mealFill');
+    fill.style.width = pct + '%';
+    fill.style.background = total > goal ? 'linear-gradient(90deg,#E2604D,#C0453E)' : 'linear-gradient(90deg,#3FBF7F,#2FA36B)';
+    document.getElementById('mealLeft').textContent = total > goal ? (total - goal) + ' over goal' : (goal - total) + ' kcal left';
+    var box = document.getElementById('mealList'); box.innerHTML = '';
+    if (!list.length) box.appendChild(el('p', 'sub', 'No meals logged yet today. Snap a photo to start.'));
+    list.slice().sort(function(a, b){ return a.ts - b.ts; }).forEach(function(m){ box.appendChild(mealRow(m)); });
+    var note = document.getElementById('mealHabitNote');
+    var activeN = state.habits.filter(function(x){ return !x.archived; }).length;
+    if (!findMealHabit() && !state.pro.unlocked && activeN >= state.freeCap) {
+      note.style.display = 'block';
+      note.textContent = '🔒 Your habit list is full (' + state.freeCap + ' on free), so the "Tracked my food" streak habit could not be added — your meals still count here. Pro unlocks unlimited habits.';
+    } else note.style.display = 'none';
+    renderCalBars();
+    renderMealEditor();
+  }
+  window.__streakdayMeals = function(){ return state.meals; };
+  document.getElementById('mealSnapBtn').addEventListener('click', function(){ document.getElementById('mealPhoto').click(); });
+  document.getElementById('mealPhoto').addEventListener('change', function(){
+    var inp = document.getElementById('mealPhoto');
+    var f = inp.files && inp.files[0]; inp.value = '';
+    if (!f) return;
+    var url = URL.createObjectURL(f), img = new Image();
+    img.onload = function(){
+      URL.revokeObjectURL(url);
+      var max = 480, sc = Math.min(1, max / Math.max(img.width, img.height));
+      var cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(img.width * sc)); cv.height = Math.max(1, Math.round(img.height * sc));
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      var data = cv.toDataURL('image/jpeg', 0.72);
+      if (data.length > 400000) data = cv.toDataURL('image/jpeg', 0.5);
+      mealPhoto = data;
+      var pv = document.getElementById('mealPreview'); pv.src = data; pv.style.display = 'block';
+      document.getElementById('mealForm').style.display = 'block';
+      renderFoodResults();
+      toast('📷 Photo added — now pick the food to log it.');
+    };
+    img.onerror = function(){ URL.revokeObjectURL(url); toast('That photo could not be read — try another one.'); };
+    img.src = url;
+  });
+  document.getElementById('mealNoPhotoBtn').addEventListener('click', function(){
+    mealPhoto = null;
+    document.getElementById('mealPreview').style.display = 'none';
+    document.getElementById('mealForm').style.display = 'block';
+    renderFoodResults();
+  });
+  document.getElementById('mealCancelBtn').addEventListener('click', function(){
+    mealPhoto = null;
+    document.getElementById('mealPreview').style.display = 'none';
+    document.getElementById('mealForm').style.display = 'none';
+  });
+  document.getElementById('mealSearch').addEventListener('input', renderFoodResults);
+  Array.prototype.forEach.call(document.getElementById('portionPick').querySelectorAll('button'), function(b){
+    b.addEventListener('click', function(){
+      mealPortion = parseFloat(b.getAttribute('data-p')) || 1;
+      Array.prototype.forEach.call(document.getElementById('portionPick').querySelectorAll('button'), function(x){ x.classList.toggle('sel', x === b); });
+      renderFoodResults();
+    });
+  });
+  document.getElementById('mealManualBtn').addEventListener('click', function(){
+    var kv = parseInt(document.getElementById('mealKcal').value, 10);
+    if (!kv || kv <= 0) { toast('Type the calories, or pick a food from the list.'); return; }
+    addMeal(document.getElementById('mealSearch').value.trim() || 'Custom meal', kv);
+  });
+  document.getElementById('mealGoalBtn').addEventListener('click', function(){
+    var v = prompt('Daily calorie goal (kcal):', String(state.calGoal || 2000));
+    if (v === null) return;
+    var n = parseInt(v, 10);
+    if (n >= 500 && n <= 6000) { state.calGoal = n; save(); renderMeals(); toast('🎯 Calorie goal set to ' + n + ' kcal.'); }
+    else toast('Pick a goal between 500 and 6000 kcal.');
+  });
+  document.getElementById('mealEditSave').addEventListener('click', function(){
+    var m = findMeal(mealEditId); if (!m) { mealEditId = null; renderMeals(); return; }
+    var nm = document.getElementById('mealEditName').value.trim(); if (nm) m.name = nm;
+    var kv = parseInt(document.getElementById('mealEditKcal').value, 10); if (kv > 0) m.kcal = kv;
+    mealEditId = null; save(); render(); toast('✓ Meal updated.');
+  });
+  document.getElementById('mealEditPhoto').addEventListener('click', function(){
+    var m = findMeal(mealEditId); if (m) { m.img = null; save(); renderMeals(); toast('Photo removed — the meal stays.'); }
+  });
+  document.getElementById('mealEditDelete').addEventListener('click', function(){
+    var t = todayStr();
+    state.meals[t] = mealDay(t).filter(function(x){ return x.id !== mealEditId; });
+    mealEditId = null; save(); render(); toast('Meal removed.');
+  });
+  document.getElementById('mealEditCancel').addEventListener('click', function(){ mealEditId = null; renderMeals(); });
 
   // ---------- rendering ----------
   var filter = 'All', openDetail = null, noteOpenFor = null, selDay = {};
@@ -680,6 +973,7 @@ html[data-theme="dark"] .digestcard{background:linear-gradient(150deg,#1D2B47,#1
     else motive = (dueToday.length - doneToday) + ' to go — keep the flames lit.';
     document.getElementById('motiveLine').textContent = motive;
     renderStats(active);
+    renderMeals();
     renderDigest(active);
     renderNudge(active);
     renderArchived();
